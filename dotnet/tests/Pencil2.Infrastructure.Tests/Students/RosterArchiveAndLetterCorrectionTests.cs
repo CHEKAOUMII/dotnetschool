@@ -46,6 +46,8 @@ public sealed class RosterArchiveAndLetterCorrectionTests
         {
             seed.Students.AddRange(student, currentStudent);
             await seed.SaveChangesAsync();
+            await seed.Database.ExecuteSqlInterpolatedAsync(
+                $"UPDATE students SET status = {" active "} WHERE id = {student.Id}");
         }
 
         RosterArchiveService archive = ArchiveService(db);
@@ -59,6 +61,8 @@ public sealed class RosterArchiveAndLetterCorrectionTests
 
         Assert.NotNull(sameCycle);
         Assert.Equal(student.Id, sameCycle!.Id);
+        Assert.True(sameCycle.Active);
+        Assert.Equal(sameCycle, Assert.Single((await archive.ListStudentsAsync(Year, Cycle, RosterListScope.Archived)).Rows));
         Assert.Null(otherCycle);
         Assert.Null(current);
     }
@@ -129,6 +133,14 @@ public sealed class RosterArchiveAndLetterCorrectionTests
         Assert.Equal(RosterArchiveStatus.Archived, teacherResult.Status);
         Assert.Equal(RosterArchiveStatus.NotFound, (await archive.ArchiveStudentAsync(
             new RosterArchiveRequest(studentId, Year, "college", null))).Status);
+
+        RosterArchiveCandidate archivedTeacher = Assert.Single(
+            (await archive.ListTeachersAsync(Year, Cycle, RosterListScope.Archived)).Rows);
+        Assert.Equal(teacherId, archivedTeacher.Id);
+        Assert.Equal("123456", archivedTeacher.Identifier);
+        Assert.True(archivedTeacher.Active);
+        Assert.Empty((await archive.ListTeachersAsync(Year, Cycle, RosterListScope.Current)).Rows);
+        Assert.Empty((await archive.ListTeachersAsync(Year, CycleCodes.Collegial, RosterListScope.Archived)).Rows);
 
         var students = new EfStudentRepository(db.Factory, ambient: db.Scope);
         Assert.DoesNotContain(await students.ListByYearAsync(Year, Cycle), row => row.Id == studentId);

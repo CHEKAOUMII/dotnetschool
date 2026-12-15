@@ -85,27 +85,56 @@ public sealed class Wave8RecoveryStaticTests
         Assert.Contains("PENCIL2_TEST_AGE_BIN", lab, StringComparison.Ordinal);
     }
 
-    // CI conscious-exclusion pin: every lab-only name needing age or
-    // PENCIL2_TEST_PG_BIN must be excluded by name in the workflow, so a
-    // rename on either side fails here instead of silently changing CI.
+    // CI conscious-exclusion pin (review #7): the hosted PostgreSQL 19 job
+    // now provisions age + the PostgreSQL 19 client and runs the logical
+    // backup/restore tests (see CiRunsLogicalRecoveryTestsWithProvisionedTools).
+    // Only lab-host cases stay excluded by name in the workflow: the solo
+    // Batch11O06 load measurement, the physical WAL restore that needs the
+    // pwsh lab driver (PENCIL2_WAVE9/10 dirs + a driver-built cluster), and
+    // the Windows-pwsh runbook guard invocations (which run in the Windows
+    // build-test job). Those remain mandatory on a lab host, where their
+    // commit-matched TRX is the operational evidence; a rename on either
+    // side fails here instead of silently changing CI.
     [Theory]
-    [InlineData("AgeRoundTripRestoresNonEmptySchoolDatabaseAndPermanentFilesIntoSeparateEmptyDatabase")]
-    [InlineData("PointInTimeRestoreInvalidatesPreRestoreSessionByAccessGenerationWhileHealthySchoolKeepsWorking")]
-    [InlineData("RestoreMeasurementLargerSyntheticDatasetAgeRoundTripTimingRecordedWithoutAcceptance")]
-    [InlineData("RepresentativeSchoolVolumeAgeRoundTripTimingRecordedWithoutAcceptance")]
-    [InlineData("HttpLoginReadWriteAfterPointInTimeRestoreOfSchoolBWhileSchoolAUnaffected")]
-    [InlineData("O04OneFailingTargetIsIsolatedAndHealthyTargetsStayRecoverable")]
-    // Wave-10 additions: physical WAL restore (lab driver + PG19 binaries)
-    // and the Windows-pwsh runbook guard invocations; mandatory on a lab host.
+    [InlineData("Batch11O06")]
     [InlineData("HttpLoginReadWriteAfterPhysicalWalRestoreOfSchoolBWhileSchoolAUnaffected")]
     [InlineData("DefaultModePerformsNoOperationAndCreatesNothing")]
     [InlineData("MutatingModeWithoutConfirmationIsRefusedBeforeCreatingLab")]
     [InlineData("NonLoopbackHostIsRefusedInLabContext")]
     [InlineData("LabRootOutsideOperationsRootIsRefused")]
-    public void CiExcludesAgeAndPgToolDependentLabsByName(string testName)
+    public void CiExcludesOnlyLabHostRecoveryTestsByName(string testName)
     {
         string workflow = ReadRepoFile(".github/workflows/dotnet.yml");
         Assert.Contains($"FullyQualifiedName!~{testName}", workflow, StringComparison.Ordinal);
+    }
+
+    // Review #7: operational (backup/restore) changes are gated by executable
+    // CI, not by conscious exclusions. The hosted job provisions the tools
+    // and must run the logical recovery tests; verify_required_tests.py pins
+    // the same names in DEFAULT_REQUIRED_TESTS so the TRX gate fails when a
+    // run listed here is missing, skipped or failed.
+    [Fact]
+    public void CiRunsLogicalRecoveryTestsWithProvisionedTools()
+    {
+        string workflow = ReadRepoFile(".github/workflows/dotnet.yml");
+
+        Assert.Contains("postgresql-client-19", workflow, StringComparison.Ordinal);
+        Assert.Contains("PENCIL2_TEST_PG_BIN=", workflow, StringComparison.Ordinal);
+        Assert.Contains("PENCIL2_TEST_AGE_BIN=", workflow, StringComparison.Ordinal);
+        Assert.Contains("age --version", workflow, StringComparison.Ordinal);
+
+        foreach (string requiredName in new[]
+        {
+            "AgeRoundTripRestoresNonEmptySchoolDatabaseAndPermanentFilesIntoSeparateEmptyDatabase",
+            "PointInTimeRestoreInvalidatesPreRestoreSessionByAccessGenerationWhileHealthySchoolKeepsWorking",
+            "RestoreMeasurementLargerSyntheticDatasetAgeRoundTripTimingRecordedWithoutAcceptance",
+            "RepresentativeSchoolVolumeAgeRoundTripTimingRecordedWithoutAcceptance",
+            "HttpLoginReadWriteAfterPointInTimeRestoreOfSchoolBWhileSchoolAUnaffected",
+            "O04OneFailingTargetIsIsolatedAndHealthyTargetsStayRecoverable",
+        })
+        {
+            Assert.DoesNotContain($"FullyQualifiedName!~{requiredName}", workflow, StringComparison.Ordinal);
+        }
     }
 
     private static string ReadRepoFile(string relativePath, [CallerFilePath] string callerFile = "")

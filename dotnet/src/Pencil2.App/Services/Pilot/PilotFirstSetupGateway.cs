@@ -42,7 +42,8 @@ public sealed record FirstSetupPreview(
     Guid TenantId,
     string LoginCode,
     string TenantDisplayName,
-    DateTimeOffset? ExpiresAtUtc);
+    DateTimeOffset? ExpiresAtUtc,
+    Guid? InvitationId = null);
 
 /// <summary>Uniform activation verdicts. <see cref="Rejected"/> covers unknown, expired, revoked, already-consumed-by-another-operation and wrong-school alike.</summary>
 public enum FirstSetupActivationOutcome
@@ -59,7 +60,12 @@ public sealed record FirstSetupActivationResult(
     string? LoginCode);
 
 /// <summary>Credentials the invited <c>directeur</c> chooses during activation. The password is never printed.</summary>
-public sealed record FirstSetupCredentials(string UserName, string Password, string? Email = null, string? FullName = null)
+public sealed record FirstSetupCredentials(
+    string UserName,
+    string Password,
+    string? Email = null,
+    string? FullName = null,
+    string? DocumentSchoolName = null)
 {
     public override string ToString() =>
         $"FirstSetupCredentials(UserName={UserName}, Password=<redacted>, Email={(Email is null ? "<null>" : "<set>")}, FullName={(FullName is null ? "<null>" : "<set>")})";
@@ -444,7 +450,8 @@ public sealed class PilotFirstSetupGateway : IFirstSetupGateway, IDisposable
             wire.TenantId,
             expectedCode,
             wire.SchoolDisplayName.Trim(),
-            wire.ExpiresAtUtc);
+            wire.ExpiresAtUtc,
+            wire.InvitationId == Guid.Empty ? null : wire.InvitationId);
     }
 
     public async Task<FirstSetupActivationResult> ActivateAsync(FirstSetupActivationRequest request, CancellationToken ct = default)
@@ -464,7 +471,8 @@ public sealed class PilotFirstSetupGateway : IFirstSetupGateway, IDisposable
                     request.Credentials.UserName.Trim(),
                     string.IsNullOrWhiteSpace(request.Credentials.FullName) ? null : request.Credentials.FullName.Trim(),
                     string.IsNullOrWhiteSpace(request.Credentials.Email) ? null : request.Credentials.Email.Trim(),
-                    request.Credentials.Password),
+                    request.Credentials.Password,
+                    InvitationConstants.NormalizeOptionalDocumentSchoolName(request.Credentials.DocumentSchoolName)),
                 expectedCode,
                 request.OperationId.Trim(),
                 ct).ConfigureAwait(false);

@@ -14,8 +14,34 @@ namespace Pencil2.Migrator.Schools;
 
 internal sealed partial class SchoolOperator
 {
+    internal const string ProvisionAwaitingActivationAction = "provision-awaiting";
+    internal const string ResumeAwaitingActivationAction = "resume-awaiting";
+
+    private static readonly SchoolProvisioningStep[] RequiredBeforeDirector =
+    [
+        SchoolProvisioningStep.CreateDatabase,
+        SchoolProvisioningStep.ApplySchema,
+        SchoolProvisioningStep.StampIdentity,
+        SchoolProvisioningStep.SeedReferenceData,
+    ];
+
+    internal static Task<string> ExecuteProvisionAwaitingActivationAsync(
+        SchoolManifest request,
+        SchoolEnvironment settings,
+        CancellationToken ct,
+        Action<SchoolProvisioningStep>? checkpoint = null) =>
+        ExecuteAsync(ProvisionAwaitingActivationAction, request, settings, ct, checkpoint);
+
+    internal static Task<string> ExecuteResumeAwaitingActivationAsync(
+        SchoolManifest request,
+        SchoolEnvironment settings,
+        CancellationToken ct,
+        Action<SchoolProvisioningStep>? checkpoint = null) =>
+        ExecuteAsync(ResumeAwaitingActivationAction, request, settings, ct, checkpoint);
+
     private SchoolSetupPlan Plan => new(school.TenantId, school.DatabaseName, Target, school.Name,
-        environment.Storage, Runtime, school.SchoolCode, school.Year, school.Kind, school.Code);
+        environment.Storage, Runtime, school.SchoolCode, school.Year, school.Kind, school.Code,
+        BackupEvidencePath: environment.BackupEvidencePath);
 
     private SchoolDirectorProvisioner Director => new(SchoolConnections.Factory(Target),
         new PasswordHasher(), TimeProvider.System, new SyntheticSchoolDirectorDeliveryChannel());
@@ -23,9 +49,18 @@ internal sealed partial class SchoolOperator
     private async Task<string> RunLockedAsync(string action, NpgsqlConnection gate,
         Action<SchoolProvisioningStep>? checkpoint, CancellationToken ct)
     {
+        bool isProvisionAction = action is "provision" or ProvisionAwaitingActivationAction;
+        bool isResumeAction = action is "resume" or ResumeAwaitingActivationAction;
+        bool leaveAwaitingActivation = action is ProvisionAwaitingActivationAction or ResumeAwaitingActivationAction;
+
+        if (action == ProvisionAwaitingActivationAction)
+        {
+            await EnsureRegistryProvisioningSchemaAsync(gate, ct).ConfigureAwait(false);
+        }
+
         var registry = new SchoolRegistry(environment.Registry);
         byte[] digest = SHA256.HashData(JsonSerializer.SerializeToUtf8Bytes(school));
-        if (action == "provision")
+        if (isProvisionAction)
         {
             await registry.ReserveAsync(new SchoolReserveRequest
             {
@@ -36,7 +71,7 @@ internal sealed partial class SchoolOperator
                 CredentialRef = school.CredentialRef, Actor = school.Actor, Reason = school.Reason,
             }, ct).ConfigureAwait(false);
         }
-        if (action is "provision" or "resume")
+        if (isProvisionAction || isResumeAction)
         {
             await using var binding = gate.CreateCommand();
             binding.CommandText = """
@@ -50,7 +85,7 @@ internal sealed partial class SchoolOperator
             {
                 throw new InvalidOperationException("Original manifest required for resume.");
             }
-            if (action == "provision") { checkpoint?.Invoke(SchoolProvisioningStep.Reserve); }
+            if (isProvisionAction) { checkpoint?.Invoke(SchoolProvisioningStep.Reserve); }
         }
 
         var state = await registry.GetProvisioningStateAsync(school.TenantId, ct).ConfigureAwait(false);
@@ -96,10 +131,17 @@ internal sealed partial class SchoolOperator
         }
         if (action == "verify")
         {
-            await VerifyAsync(ct).ConfigureAwait(false);
+            if (tenant.Status == "AwaitingActivation")
+            {
+                await VerifyWithoutUserAsync(ct).ConfigureAwait(false);
+            }
+            else
+            {
+                await VerifyAsync(ct).ConfigureAwait(false);
+            }
             return tenant.Status;
         }
-        if (action is not ("resume" or "provision") ||
+        if (!(isResumeAction || isProvisionAction) ||
             state.Attempts.Single(a => a.Step == SchoolProvisioningStep.Reserve).OperationId != school.OperationId)
         {
             throw new InvalidOperationException("Original provisioning operation required.");
@@ -109,7 +151,65 @@ internal sealed partial class SchoolOperator
             await VerifyRuntimeAsync(ct).ConfigureAwait(false);
             return tenant.Status;
         }
+        if (leaveAwaitingActivation && tenant.Status == "AwaitingActivation")
+        {
+            await VerifyWithoutUserAsync(ct).ConfigureAwait(false);
+            return tenant.Status;
+        }
         if (tenant.Status != "Provisioning") { throw new InvalidOperationException(); }
+
+        if (leaveAwaitingActivation)
+        {
+            if (state.CompletedSteps.Contains(SchoolProvisioningStep.FirstDirecteur))
+            {
+                throw new InvalidOperationException(
+                    "FirstDirecteur step is already completed; cannot leave tenant AwaitingActivation without a user.");
+            }
+
+            foreach (var step in RequiredBeforeDirector.Except(state.CompletedSteps))
+            {
+                var request = new SchoolStepExecutionRequest
+                {
+                    OperationId = school.OperationId, TenantId = school.TenantId, Step = step,
+                    Actor = school.Actor, Reason = school.Reason,
+                };
+                await registry.BeginStepAsync(request, ct).ConfigureAwait(false);
+                try
+                {
+                    await ExecuteStepAsync(step, ct).ConfigureAwait(false);
+                }
+                catch (Exception ex) when (ex is not OperationCanceledException)
+                {
+                    var error = SchoolRegistryErrors.Sanitize(ex);
+                    await registry.FailStepAsync(new SchoolStepFailureRequest
+                    {
+                        OperationId = school.OperationId, TenantId = school.TenantId, Step = step,
+                        Actor = school.Actor, Reason = school.Reason, ErrorCode = error.ErrorCode, ErrorDetail = error.Detail,
+                    }, ct).ConfigureAwait(false);
+                    throw;
+                }
+                await registry.CompleteStepAsync(request, ct).ConfigureAwait(false);
+                checkpoint?.Invoke(step);
+            }
+
+            await VerifyWithoutUserAsync(ct).ConfigureAwait(false);
+            await using var awaitingPing = new NpgsqlCommand("SELECT 1", gate);
+            await awaitingPing.ExecuteScalarAsync(ct).ConfigureAwait(false);
+            var awaiting = await registry.TransitionToAwaitingActivationAsync(
+                environment.Registry,
+                new SchoolAwaitingActivationRequest
+                {
+                    OperationId = Guid.NewGuid(),
+                    TenantId = school.TenantId,
+                    Actor = school.Actor,
+                    Reason = school.Reason,
+                    SchemaVersion = SchoolReadinessVerifier.CompiledMigrationIds.Order(StringComparer.Ordinal).Last(),
+                    VerifiedAtUtc = DateTimeOffset.UtcNow,
+                    ExpectedRevision = tenant.Revision,
+                },
+                ct).ConfigureAwait(false);
+            return awaiting.Status;
+        }
 
         foreach (var step in SchoolProvisioningSteps.RequiredForActivation.Except(state.CompletedSteps))
         {
@@ -193,6 +293,50 @@ internal sealed partial class SchoolOperator
         if (!report.Passed)
         {
             throw new InvalidOperationException(string.Join(",", report.Checks.Where(c => !c.Passed).Select(c => c.Name)));
+        }
+    }
+
+    private async Task VerifyWithoutUserAsync(CancellationToken ct)
+    {
+        await VerifyRuntimeAsync(ct).ConfigureAwait(false);
+        var report = await new SchoolSetupService().VerifyReadinessStepAsync(Plan, ct).ConfigureAwait(false);
+        string[] blocking = report.Checks
+            .Where(c => !c.Passed && !string.Equals(c.Name, SchoolReadinessCheckNames.FirstDirecteur, StringComparison.Ordinal))
+            .Select(c => c.Name)
+            .ToArray();
+        if (blocking.Length > 0)
+        {
+            throw new InvalidOperationException(string.Join(",", blocking));
+        }
+
+        await using var db = PostgresMigrationContext.Create(Target);
+        if (!await Invitations.SchoolDatabaseEmptinessVerifier.IsDatabaseIdentifiableAndEmptyAsync(
+                db, school.TenantId, school.DatabaseName, ct).ConfigureAwait(false))
+        {
+            throw new InvalidOperationException("School database must remain empty of users and school data in AwaitingActivation.");
+        }
+    }
+
+    private static async Task EnsureRegistryProvisioningSchemaAsync(NpgsqlConnection gate, CancellationToken ct)
+    {
+        await using var bootstrap = gate.CreateCommand();
+        bootstrap.CommandText = "SELECT pg_advisory_lock(134546, 51001)";
+        await bootstrap.ExecuteNonQueryAsync(ct).ConfigureAwait(false);
+        try
+        {
+            bootstrap.CommandText = """
+                SELECT to_regclass('registry.provisioning_steps') IS NOT NULL
+                   AND to_regclass('registry.fleet_progress') IS NOT NULL
+                """;
+            if (await bootstrap.ExecuteScalarAsync(ct).ConfigureAwait(false) is not true)
+            {
+                await SchoolRegistrySchema.MigrateAsync(gate, ct).ConfigureAwait(false);
+            }
+        }
+        finally
+        {
+            bootstrap.CommandText = "SELECT pg_advisory_unlock(134546, 51001)";
+            await bootstrap.ExecuteNonQueryAsync(CancellationToken.None).ConfigureAwait(false);
         }
     }
 

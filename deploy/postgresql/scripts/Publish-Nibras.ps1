@@ -119,9 +119,19 @@ function Invoke-NibrasRemote([string[]]$CommandArguments) {
             $body + [char]10 + 'NIBRAS_PY' + [char]10
         [IO.File]::WriteAllText($scriptFile,$command,$utf8)
         $lines = & $plink -batch -ssh -T -a -P 22 -i $connection.Key -m $scriptFile $connection.Target
-        if ($LASTEXITCODE -ne 0) { throw 'Remote step failed. Check the messages above before retrying.' }
+        $remoteExit = $LASTEXITCODE
         $lines = @($lines)
-        if (!$lines.Count -or $lines[-1] -cnotmatch '^NIBRAS_RESULT ([A-Za-z0-9_.-]+)$') { throw 'Missing server confirmation.' }
+        foreach ($line in $lines) {
+            if ($line -cmatch '^NIBRAS_PENDING ([A-Za-z0-9_]+(?:,[A-Za-z0-9_]+)*)$') {
+                $ids = $Matches[1] -replace ',', ', '
+                if ($CommandArguments[0] -eq 'prepare') {
+                    Write-NibrasStatus "PENDING MIGRATIONS - NO ACTIVATION $ids" ($CommandArguments[1].Split('.')[0])
+                }
+                throw "Pending migrations: $ids. Verify encrypted backup and rehearse restore, then upgrade the schema separately. No activation."
+            }
+        }
+        if ($remoteExit -ne 0) { throw "Remote step '$($CommandArguments[0])' failed (exit $remoteExit). Check the messages above before retrying." }
+        if ($lines.Count -ne 1 -or $lines[0] -cnotmatch '^NIBRAS_RESULT ([A-Za-z0-9_.-]+)$') { throw "Missing or invalid server confirmation for '$($CommandArguments[0])'. Verify release state before retrying." }
         return $Matches[1]
     }
     finally { Remove-Item -LiteralPath $scriptFile -Force }

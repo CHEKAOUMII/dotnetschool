@@ -25,9 +25,98 @@
       <ProgressBar Width="120" Height="8" IsIndeterminate="True" Margin="0,0,8,0" VerticalAlignment="Center" />
       <TextBlock Text="جارٍ تنفيذ العملية…" Style="{StaticResource Ui.Text.Caption}" />
     </StackPanel>
-    <StackPanel x:Name="LoginPanel">
+    <StackPanel x:Name="BoundSchoolBanner"
+                Visibility="{Binding IsBoundSchoolBannerVisible, Converter={StaticResource Ui.BoolToVisibility}, FallbackValue=Collapsed}"
+                Margin="0,0,0,14">
+      <Border BorderBrush="{DynamicResource Pencil.Border}" BorderThickness="1" CornerRadius="6" Padding="10">
+        <DockPanel LastChildFill="True">
+          <Button x:Name="ChangeSchoolButton"
+                  DockPanel.Dock="Left"
+                  Content="{Binding ChangeSchoolButtonLabel, FallbackValue='تغيير المؤسسة'}"
+                  Style="{StaticResource Ui.Button.Secondary.Large}"
+                  Margin="8,0,0,0" VerticalAlignment="Center"
+                  Click="ChangeSchool_Click"
+                  AutomationProperties.Name="تغيير المؤسسة" />
+          <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
+            <Image x:Name="BoundSchoolLogoImage" Width="36" Height="36"
+                   Stretch="Uniform" Visibility="Collapsed" Margin="0,0,10,0" />
+            <StackPanel VerticalAlignment="Center">
+              <TextBlock Text="{Binding BoundBadgeLabel, FallbackValue='المكتب المرتبط'}"
+                         Style="{StaticResource Ui.Text.Caption}"
+                         Foreground="{DynamicResource Pencil.TextMuted}" />
+              <TextBlock Text="{Binding BoundSchoolDisplayName}"
+                         Style="{StaticResource Ui.Text.Label}" TextWrapping="Wrap" />
+              <TextBlock Text="{Binding BoundOfficeLabel}"
+                         Style="{StaticResource Ui.Text.Caption}"
+                         Foreground="{DynamicResource Pencil.TextMuted}" TextWrapping="Wrap" />
+            </StackPanel>
+          </StackPanel>
+        </DockPanel>
+      </Border>
+    </StackPanel>
+    <StackPanel x:Name="BindOfficePanel"
+                Visibility="{Binding IsBindOfficePanelVisible, Converter={StaticResource Ui.BoolToVisibility}, FallbackValue=Collapsed}">
+      <TextBlock Text="{Binding ServerUrlLabel, FallbackValue='عنوان الخادم (HTTPS)'}"
+                 Style="{StaticResource Ui.Text.Label}" Margin="0,0,0,4" />
+      <TextBox x:Name="BindServerUrlBox" Height="{DynamicResource Pencil.ControlHeightLarge}"
+               FlowDirection="LeftToRight" IsReadOnly="{Binding IsServerUrlLocked}"
+               Margin="0,0,0,12" AutomationProperties.Name="عنوان الخادم المركزي" />
+      <TextBlock Text="{Binding SchoolCodeLabel, FallbackValue='رمز المؤسسة'}"
+                 Style="{StaticResource Ui.Text.Label}" Margin="0,0,0,4" />
+      <TextBox x:Name="BindSchoolCodeBox" Height="{DynamicResource Pencil.ControlHeightLarge}"
+               FlowDirection="LeftToRight"
+               Margin="0,0,0,12" AutomationProperties.Name="رمز المؤسسة" />
+      <TextBlock Text="{Binding OfficeLabelLabel, FallbackValue='تسمية المكتب'}"
+                 Style="{StaticResource Ui.Text.Label}" Margin="0,0,0,4" />
+      <TextBox x:Name="BindOfficeLabelBox" Height="{DynamicResource Pencil.ControlHeightLarge}"
+               Margin="0,0,0,4" AutomationProperties.Name="تسمية المكتب" />
+      <TextBlock Text="{Binding OfficeLabelWatermark, FallbackValue='مثال: الحراسة العامة - الشباك 1'}"
+                 Style="{StaticResource Ui.Text.Caption}" Foreground="{DynamicResource Pencil.TextMuted}"
+                 TextWrapping="Wrap" Margin="0,0,0,12" />
+      <StackPanel Orientation="Horizontal" Margin="0,0,0,10">
+        <RadioButton x:Name="BindEnrollmentModeRadio" GroupName="OfficeBindMode"
+                     Content="{Binding ModeEnrollmentLabel, FallbackValue='رمز ربط من المدير'}"
+                     IsChecked="True" Margin="0,0,16,0" />
+        <RadioButton x:Name="BindDirecteurModeRadio" GroupName="OfficeBindMode"
+                     Content="{Binding ModeDirecteurLabel, FallbackValue='أول جهاز (حساب المدير)'}"
+                     IsChecked="{Binding UseDirecteurBinding, Mode=TwoWay}" />
+      </StackPanel>
+      <StackPanel Visibility="{Binding IsEnrollmentBindSelected, Converter={StaticResource Ui.BoolToVisibility}, FallbackValue=Visible}">
+        <TextBlock Text="{Binding EnrollmentTokenLabel, FallbackValue='رمز الربط لمرة واحدة'}"
+                   Style="{StaticResource Ui.Text.Label}" Margin="0,0,0,4" />
+        <PasswordBox x:Name="EnrollmentTokenBox" Height="{DynamicResource Pencil.ControlHeightLarge}"
+                     FlowDirection="LeftToRight"
+                     Margin="0,0,0,16" AutomationProperties.Name="رمز الربط لمرة واحدة" />
+      </StackPanel>
+      <StackPanel Visibility="{Binding UseDirecteurBinding, Converter={StaticResource Ui.BoolToVisibility}, FallbackValue=Collapsed}">
+        <TextBlock Text="{Binding DirecteurUserLabel, FallbackValue='اسم مستخدم المدير'}"
+                   Style="{StaticResource Ui.Text.Label}" Margin="0,0,0,4" />
+        <TextBox x:Name="BindDirecteurUserBox" Height="{DynamicResource Pencil.ControlHeightLarge}"
+                 Margin="0,0,0,12" AutomationProperties.Name="اسم مستخدم المدير" />
+        <TextBlock Text="{Binding DirecteurPasswordLabel, FallbackValue='كلمة مرور المدير'}"
+                   Style="{StaticResource Ui.Text.Label}" Margin="0,0,0,4" />
+        <PasswordBox x:Name="BindDirecteurPasswordBox" Height="{DynamicResource Pencil.ControlHeightLarge}"
+                     Margin="0,0,0,16" AutomationProperties.Name="كلمة مرور المدير" />
+      </StackPanel>
+      <StackPanel Orientation="Horizontal">
+        <Button x:Name="BindOfficeButton"
+                Content="{Binding BindButtonLabel, FallbackValue='ربط المكتب'}"
+                IsDefault="{Binding IsBindOfficePanelVisible, FallbackValue=False}"
+                Style="{StaticResource Ui.Button.Primary.Large}"
+                Margin="0,0,8,0" Click="BindOffice_Click" />
+        <Button Content="{Binding NewSchoolLinkLabel, FallbackValue='تفعيل مؤسسة جديدة…'}"
+                Style="{StaticResource Ui.Button.Secondary.Large}"
+                Margin="0,0,8,0" Click="FirstSetup_Click"
+                Visibility="{Binding IsFirstSetupVisible, Converter={StaticResource Ui.BoolToVisibility}, FallbackValue=Collapsed}"
+                AutomationProperties.Name="تفعيل مؤسسة جديدة" />
+        <Button Content="خروج" IsCancel="True"
+                Style="{StaticResource Ui.Button.Secondary.Large}" />
+      </StackPanel>
+    </StackPanel>
+    <StackPanel x:Name="LoginPanel"
+                Visibility="{Binding IsLoginPanelVisible, Converter={StaticResource Ui.BoolToVisibility}, FallbackValue=Visible}">
       <StackPanel x:Name="ServerUrlPanel"
-                  Visibility="{Binding IsPilotMode, Converter={StaticResource Ui.BoolToVisibility}, FallbackValue=Collapsed}">
+                  Visibility="{Binding IsLoginServerUrlVisible, Converter={StaticResource Ui.BoolToVisibility}, FallbackValue=Collapsed}">
         <TextBlock Text="{Binding ServerUrlLabel, FallbackValue='عنوان الخادم (HTTPS)'}"
                    Style="{StaticResource Ui.Text.Label}" Margin="0,0,0,4" />
         <TextBox x:Name="ServerUrlBox" Height="{DynamicResource Pencil.ControlHeightLarge}"
@@ -51,21 +140,23 @@
       <PasswordBox x:Name="PasswordBox" Height="{DynamicResource Pencil.ControlHeightLarge}"
                    Margin="0,0,0,12" AutomationProperties.Name="كلمة المرور" />
       <CheckBox x:Name="RememberCheck" Content="تذكرني" Margin="0,0,0,16"
-                AutomationProperties.Name="تذكّرني (حفظ اسم المستخدم ورمز المؤسسة وعنوان الخادم، دون كلمة المرور أبداً)" />
+                AutomationProperties.Name="تذكّرني (حفظ اسم المستخدم وعنوان الخادم، دون كلمة المرور أبداً)" />
       <StackPanel Orientation="Horizontal">
-        <Button x:Name="LoginButton" Content="دخول" IsDefault="True"
+        <Button x:Name="LoginButton" Content="دخول"
+                IsDefault="{Binding IsLoginPanelVisible, FallbackValue=True}"
                 Style="{StaticResource Ui.Button.Primary.Large}"
                 Margin="0,0,8,0" Click="Login_Click" />
         <Button Content="{Binding FirstSetupOpenLabel, FallbackValue='تفعيل مؤسسة جديدة'}"
                 Style="{StaticResource Ui.Button.Secondary.Large}"
                 Margin="0,0,8,0" Click="FirstSetup_Click"
-                Visibility="{Binding IsFirstSetupVisible, Converter={StaticResource Ui.BoolToVisibility}, FallbackValue=Collapsed}"
+                Visibility="{Binding IsLegacyFirstSetupVisible, Converter={StaticResource Ui.BoolToVisibility}, FallbackValue=Collapsed}"
                 AutomationProperties.Name="تفعيل مؤسسة جديدة" />
         <Button Content="خروج" IsCancel="True"
                 Style="{StaticResource Ui.Button.Secondary.Large}" />
       </StackPanel>
     </StackPanel>
-    <StackPanel x:Name="ChangePanel" Visibility="Collapsed">
+    <StackPanel x:Name="ChangePanel"
+                Visibility="{Binding IsChangePasswordPanelVisible, Converter={StaticResource Ui.BoolToVisibility}, FallbackValue=Collapsed}">
       <TextBlock x:Name="ChangeSchoolText" Text="{Binding PasswordChangeSchoolLabel}"
                  Style="{StaticResource Ui.Text.Caption}" FlowDirection="LeftToRight"
                  Foreground="{DynamicResource Pencil.TextMuted}" Margin="0,0,0,8" />
@@ -81,7 +172,8 @@
       <PasswordBox x:Name="ConfirmPasswordBox" Height="{DynamicResource Pencil.ControlHeightLarge}"
                    Margin="0,0,0,16" AutomationProperties.Name="تأكيد كلمة المرور الجديدة" />
       <StackPanel Orientation="Horizontal">
-        <Button x:Name="ChangePasswordButton" Content="تغيير كلمة المرور" IsDefault="True"
+        <Button x:Name="ChangePasswordButton" Content="تغيير كلمة المرور"
+                IsDefault="{Binding IsChangePasswordPanelVisible, FallbackValue=False}"
                 Style="{StaticResource Ui.Button.Primary.Large}"
                 Margin="0,0,8,0" Click="ChangePassword_Click" />
         <Button Content="خروج" IsCancel="True"

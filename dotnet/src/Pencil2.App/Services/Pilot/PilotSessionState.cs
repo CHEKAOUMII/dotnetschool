@@ -1,5 +1,6 @@
 using System.Net;
 using System.Net.Http;
+using Pencil2.App.Startup;
 using Pencil2.Application.Auth;
 using Pencil2.Contracts;
 using Pencil2.Contracts.Client;
@@ -20,8 +21,12 @@ public sealed class PilotSessionState : IDisposable
     private readonly SessionContext _sessionContext;
     private readonly Func<Uri, IPencil2PilotClient> _clientFactory;
     private readonly TimeProvider _timeProvider;
+    private readonly IOfficeDeviceBindingStore? _officeBindingStore;
     private readonly List<HttpClient> _ownedHttpClients = [];
     private readonly Lock _sync = new();
+    // The shared client's event carries only a version. Keep the originating
+    // scope across awaits, even when the next login completes without HTTP.
+    private readonly AsyncLocal<RequestScope?> _requestScope = new();
 
     private IPencil2PilotClient? _client;
     private Uri? _serverBaseUri;
@@ -46,12 +51,14 @@ public sealed class PilotSessionState : IDisposable
         ServerPilotOptions options,
         SessionContext sessionContext,
         Func<Uri, IPencil2PilotClient>? clientFactory = null,
-        TimeProvider? timeProvider = null)
+        TimeProvider? timeProvider = null,
+        IOfficeDeviceBindingStore? officeBindingStore = null)
     {
         _options = options ?? throw new ArgumentNullException(nameof(options));
         _sessionContext = sessionContext ?? throw new ArgumentNullException(nameof(sessionContext));
         _clientFactory = clientFactory ?? CreateDefaultClient;
         _timeProvider = timeProvider ?? TimeProvider.System;
+        _officeBindingStore = officeBindingStore;
 
         // A persisted/configured address outside the authorized origins is dropped here,
         // before it can be used for any credential, session, or network probe.
@@ -67,6 +74,8 @@ public sealed class PilotSessionState : IDisposable
     }
 
     internal string? DraftDirectory { get; init; }
+
+    internal IOfficeDeviceBindingStore? OfficeBindingStore => _officeBindingStore;
 
     public bool IsPilotMode => _options.Enabled;
 
@@ -143,6 +152,8 @@ public sealed class PilotSessionState : IDisposable
 
     public event Action? SessionExpired;
 
+    public event Action? OfficeBindingInvalidated;
+
     public event Action<long>? ConfigVersionChanged;
 
     public event Action? StateChanged;
@@ -191,7 +202,7 @@ public sealed class PilotSessionState : IDisposable
         {
             try
             {
-                await client.RevokeSessionAsync(ended.Token, ended.SchoolCode, ct).ConfigureAwait(false);
+                await client.RevokeSessionAsync(ended.Token, ended.SchoolCode, ended.OfficeBinding, ct).ConfigureAwait(false);
             }
             catch (Pencil2ApiException ex) when (ex.StatusCode == HttpStatusCode.Unauthorized)
             {
@@ -206,7 +217,7 @@ public sealed class PilotSessionState : IDisposable
         return true;
     }
 
-    private sealed record EndedSession(IPencil2PilotClient Client, string Token, string? SchoolCode);
+    private sealed record EndedSession(IPencil2PilotClient Client, string Token, string? SchoolCode, string? OfficeBinding);
 
     private EndedSession? EndIdleSession()
     {
@@ -218,7 +229,7 @@ public sealed class PilotSessionState : IDisposable
                 return null;
             }
 
-            ended = new EndedSession(_client, token, _client.SchoolCode);
+            ended = new EndedSession(_client, token, _client.SchoolCode, _client.OfficeBinding);
             ClearLocalSessionLocked();
         }
 
@@ -248,17 +259,27 @@ public sealed class PilotSessionState : IDisposable
         }
     }
 
-    public async Task<LoginResponse> LoginAsync(
+    public Task<LoginResponse> LoginAsync(
         Uri serverUri,
         string userName,
         string password,
         string? schoolCode = null,
+        CancellationToken ct = default)
+        => LoginAsync(serverUri, userName, password, schoolCode, officeBinding: null, ct);
+
+    public async Task<LoginResponse> LoginAsync(
+        Uri serverUri,
+        string userName,
+        string password,
+        string? schoolCode,
+        string? officeBinding,
         CancellationToken ct = default)
     {
         ArgumentNullException.ThrowIfNull(serverUri);
         ArgumentException.ThrowIfNullOrWhiteSpace(userName);
         ArgumentException.ThrowIfNullOrWhiteSpace(password);
         string? normalizedSchoolCode = NormalizeSchoolCode(schoolCode);
+        string? normalizedOfficeBinding = string.IsNullOrWhiteSpace(officeBinding) ? null : officeBinding.Trim();
 
         // H4: reject an unauthorized origin before creating a client or sending credentials.
         if (!_options.IsAuthorizedServerUri(serverUri)
@@ -281,14 +302,15 @@ public sealed class PilotSessionState : IDisposable
             epoch = _sessionEpoch;
             client = GetOrCreateClient(serverUri);
             client.SchoolCode = normalizedSchoolCode;
-            LoginRequest request = new(userName.Trim(), password);
+            client.OfficeBinding = normalizedOfficeBinding;
+            Pencil2.Contracts.LoginRequest request = new(userName.Trim(), password);
             pending = client is Pencil2HttpPilotClient http
                 ? http.RequestLoginAsync(request, ct)
                 : client.LoginAsync(request, ct);
         }
 
         LoginResponse response = await pending.ConfigureAwait(false);
-        return ApplyLoginResponse(serverUri, client, response, normalizedSchoolCode, epoch);
+        return ApplyLoginResponse(serverUri, client, response, normalizedSchoolCode, normalizedOfficeBinding, epoch);
     }
 
     /// <summary>
@@ -298,6 +320,13 @@ public sealed class PilotSessionState : IDisposable
     /// session, and signing in again would mint a duplicate.
     /// </summary>
     public LoginResponse CompleteLoginAsync(Uri serverUri, LoginResponse response, string? schoolCode = null)
+        => CompleteLoginAsync(serverUri, response, schoolCode, officeBinding: null);
+
+    public LoginResponse CompleteLoginAsync(
+        Uri serverUri,
+        LoginResponse response,
+        string? schoolCode,
+        string? officeBinding)
     {
         ArgumentNullException.ThrowIfNull(serverUri);
         ArgumentNullException.ThrowIfNull(response);
@@ -315,25 +344,32 @@ public sealed class PilotSessionState : IDisposable
         IPencil2PilotClient client;
         long epoch;
         string? normalizedSchoolCode;
+        string? normalizedOfficeBinding;
         lock (_sync)
         {
             client = GetOrCreateClient(authorizedUri);
             normalizedSchoolCode = string.IsNullOrWhiteSpace(schoolCode)
                 ? client.SchoolCode
                 : NormalizeSchoolCode(schoolCode);
+            normalizedOfficeBinding = string.IsNullOrWhiteSpace(officeBinding)
+                ? client.OfficeBinding
+                : officeBinding.Trim();
             ClearLocalSessionLocked();
             epoch = _sessionEpoch;
             client.SchoolCode = normalizedSchoolCode;
+            client.OfficeBinding = normalizedOfficeBinding;
         }
 
-        return ApplyLoginResponse(authorizedUri, client, response, normalizedSchoolCode, epoch);
+        return ApplyLoginResponse(authorizedUri, client, response, normalizedSchoolCode, normalizedOfficeBinding, epoch);
     }
 
     private LoginResponse ApplyLoginResponse(
         Uri serverUri,
         IPencil2PilotClient client,
         LoginResponse response,
-        string? expectedSchoolCode, long epoch)
+        string? expectedSchoolCode,
+        string? expectedOfficeBinding,
+        long epoch)
     {
         lock (_sync)
         {
@@ -341,13 +377,18 @@ public sealed class PilotSessionState : IDisposable
             {
                 throw new BusinessRuleException("تغيرت جلسة الدخول.", "STALE_LOGIN");
             }
-            EstablishSession(serverUri, client, response, expectedSchoolCode);
+            EstablishSession(serverUri, client, response, expectedSchoolCode, expectedOfficeBinding);
         }
         StateChanged?.Invoke();
         return response;
     }
 
-    private void EstablishSession(Uri serverUri, IPencil2PilotClient client, LoginResponse response, string? expectedSchoolCode)
+    private void EstablishSession(
+        Uri serverUri,
+        IPencil2PilotClient client,
+        LoginResponse response,
+        string? expectedSchoolCode,
+        string? expectedOfficeBinding)
     {
         // Tenant routing (opt-in): the returned school identity must match the
         // code the user entered. A missing or different identity fails closed
@@ -358,6 +399,7 @@ public sealed class PilotSessionState : IDisposable
         {
             client.SessionToken = null;
             client.SchoolCode = null;
+            client.OfficeBinding = null;
             client.SetDestination(null, null);
             throw new Pencil2ApiException(
                 HttpStatusCode.Forbidden,
@@ -392,6 +434,7 @@ public sealed class PilotSessionState : IDisposable
             resolvedRole);
 
         client.SessionToken = response.SessionToken;
+        client.OfficeBinding = expectedOfficeBinding;
         _serverBaseUri = serverUri;
         _sessionInfo = response.Session;
         _currentSchool = response.Session.School;
@@ -476,6 +519,7 @@ public sealed class PilotSessionState : IDisposable
         string? CycleCode,
         string? SchoolYear,
         string? SchoolCode,
+        string? OfficeBinding,
         long Epoch);
 
     internal bool IsCurrentDraftScope(RequestScope scope, long? userId)
@@ -489,6 +533,7 @@ public sealed class PilotSessionState : IDisposable
                 && scope.Client.SessionToken == scope.Token && scope.Client.ActiveCycleCode == scope.CycleCode
                 && scope.Client.SelectedSchoolYear == scope.SchoolYear
                 && string.Equals(scope.SchoolCode, scope.Client.SchoolCode, StringComparison.Ordinal)
+                && string.Equals(scope.OfficeBinding, scope.Client.OfficeBinding, StringComparison.Ordinal)
                 && string.Equals(scope.SchoolCode, _currentSchool?.LoginCode, StringComparison.Ordinal);
         }
     }
@@ -498,7 +543,7 @@ public sealed class PilotSessionState : IDisposable
         lock (_sync)
         {
             IPencil2PilotClient client = RequireClient();
-            return new RequestScope(client, client.SessionToken, client.ActiveCycleCode, client.SelectedSchoolYear, client.SchoolCode, _sessionEpoch);
+            return new RequestScope(client, client.SessionToken, client.ActiveCycleCode, client.SelectedSchoolYear, client.SchoolCode, client.OfficeBinding, _sessionEpoch);
         }
     }
 
@@ -516,6 +561,7 @@ public sealed class PilotSessionState : IDisposable
             lock (_sync)
             {
                 RequireCurrentScope(scope);
+                _requestScope.Value = scope;
                 pending = operation(scope.Client, ct);
             }
 
@@ -529,7 +575,7 @@ public sealed class PilotSessionState : IDisposable
         }
         catch (Pencil2ApiException apiEx) when (IsSessionInvalidation(apiEx))
         {
-            HandleUnauthorizedSession(scope);
+            HandleUnauthorizedSession(scope, IsOfficeBindingInvalidation(apiEx));
             throw;
         }
     }
@@ -548,14 +594,18 @@ public sealed class PilotSessionState : IDisposable
     {
         // T15: a response arriving after a school switch (or sign-out) is stale and
         // must be discarded instead of updating the new school's screen.
-        if (scope.Epoch != _sessionEpoch || !ReferenceEquals(_client, scope.Client) || scope.Client.SessionToken != scope.Token
-            || scope.Client.ActiveCycleCode != scope.CycleCode || scope.Client.SelectedSchoolYear != scope.SchoolYear
-            || !string.Equals(scope.Client.SchoolCode, scope.SchoolCode, StringComparison.Ordinal))
+        if (!IsCurrentScopeLocked(scope))
         {
             throw new BusinessRuleException("تغيرت الجلسة أو الوجهة الدراسية؛ أعد تحميل البيانات.",
                 AcademicWriteGuardErrorCodes.NonCurrentYear);
         }
     }
+
+    private bool IsCurrentScopeLocked(RequestScope scope) =>
+        scope.Epoch == _sessionEpoch && ReferenceEquals(_client, scope.Client) && scope.Client.SessionToken == scope.Token
+        && scope.Client.ActiveCycleCode == scope.CycleCode && scope.Client.SelectedSchoolYear == scope.SchoolYear
+        && string.Equals(scope.Client.SchoolCode, scope.SchoolCode, StringComparison.Ordinal)
+        && string.Equals(scope.Client.OfficeBinding, scope.OfficeBinding, StringComparison.Ordinal);
 
     public async Task RefreshBootstrapAsync(CancellationToken ct = default)
     {
@@ -571,7 +621,7 @@ public sealed class PilotSessionState : IDisposable
             _bootstrap = bootstrap;
         }
 
-        UpdateConfigVersion(bootstrap.ConfigVersion);
+        ObserveConfigVersion(scope, bootstrap.ConfigVersion);
         StateChanged?.Invoke();
     }
 
@@ -629,7 +679,7 @@ public sealed class PilotSessionState : IDisposable
             _sessionContext.SignIn(updatedUser);
         }
 
-        UpdateConfigVersion(me.ConfigVersion);
+        ObserveConfigVersion(scope, me.ConfigVersion);
         StateChanged?.Invoke();
     }
 
@@ -709,6 +759,7 @@ public sealed class PilotSessionState : IDisposable
         {
             _client.SessionToken = null;
             _client.SchoolCode = null;
+            _client.OfficeBinding = null;
             _client.SetDestination(null, null);
         }
 
@@ -762,9 +813,9 @@ public sealed class PilotSessionState : IDisposable
 
     private void OnClientConfigVersionChanged(long version)
     {
-        if (UpdateConfigVersion(version))
+        if (_requestScope.Value is { } scope)
         {
-            ConfigVersionChanged?.Invoke(version);
+            ObserveConfigVersion(scope, version);
         }
     }
 
@@ -785,17 +836,31 @@ public sealed class PilotSessionState : IDisposable
         }
     }
 
-    private void HandleUnauthorizedSession(RequestScope scope)
+    private void HandleUnauthorizedSession(RequestScope scope, bool clearOfficeBinding = false)
     {
         lock (_sync)
         {
             if (scope.Epoch != _sessionEpoch || !ReferenceEquals(_client, scope.Client) || scope.Client.SessionToken != scope.Token
-                || scope.Client.SchoolCode != scope.SchoolCode)
+                || scope.Client.SchoolCode != scope.SchoolCode
+                || !string.Equals(scope.Client.OfficeBinding, scope.OfficeBinding, StringComparison.Ordinal))
             {
                 return;
             }
 
             ClearLocalSessionLocked();
+        }
+        if (clearOfficeBinding)
+        {
+            try
+            {
+                _officeBindingStore?.Clear();
+            }
+            catch (Exception ex)
+            {
+                Log.Warning(ex, "Clearing revoked office binding failed");
+            }
+
+            OfficeBindingInvalidated?.Invoke();
         }
         StateChanged?.Invoke();
         RaiseSessionExpiredOnce();
@@ -807,14 +872,58 @@ public sealed class PilotSessionState : IDisposable
         || (apiEx.StatusCode == HttpStatusCode.Unauthorized
         && (string.Equals(apiEx.ErrorCode, "UNAUTHENTICATED", StringComparison.OrdinalIgnoreCase)
             || string.Equals(apiEx.ErrorCode, "ACCOUNT_DISABLED", StringComparison.OrdinalIgnoreCase)
-            || string.Equals(apiEx.ErrorCode, AuthorizationErrorCodes.AuthRequired, StringComparison.OrdinalIgnoreCase)));
+            || string.Equals(apiEx.ErrorCode, AuthorizationErrorCodes.AuthRequired, StringComparison.OrdinalIgnoreCase)
+            || IsOfficeBindingInvalidation(apiEx)));
+
+    private static bool IsOfficeBindingInvalidation(Pencil2ApiException apiEx) =>
+        apiEx.StatusCode == HttpStatusCode.Unauthorized
+        && (string.Equals(apiEx.ErrorCode, OfficeBindingErrorCodes.OfficeBindingRevoked, StringComparison.OrdinalIgnoreCase)
+            || string.Equals(apiEx.ErrorCode, OfficeBindingErrorCodes.OfficeBindingInvalid, StringComparison.OrdinalIgnoreCase)
+            || string.Equals(apiEx.ErrorCode, OfficeBindingErrorCodes.OfficeBindingRequired, StringComparison.OrdinalIgnoreCase));
+
+    /// <summary>
+    /// Records a newer <c>X-Config-Version</c> observed under
+    /// <paramref name="scope"/>. The version is only applied (and the event only
+    /// raised) while the scope is still the active session: a late response from a
+    /// previous school/session cannot mutate the new school's counter or suppress
+    /// its next valid version. Returns whether the counter advanced.
+    /// </summary>
+    internal bool ObserveConfigVersion(RequestScope scope, long version)
+    {
+        ArgumentNullException.ThrowIfNull(scope);
+        bool advanced;
+        lock (_sync)
+        {
+            if (_disposed || !IsCurrentScopeLocked(scope))
+            {
+                return false;
+            }
+
+            advanced = UpdateConfigVersion(version);
+        }
+
+        if (advanced)
+        {
+            ConfigVersionChanged?.Invoke(version);
+        }
+
+        return advanced;
+    }
 
     /// <summary>
     /// Records a newer <c>X-Config-Version</c> observed by a facade client that does not
-    /// share <see cref="IPencil2PilotClient"/>.
+    /// share <see cref="IPencil2PilotClient"/>. Callers must only invoke this for the
+    /// currently active session (prefer the scoped overload, which revalidates the
+    /// originating request scope); without an authenticated session the observation
+    /// is dropped.
     /// </summary>
     public void ObserveConfigVersion(long version)
     {
+        if (!IsAuthenticated)
+        {
+            return;
+        }
+
         if (UpdateConfigVersion(version))
         {
             ConfigVersionChanged?.Invoke(version);
@@ -835,7 +944,7 @@ public sealed class PilotSessionState : IDisposable
                 return;
             }
             scope = new RequestScope(client, sessionToken, client.ActiveCycleCode,
-                client.SelectedSchoolYear, client.SchoolCode, _sessionEpoch);
+                client.SelectedSchoolYear, client.SchoolCode, client.OfficeBinding, _sessionEpoch);
         }
 
         HandleUnauthorizedSession(scope);

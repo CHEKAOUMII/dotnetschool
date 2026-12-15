@@ -112,8 +112,10 @@ public sealed class PilotMassarRosterPreviewClient : IPilotMassarRosterPreviewCl
 
     private async Task<TResponse> SendAsync<TResponse>(HttpRequestMessage request, CancellationToken ct)
     {
+        ConfigVersionRequestIdentity identity = ConfigVersionTracker.CaptureRequestIdentity(request);
+        _configVersions.RegisterRequest(identity);
         using HttpResponseMessage response = await _httpClient.SendAsync(request, ct).ConfigureAwait(false);
-        ObserveConfigVersion(response);
+        ObserveConfigVersion(response, identity);
 
         if (!response.IsSuccessStatusCode)
         {
@@ -137,8 +139,8 @@ public sealed class PilotMassarRosterPreviewClient : IPilotMassarRosterPreviewCl
             operationId: null,
             scope.SchoolCode);
 
-    private void ObserveConfigVersion(HttpResponseMessage response) =>
-        _configVersions.Observe(response, version => ConfigVersionChanged?.Invoke(version));
+    private void ObserveConfigVersion(HttpResponseMessage response, ConfigVersionRequestIdentity identity) =>
+        _configVersions.Observe(response, identity, version => ConfigVersionChanged?.Invoke(version));
 
     private sealed class UploadContent(Stream source) : HttpContent
     {

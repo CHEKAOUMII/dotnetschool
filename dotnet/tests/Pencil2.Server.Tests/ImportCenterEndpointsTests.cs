@@ -37,6 +37,8 @@ using Pencil2.Server.Security;
 using Pencil2.Server.Settings;
 using Xunit;
 
+using Pencil2.Server.Tenancy.Resources;
+
 namespace Pencil2.Server.Tests;
 
 [Collection("MassarRosterPreviewWorkspace")]
@@ -1253,6 +1255,57 @@ public sealed class ImportCenterEndpointsTests : IAsyncLifetime
         using MemoryStream stream = new();
         workbook.SaveAs(stream);
         return stream.ToArray();
+    }
+
+    [Fact]
+    public async Task BuildSchoolNameSuggestionAndValidationEnforceRoleConsistencyAndOfficialCode()
+    {
+        // Pure server-side unit checks inside Pencil2.Server.Tests covering suggestion
+        // gating, official code verification, and manual/adopt/keep rules.
+        TenantImportDestinationDecision allowedWithMatch = new(
+            TenantImportDestinationStatus.Allowed,
+            "12345X",
+            "ثانوية الفتح",
+            "12345X",
+            string.Empty,
+            "ok")
+        {
+            HasMatchingOfficialCode = true,
+            ConsistentFileSchoolName = "ثانوية الفتح",
+            FileSchoolNameSource = "بيانات الورقة",
+        };
+        SchoolIdentity unsetIdentity = SchoolIdentity.Defaults with { SchoolCode = "12345X", SchoolName = string.Empty };
+
+        ActorContext directeur = new(1, CycleCodes.Collegial, new HashSet<string> { Roles.Directeur }, "directeur");
+        ActorContext censeur = new(2, CycleCodes.Collegial, new HashSet<string> { Roles.Censeur }, "censeur");
+        ActorContext surveillant = new(3, CycleCodes.Collegial, new HashSet<string> { Roles.Surveillant }, "surveillant");
+
+        SchoolNameSuggestionDto? forDirecteur = ServerImportCenterService.BuildSchoolNameSuggestion(
+            allowedWithMatch, unsetIdentity, directeur);
+        Assert.NotNull(forDirecteur);
+        Assert.Equal(string.Empty, forDirecteur!.CurrentSchoolName);
+        Assert.Equal("ثانوية الفتح", forDirecteur.ExtractedSchoolName);
+        Assert.True(forDirecteur.CanApply);
+
+        Assert.Null(ServerImportCenterService.BuildSchoolNameSuggestion(allowedWithMatch, unsetIdentity, censeur));
+        Assert.Null(ServerImportCenterService.BuildSchoolNameSuggestion(allowedWithMatch, unsetIdentity, surveillant));
+
+        // Same established non-provisional name must not prompt again.
+        SchoolIdentity settledIdentity = unsetIdentity with { SchoolName = "ثانوية الفتح", IsSchoolNameProvisional = false };
+        Assert.Null(ServerImportCenterService.BuildSchoolNameSuggestion(allowedWithMatch, settledIdentity, directeur));
+
+        // Provisional name still offers formalization when extracted matches or differs.
+        SchoolIdentity provisionalIdentity = unsetIdentity with { SchoolName = "ثانوية الفتح", IsSchoolNameProvisional = true };
+        Assert.NotNull(ServerImportCenterService.BuildSchoolNameSuggestion(allowedWithMatch, provisionalIdentity, directeur));
+
+        // Missing official code must never build a school name suggestion.
+        TenantImportDestinationDecision missingCodeDecision = allowedWithMatch with
+        {
+            HasMatchingOfficialCode = false,
+            Status = TenantImportDestinationStatus.ConfirmationRequired,
+        };
+        Assert.Null(ServerImportCenterService.BuildSchoolNameSuggestion(missingCodeDecision, unsetIdentity, directeur));
+        await Task.CompletedTask;
     }
 
     private static void DeleteFileIfExists(string path)

@@ -255,8 +255,10 @@ public sealed class StudentProfileFullHttpClient
         where TResponse : class
     {
         using HttpRequestMessage request = CreateRequest(HttpMethod.Get, relativePath, scope, operationId: null);
+        ConfigVersionRequestIdentity identity = ConfigVersionTracker.CaptureRequestIdentity(request);
+        _configVersions.RegisterRequest(identity);
         using HttpResponseMessage response = await _httpClient.SendAsync(request, ct).ConfigureAwait(false);
-        ObserveConfigVersion(response);
+        ObserveConfigVersion(response, identity);
         if (response.StatusCode == HttpStatusCode.NotFound)
         {
             return null;
@@ -272,8 +274,10 @@ public sealed class StudentProfileFullHttpClient
 
     private async Task<TResponse> SendAsync<TResponse>(HttpRequestMessage request, CancellationToken ct)
     {
+        ConfigVersionRequestIdentity identity = ConfigVersionTracker.CaptureRequestIdentity(request);
+        _configVersions.RegisterRequest(identity);
         using HttpResponseMessage response = await _httpClient.SendAsync(request, ct).ConfigureAwait(false);
-        ObserveConfigVersion(response);
+        ObserveConfigVersion(response, identity);
         if (!response.IsSuccessStatusCode)
         {
             throw await Pencil2ClientHttp.CreateApiExceptionAsync(response, ct).ConfigureAwait(false);
@@ -300,6 +304,6 @@ public sealed class StudentProfileFullHttpClient
             scope.SchoolCode);
     }
 
-    private void ObserveConfigVersion(HttpResponseMessage response) =>
-        _configVersions.Observe(response, configVersionChanged: null);
+    private void ObserveConfigVersion(HttpResponseMessage response, ConfigVersionRequestIdentity identity) =>
+        _configVersions.Observe(response, identity, configVersionChanged: null);
 }

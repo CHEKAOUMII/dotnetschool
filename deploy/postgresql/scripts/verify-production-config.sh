@@ -69,4 +69,19 @@ if [[ ! "${RESTORE_ROW_MINIMUMS:-}" =~ ^${row_floor}(,${row_floor})*$ ]]; then
     exit 1
 fi
 
+# Single-school deploy does not require the multi-school overlay. When the
+# operator opts in, check references and client-version compatibility without
+# contacting a registry, database, or host, and without printing secret values.
+case "${MULTISCHOOL_ENABLED:-false}" in
+    true)
+        python3 "${SCRIPT_DIR}/verify-multischool-release-config.py" "${ENV_FILE}"
+        ;;
+    false)
+        ;;
+    *)
+        echo "ERROR: MULTISCHOOL_ENABLED must be true or false." >&2
+        exit 1
+        ;;
+esac
+
 echo "PASS: production configuration meets local preflight requirements."

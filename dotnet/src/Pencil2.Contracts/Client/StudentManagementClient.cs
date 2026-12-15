@@ -453,8 +453,10 @@ public sealed class StudentManagementClient : IStudentManagementClient
         CancellationToken ct)
     {
         using HttpRequestMessage request = CreateRequest(HttpMethod.Get, relativePath, scope, operationId: null);
+        ConfigVersionRequestIdentity identity = ConfigVersionTracker.CaptureRequestIdentity(request);
+        _configVersions.RegisterRequest(identity);
         using HttpResponseMessage response = await _httpClient.SendAsync(request, ct).ConfigureAwait(false);
-        return await ReadResponseAsync<TResponse>(response, ct).ConfigureAwait(false);
+        return await ReadResponseAsync<TResponse>(response, identity, ct).ConfigureAwait(false);
     }
 
     private async Task<TResponse> SendPostAsync<TRequest, TResponse>(
@@ -466,13 +468,18 @@ public sealed class StudentManagementClient : IStudentManagementClient
     {
         using HttpRequestMessage request = CreateRequest(HttpMethod.Post, relativePath, scope, operationId);
         request.Content = JsonContent.Create(payload, options: Pencil2ClientHttp.JsonOptions);
+        ConfigVersionRequestIdentity identity = ConfigVersionTracker.CaptureRequestIdentity(request);
+        _configVersions.RegisterRequest(identity);
         using HttpResponseMessage response = await _httpClient.SendAsync(request, ct).ConfigureAwait(false);
-        return await ReadResponseAsync<TResponse>(response, ct).ConfigureAwait(false);
+        return await ReadResponseAsync<TResponse>(response, identity, ct).ConfigureAwait(false);
     }
 
-    private async Task<TResponse> ReadResponseAsync<TResponse>(HttpResponseMessage response, CancellationToken ct)
+    private async Task<TResponse> ReadResponseAsync<TResponse>(
+        HttpResponseMessage response,
+        ConfigVersionRequestIdentity identity,
+        CancellationToken ct)
     {
-        ObserveConfigVersion(response);
+        ObserveConfigVersion(response, identity);
         if (!response.IsSuccessStatusCode)
         {
             throw await Pencil2ClientHttp.CreateApiExceptionAsync(response, EnrichApiError, ct).ConfigureAwait(false);
@@ -496,8 +503,8 @@ public sealed class StudentManagementClient : IStudentManagementClient
             operationId,
             scope.SchoolCode);
 
-    private void ObserveConfigVersion(HttpResponseMessage response) =>
-        _configVersions.Observe(response, configVersionChanged: null);
+    private void ObserveConfigVersion(HttpResponseMessage response, ConfigVersionRequestIdentity identity) =>
+        _configVersions.Observe(response, identity, configVersionChanged: null);
 
     private static void EnrichApiError(Pencil2ApiException apiException, string rawBody)
     {

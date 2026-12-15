@@ -35,6 +35,9 @@ public sealed record SchoolIdentitySaveCommand
     public required int LogoScale { get; init; }
     public required string SealBase64 { get; init; }
     public required int SealScale { get; init; }
+
+    /// <summary>True when the descriptive document school name is saved as temporary/provisional.</summary>
+    public bool IsSchoolNameProvisional { get; init; }
 }
 
 public interface ISchoolIdentityService
@@ -48,16 +51,62 @@ public interface ISchoolIdentityService
         CancellationToken ct = default);
 }
 
+/// <summary>
+/// Supplies the official school code registered outside the editable school
+/// identity (the central tenant registry in multi-school hosting). Returns
+/// <c>null</c> when no code is registered, in which case identity saves keep
+/// their ordinary single-school behaviour. Hosts provide this only where a
+/// registry exists; the desktop and single-school compositions pass none.
+/// </summary>
+public interface IRegisteredSchoolCodeProvider
+{
+    Task<string?> GetRegisteredSchoolCodeAsync(CancellationToken ct = default);
+}
+
+/// <summary>
+/// Optional lock state a server-backed identity service can expose so the
+/// settings UI can render the official school code read-only. Services that do
+/// not implement it (single-school, local store) leave the field editable.
+/// </summary>
+public interface ISchoolIdentitySchoolCodeLock
+{
+    bool IsSchoolCodeReadOnly { get; }
+    string? RegisteredSchoolCode { get; }
+}
+
+/// <summary>
+/// Optional server-backed metadata separating the administrative label and
+/// provisional-name state from the optional document name and official code.
+/// </summary>
+public interface ISchoolIdentityMetadata
+{
+    string? AdministrativeName { get; }
+    bool IsSchoolNameProvisional { get; }
+}
+
 public sealed class SchoolIdentityService : ISchoolIdentityService
 {
+    /// <summary>Stable refusal code when a generic identity save tries to change or clear a registered official school code.</summary>
+    public const string RegisteredSchoolCodeErrorCode = "SCHOOL_CODE_REGISTERED";
+
     private readonly ISchoolIdentityStore _store;
     private readonly IActorProvider _actor;
     private readonly ISchoolIdentityImageNormalizer _normalizer;
+    private readonly IRegisteredSchoolCodeProvider? _registeredSchoolCodeProvider;
 
     public SchoolIdentityService(
         ISchoolIdentityStore store,
         IActorProvider actor,
         ISchoolIdentityImageNormalizer normalizer)
+        : this(store, actor, normalizer, registeredSchoolCodeProvider: null)
+    {
+    }
+
+    public SchoolIdentityService(
+        ISchoolIdentityStore store,
+        IActorProvider actor,
+        ISchoolIdentityImageNormalizer normalizer,
+        IRegisteredSchoolCodeProvider? registeredSchoolCodeProvider)
     {
         ArgumentNullException.ThrowIfNull(store);
         ArgumentNullException.ThrowIfNull(actor);
@@ -65,6 +114,20 @@ public sealed class SchoolIdentityService : ISchoolIdentityService
         _store = store;
         _actor = actor;
         _normalizer = normalizer;
+        _registeredSchoolCodeProvider = registeredSchoolCodeProvider;
+    }
+
+    /// <summary>
+    /// Registry-style school-code equality: surrounding whitespace is ignored
+    /// and Latin letters compare case-insensitively, matching how the central
+    /// registry stores <c>school_code_normalized</c> (trimmed, upper-case).
+    /// Blank never equals a non-blank registered code.
+    /// </summary>
+    public static bool SchoolCodesMatch(string? left, string? right)
+    {
+        string normalizedLeft = left?.Trim() ?? string.Empty;
+        string normalizedRight = right?.Trim() ?? string.Empty;
+        return string.Equals(normalizedLeft, normalizedRight, StringComparison.OrdinalIgnoreCase);
     }
 
     public Task<SchoolIdentity> GetAsync(CancellationToken ct = default) =>
@@ -87,17 +150,39 @@ public sealed class SchoolIdentityService : ISchoolIdentityService
         AccessPolicy.Require(_actor.Current, Capability.SchoolSettingsWrite);
 
         SchoolIdentity current = await _store.GetAsync(ct).ConfigureAwait(false);
+
+        // Tenant mode: a registered official school code is owned by the
+        // central registry, not by this editable identity row. The generic
+        // save may update every other field, but changing or clearing the
+        // code is refused before anything is persisted; corrections go
+        // through the registry review, never through settings. Without a
+        // provider (single-school hosting) the code stays freely editable.
+        string? registeredSchoolCode = _registeredSchoolCodeProvider is null
+            ? null
+            : NullIfBlank(await _registeredSchoolCodeProvider.GetRegisteredSchoolCodeAsync(ct).ConfigureAwait(false));
+        if (registeredSchoolCode is not null && !SchoolCodesMatch(command.SchoolCode, registeredSchoolCode))
+        {
+            throw new ApplicationValidationException(
+                "رمز المؤسسة الرسمي مسجّل في سجل المنصة ولا يمكن تغييره أو حذفه من إعدادات الهوية. أي تصحيح للرمز يمر عبر مراجعة سجل المنصة.",
+                RegisteredSchoolCodeErrorCode);
+        }
+
         string ministryLogo = NormalizeOrValidateImage(command.MinistryLogoBase64, current.MinistryLogoBase64);
         string institutionLogo = NormalizeOrValidateImage(command.LogoBase64, current.LogoBase64);
         string seal = NormalizeOrValidateImage(command.SealBase64, current.SealBase64);
+        string normalizedSchoolName = SchoolIdentity.NormalizeDocumentSchoolName(command.SchoolName);
         SchoolIdentity updated = current with
         {
             Country = command.Country ?? string.Empty,
             Ministry = command.Ministry ?? string.Empty,
             Academy = command.Academy ?? string.Empty,
             Directorate = command.Directorate ?? string.Empty,
-            SchoolName = command.SchoolName ?? string.Empty,
-            SchoolCode = command.SchoolCode ?? string.Empty,
+            SchoolName = normalizedSchoolName,
+            IsSchoolNameProvisional = normalizedSchoolName.Length > 0 && command.IsSchoolNameProvisional,
+            // Persist the canonical registered spelling so formatting drift
+            // (case or surrounding whitespace) cannot split the identity
+            // code from the registry value.
+            SchoolCode = registeredSchoolCode ?? command.SchoolCode ?? string.Empty,
             DirectorName = command.DirectorName ?? string.Empty,
             DirectorTitle = command.DirectorTitle ?? string.Empty,
             City = command.City ?? string.Empty,
@@ -113,6 +198,12 @@ public sealed class SchoolIdentityService : ISchoolIdentityService
 
         await _store.SaveAsync(updated, ct).ConfigureAwait(false);
         return updated;
+    }
+
+    private static string? NullIfBlank(string? value)
+    {
+        string? trimmed = value?.Trim();
+        return string.IsNullOrEmpty(trimmed) ? null : trimmed;
     }
 
     private string NormalizeOrValidateImage(string? base64OrDataUri, string storedImage)

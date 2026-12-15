@@ -1,0 +1,94 @@
+﻿<?xml version="1.0" encoding="utf-8"?>
+<TestRun id="c3247bd8-13bc-4dfd-a4e1-9bc907fe977b" name="cheka@LEGION052025 2026-12-15 09:03:38" runUser="LEGION052025\cheka" xmlns="http://microsoft.com/schemas/VisualStudio/TeamTest/2010">
+  <Times creation="2026-12-15T09:03:38.6281312+00:00" queuing="2026-12-15T09:03:38.6281317+00:00" start="2026-12-15T09:03:36.2301111+00:00" finish="2026-12-15T09:04:26.9102406+00:00" />
+  <TestSettings name="default" id="55ff3c56-f51b-4e3b-9de7-93860b8c07ee">
+    <Deployment runDeploymentRoot="cheka_LEGION052025_2026-12-15_09_03_38" />
+  </TestSettings>
+  <Results>
+    <UnitTestResult executionId="94dc4478-1011-4c2f-8521-fe75855f8cca" testId="f95c7993-88c4-8080-3f20-55b82e68be91" testName="Pencil2.Migrator.Tests.SchoolProductionProvisionTests.ProtectedDeliveryWritesTheTokenOnceAndKeepsItOutOfTheReceipt" computerName="LEGION052025" duration="00:00:00.1112396" startTime="2026-12-15T09:03:37.5730571+00:00" endTime="2026-12-15T09:03:37.6954958+00:00" testType="13cdc9d9-ddb5-4fa4-a97d-d965ccfc6d4b" outcome="Passed" testListId="8c84fa94-04c1-424b-9868-57a2d4851a1d" relativeResultsDirectory="94dc4478-1011-4c2f-8521-fe75855f8cca" />
+    <UnitTestResult executionId="ff9ea9bf-b198-48cb-b666-ac11a2cac8fa" testId="b5190420-3e1e-273f-0efa-077a004ee81a" testName="Pencil2.Migrator.Tests.SchoolProductionProvisionTests.ProductionNewSchoolCommandsAreRealSubcommandsAndRefuseSyntheticMode(action: &quot;reissue&quot;)" computerName="LEGION052025" duration="00:00:00.0242602" startTime="2026-12-15T09:03:37.7534081+00:00" endTime="2026-12-15T09:03:37.7782032+00:00" testType="13cdc9d9-ddb5-4fa4-a97d-d965ccfc6d4b" outcome="Passed" testListId="8c84fa94-04c1-424b-9868-57a2d4851a1d" relativeResultsDirectory="ff9ea9bf-b198-48cb-b666-ac11a2cac8fa" />
+    <UnitTestResult executionId="c654e4b6-78ec-443b-95ab-070f55123416" testId="5aab4050-9631-fb9f-1f98-c17056ea5d92" testName="Pencil2.Migrator.Tests.SchoolProductionAdoptionTests.ProductionPathRefusesNonAdoptionActionsExplicitly(forbiddenAction: &quot;provision&quot;)" computerName="LEGION052025" duration="00:00:00.0073142" startTime="2026-12-15T09:04:26.7812919+00:00" endTime="2026-12-15T09:04:26.7873992+00:00" testType="13cdc9d9-ddb5-4fa4-a97d-d965ccfc6d4b" outcome="Passed" testListId="8c84fa94-04c1-424b-9868-57a2d4851a1d" relativeResultsDirectory="c654e4b6-78ec-443b-95ab-070f55123416" />
+    <UnitTestResult executionId="6c017b60-07ab-40b6-9a1e-9b91b9bb8300" testId="6bc20eeb-3f0e-5b69-cbbe-d0728fb62ce1" testName="Pencil2.Migrator.Tests.SchoolProductionProvisionTests.ProductionNewSchoolCommandsAreRealSubcommandsAndRefuseSyntheticMode(action: &quot;invite&quot;)" computerName="LEGION052025" duration="00:00:00.0219284" startTime="2026-12-15T09:03:37.7996578+00:00" endTime="2026-12-15T09:03:37.8219562+00:00" testType="13cdc9d9-ddb5-4fa4-a97d-d965ccfc6d4b" outcome="Passed" testListId="8c84fa94-04c1-424b-9868-57a2d4851a1d" relativeResultsDirectory="6c017b60-07ab-40b6-9a1e-9b91b9bb8300" />
+    <UnitTestResult executionId="0cb4e26d-1917-4d4d-9a7c-95f195f8ce23" testId="52b45d46-b06b-48ed-2a25-f73803404577" testName="Pencil2.Migrator.Tests.SchoolProductionProvisionTests.ProductionNewSchoolCommandsAreRealSubcommandsAndRefuseSyntheticMode(action: &quot;provision-awaiting&quot;)" computerName="LEGION052025" duration="00:00:00.0207567" startTime="2026-12-15T09:03:37.7784127+00:00" endTime="2026-12-15T09:03:37.7994215+00:00" testType="13cdc9d9-ddb5-4fa4-a97d-d965ccfc6d4b" outcome="Passed" testListId="8c84fa94-04c1-424b-9868-57a2d4851a1d" relativeResultsDirectory="0cb4e26d-1917-4d4d-9a7c-95f195f8ce23" />
+    <UnitTestResult executionId="3f03dd28-cc9d-42bb-9386-ee757b85e778" testId="aeda4550-9d4f-934f-3a2d-b90bd14cae25" testName="Pencil2.Migrator.Tests.SchoolProductionProvisionTests.ProductionNewSchoolCommandsAreRealSubcommandsAndRefuseSyntheticMode(action: &quot;resume-awaiting&quot;)" computerName="LEGION052025" duration="00:00:00.0509644" startTime="2026-12-15T09:03:37.7113750+00:00" endTime="2026-12-15T09:03:37.7519814+00:00" testType="13cdc9d9-ddb5-4fa4-a97d-d965ccfc6d4b" outcome="Passed" testListId="8c84fa94-04c1-424b-9868-57a2d4851a1d" relativeResultsDirectory="3f03dd28-cc9d-42bb-9386-ee757b85e778" />
+    <UnitTestResult executionId="2a36b583-ba03-4fc9-901a-a05961ec5f7f" testId="bc5fa0d9-c957-0d4d-b771-a285fde80cce" testName="Pencil2.Migrator.Tests.SchoolProductionAdoptionTests.ProductionPathRefusesNonAdoptionActionsExplicitly(forbiddenAction: &quot;plan&quot;)" computerName="LEGION052025" duration="00:00:00.0046095" startTime="2026-12-15T09:04:26.7926380+00:00" endTime="2026-12-15T09:04:26.7976464+00:00" testType="13cdc9d9-ddb5-4fa4-a97d-d965ccfc6d4b" outcome="Passed" testListId="8c84fa94-04c1-424b-9868-57a2d4851a1d" relativeResultsDirectory="2a36b583-ba03-4fc9-901a-a05961ec5f7f" />
+    <UnitTestResult executionId="18078146-6897-4a99-b11e-7721d9a02fc7" testId="5643171b-ae4f-8eab-7115-5bbac2852c7d" testName="Pencil2.Migrator.Tests.SchoolProductionProvisionTests.ProvisionAwaitingResumeAndInvitationLeaveTheSchoolEmpty" computerName="LEGION052025" duration="00:00:42.7996276" startTime="2026-12-15T09:03:43.9693456+00:00" endTime="2026-12-15T09:04:26.7765547+00:00" testType="13cdc9d9-ddb5-4fa4-a97d-d965ccfc6d4b" outcome="Passed" testListId="8c84fa94-04c1-424b-9868-57a2d4851a1d" relativeResultsDirectory="18078146-6897-4a99-b11e-7721d9a02fc7" />
+    <UnitTestResult executionId="8313466c-85a8-43cc-9263-54769c0f58b1" testId="2a7d071c-3a85-4400-c197-6ade51d7b527" testName="Pencil2.Migrator.Tests.SchoolProductionProvisionTests.ProvisionAwaitingRefusesAnExistingPopulatedDatabase" computerName="LEGION052025" duration="00:00:06.1390808" startTime="2026-12-15T09:03:37.8275522+00:00" endTime="2026-12-15T09:03:43.9681360+00:00" testType="13cdc9d9-ddb5-4fa4-a97d-d965ccfc6d4b" outcome="Passed" testListId="8c84fa94-04c1-424b-9868-57a2d4851a1d" relativeResultsDirectory="8313466c-85a8-43cc-9263-54769c0f58b1" />
+    <UnitTestResult executionId="5eeadb58-7c54-40b2-bdae-9765f3ad98b6" testId="842d99fc-9589-527a-bbee-c25f50bd8f63" testName="Pencil2.Migrator.Tests.SchoolProductionProvisionTests.ProvisionManifestRejectsDirectorSecretsAndExistingSchoolDrafts" computerName="LEGION052025" duration="00:00:00.0036101" startTime="2026-12-15T09:03:37.8235240+00:00" endTime="2026-12-15T09:03:37.8272400+00:00" testType="13cdc9d9-ddb5-4fa4-a97d-d965ccfc6d4b" outcome="Passed" testListId="8c84fa94-04c1-424b-9868-57a2d4851a1d" relativeResultsDirectory="5eeadb58-7c54-40b2-bdae-9765f3ad98b6" />
+    <UnitTestResult executionId="9e0e9908-35cb-4907-b666-83edf1c17608" testId="611ceef3-6593-0ed7-7634-56759bd785b5" testName="Pencil2.Migrator.Tests.SchoolProductionAdoptionTests.ProductionPathRefusesNonAdoptionActionsExplicitly(forbiddenAction: &quot;fleet-plan&quot;)" computerName="LEGION052025" duration="00:00:00.0044221" startTime="2026-12-15T09:04:26.7876540+00:00" endTime="2026-12-15T09:04:26.7923425+00:00" testType="13cdc9d9-ddb5-4fa4-a97d-d965ccfc6d4b" outcome="Passed" testListId="8c84fa94-04c1-424b-9868-57a2d4851a1d" relativeResultsDirectory="9e0e9908-35cb-4907-b666-83edf1c17608" />
+  </Results>
+  <TestDefinitions>
+    <UnitTest name="Pencil2.Migrator.Tests.SchoolProductionProvisionTests.ProvisionAwaitingResumeAndInvitationLeaveTheSchoolEmpty" storage="d:\projects\dotnetschool\dotnet\tests\pencil2.migrator.tests\bin\debug\net10.0\pencil2.migrator.tests.dll" id="5643171b-ae4f-8eab-7115-5bbac2852c7d">
+      <Execution id="18078146-6897-4a99-b11e-7721d9a02fc7" />
+      <TestMethod codeBase="D:\Projects\dotnetschool\dotnet\tests\Pencil2.Migrator.Tests\bin\Debug\net10.0\Pencil2.Migrator.Tests.dll" adapterTypeName="executor://xunit/VsTestRunner3/netcore/" className="Pencil2.Migrator.Tests.SchoolProductionProvisionTests" name="ProvisionAwaitingResumeAndInvitationLeaveTheSchoolEmpty" />
+    </UnitTest>
+    <UnitTest name="Pencil2.Migrator.Tests.SchoolProductionProvisionTests.ProductionNewSchoolCommandsAreRealSubcommandsAndRefuseSyntheticMode(action: &quot;reissue&quot;)" storage="d:\projects\dotnetschool\dotnet\tests\pencil2.migrator.tests\bin\debug\net10.0\pencil2.migrator.tests.dll" id="b5190420-3e1e-273f-0efa-077a004ee81a">
+      <Execution id="ff9ea9bf-b198-48cb-b666-ac11a2cac8fa" />
+      <TestMethod codeBase="D:\Projects\dotnetschool\dotnet\tests\Pencil2.Migrator.Tests\bin\Debug\net10.0\Pencil2.Migrator.Tests.dll" adapterTypeName="executor://xunit/VsTestRunner3/netcore/" className="Pencil2.Migrator.Tests.SchoolProductionProvisionTests" name="ProductionNewSchoolCommandsAreRealSubcommandsAndRefuseSyntheticMode" />
+    </UnitTest>
+    <UnitTest name="Pencil2.Migrator.Tests.SchoolProductionAdoptionTests.ProductionPathRefusesNonAdoptionActionsExplicitly(forbiddenAction: &quot;fleet-plan&quot;)" storage="d:\projects\dotnetschool\dotnet\tests\pencil2.migrator.tests\bin\debug\net10.0\pencil2.migrator.tests.dll" id="611ceef3-6593-0ed7-7634-56759bd785b5">
+      <Execution id="9e0e9908-35cb-4907-b666-83edf1c17608" />
+      <TestMethod codeBase="D:\Projects\dotnetschool\dotnet\tests\Pencil2.Migrator.Tests\bin\Debug\net10.0\Pencil2.Migrator.Tests.dll" adapterTypeName="executor://xunit/VsTestRunner3/netcore/" className="Pencil2.Migrator.Tests.SchoolProductionAdoptionTests" name="ProductionPathRefusesNonAdoptionActionsExplicitly" />
+    </UnitTest>
+    <UnitTest name="Pencil2.Migrator.Tests.SchoolProductionProvisionTests.ProtectedDeliveryWritesTheTokenOnceAndKeepsItOutOfTheReceipt" storage="d:\projects\dotnetschool\dotnet\tests\pencil2.migrator.tests\bin\debug\net10.0\pencil2.migrator.tests.dll" id="f95c7993-88c4-8080-3f20-55b82e68be91">
+      <Execution id="94dc4478-1011-4c2f-8521-fe75855f8cca" />
+      <TestMethod codeBase="D:\Projects\dotnetschool\dotnet\tests\Pencil2.Migrator.Tests\bin\Debug\net10.0\Pencil2.Migrator.Tests.dll" adapterTypeName="executor://xunit/VsTestRunner3/netcore/" className="Pencil2.Migrator.Tests.SchoolProductionProvisionTests" name="ProtectedDeliveryWritesTheTokenOnceAndKeepsItOutOfTheReceipt" />
+    </UnitTest>
+    <UnitTest name="Pencil2.Migrator.Tests.SchoolProductionAdoptionTests.ProductionPathRefusesNonAdoptionActionsExplicitly(forbiddenAction: &quot;plan&quot;)" storage="d:\projects\dotnetschool\dotnet\tests\pencil2.migrator.tests\bin\debug\net10.0\pencil2.migrator.tests.dll" id="bc5fa0d9-c957-0d4d-b771-a285fde80cce">
+      <Execution id="2a36b583-ba03-4fc9-901a-a05961ec5f7f" />
+      <TestMethod codeBase="D:\Projects\dotnetschool\dotnet\tests\Pencil2.Migrator.Tests\bin\Debug\net10.0\Pencil2.Migrator.Tests.dll" adapterTypeName="executor://xunit/VsTestRunner3/netcore/" className="Pencil2.Migrator.Tests.SchoolProductionAdoptionTests" name="ProductionPathRefusesNonAdoptionActionsExplicitly" />
+    </UnitTest>
+    <UnitTest name="Pencil2.Migrator.Tests.SchoolProductionProvisionTests.ProductionNewSchoolCommandsAreRealSubcommandsAndRefuseSyntheticMode(action: &quot;invite&quot;)" storage="d:\projects\dotnetschool\dotnet\tests\pencil2.migrator.tests\bin\debug\net10.0\pencil2.migrator.tests.dll" id="6bc20eeb-3f0e-5b69-cbbe-d0728fb62ce1">
+      <Execution id="6c017b60-07ab-40b6-9a1e-9b91b9bb8300" />
+      <TestMethod codeBase="D:\Projects\dotnetschool\dotnet\tests\Pencil2.Migrator.Tests\bin\Debug\net10.0\Pencil2.Migrator.Tests.dll" adapterTypeName="executor://xunit/VsTestRunner3/netcore/" className="Pencil2.Migrator.Tests.SchoolProductionProvisionTests" name="ProductionNewSchoolCommandsAreRealSubcommandsAndRefuseSyntheticMode" />
+    </UnitTest>
+    <UnitTest name="Pencil2.Migrator.Tests.SchoolProductionProvisionTests.ProductionNewSchoolCommandsAreRealSubcommandsAndRefuseSyntheticMode(action: &quot;resume-awaiting&quot;)" storage="d:\projects\dotnetschool\dotnet\tests\pencil2.migrator.tests\bin\debug\net10.0\pencil2.migrator.tests.dll" id="aeda4550-9d4f-934f-3a2d-b90bd14cae25">
+      <Execution id="3f03dd28-cc9d-42bb-9386-ee757b85e778" />
+      <TestMethod codeBase="D:\Projects\dotnetschool\dotnet\tests\Pencil2.Migrator.Tests\bin\Debug\net10.0\Pencil2.Migrator.Tests.dll" adapterTypeName="executor://xunit/VsTestRunner3/netcore/" className="Pencil2.Migrator.Tests.SchoolProductionProvisionTests" name="ProductionNewSchoolCommandsAreRealSubcommandsAndRefuseSyntheticMode" />
+    </UnitTest>
+    <UnitTest name="Pencil2.Migrator.Tests.SchoolProductionProvisionTests.ProductionNewSchoolCommandsAreRealSubcommandsAndRefuseSyntheticMode(action: &quot;provision-awaiting&quot;)" storage="d:\projects\dotnetschool\dotnet\tests\pencil2.migrator.tests\bin\debug\net10.0\pencil2.migrator.tests.dll" id="52b45d46-b06b-48ed-2a25-f73803404577">
+      <Execution id="0cb4e26d-1917-4d4d-9a7c-95f195f8ce23" />
+      <TestMethod codeBase="D:\Projects\dotnetschool\dotnet\tests\Pencil2.Migrator.Tests\bin\Debug\net10.0\Pencil2.Migrator.Tests.dll" adapterTypeName="executor://xunit/VsTestRunner3/netcore/" className="Pencil2.Migrator.Tests.SchoolProductionProvisionTests" name="ProductionNewSchoolCommandsAreRealSubcommandsAndRefuseSyntheticMode" />
+    </UnitTest>
+    <UnitTest name="Pencil2.Migrator.Tests.SchoolProductionAdoptionTests.ProductionPathRefusesNonAdoptionActionsExplicitly(forbiddenAction: &quot;provision&quot;)" storage="d:\projects\dotnetschool\dotnet\tests\pencil2.migrator.tests\bin\debug\net10.0\pencil2.migrator.tests.dll" id="5aab4050-9631-fb9f-1f98-c17056ea5d92">
+      <Execution id="c654e4b6-78ec-443b-95ab-070f55123416" />
+      <TestMethod codeBase="D:\Projects\dotnetschool\dotnet\tests\Pencil2.Migrator.Tests\bin\Debug\net10.0\Pencil2.Migrator.Tests.dll" adapterTypeName="executor://xunit/VsTestRunner3/netcore/" className="Pencil2.Migrator.Tests.SchoolProductionAdoptionTests" name="ProductionPathRefusesNonAdoptionActionsExplicitly" />
+    </UnitTest>
+    <UnitTest name="Pencil2.Migrator.Tests.SchoolProductionProvisionTests.ProvisionAwaitingRefusesAnExistingPopulatedDatabase" storage="d:\projects\dotnetschool\dotnet\tests\pencil2.migrator.tests\bin\debug\net10.0\pencil2.migrator.tests.dll" id="2a7d071c-3a85-4400-c197-6ade51d7b527">
+      <Execution id="8313466c-85a8-43cc-9263-54769c0f58b1" />
+      <TestMethod codeBase="D:\Projects\dotnetschool\dotnet\tests\Pencil2.Migrator.Tests\bin\Debug\net10.0\Pencil2.Migrator.Tests.dll" adapterTypeName="executor://xunit/VsTestRunner3/netcore/" className="Pencil2.Migrator.Tests.SchoolProductionProvisionTests" name="ProvisionAwaitingRefusesAnExistingPopulatedDatabase" />
+    </UnitTest>
+    <UnitTest name="Pencil2.Migrator.Tests.SchoolProductionProvisionTests.ProvisionManifestRejectsDirectorSecretsAndExistingSchoolDrafts" storage="d:\projects\dotnetschool\dotnet\tests\pencil2.migrator.tests\bin\debug\net10.0\pencil2.migrator.tests.dll" id="842d99fc-9589-527a-bbee-c25f50bd8f63">
+      <Execution id="5eeadb58-7c54-40b2-bdae-9765f3ad98b6" />
+      <TestMethod codeBase="D:\Projects\dotnetschool\dotnet\tests\Pencil2.Migrator.Tests\bin\Debug\net10.0\Pencil2.Migrator.Tests.dll" adapterTypeName="executor://xunit/VsTestRunner3/netcore/" className="Pencil2.Migrator.Tests.SchoolProductionProvisionTests" name="ProvisionManifestRejectsDirectorSecretsAndExistingSchoolDrafts" />
+    </UnitTest>
+  </TestDefinitions>
+  <TestEntries>
+    <TestEntry testId="f95c7993-88c4-8080-3f20-55b82e68be91" executionId="94dc4478-1011-4c2f-8521-fe75855f8cca" testListId="8c84fa94-04c1-424b-9868-57a2d4851a1d" />
+    <TestEntry testId="b5190420-3e1e-273f-0efa-077a004ee81a" executionId="ff9ea9bf-b198-48cb-b666-ac11a2cac8fa" testListId="8c84fa94-04c1-424b-9868-57a2d4851a1d" />
+    <TestEntry testId="5aab4050-9631-fb9f-1f98-c17056ea5d92" executionId="c654e4b6-78ec-443b-95ab-070f55123416" testListId="8c84fa94-04c1-424b-9868-57a2d4851a1d" />
+    <TestEntry testId="6bc20eeb-3f0e-5b69-cbbe-d0728fb62ce1" executionId="6c017b60-07ab-40b6-9a1e-9b91b9bb8300" testListId="8c84fa94-04c1-424b-9868-57a2d4851a1d" />
+    <TestEntry testId="52b45d46-b06b-48ed-2a25-f73803404577" executionId="0cb4e26d-1917-4d4d-9a7c-95f195f8ce23" testListId="8c84fa94-04c1-424b-9868-57a2d4851a1d" />
+    <TestEntry testId="aeda4550-9d4f-934f-3a2d-b90bd14cae25" executionId="3f03dd28-cc9d-42bb-9386-ee757b85e778" testListId="8c84fa94-04c1-424b-9868-57a2d4851a1d" />
+    <TestEntry testId="bc5fa0d9-c957-0d4d-b771-a285fde80cce" executionId="2a36b583-ba03-4fc9-901a-a05961ec5f7f" testListId="8c84fa94-04c1-424b-9868-57a2d4851a1d" />
+    <TestEntry testId="5643171b-ae4f-8eab-7115-5bbac2852c7d" executionId="18078146-6897-4a99-b11e-7721d9a02fc7" testListId="8c84fa94-04c1-424b-9868-57a2d4851a1d" />
+    <TestEntry testId="2a7d071c-3a85-4400-c197-6ade51d7b527" executionId="8313466c-85a8-43cc-9263-54769c0f58b1" testListId="8c84fa94-04c1-424b-9868-57a2d4851a1d" />
+    <TestEntry testId="842d99fc-9589-527a-bbee-c25f50bd8f63" executionId="5eeadb58-7c54-40b2-bdae-9765f3ad98b6" testListId="8c84fa94-04c1-424b-9868-57a2d4851a1d" />
+    <TestEntry testId="611ceef3-6593-0ed7-7634-56759bd785b5" executionId="9e0e9908-35cb-4907-b666-83edf1c17608" testListId="8c84fa94-04c1-424b-9868-57a2d4851a1d" />
+  </TestEntries>
+  <TestLists>
+    <TestList name="Results Not in a List" id="8c84fa94-04c1-424b-9868-57a2d4851a1d" />
+    <TestList name="All Loaded Results" id="19431567-8539-422a-85d7-44ee4e166bda" />
+  </TestLists>
+  <ResultSummary outcome="Completed">
+    <Counters total="11" executed="11" passed="11" failed="0" error="0" timeout="0" aborted="0" inconclusive="0" passedButRunAborted="0" notRunnable="0" notExecuted="0" disconnected="0" warning="0" completed="0" inProgress="0" pending="0" />
+    <Output>
+      <StdOut>[xUnit.net 00:00:00.00] xUnit.net VSTest Adapter v4.0.0+05679a7ab5 (64-bit .NET 10.0.16)&#xD;
+[xUnit.net 00:00:00.19]   Discovering: Pencil2.Migrator.Tests&#xD;
+[xUnit.net 00:00:00.34]   Discovered:  Pencil2.Migrator.Tests&#xD;
+[xUnit.net 00:00:00.39]   Starting:    Pencil2.Migrator.Tests&#xD;
+[xUnit.net 00:00:49.66]   Finished:    Pencil2.Migrator.Tests&#xD;
+</StdOut>
+    </Output>
+  </ResultSummary>
+</TestRun>

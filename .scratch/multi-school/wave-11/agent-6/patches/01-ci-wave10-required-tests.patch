@@ -1,0 +1,37 @@
+# PROPOSED PATCH — DO NOT APPLY NOW (wave-11 agent-6 draft)
+# Target: .github/scripts/verify_required_tests.py  (DEFAULT_REQUIRED_TESTS)
+# Purpose: pin Wave-10 readiness + candidate-composition acceptance tests in the
+#   TRX mandatory gate (spec 2.3), same pattern as the existing Wave-8 entries.
+# Notes for the coordinator:
+#   * The workflow filter in .github/workflows/dotnet.yml already EXECUTES all
+#     Pencil2.Server.Tests.MultiSchool tests except named lab exclusions, so
+#     these names already run; this patch only adds the anti-deletion pin.
+#   * SEQUENCING: Wave10ReadinessRegressionTests.InviteActivate... currently
+#     FAILS on the cross-tenant session contract (gap G-1: server answers 503,
+#     test expects 401). Pinning it makes the gate honestly RED until G-1 is
+#     decided and fixed. Apply this patch together with (or after) the G-1 fix,
+#     or accept a temporarily red gate on purpose. Do not weaken the test to
+#     make it green.
+#   * Method names verified against the live tree on 2026-12-14 by reading
+#     Wave10ReadinessRegressionTests.cs / Wave10CandidateCompositionTests.cs.
+#     Re-verify names at merge time (wave-10 is still running).
+--- a/.github/scripts/verify_required_tests.py
++++ b/.github/scripts/verify_required_tests.py
+@@ DEFAULT_REQUIRED_TESTS (append after the Wave-8 migrator entries, before closing paren)
+     "Pencil2.Migrator.Tests.Wave8InvitationContractTests.StoreEmbeddedSchemaMatchesMigrationContract",
++    # Wave-10 readiness regression + candidate composition (synthetic; wave-11 draft).
++    # WARNING: pin the first entry only with/after the G-1 contract fix (see header).
++    f"{SCHOOL}.Wave10ReadinessRegressionTests.InviteActivateFirstSetupLoginAndUserAdminCycleKeepsTwoSchoolsIsolated",
++    f"{SCHOOL}.Wave10ReadinessRegressionTests.ExpiredSubscriptionRealWriteDeniedWithCodeAndEmptyReadBackActiveSchoolSucceeds",
++    f"{SCHOOL}.Wave10ReadinessRegressionTests.OperationalSuspensionThenReactivationKillsOldSessionAndAdmitsFreshLoginOnly",
++    f"{SCHOOL}.Wave10ReadinessRegressionTests.DefaultsDisabledAbsentKeysChangeNoBehaviourExpiredSchoolWritesFully",
++    f"{SCHOOL}.Wave10DefaultOffPolicyTests.FeatureOptionsDefaultToDisabled",
++    f"{SCHOOL}.Wave10DefaultOffPolicyTests.ShippedConfigFilesKeepFeaturesOffAndDesktopInServerPilotMode",
++    f"{SCHOOL}.Wave10CandidateCompositionTests.OptionsDefaultDisabledAndKeyAbsentOrFalseNeverEnables",
++    f"{SCHOOL}.Wave10CandidateCompositionTests.BuildWhenDisabledRegistersNothingAndReturnsNull",
++    f"{SCHOOL}.Wave10CandidateCompositionTests.ValidatorRejectsFallbackSelectionAndInlineSecretsWithoutEchoingValues",
++    f"{SCHOOL}.Wave10CandidateCompositionTests.EmptyRegistryBootsHealthyAndFailsClosedWithZeroSchoolConnections",
++    f"{SCHOOL}.Wave10CandidateCompositionTests.VersionAndSchoolCodeGatesRejectBeforeAnySchoolConnection",
++    f"{SCHOOL}.Wave10CandidateCompositionTests.SuspensionBumpsGenerationKillsOldSessions401AndOtherSchoolContinues",
++    f"{SCHOOL}.Wave10CandidateCompositionTests.PlatformReadyWhileOneSchoolBrokenHealthySchoolKeepsServing",
+ )

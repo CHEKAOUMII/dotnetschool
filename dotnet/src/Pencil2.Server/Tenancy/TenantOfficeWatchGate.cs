@@ -118,12 +118,11 @@ public sealed class OfficeWatchGate
 
         TenantDestination destination;
         TenantOfficeWatchPin pin;
-        string normalizedLoginCode = string.Empty;
         try
         {
             if (pinned is null)
             {
-                normalizedLoginCode = RequireLoginCode(loginCodeNormalized);
+                string normalizedLoginCode = RequireLoginCode(loginCodeNormalized);
                 destination = await router.ResolveAsync(normalizedLoginCode, ct).ConfigureAwait(false);
                 pin = TenantOfficeWatchPin.FromDestination(destination, normalizedLoginCode);
             }

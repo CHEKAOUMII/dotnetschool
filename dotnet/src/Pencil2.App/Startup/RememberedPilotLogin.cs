@@ -74,6 +74,28 @@ public sealed class RememberedPilotLogin(string path)
         }
     }
 
+    /// <summary>
+    /// Saves only the server origin and last username for an already-bound office device.
+    /// Deliberately strips <c>schoolCode</c> so <c>pilot-login.json</c> never grants or remembers school binding.
+    /// </summary>
+    public void SaveForBoundOffice(string? serverUrl, string? userName)
+        => Save(serverUrl, userName, schoolCode: null);
+
+    public void Clear()
+    {
+        try
+        {
+            if (File.Exists(_path))
+            {
+                File.Delete(_path);
+            }
+        }
+        catch (Exception)
+        {
+            // Best-effort convenience feature.
+        }
+    }
+
     private static string? NormalizeOrNull(string? raw)
     {
         if (string.IsNullOrWhiteSpace(raw))

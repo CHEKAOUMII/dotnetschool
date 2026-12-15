@@ -131,6 +131,7 @@
   <data name="Nav.settings-imports" xml:space="preserve"><value>مركز الاستيراد</value></data>
   <data name="Import_ContextTitle" xml:space="preserve"><value>استيراد {0}</value></data>
   <data name="Nav.settings-users" xml:space="preserve"><value>المستخدمون</value></data>
+  <data name="Nav.settings-offices" xml:space="preserve"><value>المكاتب</value></data>
   <data name="Nav.settings-defaults" xml:space="preserve"><value>المعطيات المرجعية</value></data>
   <data name="Nav.app-admin" xml:space="preserve"><value>إدارة التطبيق</value></data>
   <data name="Nav.settings-license" xml:space="preserve"><value>الترخيص</value></data>
@@ -822,4 +823,70 @@
   <data name="Pilot.FirstSetup.ActivationRejected" xml:space="preserve"><value>تعذر تفعيل المؤسسة بهذه البيانات. تحقق من رمز الدعوة واسم المستخدم وكلمة المرور وحاول مجدداً.</value></data>
   <data name="Pilot.FirstSetup.ResumeRejected" xml:space="preserve"><value>لا يوجد تقدم إعداد محفوظ لهذه المؤسسة.</value></data>
   <data name="Pilot.FirstSetup.Role.Directeur" xml:space="preserve"><value>مدير المؤسسة</value></data>
+  <data name="Pilot.OfficeBinding.BindHeading" xml:space="preserve"><value>ربط هذا الجهاز بمؤسسة</value></data>
+  <data name="Pilot.OfficeBinding.OfficeLabel" xml:space="preserve"><value>تسمية المكتب</value></data>
+  <data name="Pilot.OfficeBinding.OfficeLabelWatermark" xml:space="preserve"><value>مثال: الحراسة العامة - الشباك 1</value></data>
+  <data name="Pilot.OfficeBinding.ModeEnrollment" xml:space="preserve"><value>رمز ربط من المدير</value></data>
+  <data name="Pilot.OfficeBinding.ModeDirecteur" xml:space="preserve"><value>أول جهاز (حساب المدير)</value></data>
+  <data name="Pilot.OfficeBinding.EnrollmentTokenLabel" xml:space="preserve"><value>رمز الربط لمرة واحدة</value></data>
+  <data name="Pilot.OfficeBinding.DirecteurUserLabel" xml:space="preserve"><value>اسم مستخدم المدير</value></data>
+  <data name="Pilot.OfficeBinding.DirecteurPasswordLabel" xml:space="preserve"><value>كلمة مرور المدير</value></data>
+  <data name="Pilot.OfficeBinding.BindButton" xml:space="preserve"><value>ربط المكتب</value></data>
+  <data name="Pilot.OfficeBinding.ChangeSchoolButton" xml:space="preserve"><value>تغيير المؤسسة</value></data>
+  <data name="Pilot.OfficeBinding.NewSchoolLink" xml:space="preserve"><value>تفعيل مؤسسة جديدة…</value></data>
+  <data name="Pilot.OfficeBinding.LabelRequired" xml:space="preserve"><value>أدخل تسمية المكتب قبل الربط.</value></data>
+  <data name="Pilot.OfficeBinding.EnrollmentTokenRequired" xml:space="preserve"><value>أدخل رمز الربط الصادر من المدير.</value></data>
+  <data name="Pilot.OfficeBinding.EnrollmentRejected" xml:space="preserve"><value>رمز الربط غير صالح أو مستخدم أو منتهي الصلاحية.</value></data>
+  <data name="Pilot.OfficeBinding.DirecteurRejected" xml:space="preserve"><value>تعذر ربط هذا الجهاز. تحقق من رمز المؤسسة وبيانات حساب المدير.</value></data>
+  <data name="Pilot.OfficeBinding.Revoked" xml:space="preserve"><value>تم سحب ربط هذا المكتب من الخادم. أعد ربط الجهاز برمز جديد من المدير.</value></data>
+  <data name="Pilot.OfficeBinding.Invalid" xml:space="preserve"><value>تعذر التحقق من ربط هذا الجهاز. أعد ربط المكتب بمؤسسة.</value></data>
+  <data name="Pilot.OfficeBinding.StoreError" xml:space="preserve"><value>تعذر حفظ بيانات ربط المكتب على هذا الجهاز.</value></data>
+  <data name="Pilot.OfficeBinding.BoundBadge" xml:space="preserve"><value>المكتب المرتبط</value></data>
+  <data name="Offices.Title" xml:space="preserve"><value>مكاتب المؤسسة</value></data>
+  <data name="Offices.Subtitle" xml:space="preserve"><value>إصدار ربط مكتب إضافي لمرة واحدة وسحب ربط مكتب بعينه</value></data>
+  <data name="Offices.Refresh" xml:space="preserve"><value>تحديث</value></data>
+  <data name="Offices.Busy" xml:space="preserve"><value>جارٍ تحميل المكاتب…</value></data>
+  <data name="Offices.IssueHeading" xml:space="preserve"><value>تفويض مكتب إضافي</value></data>
+  <data name="Offices.IssueHint" xml:space="preserve"><value>يُعرض رمز الربط مرة واحدة في هذه الشاشة، ثم يختفي عند الإغلاق أو تبديل الجلسة. لا يُحفظ في قائمة المكاتب.</value></data>
+  <data name="Offices.Label" xml:space="preserve"><value>تسمية المكتب</value></data>
+  <data name="Offices.LabelWatermark" xml:space="preserve"><value>مثال: الحراسة العامة - الشباك 1</value></data>
+  <data name="Offices.IssueButton" xml:space="preserve"><value>إصدار رمز الربط</value></data>
+  <data name="Offices.LabelRequired" xml:space="preserve"><value>أدخل تسمية المكتب قبل إصدار الرمز.</value></data>
+  <data name="Offices.InvalidInput" xml:space="preserve"><value>تسمية المكتب يجب أن تكون من 1 إلى 120 حرفاً دون محارف تحكم.</value></data>
+  <data name="Offices.IssuedHeading" xml:space="preserve"><value>رمز الربط لمرة واحدة</value></data>
+  <data name="Offices.IssuedOnce" xml:space="preserve"><value>انسخ الرمز الآن. لن يُعرض مرة أخرى، ويختفي عند إغلاق الصفحة أو تبديل الجلسة.</value></data>
+  <data name="Offices.IssuedTokenCaption" xml:space="preserve"><value>الرمز</value></data>
+  <data name="Offices.IssuedExpires" xml:space="preserve"><value>ينتهي في {0}</value></data>
+  <data name="Offices.IssuedOffice" xml:space="preserve"><value>المكتب: {0}</value></data>
+  <data name="Offices.Dismiss" xml:space="preserve"><value>إخفاء الرمز</value></data>
+  <data name="Offices.Copy" xml:space="preserve"><value>نسخ الرمز</value></data>
+  <data name="Offices.Copied" xml:space="preserve"><value>نُسخ الرمز. لن يُحفظ في القائمة.</value></data>
+  <data name="Offices.CopyFailed" xml:space="preserve"><value>تعذر نسخ الرمز. حدده من الحقل وانسخه يدوياً.</value></data>
+  <data name="Offices.BindingsHeading" xml:space="preserve"><value>المكاتب المرتبطة</value></data>
+  <data name="Offices.EnrollmentsHeading" xml:space="preserve"><value>رموز الربط الصادرة</value></data>
+  <data name="Offices.EmptyBindings" xml:space="preserve"><value>لا توجد مكاتب مرتبطة.</value></data>
+  <data name="Offices.EmptyEnrollments" xml:space="preserve"><value>لا توجد رموز ربط صادرة.</value></data>
+  <data name="Offices.Revoke" xml:space="preserve"><value>سحب الربط</value></data>
+  <data name="Offices.RevokeConfirmTitle" xml:space="preserve"><value>سحب ربط المكتب</value></data>
+  <data name="Offices.RevokeConfirmMessage" xml:space="preserve"><value>سيُسحب ربط المكتب «{0}» وتُبطل جلساته. لا يتأثر باقي المكاتب. هل تريد المتابعة؟</value></data>
+  <data name="Offices.RevokeConfirmAction" xml:space="preserve"><value>سحب الربط</value></data>
+  <data name="Offices.Cancel" xml:space="preserve"><value>إلغاء</value></data>
+  <data name="Offices.Revoked" xml:space="preserve"><value>سُحب ربط «{0}» وأُبطلت {1} جلسات.</value></data>
+  <data name="Offices.DirecteurOnly" xml:space="preserve"><value>إدارة المكاتب متاحة لمدير المؤسسة فقط.</value></data>
+  <data name="Offices.BindingNotFound" xml:space="preserve"><value>تعذر العثور على ربط هذا المكتب.</value></data>
+  <data name="Offices.RequestFailed" xml:space="preserve"><value>تعذر تنفيذ طلب المكاتب.</value></data>
+  <data name="Offices.Unavailable" xml:space="preserve"><value>تعذر الاتصال بالخادم. أعد المحاولة.</value></data>
+  <data name="Offices.SessionChanged" xml:space="preserve"><value>تغيرت الجلسة. أُخفيت بيانات هذه الشاشة، ومنها أي رمز ربط ظاهر. حدّث القائمة.</value></data>
+  <data name="Offices.AuthRequired" xml:space="preserve"><value>يجب تسجيل الدخول لإدارة المكاتب.</value></data>
+  <data name="Offices.Status.Active" xml:space="preserve"><value>مرتبط</value></data>
+  <data name="Offices.Status.Revoked" xml:space="preserve"><value>مسحوب</value></data>
+  <data name="Offices.Status.Issued" xml:space="preserve"><value>صادر</value></data>
+  <data name="Offices.Status.Consumed" xml:space="preserve"><value>مستخدم</value></data>
+  <data name="Offices.Status.Unknown" xml:space="preserve"><value>غير معروف</value></data>
+  <data name="Offices.Column.Office" xml:space="preserve"><value>المكتب</value></data>
+  <data name="Offices.Column.Status" xml:space="preserve"><value>الحالة</value></data>
+  <data name="Offices.Column.Created" xml:space="preserve"><value>تاريخ الربط</value></data>
+  <data name="Offices.Column.LastUsed" xml:space="preserve"><value>آخر استخدام</value></data>
+  <data name="Offices.Column.Expires" xml:space="preserve"><value>الانتهاء</value></data>
+  <data name="Offices.Column.CreatedBy" xml:space="preserve"><value>أنشأه</value></data>
 </root>

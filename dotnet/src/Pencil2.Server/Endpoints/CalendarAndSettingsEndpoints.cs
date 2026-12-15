@@ -285,6 +285,7 @@ public static class CalendarAndSettingsEndpoints
     }
 
     private static async Task<IResult> GetSettingsBootstrapAsync(
+        HttpContext httpContext,
         ServerRequestContextAccessor requestContextAccessor,
         IDbContextFactory<Pencil2DbContext> dbFactory,
         IConfigVersionService configVersion,
@@ -299,6 +300,7 @@ public static class CalendarAndSettingsEndpoints
         var identityRows = await db.SchoolIdentity
             .AsNoTracking()
             .Where(r => r.Key == SchoolIdentityKeys.SchoolName
+                || r.Key == SchoolIdentityKeys.SchoolNameProvisional
                 || r.Key == SchoolIdentityKeys.Academy
                 || r.Key == SchoolIdentityKeys.Directorate
                 || r.Key == SchoolIdentityKeys.SchoolCode)
@@ -307,6 +309,7 @@ public static class CalendarAndSettingsEndpoints
             .ConfigureAwait(false);
 
         string? schoolName = null;
+        bool isSchoolNameProvisional = false;
         string? academyName = null;
         string? provinceName = null;
         string? schoolCode = null;
@@ -317,7 +320,12 @@ public static class CalendarAndSettingsEndpoints
             switch (row.Key)
             {
                 case SchoolIdentityKeys.SchoolName:
-                    schoolName = normalizedValue;
+                    string normalizedName = SchoolIdentity.NormalizeDocumentSchoolName(normalizedValue);
+                    schoolName = string.IsNullOrEmpty(normalizedName) ? null : normalizedName;
+                    break;
+                case SchoolIdentityKeys.SchoolNameProvisional:
+                    isSchoolNameProvisional = string.Equals(normalizedValue, "true", StringComparison.OrdinalIgnoreCase)
+                        || string.Equals(normalizedValue, "1", StringComparison.Ordinal);
                     break;
                 case SchoolIdentityKeys.Academy:
                     academyName = normalizedValue;
@@ -346,7 +354,7 @@ public static class CalendarAndSettingsEndpoints
             schoolName,
             academyName,
             provinceName,
-            schoolCode,
+            GetRegisteredSchoolCode(httpContext) ?? schoolCode,
             allowedPages,
             grantedCapabilities)
         {
@@ -354,6 +362,7 @@ public static class CalendarAndSettingsEndpoints
             SupportsTimetableWorkspace = true,
             SupportsFullStudentProfile = true,
             SupportsTeacherManagement = true,
+            IsSchoolNameProvisional = isSchoolNameProvisional,
             RoleLabels = Roles.Labels,
             SupportedPages =
             [
@@ -380,6 +389,7 @@ public static class CalendarAndSettingsEndpoints
     }
 
     private static async Task<IResult> GetSchoolIdentityAsync(
+        HttpContext httpContext,
         ServerRequestContextAccessor requestContextAccessor,
         ISchoolIdentityStore identityStore,
         CancellationToken ct)
@@ -387,7 +397,7 @@ public static class CalendarAndSettingsEndpoints
         ServerRequestContext context = RequireAuthenticatedContext(requestContextAccessor);
         ServerPageAccessGuard.RequirePageAccess(context.Session.Role, "settings-school");
         SchoolIdentity identity = await identityStore.GetAsync(ct).ConfigureAwait(false);
-        return Results.Ok(ToSchoolIdentityResponse(identity));
+        return Results.Ok(ToSchoolIdentityResponse(identity, GetRegisteredSchoolCode(httpContext)));
     }
 
     private static async Task<IResult> SaveSchoolIdentityAsync(
@@ -412,13 +422,90 @@ public static class CalendarAndSettingsEndpoints
                 "Conflict", httpContext.TraceIdentifier));
         }
 
+        // Tenant mode: the official school code is owned by the central
+        // registry, not by this editable identity. Refuse a change or removal
+        // through the generic save before anything is persisted; unrelated
+        // edits with the registered code intact proceed normally. Without an
+        // entered tenant operation (single-school hosting) there is no
+        // registered code and the save is unchanged.
+        string? registeredSchoolCode = GetRegisteredSchoolCode(httpContext);
+        if (request.Change is null)
+        {
+            return Results.BadRequest(new ApiErrorResponse(
+                "INVALID_INPUT", "بيانات هوية المؤسسة مطلوبة.", "Validation", httpContext.TraceIdentifier));
+        }
+        if (IsRegisteredSchoolCodeChange(registeredSchoolCode, request.Change.SchoolCode))
+        {
+            return Results.Conflict(new ApiErrorResponse(
+                SchoolIdentityService.RegisteredSchoolCodeErrorCode,
+                "رمز المؤسسة الرسمي مسجّل في سجل المنصة ولا يمكن تغييره أو حذفه من إعدادات الهوية. أي تصحيح للرمز يمر عبر مراجعة سجل المنصة.",
+                "Conflict", httpContext.TraceIdentifier));
+        }
+
         SchoolIdentity saved = await identityService.SaveAsync(request.Change, ct).ConfigureAwait(false);
         configVersion.Bump();
-        return Results.Ok(ToSchoolIdentityResponse(saved));
+        return Results.Ok(ToSchoolIdentityResponse(saved, registeredSchoolCode));
     }
 
-    private static SchoolIdentityResponse ToSchoolIdentityResponse(SchoolIdentity identity) =>
-        new(identity, Convert.ToHexString(SHA256.HashData(JsonSerializer.SerializeToUtf8Bytes(identity.ToMap()))));
+    /// <summary>
+    /// The registered official school code of the entered tenant operation, or
+    /// <c>null</c> in single-school hosting and for tenants whose registry row
+    /// carries no code. Never reads the editable identity row.
+    /// </summary>
+    internal static string? GetRegisteredSchoolCode(HttpContext httpContext)
+    {
+        ArgumentNullException.ThrowIfNull(httpContext);
+        TenantOperationScope? tenantScope = httpContext.RequestServices.GetService<TenantOperationScope>();
+        if (tenantScope is null)
+        {
+            return null;
+        }
+
+        string? registered;
+        try
+        {
+            registered = tenantScope.RequireCurrent().RegisteredSchoolCode;
+        }
+        catch (InvalidOperationException)
+        {
+            // No entered tenant operation on this flow: single-school path.
+            // Tenant data access itself still fails closed in the factories.
+            return null;
+        }
+
+        string? trimmed = registered?.Trim();
+        return string.IsNullOrEmpty(trimmed) ? null : trimmed;
+    }
+
+    /// <summary>True when a submitted code changes or clears a non-blank registered code.</summary>
+    internal static bool IsRegisteredSchoolCodeChange(string? registeredSchoolCode, string? submittedSchoolCode)
+    {
+        string? registered = registeredSchoolCode?.Trim();
+        if (string.IsNullOrEmpty(registered))
+        {
+            return false;
+        }
+
+        return !SchoolIdentityService.SchoolCodesMatch(submittedSchoolCode, registered);
+    }
+
+    private static SchoolIdentityResponse ToSchoolIdentityResponse(SchoolIdentity identity, string? registeredSchoolCode = null)
+    {
+        string? registered = registeredSchoolCode?.Trim();
+        if (string.IsNullOrEmpty(registered))
+        {
+            registered = null;
+        }
+
+        return new SchoolIdentityResponse(
+            registered is null ? identity : identity with { SchoolCode = registered },
+            Convert.ToHexString(SHA256.HashData(JsonSerializer.SerializeToUtf8Bytes(identity.ToMap()))))
+        {
+            IsSchoolCodeReadOnly = registered is not null,
+            RegisteredSchoolCode = registered,
+            IsSchoolNameProvisional = identity.IsSchoolNameProvisional,
+        };
+    }
 
     private static async Task<IResult> GetUserDirectoryAsync(ServerRequestContextAccessor accessor,
         IActorProvider actor, IUserAdminOperations userAdmin, CancellationToken ct)

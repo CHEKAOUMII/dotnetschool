@@ -21,6 +21,12 @@ $plink = {
     $global:LASTEXITCODE = [int]($fail -eq $action)
     if ($action -eq 'allocate') { "NIBRAS_RESULT $folderName" }
     elseif ($action -in 'prepare','review') {
+        if ($fail -in 'pending','pending-zero') {
+            $global:LASTEXITCODE = [int]($fail -eq 'pending')
+            'NIBRAS_PENDING 0008_SchoolIdentity,0009_TenantAuthSessions,0010_TemporaryPasswordExpiry'
+            return
+        }
+        if ($fail -eq 'extra') { 'unexpected output' }
         if ($fail -eq 'malformed') { 'NIBRAS_RESULT unknown' } else { "NIBRAS_RESULT $ticketId" }
     }
     elseif ($action -in 'rollback','activate' -and $header.Contains(" $ticketId ")) { 'NIBRAS_RESULT healthy' }
@@ -42,6 +48,7 @@ function Test-NibrasFlow([string]$Mode, [string]$InputText, [string]$Expected, [
     try { Invoke-NibrasPublication 6>$null }
     catch {
         if (!$fail) { throw }
+        if ($fail -like 'pending*' -and $_.Exception.Message -notlike 'Pending migrations: 0008_SchoolIdentity, 0009_TenantAuthSessions, 0010_TemporaryPasswordExpiry.*No activation.') { throw }
         $caught = $true
     }
     if ($caught -ne [bool]$fail -or ($script:calls -join ',') -cne $Expected) {
@@ -55,6 +62,9 @@ Test-NibrasFlow Publish 'UPLOAD,ACTIVATE' 'build,key' key
 Test-NibrasFlow Publish 'UPLOAD,ACTIVATE' 'build,key,allocate,copy' copy
 Test-NibrasFlow Publish 'UPLOAD,ACTIVATE' 'build,key,allocate,copy,prepare' prepare
 Test-NibrasFlow Publish 'UPLOAD,ACTIVATE' 'build,key,allocate,copy,prepare' malformed
+Test-NibrasFlow Publish 'UPLOAD,ACTIVATE' 'build,key,allocate,copy,prepare' pending
+Test-NibrasFlow Publish 'UPLOAD,ACTIVATE' 'build,key,allocate,copy,prepare' pending-zero
+Test-NibrasFlow Publish 'UPLOAD,ACTIVATE' 'build,key,allocate,copy,prepare' extra
 Test-NibrasFlow Rollback '' 'review'
 Test-NibrasFlow Rollback 'ROLLBACK' 'review,rollback'
-Write-Host '9 offline publication checks passed.'
+Write-Host '12 offline publication checks passed.'

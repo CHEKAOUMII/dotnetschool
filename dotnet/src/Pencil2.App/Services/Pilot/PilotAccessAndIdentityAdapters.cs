@@ -1,4 +1,5 @@
 using Pencil2.App.Grades;
+using Pencil2.App.Settings;
 using Pencil2.App.Navigation;
 using Pencil2.Application.Auth;
 using Pencil2.Application.Grades;
@@ -56,6 +57,9 @@ public sealed class PilotPageAccessStore(PilotSessionState sessionState) : IPage
         // derive the contextual preview route from "settings-imports" + Capability.ImportWrite
         // while keeping "settings-imports" itself gated by bootstrap.SupportedPages.
         overrides["students-roster-preview"] = AllowsRosterPreview(bootstrap) ? granted : denied;
+        // The office directory is a desktop page. Deployed servers list settings-users
+        // for a directeur and do not yet advertise settings-offices.
+        overrides[OfficeDirectoryViewModel.PageId] = AllowsOfficeDirectory(_sessionState) ? granted : denied;
 
         return Task.FromResult<IReadOnlyDictionary<string, IReadOnlyList<string>>>(overrides);
     }
@@ -64,6 +68,13 @@ public sealed class PilotPageAccessStore(PilotSessionState sessionState) : IPage
         bootstrap.GrantedCapabilities.Contains(Capability.ImportWrite.Name, StringComparer.OrdinalIgnoreCase)
         && bootstrap.AllowedPages.Select(PageRegistry.NormalizePageId)
             .Any(page => page is "students-roster-preview" or "settings-imports");
+
+    internal static bool AllowsOfficeDirectory(PilotSessionState? session) =>
+        session?.Options is { TenantRoutingEnabled: true, OfficeBindingEnabled: true }
+        && session.Bootstrap is { } bootstrap
+        && string.Equals(Roles.Normalize(bootstrap.Role), Roles.Directeur, StringComparison.Ordinal)
+        && bootstrap.AllowedPages.Select(PageRegistry.NormalizePageId)
+            .Any(page => string.Equals(page, "settings-users", StringComparison.OrdinalIgnoreCase));
 }
 
 /// <summary>
@@ -227,7 +238,7 @@ public sealed class PilotModuleAvailability(
     private readonly IModuleAvailability _inner = inner ?? throw new ArgumentNullException(nameof(inner));
     private readonly PilotSessionState? _sessionState = sessionState;
 
-    public static IReadOnlyCollection<string> PilotPages { get; } = [.. BaselinePages, "timetable-rooms", .. AdvertisedPages];
+    public static IReadOnlyCollection<string> PilotPages { get; } = [.. BaselinePages, "timetable-rooms", OfficeDirectoryViewModel.PageId, .. AdvertisedPages];
 
     public bool IsAvailable(Type port) => _inner.IsAvailable(port);
 
@@ -239,6 +250,11 @@ public sealed class PilotModuleAvailability(
         }
 
         string normalized = PageRegistry.NormalizePageId(pageId);
+        if (string.Equals(normalized, OfficeDirectoryViewModel.PageId, StringComparison.OrdinalIgnoreCase))
+        {
+            return PilotPageAccessStore.AllowsOfficeDirectory(_sessionState);
+        }
+
         if (string.Equals(normalized, "timetable-rooms", StringComparison.OrdinalIgnoreCase))
         {
             return _sessionState?.Bootstrap?.SupportsTimetableRoomScope == true;

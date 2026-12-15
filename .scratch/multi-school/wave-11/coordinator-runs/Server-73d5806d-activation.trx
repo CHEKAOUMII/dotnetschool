@@ -1,0 +1,395 @@
+﻿<?xml version="1.0" encoding="utf-8"?>
+<TestRun id="6c9e6bc2-d3d6-43ac-a33a-fd2a740daf6d" name="cheka@LEGION052025 2026-12-15 01:53:14" runUser="LEGION052025\cheka" xmlns="http://microsoft.com/schemas/VisualStudio/TeamTest/2010">
+  <Times creation="2026-12-15T01:53:14.7487621+00:00" queuing="2026-12-15T01:53:14.7487626+00:00" start="2026-12-15T01:53:12.8445262+00:00" finish="2026-12-15T01:54:35.2640753+00:00" />
+  <TestSettings name="default" id="da626323-4cfd-4c39-9e0a-f2f3e1227b1b">
+    <Deployment runDeploymentRoot="cheka_LEGION052025_2026-12-15_01_53_14" />
+  </TestSettings>
+  <Results>
+    <UnitTestResult executionId="38de5610-f2c7-46f2-8a9d-0dc18f39e79e" testId="837d2673-6f1b-495f-88a2-1122af72db52" testName="Pencil2.Server.Tests.MultiSchool.ProductionFirstDirectorActivationTests.FirstSetupProgressWireValidatorRejectsUnspecifiedPlaceholderAsDocumentSchoolName" computerName="LEGION052025" duration="00:00:00.0106607" startTime="2026-12-15T01:53:53.6833355+00:00" endTime="2026-12-15T01:53:53.6939501+00:00" testType="13cdc9d9-ddb5-4fa4-a97d-d965ccfc6d4b" outcome="Passed" testListId="8c84fa94-04c1-424b-9868-57a2d4851a1d" relativeResultsDirectory="38de5610-f2c7-46f2-8a9d-0dc18f39e79e" />
+    <UnitTestResult executionId="917fce49-35e6-42e7-8125-206ea797da30" testId="10505cf8-daa9-2e7f-497b-83458304b937" testName="Pencil2.Server.Tests.MultiSchool.ProductionFirstDirectorActivationTests.EmptinessProofAuthorityAndInTxVerifierEnforceTenantBindingAndRejectNonEmptyOrMissingProof" computerName="LEGION052025" duration="00:00:01.0142859" startTime="2026-12-15T01:53:52.6676226+00:00" endTime="2026-12-15T01:53:53.6741537+00:00" testType="13cdc9d9-ddb5-4fa4-a97d-d965ccfc6d4b" outcome="Failed" testListId="8c84fa94-04c1-424b-9868-57a2d4851a1d" relativeResultsDirectory="917fce49-35e6-42e7-8125-206ea797da30">
+      <Output>
+        <ErrorInfo>
+          <Message>Microsoft.EntityFrameworkCore.DbUpdateException : An error occurred while saving the entity changes. See the inner exception for details.&#xD;
+---- Microsoft.Data.Sqlite.SqliteException : SQLite Error 19: 'FOREIGN KEY constraint failed'.</Message>
+          <StackTrace>   at Microsoft.EntityFrameworkCore.Update.ReaderModificationCommandBatch.ExecuteAsync(IRelationalConnection connection, CancellationToken cancellationToken)&#xD;
+   at Microsoft.EntityFrameworkCore.Update.Internal.BatchExecutor.ExecuteAsync(IEnumerable`1 commandBatches, IRelationalConnection connection, CancellationToken cancellationToken)&#xD;
+   at Microsoft.EntityFrameworkCore.Update.Internal.BatchExecutor.ExecuteAsync(IEnumerable`1 commandBatches, IRelationalConnection connection, CancellationToken cancellationToken)&#xD;
+   at Microsoft.EntityFrameworkCore.Update.Internal.BatchExecutor.ExecuteAsync(IEnumerable`1 commandBatches, IRelationalConnection connection, CancellationToken cancellationToken)&#xD;
+   at Microsoft.EntityFrameworkCore.Storage.RelationalDatabase.SaveChangesAsync(IList`1 entries, CancellationToken cancellationToken)&#xD;
+   at Microsoft.EntityFrameworkCore.ChangeTracking.Internal.StateManager.SaveChangesAsync(IList`1 entriesToSave, CancellationToken cancellationToken)&#xD;
+   at Microsoft.EntityFrameworkCore.ChangeTracking.Internal.StateManager.SaveChangesAsync(StateManager stateManager, Boolean acceptAllChangesOnSuccess, CancellationToken cancellationToken)&#xD;
+   at Microsoft.EntityFrameworkCore.DbContext.SaveChangesAsync(Boolean acceptAllChangesOnSuccess, CancellationToken cancellationToken)&#xD;
+   at Microsoft.EntityFrameworkCore.DbContext.SaveChangesAsync(Boolean acceptAllChangesOnSuccess, CancellationToken cancellationToken)&#xD;
+   at Pencil2.Infrastructure.Data.Pencil2DbContext.CompleteSaveChangesAsync(Boolean acceptAllChangesOnSuccess, CancellationToken cancellationToken) in D:\Projects\dotnetschool\dotnet\src\Pencil2.Infrastructure\Data\Pencil2DbContext.cs:line 314&#xD;
+   at Pencil2.Infrastructure.Data.Pencil2DbContext.SaveChangesAsync(Boolean acceptAllChangesOnSuccess, CancellationToken cancellationToken) in D:\Projects\dotnetschool\dotnet\src\Pencil2.Infrastructure\Data\Pencil2DbContext.cs:line 302&#xD;
+   at Pencil2.Server.Tests.MultiSchool.ProductionFirstDirectorActivationTests.EmptinessProofAuthorityAndInTxVerifierEnforceTenantBindingAndRejectNonEmptyOrMissingProof() in D:\Projects\dotnetschool\dotnet\tests\Pencil2.Server.Tests\MultiSchool\ProductionFirstDirectorActivationTests.cs:line 150&#xD;
+   at Pencil2.Server.Tests.MultiSchool.ProductionFirstDirectorActivationTests.EmptinessProofAuthorityAndInTxVerifierEnforceTenantBindingAndRejectNonEmptyOrMissingProof() in D:\Projects\dotnetschool\dotnet\tests\Pencil2.Server.Tests\MultiSchool\ProductionFirstDirectorActivationTests.cs:line 151&#xD;
+   at Pencil2.Server.Tests.MultiSchool.ProductionFirstDirectorActivationTests.EmptinessProofAuthorityAndInTxVerifierEnforceTenantBindingAndRejectNonEmptyOrMissingProof() in D:\Projects\dotnetschool\dotnet\tests\Pencil2.Server.Tests\MultiSchool\ProductionFirstDirectorActivationTests.cs:line 159&#xD;
+--- End of stack trace from previous location ---&#xD;
+----- Inner Stack Trace -----&#xD;
+   at Microsoft.Data.Sqlite.SqliteException.ThrowExceptionForRC(Int32 rc, sqlite3 db)&#xD;
+   at Microsoft.Data.Sqlite.SqliteDataReader.NextResult()&#xD;
+   at Microsoft.Data.Sqlite.SqliteCommand.ExecuteReader(CommandBehavior behavior)&#xD;
+   at Microsoft.Data.Sqlite.SqliteCommand.ExecuteReaderAsync(CommandBehavior behavior, CancellationToken cancellationToken)&#xD;
+   at Microsoft.Data.Sqlite.SqliteCommand.ExecuteDbDataReaderAsync(CommandBehavior behavior, CancellationToken cancellationToken)&#xD;
+   at Microsoft.EntityFrameworkCore.Storage.RelationalCommand.ExecuteReaderAsync(RelationalCommandParameterObject parameterObject, CancellationToken cancellationToken)&#xD;
+   at Microsoft.EntityFrameworkCore.Storage.RelationalCommand.ExecuteReaderAsync(RelationalCommandParameterObject parameterObject, CancellationToken cancellationToken)&#xD;
+   at Microsoft.EntityFrameworkCore.Update.ReaderModificationCommandBatch.ExecuteAsync(IRelationalConnection connection, CancellationToken cancellationToken)</StackTrace>
+        </ErrorInfo>
+      </Output>
+    </UnitTestResult>
+    <UnitTestResult executionId="3fb66619-76d9-4287-9c9e-8e62262b426c" testId="b0096b22-6dff-696e-16d7-810dbe9ea7ce" testName="Pencil2.Server.Tests.MultiSchool.OfficeBindingAuthTests.SingleSchoolModeLoginStillWorksWithOfficeBindingServicesRegistered" computerName="LEGION052025" duration="00:00:03.0065788" startTime="2026-12-15T01:53:52.7968538+00:00" endTime="2026-12-15T01:53:55.8029841+00:00" testType="13cdc9d9-ddb5-4fa4-a97d-d965ccfc6d4b" outcome="Failed" testListId="8c84fa94-04c1-424b-9868-57a2d4851a1d" relativeResultsDirectory="3fb66619-76d9-4287-9c9e-8e62262b426c">
+      <Output>
+        <ErrorInfo>
+          <Message>{"code":"INTERNAL_ERROR","message":"An unexpected error occurred.","failureKind":"Unexpected","traceId":"00-9576544388068fcd2c164ed23cc6b4cd-6978b21a63be1849-00"}</Message>
+          <StackTrace>   at Pencil2.Server.Tests.MultiSchool.OfficeBindingAuthTests.SingleSchoolModeLoginStillWorksWithOfficeBindingServicesRegistered() in D:\Projects\dotnetschool\dotnet\tests\Pencil2.Server.Tests\MultiSchool\OfficeBindingAuthTests.cs:line 71&#xD;
+   at Pencil2.Server.Tests.MultiSchool.OfficeBindingAuthTests.SingleSchoolModeLoginStillWorksWithOfficeBindingServicesRegistered() in D:\Projects\dotnetschool\dotnet\tests\Pencil2.Server.Tests\MultiSchool\OfficeBindingAuthTests.cs:line 75&#xD;
+--- End of stack trace from previous location ---</StackTrace>
+        </ErrorInfo>
+      </Output>
+    </UnitTestResult>
+    <UnitTestResult executionId="33da6601-6cfa-45b3-8168-a7c19990962f" testId="adb7131c-e732-8bd0-d84e-260e3b55a3da" testName="Pencil2.Server.Tests.MultiSchool.HostTests.RegisteredSchoolCodeDriftIsRefusedAndConfirmedForeignImportIsBlocked" computerName="LEGION052025" duration="00:00:40.5034084" startTime="2026-12-15T01:53:14.5750730+00:00" endTime="2026-12-15T01:53:55.0842109+00:00" testType="13cdc9d9-ddb5-4fa4-a97d-d965ccfc6d4b" outcome="Passed" testListId="8c84fa94-04c1-424b-9868-57a2d4851a1d" relativeResultsDirectory="33da6601-6cfa-45b3-8168-a7c19990962f" />
+    <UnitTestResult executionId="20c3464f-933c-4eec-8db2-de7d264c0608" testId="8d5c3b00-12f6-6e0b-2878-c62624e4fef2" testName="Pencil2.Server.Tests.MultiSchool.TenantImportDestinationGuardTests.T26ExplicitForeignInstitutionCodeIsBlocked" computerName="LEGION052025" duration="00:00:00.0002706" startTime="2026-12-15T01:53:14.6692159+00:00" endTime="2026-12-15T01:53:14.6693762+00:00" testType="13cdc9d9-ddb5-4fa4-a97d-d965ccfc6d4b" outcome="Passed" testListId="8c84fa94-04c1-424b-9868-57a2d4851a1d" relativeResultsDirectory="20c3464f-933c-4eec-8db2-de7d264c0608" />
+    <UnitTestResult executionId="8c79101b-c3da-4bb1-a6ee-916022af58a6" testId="b5aee716-10e3-34d0-2aad-8259b9c02a15" testName="Pencil2.Server.Tests.MultiSchool.TenantImportDestinationGuardTests.MixedCodesOrConflictingNamesAcrossSheetsRemainBlockedEvenWhenCoverCodeMatches" computerName="LEGION052025" duration="00:00:00.0013033" startTime="2026-12-15T01:53:14.6916105+00:00" endTime="2026-12-15T01:53:14.6916866+00:00" testType="13cdc9d9-ddb5-4fa4-a97d-d965ccfc6d4b" outcome="Passed" testListId="8c84fa94-04c1-424b-9868-57a2d4851a1d" relativeResultsDirectory="8c79101b-c3da-4bb1-a6ee-916022af58a6" />
+    <UnitTestResult executionId="a77e886a-8f9c-44a9-9248-ac36478bc802" testId="65674050-3783-22ae-d8ac-620261d6a998" testName="Pencil2.Server.Tests.MultiSchool.ProductionFirstDirectorActivationTests.AddLiveInvitationActivationPortWithoutProofProviderResolvesFailingProofByDefault" computerName="LEGION052025" duration="00:00:00.0019852" startTime="2026-12-15T01:53:53.6812138+00:00" endTime="2026-12-15T01:53:53.6830538+00:00" testType="13cdc9d9-ddb5-4fa4-a97d-d965ccfc6d4b" outcome="Passed" testListId="8c84fa94-04c1-424b-9868-57a2d4851a1d" relativeResultsDirectory="a77e886a-8f9c-44a9-9248-ac36478bc802" />
+    <UnitTestResult executionId="aa471e1d-bc1e-4453-b6a1-8424a6629c1d" testId="195c2f06-4343-b4a6-2472-24646ee68220" testName="Pencil2.Server.Tests.MultiSchool.HostTests.OptionalSchoolDocumentNameSuggestionAndIsolationEndToEnd" computerName="LEGION052025" duration="00:00:39.9874955" startTime="2026-12-15T01:53:55.0848616+00:00" endTime="2026-12-15T01:54:35.0729981+00:00" testType="13cdc9d9-ddb5-4fa4-a97d-d965ccfc6d4b" outcome="Passed" testListId="8c84fa94-04c1-424b-9868-57a2d4851a1d" relativeResultsDirectory="aa471e1d-bc1e-4453-b6a1-8424a6629c1d" />
+    <UnitTestResult executionId="76b1ea0c-95f0-477c-b3f7-766aa5e1814a" testId="b426ad8c-9aa2-915a-5610-5f9771dff014" testName="Pencil2.Server.Tests.MultiSchool.TenantImportDestinationGuardTests.T26ForeignSchoolNameOnTransferKindRequiresConfirmationNotBlock" computerName="LEGION052025" duration="00:00:00.0442622" startTime="2026-12-15T01:53:14.5726803+00:00" endTime="2026-12-15T01:53:14.6274955+00:00" testType="13cdc9d9-ddb5-4fa4-a97d-d965ccfc6d4b" outcome="Passed" testListId="8c84fa94-04c1-424b-9868-57a2d4851a1d" relativeResultsDirectory="76b1ea0c-95f0-477c-b3f7-766aa5e1814a" />
+    <UnitTestResult executionId="dc9a5616-fddb-429e-8a8b-b819cb679bb0" testId="4190fafe-a2dc-5a9f-1fba-efaa8d8564b1" testName="Pencil2.Server.Tests.MultiSchool.OfficeBindingAuthTests.EnrollmentRedemptionIsAtomicAndRevocationKillsOnlyTargetOfficeSessions" computerName="LEGION052025" duration="00:00:24.9433995" startTime="2026-12-15T01:53:55.8056514+00:00" endTime="2026-12-15T01:54:20.7474040+00:00" testType="13cdc9d9-ddb5-4fa4-a97d-d965ccfc6d4b" outcome="Failed" testListId="8c84fa94-04c1-424b-9868-57a2d4851a1d" relativeResultsDirectory="dc9a5616-fddb-429e-8a8b-b819cb679bb0">
+      <Output>
+        <ErrorInfo>
+          <Message>Assert.Equal() Failure: Values differ&#xD;
+Expected: OK&#xD;
+Actual:   InternalServerError</Message>
+          <StackTrace>   at Pencil2.Server.Tests.MultiSchool.OfficeBindingAuthTests.LoginOkAsync(HttpClient http, String code, String userName, String password, String officeBinding) in D:\Projects\dotnetschool\dotnet\tests\Pencil2.Server.Tests\MultiSchool\OfficeBindingAuthTests.cs:line 463&#xD;
+   at Pencil2.Server.Tests.MultiSchool.OfficeBindingAuthTests.EnrollmentRedemptionIsAtomicAndRevocationKillsOnlyTargetOfficeSessions() in D:\Projects\dotnetschool\dotnet\tests\Pencil2.Server.Tests\MultiSchool\OfficeBindingAuthTests.cs:line 218&#xD;
+   at Pencil2.Server.Tests.MultiSchool.OfficeBindingAuthTests.EnrollmentRedemptionIsAtomicAndRevocationKillsOnlyTargetOfficeSessions() in D:\Projects\dotnetschool\dotnet\tests\Pencil2.Server.Tests\MultiSchool\OfficeBindingAuthTests.cs:line 324&#xD;
+   at Pencil2.Server.Tests.MultiSchool.OfficeBindingAuthTests.EnrollmentRedemptionIsAtomicAndRevocationKillsOnlyTargetOfficeSessions() in D:\Projects\dotnetschool\dotnet\tests\Pencil2.Server.Tests\MultiSchool\OfficeBindingAuthTests.cs:line 324&#xD;
+--- End of stack trace from previous location ---</StackTrace>
+        </ErrorInfo>
+      </Output>
+    </UnitTestResult>
+    <UnitTestResult executionId="6849bd72-fe40-4465-be40-d6cdea0bd4db" testId="fa3297d2-2509-80e4-f0d3-38e3a16817fd" testName="Pencil2.Server.Tests.MultiSchool.TenantImportDestinationGuardTests.T26ForeignMassarSchoolNameIsBlocked" computerName="LEGION052025" duration="00:00:00.0003628" startTime="2026-12-15T01:53:14.6932325+00:00" endTime="2026-12-15T01:53:14.6933132+00:00" testType="13cdc9d9-ddb5-4fa4-a97d-d965ccfc6d4b" outcome="Passed" testListId="8c84fa94-04c1-424b-9868-57a2d4851a1d" relativeResultsDirectory="6849bd72-fe40-4465-be40-d6cdea0bd4db" />
+    <UnitTestResult executionId="cb507c7d-467d-4e21-a9c2-1d27726f1ed9" testId="2e1a6237-b017-c741-ebcc-2a1e20c532a6" testName="Pencil2.Server.Tests.MultiSchool.TenantImportDestinationGuardTests.EvaluateAsyncReadsDestinationFromCurrentTenantIdentity" computerName="LEGION052025" duration="00:00:00.0352092" startTime="2026-12-15T01:53:14.6466429+00:00" endTime="2026-12-15T01:53:14.6634354+00:00" testType="13cdc9d9-ddb5-4fa4-a97d-d965ccfc6d4b" outcome="Passed" testListId="8c84fa94-04c1-424b-9868-57a2d4851a1d" relativeResultsDirectory="cb507c7d-467d-4e21-a9c2-1d27726f1ed9" />
+    <UnitTestResult executionId="0a472b88-d50f-4b4a-80b3-2e8ab2d6785c" testId="daa91034-db9b-9abf-bf19-ef270d390efc" testName="Pencil2.Server.Tests.MultiSchool.TenantImportDestinationGuardTests.ConfirmedDestinationAllowsMatchedCodeForeignNameWhenEveryNamedSheetCarriesMatchingCode" computerName="LEGION052025" duration="00:00:00.0008219" startTime="2026-12-15T01:53:14.6918871+00:00" endTime="2026-12-15T01:53:14.6919650+00:00" testType="13cdc9d9-ddb5-4fa4-a97d-d965ccfc6d4b" outcome="Passed" testListId="8c84fa94-04c1-424b-9868-57a2d4851a1d" relativeResultsDirectory="0a472b88-d50f-4b4a-80b3-2e8ab2d6785c" />
+    <UnitTestResult executionId="0e84abf2-bed8-40cf-8fd8-32e231f15f78" testId="4e099991-0585-001f-3767-4867267d85db" testName="Pencil2.Server.Tests.MultiSchool.TenantImportDestinationGuardTests.EvaluateAsyncUsesRegisteredCodeFromTenantDestination" computerName="LEGION052025" duration="00:00:00.0014873" startTime="2026-12-15T01:53:14.6676028+00:00" endTime="2026-12-15T01:53:14.6690319+00:00" testType="13cdc9d9-ddb5-4fa4-a97d-d965ccfc6d4b" outcome="Passed" testListId="8c84fa94-04c1-424b-9868-57a2d4851a1d" relativeResultsDirectory="0e84abf2-bed8-40cf-8fd8-32e231f15f78" />
+    <UnitTestResult executionId="0c5c00de-7083-49a3-97f3-a890cf6a5191" testId="3974a3f1-64ea-cffa-255b-39aedae49e4a" testName="Pencil2.Server.Tests.MultiSchool.TenantImportDestinationGuardTests.RegisteredSchoolCodeChangeDetectionCoversChangeRemovalAndAllowedEdits" computerName="LEGION052025" duration="00:00:00.0007357" startTime="2026-12-15T01:53:14.6669010+00:00" endTime="2026-12-15T01:53:14.6674641+00:00" testType="13cdc9d9-ddb5-4fa4-a97d-d965ccfc6d4b" outcome="Passed" testListId="8c84fa94-04c1-424b-9868-57a2d4851a1d" relativeResultsDirectory="0c5c00de-7083-49a3-97f3-a890cf6a5191" />
+    <UnitTestResult executionId="32034480-12a2-4207-8042-2f6b18eed179" testId="5e505007-76e1-bb6d-3d9f-847cb84af380" testName="Pencil2.Server.Tests.MultiSchool.ProductionFirstDirectorActivationTests.ProductionHostWithInvitationsEnabledRequiresActivationConnectionAndRejectsNonEmptyOrUnproven" computerName="LEGION052025" duration="00:00:38.0558116" startTime="2026-12-15T01:53:14.5751386+00:00" endTime="2026-12-15T01:53:52.6548559+00:00" testType="13cdc9d9-ddb5-4fa4-a97d-d965ccfc6d4b" outcome="Failed" testListId="8c84fa94-04c1-424b-9868-57a2d4851a1d" relativeResultsDirectory="32034480-12a2-4207-8042-2f6b18eed179">
+      <Output>
+        <ErrorInfo>
+          <Message>Npgsql.PostgresException : 23503: insert or update on table "students" violates foreign key constraint "FK_students_sections_section_cycle_code_school_year"&#xD;
+&#xD;
+DETAIL: Detail redacted as it may contain sensitive data. Specify 'Include Error Detail' in the connection string to include this information.</Message>
+          <StackTrace>   at Npgsql.Internal.NpgsqlConnector.ReadMessageLong(Boolean async, DataRowLoadingMode dataRowLoadingMode, Boolean readingNotifications, Boolean isReadingPrependedMessage)&#xD;
+   at System.Runtime.CompilerServices.PoolingAsyncValueTaskMethodBuilder`1.StateMachineBox`1.System.Threading.Tasks.Sources.IValueTaskSource&lt;TResult&gt;.GetResult(Int16 token)&#xD;
+   at Npgsql.NpgsqlDataReader.NextResult(Boolean async, Boolean isConsuming, CancellationToken cancellationToken)&#xD;
+   at Npgsql.NpgsqlDataReader.NextResult(Boolean async, Boolean isConsuming, CancellationToken cancellationToken)&#xD;
+   at Npgsql.NpgsqlCommand.ExecuteReader(Boolean async, CommandBehavior behavior, CancellationToken cancellationToken)&#xD;
+   at Npgsql.NpgsqlCommand.ExecuteReader(Boolean async, CommandBehavior behavior, CancellationToken cancellationToken)&#xD;
+   at Npgsql.NpgsqlCommand.ExecuteNonQuery(Boolean async, CancellationToken cancellationToken)&#xD;
+   at Pencil2.Server.Tests.MultiSchool.ProductionFirstDirectorActivationTests.ProductionHostWithInvitationsEnabledRequiresActivationConnectionAndRejectsNonEmptyOrUnproven() in D:\Projects\dotnetschool\dotnet\tests\Pencil2.Server.Tests\MultiSchool\ProductionFirstDirectorActivationTests.cs:line 229&#xD;
+   at Pencil2.Server.Tests.MultiSchool.ProductionFirstDirectorActivationTests.ProductionHostWithInvitationsEnabledRequiresActivationConnectionAndRejectsNonEmptyOrUnproven() in D:\Projects\dotnetschool\dotnet\tests\Pencil2.Server.Tests\MultiSchool\ProductionFirstDirectorActivationTests.cs:line 229&#xD;
+   at Pencil2.Server.Tests.MultiSchool.ProductionFirstDirectorActivationTests.ProductionHostWithInvitationsEnabledRequiresActivationConnectionAndRejectsNonEmptyOrUnproven() in D:\Projects\dotnetschool\dotnet\tests\Pencil2.Server.Tests\MultiSchool\ProductionFirstDirectorActivationTests.cs:line 230&#xD;
+   at Pencil2.Server.Tests.MultiSchool.ProductionFirstDirectorActivationTests.ProductionHostWithInvitationsEnabledRequiresActivationConnectionAndRejectsNonEmptyOrUnproven() in D:\Projects\dotnetschool\dotnet\tests\Pencil2.Server.Tests\MultiSchool\ProductionFirstDirectorActivationTests.cs:line 337&#xD;
+--- End of stack trace from previous location ---</StackTrace>
+        </ErrorInfo>
+      </Output>
+    </UnitTestResult>
+    <UnitTestResult executionId="5324c110-e7da-4e70-85c9-e05ed0b755d6" testId="afa31797-94ce-9408-4fd5-253e35217a05" testName="Pencil2.Server.Tests.MultiSchool.TenantImportDestinationGuardTests.T26MatchingMassarSchoolNameIsAllowed" computerName="LEGION052025" duration="00:00:00.0002950" startTime="2026-12-15T01:53:14.6926864+00:00" endTime="2026-12-15T01:53:14.6927817+00:00" testType="13cdc9d9-ddb5-4fa4-a97d-d965ccfc6d4b" outcome="Passed" testListId="8c84fa94-04c1-424b-9868-57a2d4851a1d" relativeResultsDirectory="5324c110-e7da-4e70-85c9-e05ed0b755d6" />
+    <UnitTestResult executionId="b201415c-0515-46cb-82b5-600d87dc54ed" testId="eb001e8c-1e42-08cd-eec2-d2cbf533b665" testName="Pencil2.Server.Tests.MultiSchool.TenantImportDestinationGuardTests.T26RegisteredCodeAllowsOwnFileEvenWhenIdentityCodeDiverges" computerName="LEGION052025" duration="00:00:00.0002041" startTime="2026-12-15T01:53:14.6929816+00:00" endTime="2026-12-15T01:53:14.6930482+00:00" testType="13cdc9d9-ddb5-4fa4-a97d-d965ccfc6d4b" outcome="Passed" testListId="8c84fa94-04c1-424b-9868-57a2d4851a1d" relativeResultsDirectory="b201415c-0515-46cb-82b5-600d87dc54ed" />
+    <UnitTestResult executionId="7f3362cb-5ade-47d6-999c-cc5c9013da46" testId="29363af4-926c-72ba-6e28-d9c4999873f2" testName="Pencil2.Server.Tests.MultiSchool.OfficeBindingAuthTests.OfficeBindingTokenFormatAndParseRejectMalformedValues" computerName="LEGION052025" duration="00:00:00.0003788" startTime="2026-12-15T01:53:52.7965474+00:00" endTime="2026-12-15T01:53:52.7966285+00:00" testType="13cdc9d9-ddb5-4fa4-a97d-d965ccfc6d4b" outcome="Passed" testListId="8c84fa94-04c1-424b-9868-57a2d4851a1d" relativeResultsDirectory="7f3362cb-5ade-47d6-999c-cc5c9013da46" />
+    <UnitTestResult executionId="f2958fe1-fd95-43f8-ac76-78350c8c9c96" testId="3581c4fa-7911-9e9a-a8df-1743f505a759" testName="Pencil2.Server.Tests.MultiSchool.TenantImportDestinationGuardTests.EvaluateAsyncWithoutTenantOperationFailsClosed" computerName="LEGION052025" duration="00:00:00.0031734" startTime="2026-12-15T01:53:14.6646918+00:00" endTime="2026-12-15T01:53:14.6666497+00:00" testType="13cdc9d9-ddb5-4fa4-a97d-d965ccfc6d4b" outcome="Passed" testListId="8c84fa94-04c1-424b-9868-57a2d4851a1d" relativeResultsDirectory="f2958fe1-fd95-43f8-ac76-78350c8c9c96" />
+    <UnitTestResult executionId="4bf78752-f170-4f9c-a24f-73fc5a8a18cd" testId="2ad21316-e653-126e-eaae-d624c498b693" testName="Pencil2.Server.Tests.MultiSchool.TenantImportDestinationGuardTests.T26FileWithoutSchoolEvidenceRequiresConfirmationAndShowsDestination" computerName="LEGION052025" duration="00:00:00.0003410" startTime="2026-12-15T01:53:14.6924517+00:00" endTime="2026-12-15T01:53:14.6925142+00:00" testType="13cdc9d9-ddb5-4fa4-a97d-d965ccfc6d4b" outcome="Passed" testListId="8c84fa94-04c1-424b-9868-57a2d4851a1d" relativeResultsDirectory="4bf78752-f170-4f9c-a24f-73fc5a8a18cd" />
+    <UnitTestResult executionId="1af68ed8-d86c-4a95-9970-d427a09753ea" testId="15901e7b-9de2-ad78-d64d-d381e2a72199" testName="Pencil2.Server.Tests.MultiSchool.ProductionFirstDirectorActivationTests.InvitationsAndFirstSetupRemainDisabledByDefault" computerName="LEGION052025" duration="00:00:00.0010190" startTime="2026-12-15T01:53:52.6669438+00:00" endTime="2026-12-15T01:53:52.6672420+00:00" testType="13cdc9d9-ddb5-4fa4-a97d-d965ccfc6d4b" outcome="Passed" testListId="8c84fa94-04c1-424b-9868-57a2d4851a1d" relativeResultsDirectory="1af68ed8-d86c-4a95-9970-d427a09753ea" />
+    <UnitTestResult executionId="d153b659-0512-47b4-b438-4a36dcffa945" testId="8c94c117-9806-d298-2321-bb124f3fff3c" testName="Pencil2.Server.Tests.MultiSchool.OfficeBindingAuthTests.DirecteurOnlyEnrollmentAndBindDirecteurAntiOracleParityHold" computerName="LEGION052025" duration="00:00:38.2114891" startTime="2026-12-15T01:53:14.5751644+00:00" endTime="2026-12-15T01:53:52.7936372+00:00" testType="13cdc9d9-ddb5-4fa4-a97d-d965ccfc6d4b" outcome="Failed" testListId="8c84fa94-04c1-424b-9868-57a2d4851a1d" relativeResultsDirectory="d153b659-0512-47b4-b438-4a36dcffa945">
+      <Output>
+        <ErrorInfo>
+          <Message>Npgsql.PostgresException : 42P01: relation "audit_logs" does not exist&#xD;
+&#xD;
+POSITION: 22</Message>
+          <StackTrace>   at Npgsql.Internal.NpgsqlConnector.ReadMessageLong(Boolean async, DataRowLoadingMode dataRowLoadingMode, Boolean readingNotifications, Boolean isReadingPrependedMessage)&#xD;
+   at System.Runtime.CompilerServices.PoolingAsyncValueTaskMethodBuilder`1.StateMachineBox`1.System.Threading.Tasks.Sources.IValueTaskSource&lt;TResult&gt;.GetResult(Int16 token)&#xD;
+   at Npgsql.NpgsqlDataReader.NextResult(Boolean async, Boolean isConsuming, CancellationToken cancellationToken)&#xD;
+   at Npgsql.NpgsqlDataReader.NextResult(Boolean async, Boolean isConsuming, CancellationToken cancellationToken)&#xD;
+   at Npgsql.NpgsqlCommand.ExecuteReader(Boolean async, CommandBehavior behavior, CancellationToken cancellationToken)&#xD;
+   at Npgsql.NpgsqlCommand.ExecuteReader(Boolean async, CommandBehavior behavior, CancellationToken cancellationToken)&#xD;
+   at Npgsql.NpgsqlCommand.ExecuteScalar(Boolean async, CancellationToken cancellationToken)&#xD;
+   at Pencil2.Server.Tests.MultiSchool.OfficeBindingAuthTests.DirecteurOnlyEnrollmentAndBindDirecteurAntiOracleParityHold() in D:\Projects\dotnetschool\dotnet\tests\Pencil2.Server.Tests\MultiSchool\OfficeBindingAuthTests.cs:line 169&#xD;
+   at Pencil2.Server.Tests.MultiSchool.OfficeBindingAuthTests.DirecteurOnlyEnrollmentAndBindDirecteurAntiOracleParityHold() in D:\Projects\dotnetschool\dotnet\tests\Pencil2.Server.Tests\MultiSchool\OfficeBindingAuthTests.cs:line 169&#xD;
+   at Pencil2.Server.Tests.MultiSchool.OfficeBindingAuthTests.DirecteurOnlyEnrollmentAndBindDirecteurAntiOracleParityHold() in D:\Projects\dotnetschool\dotnet\tests\Pencil2.Server.Tests\MultiSchool\OfficeBindingAuthTests.cs:line 169&#xD;
+   at Pencil2.Server.Tests.MultiSchool.OfficeBindingAuthTests.DirecteurOnlyEnrollmentAndBindDirecteurAntiOracleParityHold() in D:\Projects\dotnetschool\dotnet\tests\Pencil2.Server.Tests\MultiSchool\OfficeBindingAuthTests.cs:line 170&#xD;
+   at Pencil2.Server.Tests.MultiSchool.OfficeBindingAuthTests.DirecteurOnlyEnrollmentAndBindDirecteurAntiOracleParityHold() in D:\Projects\dotnetschool\dotnet\tests\Pencil2.Server.Tests\MultiSchool\OfficeBindingAuthTests.cs:line 182&#xD;
+   at Pencil2.Server.Tests.MultiSchool.OfficeBindingAuthTests.DirecteurOnlyEnrollmentAndBindDirecteurAntiOracleParityHold() in D:\Projects\dotnetschool\dotnet\tests\Pencil2.Server.Tests\MultiSchool\OfficeBindingAuthTests.cs:line 182&#xD;
+--- End of stack trace from previous location ---</StackTrace>
+        </ErrorInfo>
+      </Output>
+    </UnitTestResult>
+    <UnitTestResult executionId="9ba20c77-9c91-49e9-9451-13f6a0913999" testId="c07b1487-7201-8d6b-041d-3c3fa2baaa3a" testName="Pencil2.Server.Tests.MultiSchool.TenantImportDestinationGuardTests.T26RegisteredCodeBlocksForeignFileEvenWhenIdentityCodeIsCleared" computerName="LEGION052025" duration="00:00:00.0002722" startTime="2026-12-15T01:53:14.6921733+00:00" endTime="2026-12-15T01:53:14.6922440+00:00" testType="13cdc9d9-ddb5-4fa4-a97d-d965ccfc6d4b" outcome="Passed" testListId="8c84fa94-04c1-424b-9868-57a2d4851a1d" relativeResultsDirectory="9ba20c77-9c91-49e9-9451-13f6a0913999" />
+    <UnitTestResult executionId="9fddc57e-4c13-48c6-a80b-d914ccfcb87f" testId="dbb5fcd6-87f1-76d5-855d-6092777a3edc" testName="Pencil2.Server.Tests.MultiSchool.TenantImportDestinationGuardTests.T26MatchingHeaderDoesNotOverrideAForeignRosterSheet" computerName="LEGION052025" duration="00:00:00.0002700" startTime="2026-12-15T01:53:14.6948758+00:00" endTime="2026-12-15T01:53:14.6949662+00:00" testType="13cdc9d9-ddb5-4fa4-a97d-d965ccfc6d4b" outcome="Passed" testListId="8c84fa94-04c1-424b-9868-57a2d4851a1d" relativeResultsDirectory="9fddc57e-4c13-48c6-a80b-d914ccfcb87f" />
+    <UnitTestResult executionId="5a365175-1928-47b8-99ca-bb97ec26f008" testId="dbdfe42d-542d-9e36-a6e2-ce4b08d21bc7" testName="Pencil2.Server.Tests.MultiSchool.TenantImportDestinationGuardTests.MatchingCodeWithConsistentSheetNameAndProvisionalOrUnsetDestinationYieldsSuggestionEvidence" computerName="LEGION052025" duration="00:00:00.0004947" startTime="2026-12-15T01:53:14.6954866+00:00" endTime="2026-12-15T01:53:14.6955467+00:00" testType="13cdc9d9-ddb5-4fa4-a97d-d965ccfc6d4b" outcome="Passed" testListId="8c84fa94-04c1-424b-9868-57a2d4851a1d" relativeResultsDirectory="5a365175-1928-47b8-99ca-bb97ec26f008" />
+    <UnitTestResult executionId="67f4d9ac-6b12-4c5d-a979-c836ce6f43f4" testId="1678b42c-0efc-4b52-db3b-c6c1b35568d4" testName="Pencil2.Server.Tests.MultiSchool.ProductionFirstDirectorActivationTests.AddLiveInvitationActivationPortWithVerifiedEmptinessWiresProofProviderAndAuthority" computerName="LEGION052025" duration="00:00:00.0065793" startTime="2026-12-15T01:53:53.6778634+00:00" endTime="2026-12-15T01:53:53.6809551+00:00" testType="13cdc9d9-ddb5-4fa4-a97d-d965ccfc6d4b" outcome="Passed" testListId="8c84fa94-04c1-424b-9868-57a2d4851a1d" relativeResultsDirectory="67f4d9ac-6b12-4c5d-a979-c836ce6f43f4" />
+    <UnitTestResult executionId="674aea1f-c07a-4549-b68f-358101b5f2d3" testId="21bb9585-da89-d2fe-0b24-f6b93e05d0c2" testName="Pencil2.Server.Tests.MultiSchool.TenantImportDestinationGuardTests.T26MatchingInstitutionCodeIsAllowed" computerName="LEGION052025" duration="00:00:00.0001894" startTime="2026-12-15T01:53:14.6952028+00:00" endTime="2026-12-15T01:53:14.6952821+00:00" testType="13cdc9d9-ddb5-4fa4-a97d-d965ccfc6d4b" outcome="Passed" testListId="8c84fa94-04c1-424b-9868-57a2d4851a1d" relativeResultsDirectory="674aea1f-c07a-4549-b68f-358101b5f2d3" />
+    <UnitTestResult executionId="15b47565-5fc2-4056-8c4f-8898be94bce2" testId="e0542e53-0746-a7fb-3c67-132c09960eff" testName="Pencil2.Server.Tests.MultiSchool.TenantImportDestinationGuardTests.MissingCodeRequiresConfirmationAndNeverGrantsMatchingOfficialCode" computerName="LEGION052025" duration="00:00:00.0006089" startTime="2026-12-15T01:53:14.6912839+00:00" endTime="2026-12-15T01:53:14.6913721+00:00" testType="13cdc9d9-ddb5-4fa4-a97d-d965ccfc6d4b" outcome="Passed" testListId="8c84fa94-04c1-424b-9868-57a2d4851a1d" relativeResultsDirectory="15b47565-5fc2-4056-8c4f-8898be94bce2" />
+    <UnitTestResult executionId="8e45f4a3-45d0-4a0d-a4b2-1e5f15d281af" testId="26a35f7b-91c2-0226-3a9f-8939e3f1b9e9" testName="Pencil2.Server.Tests.MultiSchool.TenantImportDestinationGuardTests.T26RegisteredCodeIgnoresIdentityCodeEditedToMatchForeignFile" computerName="LEGION052025" duration="00:00:00.0001851" startTime="2026-12-15T01:53:14.6906332+00:00" endTime="2026-12-15T01:53:14.6907756+00:00" testType="13cdc9d9-ddb5-4fa4-a97d-d965ccfc6d4b" outcome="Passed" testListId="8c84fa94-04c1-424b-9868-57a2d4851a1d" relativeResultsDirectory="8e45f4a3-45d0-4a0d-a4b2-1e5f15d281af" />
+  </Results>
+  <TestDefinitions>
+    <UnitTest name="Pencil2.Server.Tests.MultiSchool.TenantImportDestinationGuardTests.ConfirmedDestinationAllowsMatchedCodeForeignNameWhenEveryNamedSheetCarriesMatchingCode" storage="d:\projects\dotnetschool\dotnet\tests\pencil2.server.tests\bin\debug\net10.0\pencil2.server.tests.dll" id="daa91034-db9b-9abf-bf19-ef270d390efc">
+      <Execution id="0a472b88-d50f-4b4a-80b3-2e8ab2d6785c" />
+      <TestMethod codeBase="D:\Projects\dotnetschool\dotnet\tests\Pencil2.Server.Tests\bin\Debug\net10.0\Pencil2.Server.Tests.dll" adapterTypeName="executor://xunit/VsTestRunner3/netcore/" className="Pencil2.Server.Tests.MultiSchool.TenantImportDestinationGuardTests" name="ConfirmedDestinationAllowsMatchedCodeForeignNameWhenEveryNamedSheetCarriesMatchingCode" />
+    </UnitTest>
+    <UnitTest name="Pencil2.Server.Tests.MultiSchool.HostTests.OptionalSchoolDocumentNameSuggestionAndIsolationEndToEnd" storage="d:\projects\dotnetschool\dotnet\tests\pencil2.server.tests\bin\debug\net10.0\pencil2.server.tests.dll" id="195c2f06-4343-b4a6-2472-24646ee68220">
+      <Execution id="aa471e1d-bc1e-4453-b6a1-8424a6629c1d" />
+      <TestMethod codeBase="D:\Projects\dotnetschool\dotnet\tests\Pencil2.Server.Tests\bin\Debug\net10.0\Pencil2.Server.Tests.dll" adapterTypeName="executor://xunit/VsTestRunner3/netcore/" className="Pencil2.Server.Tests.MultiSchool.HostTests" name="OptionalSchoolDocumentNameSuggestionAndIsolationEndToEnd" />
+    </UnitTest>
+    <UnitTest name="Pencil2.Server.Tests.MultiSchool.OfficeBindingAuthTests.SingleSchoolModeLoginStillWorksWithOfficeBindingServicesRegistered" storage="d:\projects\dotnetschool\dotnet\tests\pencil2.server.tests\bin\debug\net10.0\pencil2.server.tests.dll" id="b0096b22-6dff-696e-16d7-810dbe9ea7ce">
+      <Execution id="3fb66619-76d9-4287-9c9e-8e62262b426c" />
+      <TestMethod codeBase="D:\Projects\dotnetschool\dotnet\tests\Pencil2.Server.Tests\bin\Debug\net10.0\Pencil2.Server.Tests.dll" adapterTypeName="executor://xunit/VsTestRunner3/netcore/" className="Pencil2.Server.Tests.MultiSchool.OfficeBindingAuthTests" name="SingleSchoolModeLoginStillWorksWithOfficeBindingServicesRegistered" />
+    </UnitTest>
+    <UnitTest name="Pencil2.Server.Tests.MultiSchool.TenantImportDestinationGuardTests.EvaluateAsyncUsesRegisteredCodeFromTenantDestination" storage="d:\projects\dotnetschool\dotnet\tests\pencil2.server.tests\bin\debug\net10.0\pencil2.server.tests.dll" id="4e099991-0585-001f-3767-4867267d85db">
+      <Execution id="0e84abf2-bed8-40cf-8fd8-32e231f15f78" />
+      <TestMethod codeBase="D:\Projects\dotnetschool\dotnet\tests\Pencil2.Server.Tests\bin\Debug\net10.0\Pencil2.Server.Tests.dll" adapterTypeName="executor://xunit/VsTestRunner3/netcore/" className="Pencil2.Server.Tests.MultiSchool.TenantImportDestinationGuardTests" name="EvaluateAsyncUsesRegisteredCodeFromTenantDestination" />
+    </UnitTest>
+    <UnitTest name="Pencil2.Server.Tests.MultiSchool.ProductionFirstDirectorActivationTests.AddLiveInvitationActivationPortWithoutProofProviderResolvesFailingProofByDefault" storage="d:\projects\dotnetschool\dotnet\tests\pencil2.server.tests\bin\debug\net10.0\pencil2.server.tests.dll" id="65674050-3783-22ae-d8ac-620261d6a998">
+      <Execution id="a77e886a-8f9c-44a9-9248-ac36478bc802" />
+      <TestMethod codeBase="D:\Projects\dotnetschool\dotnet\tests\Pencil2.Server.Tests\bin\Debug\net10.0\Pencil2.Server.Tests.dll" adapterTypeName="executor://xunit/VsTestRunner3/netcore/" className="Pencil2.Server.Tests.MultiSchool.ProductionFirstDirectorActivationTests" name="AddLiveInvitationActivationPortWithoutProofProviderResolvesFailingProofByDefault" />
+    </UnitTest>
+    <UnitTest name="Pencil2.Server.Tests.MultiSchool.TenantImportDestinationGuardTests.MixedCodesOrConflictingNamesAcrossSheetsRemainBlockedEvenWhenCoverCodeMatches" storage="d:\projects\dotnetschool\dotnet\tests\pencil2.server.tests\bin\debug\net10.0\pencil2.server.tests.dll" id="b5aee716-10e3-34d0-2aad-8259b9c02a15">
+      <Execution id="8c79101b-c3da-4bb1-a6ee-916022af58a6" />
+      <TestMethod codeBase="D:\Projects\dotnetschool\dotnet\tests\Pencil2.Server.Tests\bin\Debug\net10.0\Pencil2.Server.Tests.dll" adapterTypeName="executor://xunit/VsTestRunner3/netcore/" className="Pencil2.Server.Tests.MultiSchool.TenantImportDestinationGuardTests" name="MixedCodesOrConflictingNamesAcrossSheetsRemainBlockedEvenWhenCoverCodeMatches" />
+    </UnitTest>
+    <UnitTest name="Pencil2.Server.Tests.MultiSchool.TenantImportDestinationGuardTests.RegisteredSchoolCodeChangeDetectionCoversChangeRemovalAndAllowedEdits" storage="d:\projects\dotnetschool\dotnet\tests\pencil2.server.tests\bin\debug\net10.0\pencil2.server.tests.dll" id="3974a3f1-64ea-cffa-255b-39aedae49e4a">
+      <Execution id="0c5c00de-7083-49a3-97f3-a890cf6a5191" />
+      <TestMethod codeBase="D:\Projects\dotnetschool\dotnet\tests\Pencil2.Server.Tests\bin\Debug\net10.0\Pencil2.Server.Tests.dll" adapterTypeName="executor://xunit/VsTestRunner3/netcore/" className="Pencil2.Server.Tests.MultiSchool.TenantImportDestinationGuardTests" name="RegisteredSchoolCodeChangeDetectionCoversChangeRemovalAndAllowedEdits" />
+    </UnitTest>
+    <UnitTest name="Pencil2.Server.Tests.MultiSchool.TenantImportDestinationGuardTests.EvaluateAsyncReadsDestinationFromCurrentTenantIdentity" storage="d:\projects\dotnetschool\dotnet\tests\pencil2.server.tests\bin\debug\net10.0\pencil2.server.tests.dll" id="2e1a6237-b017-c741-ebcc-2a1e20c532a6">
+      <Execution id="cb507c7d-467d-4e21-a9c2-1d27726f1ed9" />
+      <TestMethod codeBase="D:\Projects\dotnetschool\dotnet\tests\Pencil2.Server.Tests\bin\Debug\net10.0\Pencil2.Server.Tests.dll" adapterTypeName="executor://xunit/VsTestRunner3/netcore/" className="Pencil2.Server.Tests.MultiSchool.TenantImportDestinationGuardTests" name="EvaluateAsyncReadsDestinationFromCurrentTenantIdentity" />
+    </UnitTest>
+    <UnitTest name="Pencil2.Server.Tests.MultiSchool.TenantImportDestinationGuardTests.MissingCodeRequiresConfirmationAndNeverGrantsMatchingOfficialCode" storage="d:\projects\dotnetschool\dotnet\tests\pencil2.server.tests\bin\debug\net10.0\pencil2.server.tests.dll" id="e0542e53-0746-a7fb-3c67-132c09960eff">
+      <Execution id="15b47565-5fc2-4056-8c4f-8898be94bce2" />
+      <TestMethod codeBase="D:\Projects\dotnetschool\dotnet\tests\Pencil2.Server.Tests\bin\Debug\net10.0\Pencil2.Server.Tests.dll" adapterTypeName="executor://xunit/VsTestRunner3/netcore/" className="Pencil2.Server.Tests.MultiSchool.TenantImportDestinationGuardTests" name="MissingCodeRequiresConfirmationAndNeverGrantsMatchingOfficialCode" />
+    </UnitTest>
+    <UnitTest name="Pencil2.Server.Tests.MultiSchool.TenantImportDestinationGuardTests.T26RegisteredCodeIgnoresIdentityCodeEditedToMatchForeignFile" storage="d:\projects\dotnetschool\dotnet\tests\pencil2.server.tests\bin\debug\net10.0\pencil2.server.tests.dll" id="26a35f7b-91c2-0226-3a9f-8939e3f1b9e9">
+      <Execution id="8e45f4a3-45d0-4a0d-a4b2-1e5f15d281af" />
+      <TestMethod codeBase="D:\Projects\dotnetschool\dotnet\tests\Pencil2.Server.Tests\bin\Debug\net10.0\Pencil2.Server.Tests.dll" adapterTypeName="executor://xunit/VsTestRunner3/netcore/" className="Pencil2.Server.Tests.MultiSchool.TenantImportDestinationGuardTests" name="T26RegisteredCodeIgnoresIdentityCodeEditedToMatchForeignFile" />
+    </UnitTest>
+    <UnitTest name="Pencil2.Server.Tests.MultiSchool.TenantImportDestinationGuardTests.T26MatchingMassarSchoolNameIsAllowed" storage="d:\projects\dotnetschool\dotnet\tests\pencil2.server.tests\bin\debug\net10.0\pencil2.server.tests.dll" id="afa31797-94ce-9408-4fd5-253e35217a05">
+      <Execution id="5324c110-e7da-4e70-85c9-e05ed0b755d6" />
+      <TestMethod codeBase="D:\Projects\dotnetschool\dotnet\tests\Pencil2.Server.Tests\bin\Debug\net10.0\Pencil2.Server.Tests.dll" adapterTypeName="executor://xunit/VsTestRunner3/netcore/" className="Pencil2.Server.Tests.MultiSchool.TenantImportDestinationGuardTests" name="T26MatchingMassarSchoolNameIsAllowed" />
+    </UnitTest>
+    <UnitTest name="Pencil2.Server.Tests.MultiSchool.TenantImportDestinationGuardTests.T26ForeignMassarSchoolNameIsBlocked" storage="d:\projects\dotnetschool\dotnet\tests\pencil2.server.tests\bin\debug\net10.0\pencil2.server.tests.dll" id="fa3297d2-2509-80e4-f0d3-38e3a16817fd">
+      <Execution id="6849bd72-fe40-4465-be40-d6cdea0bd4db" />
+      <TestMethod codeBase="D:\Projects\dotnetschool\dotnet\tests\Pencil2.Server.Tests\bin\Debug\net10.0\Pencil2.Server.Tests.dll" adapterTypeName="executor://xunit/VsTestRunner3/netcore/" className="Pencil2.Server.Tests.MultiSchool.TenantImportDestinationGuardTests" name="T26ForeignMassarSchoolNameIsBlocked" />
+    </UnitTest>
+    <UnitTest name="Pencil2.Server.Tests.MultiSchool.ProductionFirstDirectorActivationTests.InvitationsAndFirstSetupRemainDisabledByDefault" storage="d:\projects\dotnetschool\dotnet\tests\pencil2.server.tests\bin\debug\net10.0\pencil2.server.tests.dll" id="15901e7b-9de2-ad78-d64d-d381e2a72199">
+      <Execution id="1af68ed8-d86c-4a95-9970-d427a09753ea" />
+      <TestMethod codeBase="D:\Projects\dotnetschool\dotnet\tests\Pencil2.Server.Tests\bin\Debug\net10.0\Pencil2.Server.Tests.dll" adapterTypeName="executor://xunit/VsTestRunner3/netcore/" className="Pencil2.Server.Tests.MultiSchool.ProductionFirstDirectorActivationTests" name="InvitationsAndFirstSetupRemainDisabledByDefault" />
+    </UnitTest>
+    <UnitTest name="Pencil2.Server.Tests.MultiSchool.TenantImportDestinationGuardTests.T26MatchingHeaderDoesNotOverrideAForeignRosterSheet" storage="d:\projects\dotnetschool\dotnet\tests\pencil2.server.tests\bin\debug\net10.0\pencil2.server.tests.dll" id="dbb5fcd6-87f1-76d5-855d-6092777a3edc">
+      <Execution id="9fddc57e-4c13-48c6-a80b-d914ccfcb87f" />
+      <TestMethod codeBase="D:\Projects\dotnetschool\dotnet\tests\Pencil2.Server.Tests\bin\Debug\net10.0\Pencil2.Server.Tests.dll" adapterTypeName="executor://xunit/VsTestRunner3/netcore/" className="Pencil2.Server.Tests.MultiSchool.TenantImportDestinationGuardTests" name="T26MatchingHeaderDoesNotOverrideAForeignRosterSheet" />
+    </UnitTest>
+    <UnitTest name="Pencil2.Server.Tests.MultiSchool.OfficeBindingAuthTests.DirecteurOnlyEnrollmentAndBindDirecteurAntiOracleParityHold" storage="d:\projects\dotnetschool\dotnet\tests\pencil2.server.tests\bin\debug\net10.0\pencil2.server.tests.dll" id="8c94c117-9806-d298-2321-bb124f3fff3c">
+      <Execution id="d153b659-0512-47b4-b438-4a36dcffa945" />
+      <TestMethod codeBase="D:\Projects\dotnetschool\dotnet\tests\Pencil2.Server.Tests\bin\Debug\net10.0\Pencil2.Server.Tests.dll" adapterTypeName="executor://xunit/VsTestRunner3/netcore/" className="Pencil2.Server.Tests.MultiSchool.OfficeBindingAuthTests" name="DirecteurOnlyEnrollmentAndBindDirecteurAntiOracleParityHold" />
+    </UnitTest>
+    <UnitTest name="Pencil2.Server.Tests.MultiSchool.ProductionFirstDirectorActivationTests.AddLiveInvitationActivationPortWithVerifiedEmptinessWiresProofProviderAndAuthority" storage="d:\projects\dotnetschool\dotnet\tests\pencil2.server.tests\bin\debug\net10.0\pencil2.server.tests.dll" id="1678b42c-0efc-4b52-db3b-c6c1b35568d4">
+      <Execution id="67f4d9ac-6b12-4c5d-a979-c836ce6f43f4" />
+      <TestMethod codeBase="D:\Projects\dotnetschool\dotnet\tests\Pencil2.Server.Tests\bin\Debug\net10.0\Pencil2.Server.Tests.dll" adapterTypeName="executor://xunit/VsTestRunner3/netcore/" className="Pencil2.Server.Tests.MultiSchool.ProductionFirstDirectorActivationTests" name="AddLiveInvitationActivationPortWithVerifiedEmptinessWiresProofProviderAndAuthority" />
+    </UnitTest>
+    <UnitTest name="Pencil2.Server.Tests.MultiSchool.TenantImportDestinationGuardTests.T26FileWithoutSchoolEvidenceRequiresConfirmationAndShowsDestination" storage="d:\projects\dotnetschool\dotnet\tests\pencil2.server.tests\bin\debug\net10.0\pencil2.server.tests.dll" id="2ad21316-e653-126e-eaae-d624c498b693">
+      <Execution id="4bf78752-f170-4f9c-a24f-73fc5a8a18cd" />
+      <TestMethod codeBase="D:\Projects\dotnetschool\dotnet\tests\Pencil2.Server.Tests\bin\Debug\net10.0\Pencil2.Server.Tests.dll" adapterTypeName="executor://xunit/VsTestRunner3/netcore/" className="Pencil2.Server.Tests.MultiSchool.TenantImportDestinationGuardTests" name="T26FileWithoutSchoolEvidenceRequiresConfirmationAndShowsDestination" />
+    </UnitTest>
+    <UnitTest name="Pencil2.Server.Tests.MultiSchool.OfficeBindingAuthTests.EnrollmentRedemptionIsAtomicAndRevocationKillsOnlyTargetOfficeSessions" storage="d:\projects\dotnetschool\dotnet\tests\pencil2.server.tests\bin\debug\net10.0\pencil2.server.tests.dll" id="4190fafe-a2dc-5a9f-1fba-efaa8d8564b1">
+      <Execution id="dc9a5616-fddb-429e-8a8b-b819cb679bb0" />
+      <TestMethod codeBase="D:\Projects\dotnetschool\dotnet\tests\Pencil2.Server.Tests\bin\Debug\net10.0\Pencil2.Server.Tests.dll" adapterTypeName="executor://xunit/VsTestRunner3/netcore/" className="Pencil2.Server.Tests.MultiSchool.OfficeBindingAuthTests" name="EnrollmentRedemptionIsAtomicAndRevocationKillsOnlyTargetOfficeSessions" />
+    </UnitTest>
+    <UnitTest name="Pencil2.Server.Tests.MultiSchool.TenantImportDestinationGuardTests.MatchingCodeWithConsistentSheetNameAndProvisionalOrUnsetDestinationYieldsSuggestionEvidence" storage="d:\projects\dotnetschool\dotnet\tests\pencil2.server.tests\bin\debug\net10.0\pencil2.server.tests.dll" id="dbdfe42d-542d-9e36-a6e2-ce4b08d21bc7">
+      <Execution id="5a365175-1928-47b8-99ca-bb97ec26f008" />
+      <TestMethod codeBase="D:\Projects\dotnetschool\dotnet\tests\Pencil2.Server.Tests\bin\Debug\net10.0\Pencil2.Server.Tests.dll" adapterTypeName="executor://xunit/VsTestRunner3/netcore/" className="Pencil2.Server.Tests.MultiSchool.TenantImportDestinationGuardTests" name="MatchingCodeWithConsistentSheetNameAndProvisionalOrUnsetDestinationYieldsSuggestionEvidence" />
+    </UnitTest>
+    <UnitTest name="Pencil2.Server.Tests.MultiSchool.ProductionFirstDirectorActivationTests.FirstSetupProgressWireValidatorRejectsUnspecifiedPlaceholderAsDocumentSchoolName" storage="d:\projects\dotnetschool\dotnet\tests\pencil2.server.tests\bin\debug\net10.0\pencil2.server.tests.dll" id="837d2673-6f1b-495f-88a2-1122af72db52">
+      <Execution id="38de5610-f2c7-46f2-8a9d-0dc18f39e79e" />
+      <TestMethod codeBase="D:\Projects\dotnetschool\dotnet\tests\Pencil2.Server.Tests\bin\Debug\net10.0\Pencil2.Server.Tests.dll" adapterTypeName="executor://xunit/VsTestRunner3/netcore/" className="Pencil2.Server.Tests.MultiSchool.ProductionFirstDirectorActivationTests" name="FirstSetupProgressWireValidatorRejectsUnspecifiedPlaceholderAsDocumentSchoolName" />
+    </UnitTest>
+    <UnitTest name="Pencil2.Server.Tests.MultiSchool.TenantImportDestinationGuardTests.T26MatchingInstitutionCodeIsAllowed" storage="d:\projects\dotnetschool\dotnet\tests\pencil2.server.tests\bin\debug\net10.0\pencil2.server.tests.dll" id="21bb9585-da89-d2fe-0b24-f6b93e05d0c2">
+      <Execution id="674aea1f-c07a-4549-b68f-358101b5f2d3" />
+      <TestMethod codeBase="D:\Projects\dotnetschool\dotnet\tests\Pencil2.Server.Tests\bin\Debug\net10.0\Pencil2.Server.Tests.dll" adapterTypeName="executor://xunit/VsTestRunner3/netcore/" className="Pencil2.Server.Tests.MultiSchool.TenantImportDestinationGuardTests" name="T26MatchingInstitutionCodeIsAllowed" />
+    </UnitTest>
+    <UnitTest name="Pencil2.Server.Tests.MultiSchool.TenantImportDestinationGuardTests.EvaluateAsyncWithoutTenantOperationFailsClosed" storage="d:\projects\dotnetschool\dotnet\tests\pencil2.server.tests\bin\debug\net10.0\pencil2.server.tests.dll" id="3581c4fa-7911-9e9a-a8df-1743f505a759">
+      <Execution id="f2958fe1-fd95-43f8-ac76-78350c8c9c96" />
+      <TestMethod codeBase="D:\Projects\dotnetschool\dotnet\tests\Pencil2.Server.Tests\bin\Debug\net10.0\Pencil2.Server.Tests.dll" adapterTypeName="executor://xunit/VsTestRunner3/netcore/" className="Pencil2.Server.Tests.MultiSchool.TenantImportDestinationGuardTests" name="EvaluateAsyncWithoutTenantOperationFailsClosed" />
+    </UnitTest>
+    <UnitTest name="Pencil2.Server.Tests.MultiSchool.TenantImportDestinationGuardTests.T26ForeignSchoolNameOnTransferKindRequiresConfirmationNotBlock" storage="d:\projects\dotnetschool\dotnet\tests\pencil2.server.tests\bin\debug\net10.0\pencil2.server.tests.dll" id="b426ad8c-9aa2-915a-5610-5f9771dff014">
+      <Execution id="76b1ea0c-95f0-477c-b3f7-766aa5e1814a" />
+      <TestMethod codeBase="D:\Projects\dotnetschool\dotnet\tests\Pencil2.Server.Tests\bin\Debug\net10.0\Pencil2.Server.Tests.dll" adapterTypeName="executor://xunit/VsTestRunner3/netcore/" className="Pencil2.Server.Tests.MultiSchool.TenantImportDestinationGuardTests" name="T26ForeignSchoolNameOnTransferKindRequiresConfirmationNotBlock" />
+    </UnitTest>
+    <UnitTest name="Pencil2.Server.Tests.MultiSchool.ProductionFirstDirectorActivationTests.ProductionHostWithInvitationsEnabledRequiresActivationConnectionAndRejectsNonEmptyOrUnproven" storage="d:\projects\dotnetschool\dotnet\tests\pencil2.server.tests\bin\debug\net10.0\pencil2.server.tests.dll" id="5e505007-76e1-bb6d-3d9f-847cb84af380">
+      <Execution id="32034480-12a2-4207-8042-2f6b18eed179" />
+      <TestMethod codeBase="D:\Projects\dotnetschool\dotnet\tests\Pencil2.Server.Tests\bin\Debug\net10.0\Pencil2.Server.Tests.dll" adapterTypeName="executor://xunit/VsTestRunner3/netcore/" className="Pencil2.Server.Tests.MultiSchool.ProductionFirstDirectorActivationTests" name="ProductionHostWithInvitationsEnabledRequiresActivationConnectionAndRejectsNonEmptyOrUnproven" />
+    </UnitTest>
+    <UnitTest name="Pencil2.Server.Tests.MultiSchool.TenantImportDestinationGuardTests.T26ExplicitForeignInstitutionCodeIsBlocked" storage="d:\projects\dotnetschool\dotnet\tests\pencil2.server.tests\bin\debug\net10.0\pencil2.server.tests.dll" id="8d5c3b00-12f6-6e0b-2878-c62624e4fef2">
+      <Execution id="20c3464f-933c-4eec-8db2-de7d264c0608" />
+      <TestMethod codeBase="D:\Projects\dotnetschool\dotnet\tests\Pencil2.Server.Tests\bin\Debug\net10.0\Pencil2.Server.Tests.dll" adapterTypeName="executor://xunit/VsTestRunner3/netcore/" className="Pencil2.Server.Tests.MultiSchool.TenantImportDestinationGuardTests" name="T26ExplicitForeignInstitutionCodeIsBlocked" />
+    </UnitTest>
+    <UnitTest name="Pencil2.Server.Tests.MultiSchool.TenantImportDestinationGuardTests.T26RegisteredCodeAllowsOwnFileEvenWhenIdentityCodeDiverges" storage="d:\projects\dotnetschool\dotnet\tests\pencil2.server.tests\bin\debug\net10.0\pencil2.server.tests.dll" id="eb001e8c-1e42-08cd-eec2-d2cbf533b665">
+      <Execution id="b201415c-0515-46cb-82b5-600d87dc54ed" />
+      <TestMethod codeBase="D:\Projects\dotnetschool\dotnet\tests\Pencil2.Server.Tests\bin\Debug\net10.0\Pencil2.Server.Tests.dll" adapterTypeName="executor://xunit/VsTestRunner3/netcore/" className="Pencil2.Server.Tests.MultiSchool.TenantImportDestinationGuardTests" name="T26RegisteredCodeAllowsOwnFileEvenWhenIdentityCodeDiverges" />
+    </UnitTest>
+    <UnitTest name="Pencil2.Server.Tests.MultiSchool.OfficeBindingAuthTests.OfficeBindingTokenFormatAndParseRejectMalformedValues" storage="d:\projects\dotnetschool\dotnet\tests\pencil2.server.tests\bin\debug\net10.0\pencil2.server.tests.dll" id="29363af4-926c-72ba-6e28-d9c4999873f2">
+      <Execution id="7f3362cb-5ade-47d6-999c-cc5c9013da46" />
+      <TestMethod codeBase="D:\Projects\dotnetschool\dotnet\tests\Pencil2.Server.Tests\bin\Debug\net10.0\Pencil2.Server.Tests.dll" adapterTypeName="executor://xunit/VsTestRunner3/netcore/" className="Pencil2.Server.Tests.MultiSchool.OfficeBindingAuthTests" name="OfficeBindingTokenFormatAndParseRejectMalformedValues" />
+    </UnitTest>
+    <UnitTest name="Pencil2.Server.Tests.MultiSchool.HostTests.RegisteredSchoolCodeDriftIsRefusedAndConfirmedForeignImportIsBlocked" storage="d:\projects\dotnetschool\dotnet\tests\pencil2.server.tests\bin\debug\net10.0\pencil2.server.tests.dll" id="adb7131c-e732-8bd0-d84e-260e3b55a3da">
+      <Execution id="33da6601-6cfa-45b3-8168-a7c19990962f" />
+      <TestMethod codeBase="D:\Projects\dotnetschool\dotnet\tests\Pencil2.Server.Tests\bin\Debug\net10.0\Pencil2.Server.Tests.dll" adapterTypeName="executor://xunit/VsTestRunner3/netcore/" className="Pencil2.Server.Tests.MultiSchool.HostTests" name="RegisteredSchoolCodeDriftIsRefusedAndConfirmedForeignImportIsBlocked" />
+    </UnitTest>
+    <UnitTest name="Pencil2.Server.Tests.MultiSchool.TenantImportDestinationGuardTests.T26RegisteredCodeBlocksForeignFileEvenWhenIdentityCodeIsCleared" storage="d:\projects\dotnetschool\dotnet\tests\pencil2.server.tests\bin\debug\net10.0\pencil2.server.tests.dll" id="c07b1487-7201-8d6b-041d-3c3fa2baaa3a">
+      <Execution id="9ba20c77-9c91-49e9-9451-13f6a0913999" />
+      <TestMethod codeBase="D:\Projects\dotnetschool\dotnet\tests\Pencil2.Server.Tests\bin\Debug\net10.0\Pencil2.Server.Tests.dll" adapterTypeName="executor://xunit/VsTestRunner3/netcore/" className="Pencil2.Server.Tests.MultiSchool.TenantImportDestinationGuardTests" name="T26RegisteredCodeBlocksForeignFileEvenWhenIdentityCodeIsCleared" />
+    </UnitTest>
+    <UnitTest name="Pencil2.Server.Tests.MultiSchool.ProductionFirstDirectorActivationTests.EmptinessProofAuthorityAndInTxVerifierEnforceTenantBindingAndRejectNonEmptyOrMissingProof" storage="d:\projects\dotnetschool\dotnet\tests\pencil2.server.tests\bin\debug\net10.0\pencil2.server.tests.dll" id="10505cf8-daa9-2e7f-497b-83458304b937">
+      <Execution id="917fce49-35e6-42e7-8125-206ea797da30" />
+      <TestMethod codeBase="D:\Projects\dotnetschool\dotnet\tests\Pencil2.Server.Tests\bin\Debug\net10.0\Pencil2.Server.Tests.dll" adapterTypeName="executor://xunit/VsTestRunner3/netcore/" className="Pencil2.Server.Tests.MultiSchool.ProductionFirstDirectorActivationTests" name="EmptinessProofAuthorityAndInTxVerifierEnforceTenantBindingAndRejectNonEmptyOrMissingProof" />
+    </UnitTest>
+  </TestDefinitions>
+  <TestEntries>
+    <TestEntry testId="837d2673-6f1b-495f-88a2-1122af72db52" executionId="38de5610-f2c7-46f2-8a9d-0dc18f39e79e" testListId="8c84fa94-04c1-424b-9868-57a2d4851a1d" />
+    <TestEntry testId="10505cf8-daa9-2e7f-497b-83458304b937" executionId="917fce49-35e6-42e7-8125-206ea797da30" testListId="8c84fa94-04c1-424b-9868-57a2d4851a1d" />
+    <TestEntry testId="b0096b22-6dff-696e-16d7-810dbe9ea7ce" executionId="3fb66619-76d9-4287-9c9e-8e62262b426c" testListId="8c84fa94-04c1-424b-9868-57a2d4851a1d" />
+    <TestEntry testId="adb7131c-e732-8bd0-d84e-260e3b55a3da" executionId="33da6601-6cfa-45b3-8168-a7c19990962f" testListId="8c84fa94-04c1-424b-9868-57a2d4851a1d" />
+    <TestEntry testId="8d5c3b00-12f6-6e0b-2878-c62624e4fef2" executionId="20c3464f-933c-4eec-8db2-de7d264c0608" testListId="8c84fa94-04c1-424b-9868-57a2d4851a1d" />
+    <TestEntry testId="b5aee716-10e3-34d0-2aad-8259b9c02a15" executionId="8c79101b-c3da-4bb1-a6ee-916022af58a6" testListId="8c84fa94-04c1-424b-9868-57a2d4851a1d" />
+    <TestEntry testId="65674050-3783-22ae-d8ac-620261d6a998" executionId="a77e886a-8f9c-44a9-9248-ac36478bc802" testListId="8c84fa94-04c1-424b-9868-57a2d4851a1d" />
+    <TestEntry testId="195c2f06-4343-b4a6-2472-24646ee68220" executionId="aa471e1d-bc1e-4453-b6a1-8424a6629c1d" testListId="8c84fa94-04c1-424b-9868-57a2d4851a1d" />
+    <TestEntry testId="b426ad8c-9aa2-915a-5610-5f9771dff014" executionId="76b1ea0c-95f0-477c-b3f7-766aa5e1814a" testListId="8c84fa94-04c1-424b-9868-57a2d4851a1d" />
+    <TestEntry testId="4190fafe-a2dc-5a9f-1fba-efaa8d8564b1" executionId="dc9a5616-fddb-429e-8a8b-b819cb679bb0" testListId="8c84fa94-04c1-424b-9868-57a2d4851a1d" />
+    <TestEntry testId="fa3297d2-2509-80e4-f0d3-38e3a16817fd" executionId="6849bd72-fe40-4465-be40-d6cdea0bd4db" testListId="8c84fa94-04c1-424b-9868-57a2d4851a1d" />
+    <TestEntry testId="2e1a6237-b017-c741-ebcc-2a1e20c532a6" executionId="cb507c7d-467d-4e21-a9c2-1d27726f1ed9" testListId="8c84fa94-04c1-424b-9868-57a2d4851a1d" />
+    <TestEntry testId="daa91034-db9b-9abf-bf19-ef270d390efc" executionId="0a472b88-d50f-4b4a-80b3-2e8ab2d6785c" testListId="8c84fa94-04c1-424b-9868-57a2d4851a1d" />
+    <TestEntry testId="4e099991-0585-001f-3767-4867267d85db" executionId="0e84abf2-bed8-40cf-8fd8-32e231f15f78" testListId="8c84fa94-04c1-424b-9868-57a2d4851a1d" />
+    <TestEntry testId="3974a3f1-64ea-cffa-255b-39aedae49e4a" executionId="0c5c00de-7083-49a3-97f3-a890cf6a5191" testListId="8c84fa94-04c1-424b-9868-57a2d4851a1d" />
+    <TestEntry testId="5e505007-76e1-bb6d-3d9f-847cb84af380" executionId="32034480-12a2-4207-8042-2f6b18eed179" testListId="8c84fa94-04c1-424b-9868-57a2d4851a1d" />
+    <TestEntry testId="afa31797-94ce-9408-4fd5-253e35217a05" executionId="5324c110-e7da-4e70-85c9-e05ed0b755d6" testListId="8c84fa94-04c1-424b-9868-57a2d4851a1d" />
+    <TestEntry testId="eb001e8c-1e42-08cd-eec2-d2cbf533b665" executionId="b201415c-0515-46cb-82b5-600d87dc54ed" testListId="8c84fa94-04c1-424b-9868-57a2d4851a1d" />
+    <TestEntry testId="29363af4-926c-72ba-6e28-d9c4999873f2" executionId="7f3362cb-5ade-47d6-999c-cc5c9013da46" testListId="8c84fa94-04c1-424b-9868-57a2d4851a1d" />
+    <TestEntry testId="3581c4fa-7911-9e9a-a8df-1743f505a759" executionId="f2958fe1-fd95-43f8-ac76-78350c8c9c96" testListId="8c84fa94-04c1-424b-9868-57a2d4851a1d" />
+    <TestEntry testId="2ad21316-e653-126e-eaae-d624c498b693" executionId="4bf78752-f170-4f9c-a24f-73fc5a8a18cd" testListId="8c84fa94-04c1-424b-9868-57a2d4851a1d" />
+    <TestEntry testId="15901e7b-9de2-ad78-d64d-d381e2a72199" executionId="1af68ed8-d86c-4a95-9970-d427a09753ea" testListId="8c84fa94-04c1-424b-9868-57a2d4851a1d" />
+    <TestEntry testId="8c94c117-9806-d298-2321-bb124f3fff3c" executionId="d153b659-0512-47b4-b438-4a36dcffa945" testListId="8c84fa94-04c1-424b-9868-57a2d4851a1d" />
+    <TestEntry testId="c07b1487-7201-8d6b-041d-3c3fa2baaa3a" executionId="9ba20c77-9c91-49e9-9451-13f6a0913999" testListId="8c84fa94-04c1-424b-9868-57a2d4851a1d" />
+    <TestEntry testId="dbb5fcd6-87f1-76d5-855d-6092777a3edc" executionId="9fddc57e-4c13-48c6-a80b-d914ccfcb87f" testListId="8c84fa94-04c1-424b-9868-57a2d4851a1d" />
+    <TestEntry testId="dbdfe42d-542d-9e36-a6e2-ce4b08d21bc7" executionId="5a365175-1928-47b8-99ca-bb97ec26f008" testListId="8c84fa94-04c1-424b-9868-57a2d4851a1d" />
+    <TestEntry testId="1678b42c-0efc-4b52-db3b-c6c1b35568d4" executionId="67f4d9ac-6b12-4c5d-a979-c836ce6f43f4" testListId="8c84fa94-04c1-424b-9868-57a2d4851a1d" />
+    <TestEntry testId="21bb9585-da89-d2fe-0b24-f6b93e05d0c2" executionId="674aea1f-c07a-4549-b68f-358101b5f2d3" testListId="8c84fa94-04c1-424b-9868-57a2d4851a1d" />
+    <TestEntry testId="e0542e53-0746-a7fb-3c67-132c09960eff" executionId="15b47565-5fc2-4056-8c4f-8898be94bce2" testListId="8c84fa94-04c1-424b-9868-57a2d4851a1d" />
+    <TestEntry testId="26a35f7b-91c2-0226-3a9f-8939e3f1b9e9" executionId="8e45f4a3-45d0-4a0d-a4b2-1e5f15d281af" testListId="8c84fa94-04c1-424b-9868-57a2d4851a1d" />
+  </TestEntries>
+  <TestLists>
+    <TestList name="Results Not in a List" id="8c84fa94-04c1-424b-9868-57a2d4851a1d" />
+    <TestList name="All Loaded Results" id="19431567-8539-422a-85d7-44ee4e166bda" />
+  </TestLists>
+  <ResultSummary outcome="Failed">
+    <Counters total="30" executed="30" passed="25" failed="5" error="0" timeout="0" aborted="0" inconclusive="0" passedButRunAborted="0" notRunnable="0" notExecuted="0" disconnected="0" warning="0" completed="0" inProgress="0" pending="0" />
+    <Output>
+      <StdOut>[xUnit.net 00:00:00.00] xUnit.net VSTest Adapter v4.0.0+05679a7ab5 (64-bit .NET 10.0.16)&#xD;
+[xUnit.net 00:00:00.52]   Discovering: Pencil2.Server.Tests&#xD;
+[xUnit.net 00:00:00.87]   Discovered:  Pencil2.Server.Tests&#xD;
+[xUnit.net 00:00:00.92]   Starting:    Pencil2.Server.Tests&#xD;
+[xUnit.net 00:00:39.04]       Npgsql.PostgresException : 23503: insert or update on table "students" violates foreign key constraint "FK_students_sections_section_cycle_code_school_year"&#xD;
+[xUnit.net 00:00:39.04]       &#xD;
+[xUnit.net 00:00:39.04]       DETAIL: Detail redacted as it may contain sensitive data. Specify 'Include Error Detail' in the connection string to include this information.&#xD;
+[xUnit.net 00:00:39.04]       Stack Trace:&#xD;
+[xUnit.net 00:00:39.05]            at Npgsql.Internal.NpgsqlConnector.ReadMessageLong(Boolean async, DataRowLoadingMode dataRowLoadingMode, Boolean readingNotifications, Boolean isReadingPrependedMessage)&#xD;
+[xUnit.net 00:00:39.05]            at System.Runtime.CompilerServices.PoolingAsyncValueTaskMethodBuilder`1.StateMachineBox`1.System.Threading.Tasks.Sources.IValueTaskSource&lt;TResult&gt;.GetResult(Int16 token)&#xD;
+[xUnit.net 00:00:39.05]            at Npgsql.NpgsqlDataReader.NextResult(Boolean async, Boolean isConsuming, CancellationToken cancellationToken)&#xD;
+[xUnit.net 00:00:39.05]            at Npgsql.NpgsqlDataReader.NextResult(Boolean async, Boolean isConsuming, CancellationToken cancellationToken)&#xD;
+[xUnit.net 00:00:39.05]            at Npgsql.NpgsqlCommand.ExecuteReader(Boolean async, CommandBehavior behavior, CancellationToken cancellationToken)&#xD;
+[xUnit.net 00:00:39.05]            at Npgsql.NpgsqlCommand.ExecuteReader(Boolean async, CommandBehavior behavior, CancellationToken cancellationToken)&#xD;
+[xUnit.net 00:00:39.05]            at Npgsql.NpgsqlCommand.ExecuteNonQuery(Boolean async, CancellationToken cancellationToken)&#xD;
+[xUnit.net 00:00:39.05]         D:\Projects\dotnetschool\dotnet\tests\Pencil2.Server.Tests\MultiSchool\ProductionFirstDirectorActivationTests.cs(229,0): at Pencil2.Server.Tests.MultiSchool.ProductionFirstDirectorActivationTests.ProductionHostWithInvitationsEnabledRequiresActivationConnectionAndRejectsNonEmptyOrUnproven()&#xD;
+[xUnit.net 00:00:39.05]         D:\Projects\dotnetschool\dotnet\tests\Pencil2.Server.Tests\MultiSchool\ProductionFirstDirectorActivationTests.cs(229,0): at Pencil2.Server.Tests.MultiSchool.ProductionFirstDirectorActivationTests.ProductionHostWithInvitationsEnabledRequiresActivationConnectionAndRejectsNonEmptyOrUnproven()&#xD;
+[xUnit.net 00:00:39.05]         D:\Projects\dotnetschool\dotnet\tests\Pencil2.Server.Tests\MultiSchool\ProductionFirstDirectorActivationTests.cs(230,0): at Pencil2.Server.Tests.MultiSchool.ProductionFirstDirectorActivationTests.ProductionHostWithInvitationsEnabledRequiresActivationConnectionAndRejectsNonEmptyOrUnproven()&#xD;
+[xUnit.net 00:00:39.05]         D:\Projects\dotnetschool\dotnet\tests\Pencil2.Server.Tests\MultiSchool\ProductionFirstDirectorActivationTests.cs(337,0): at Pencil2.Server.Tests.MultiSchool.ProductionFirstDirectorActivationTests.ProductionHostWithInvitationsEnabledRequiresActivationConnectionAndRejectsNonEmptyOrUnproven()&#xD;
+[xUnit.net 00:00:39.05]         --- End of stack trace from previous location ---&#xD;
+[xUnit.net 00:00:39.18]       Npgsql.PostgresException : 42P01: relation "audit_logs" does not exist&#xD;
+[xUnit.net 00:00:39.18]       &#xD;
+[xUnit.net 00:00:39.18]       POSITION: 22&#xD;
+[xUnit.net 00:00:39.18]       Stack Trace:&#xD;
+[xUnit.net 00:00:39.18]            at Npgsql.Internal.NpgsqlConnector.ReadMessageLong(Boolean async, DataRowLoadingMode dataRowLoadingMode, Boolean readingNotifications, Boolean isReadingPrependedMessage)&#xD;
+[xUnit.net 00:00:39.18]            at System.Runtime.CompilerServices.PoolingAsyncValueTaskMethodBuilder`1.StateMachineBox`1.System.Threading.Tasks.Sources.IValueTaskSource&lt;TResult&gt;.GetResult(Int16 token)&#xD;
+[xUnit.net 00:00:39.18]            at Npgsql.NpgsqlDataReader.NextResult(Boolean async, Boolean isConsuming, CancellationToken cancellationToken)&#xD;
+[xUnit.net 00:00:39.18]            at Npgsql.NpgsqlDataReader.NextResult(Boolean async, Boolean isConsuming, CancellationToken cancellationToken)&#xD;
+[xUnit.net 00:00:39.18]            at Npgsql.NpgsqlCommand.ExecuteReader(Boolean async, CommandBehavior behavior, CancellationToken cancellationToken)&#xD;
+[xUnit.net 00:00:39.18]            at Npgsql.NpgsqlCommand.ExecuteReader(Boolean async, CommandBehavior behavior, CancellationToken cancellationToken)&#xD;
+[xUnit.net 00:00:39.18]            at Npgsql.NpgsqlCommand.ExecuteScalar(Boolean async, CancellationToken cancellationToken)&#xD;
+[xUnit.net 00:00:39.18]         D:\Projects\dotnetschool\dotnet\tests\Pencil2.Server.Tests\MultiSchool\OfficeBindingAuthTests.cs(169,0): at Pencil2.Server.Tests.MultiSchool.OfficeBindingAuthTests.DirecteurOnlyEnrollmentAndBindDirecteurAntiOracleParityHold()&#xD;
+[xUnit.net 00:00:39.18]         D:\Projects\dotnetschool\dotnet\tests\Pencil2.Server.Tests\MultiSchool\OfficeBindingAuthTests.cs(169,0): at Pencil2.Server.Tests.MultiSchool.OfficeBindingAuthTests.DirecteurOnlyEnrollmentAndBindDirecteurAntiOracleParityHold()&#xD;
+[xUnit.net 00:00:39.18]         D:\Projects\dotnetschool\dotnet\tests\Pencil2.Server.Tests\MultiSchool\OfficeBindingAuthTests.cs(169,0): at Pencil2.Server.Tests.MultiSchool.OfficeBindingAuthTests.DirecteurOnlyEnrollmentAndBindDirecteurAntiOracleParityHold()&#xD;
+[xUnit.net 00:00:39.18]         D:\Projects\dotnetschool\dotnet\tests\Pencil2.Server.Tests\MultiSchool\OfficeBindingAuthTests.cs(170,0): at Pencil2.Server.Tests.MultiSchool.OfficeBindingAuthTests.DirecteurOnlyEnrollmentAndBindDirecteurAntiOracleParityHold()&#xD;
+[xUnit.net 00:00:39.18]         D:\Projects\dotnetschool\dotnet\tests\Pencil2.Server.Tests\MultiSchool\OfficeBindingAuthTests.cs(182,0): at Pencil2.Server.Tests.MultiSchool.OfficeBindingAuthTests.DirecteurOnlyEnrollmentAndBindDirecteurAntiOracleParityHold()&#xD;
+[xUnit.net 00:00:39.18]         D:\Projects\dotnetschool\dotnet\tests\Pencil2.Server.Tests\MultiSchool\OfficeBindingAuthTests.cs(182,0): at Pencil2.Server.Tests.MultiSchool.OfficeBindingAuthTests.DirecteurOnlyEnrollmentAndBindDirecteurAntiOracleParityHold()&#xD;
+[xUnit.net 00:00:39.18]         --- End of stack trace from previous location ---&#xD;
+[xUnit.net 00:00:40.06]       Microsoft.EntityFrameworkCore.DbUpdateException : An error occurred while saving the entity changes. See the inner exception for details.&#xD;
+[xUnit.net 00:00:40.06]       ---- Microsoft.Data.Sqlite.SqliteException : SQLite Error 19: 'FOREIGN KEY constraint failed'.&#xD;
+[xUnit.net 00:00:40.06]       Stack Trace:&#xD;
+[xUnit.net 00:00:40.06]            at Microsoft.EntityFrameworkCore.Update.ReaderModificationCommandBatch.ExecuteAsync(IRelationalConnection connection, CancellationToken cancellationToken)&#xD;
+[xUnit.net 00:00:40.06]            at Microsoft.EntityFrameworkCore.Update.Internal.BatchExecutor.ExecuteAsync(IEnumerable`1 commandBatches, IRelationalConnection connection, CancellationToken cancellationToken)&#xD;
+[xUnit.net 00:00:40.06]            at Microsoft.EntityFrameworkCore.Update.Internal.BatchExecutor.ExecuteAsync(IEnumerable`1 commandBatches, IRelationalConnection connection, CancellationToken cancellationToken)&#xD;
+[xUnit.net 00:00:40.06]            at Microsoft.EntityFrameworkCore.Update.Internal.BatchExecutor.ExecuteAsync(IEnumerable`1 commandBatches, IRelationalConnection connection, CancellationToken cancellationToken)&#xD;
+[xUnit.net 00:00:40.06]            at Microsoft.EntityFrameworkCore.Storage.RelationalDatabase.SaveChangesAsync(IList`1 entries, CancellationToken cancellationToken)&#xD;
+[xUnit.net 00:00:40.06]            at Microsoft.EntityFrameworkCore.ChangeTracking.Internal.StateManager.SaveChangesAsync(IList`1 entriesToSave, CancellationToken cancellationToken)&#xD;
+[xUnit.net 00:00:40.06]            at Microsoft.EntityFrameworkCore.ChangeTracking.Internal.StateManager.SaveChangesAsync(StateManager stateManager, Boolean acceptAllChangesOnSuccess, CancellationToken cancellationToken)&#xD;
+[xUnit.net 00:00:40.06]            at Microsoft.EntityFrameworkCore.DbContext.SaveChangesAsync(Boolean acceptAllChangesOnSuccess, CancellationToken cancellationToken)&#xD;
+[xUnit.net 00:00:40.06]            at Microsoft.EntityFrameworkCore.DbContext.SaveChangesAsync(Boolean acceptAllChangesOnSuccess, CancellationToken cancellationToken)&#xD;
+[xUnit.net 00:00:40.06]         D:\Projects\dotnetschool\dotnet\src\Pencil2.Infrastructure\Data\Pencil2DbContext.cs(314,0): at Pencil2.Infrastructure.Data.Pencil2DbContext.CompleteSaveChangesAsync(Boolean acceptAllChangesOnSuccess, CancellationToken cancellationToken)&#xD;
+[xUnit.net 00:00:40.06]         D:\Projects\dotnetschool\dotnet\src\Pencil2.Infrastructure\Data\Pencil2DbContext.cs(302,0): at Pencil2.Infrastructure.Data.Pencil2DbContext.SaveChangesAsync(Boolean acceptAllChangesOnSuccess, CancellationToken cancellationToken)&#xD;
+[xUnit.net 00:00:40.06]         D:\Projects\dotnetschool\dotnet\tests\Pencil2.Server.Tests\MultiSchool\ProductionFirstDirectorActivationTests.cs(150,0): at Pencil2.Server.Tests.MultiSchool.ProductionFirstDirectorActivationTests.EmptinessProofAuthorityAndInTxVerifierEnforceTenantBindingAndRejectNonEmptyOrMissingProof()&#xD;
+[xUnit.net 00:00:40.06]         D:\Projects\dotnetschool\dotnet\tests\Pencil2.Server.Tests\MultiSchool\ProductionFirstDirectorActivationTests.cs(151,0): at Pencil2.Server.Tests.MultiSchool.ProductionFirstDirectorActivationTests.EmptinessProofAuthorityAndInTxVerifierEnforceTenantBindingAndRejectNonEmptyOrMissingProof()&#xD;
+[xUnit.net 00:00:40.06]         D:\Projects\dotnetschool\dotnet\tests\Pencil2.Server.Tests\MultiSchool\ProductionFirstDirectorActivationTests.cs(159,0): at Pencil2.Server.Tests.MultiSchool.ProductionFirstDirectorActivationTests.EmptinessProofAuthorityAndInTxVerifierEnforceTenantBindingAndRejectNonEmptyOrMissingProof()&#xD;
+[xUnit.net 00:00:40.06]         --- End of stack trace from previous location ---&#xD;
+[xUnit.net 00:00:40.06]         ----- Inner Stack Trace -----&#xD;
+[xUnit.net 00:00:40.06]            at Microsoft.Data.Sqlite.SqliteException.ThrowExceptionForRC(Int32 rc, sqlite3 db)&#xD;
+[xUnit.net 00:00:40.06]            at Microsoft.Data.Sqlite.SqliteDataReader.NextResult()&#xD;
+[xUnit.net 00:00:40.06]            at Microsoft.Data.Sqlite.SqliteCommand.ExecuteReader(CommandBehavior behavior)&#xD;
+[xUnit.net 00:00:40.06]            at Microsoft.Data.Sqlite.SqliteCommand.ExecuteReaderAsync(CommandBehavior behavior, CancellationToken cancellationToken)&#xD;
+[xUnit.net 00:00:40.06]            at Microsoft.Data.Sqlite.SqliteCommand.ExecuteDbDataReaderAsync(CommandBehavior behavior, CancellationToken cancellationToken)&#xD;
+[xUnit.net 00:00:40.06]            at Microsoft.EntityFrameworkCore.Storage.RelationalCommand.ExecuteReaderAsync(RelationalCommandParameterObject parameterObject, CancellationToken cancellationToken)&#xD;
+[xUnit.net 00:00:40.06]            at Microsoft.EntityFrameworkCore.Storage.RelationalCommand.ExecuteReaderAsync(RelationalCommandParameterObject parameterObject, CancellationToken cancellationToken)&#xD;
+[xUnit.net 00:00:40.06]            at Microsoft.EntityFrameworkCore.Update.ReaderModificationCommandBatch.ExecuteAsync(IRelationalConnection connection, CancellationToken cancellationToken)&#xD;
+[xUnit.net 00:00:42.19]       {"code":"INTERNAL_ERROR","message":"An unexpected error occurred.","failureKind":"Unexpected","traceId":"00-9576544388068fcd2c164ed23cc6b4cd-6978b21a63be1849-00"}&#xD;
+[xUnit.net 00:00:42.19]       Stack Trace:&#xD;
+[xUnit.net 00:00:42.19]         D:\Projects\dotnetschool\dotnet\tests\Pencil2.Server.Tests\MultiSchool\OfficeBindingAuthTests.cs(71,0): at Pencil2.Server.Tests.MultiSchool.OfficeBindingAuthTests.SingleSchoolModeLoginStillWorksWithOfficeBindingServicesRegistered()&#xD;
+[xUnit.net 00:00:42.19]         D:\Projects\dotnetschool\dotnet\tests\Pencil2.Server.Tests\MultiSchool\OfficeBindingAuthTests.cs(75,0): at Pencil2.Server.Tests.MultiSchool.OfficeBindingAuthTests.SingleSchoolModeLoginStillWorksWithOfficeBindingServicesRegistered()&#xD;
+[xUnit.net 00:00:42.19]         --- End of stack trace from previous location ---&#xD;
+[xUnit.net 00:01:07.13]       Assert.Equal() Failure: Values differ&#xD;
+[xUnit.net 00:01:07.13]       Expected: OK&#xD;
+[xUnit.net 00:01:07.13]       Actual:   InternalServerError&#xD;
+[xUnit.net 00:01:07.13]       Stack Trace:&#xD;
+[xUnit.net 00:01:07.13]         D:\Projects\dotnetschool\dotnet\tests\Pencil2.Server.Tests\MultiSchool\OfficeBindingAuthTests.cs(463,0): at Pencil2.Server.Tests.MultiSchool.OfficeBindingAuthTests.LoginOkAsync(HttpClient http, String code, String userName, String password, String officeBinding)&#xD;
+[xUnit.net 00:01:07.13]         D:\Projects\dotnetschool\dotnet\tests\Pencil2.Server.Tests\MultiSchool\OfficeBindingAuthTests.cs(218,0): at Pencil2.Server.Tests.MultiSchool.OfficeBindingAuthTests.EnrollmentRedemptionIsAtomicAndRevocationKillsOnlyTargetOfficeSessions()&#xD;
+[xUnit.net 00:01:07.13]         D:\Projects\dotnetschool\dotnet\tests\Pencil2.Server.Tests\MultiSchool\OfficeBindingAuthTests.cs(324,0): at Pencil2.Server.Tests.MultiSchool.OfficeBindingAuthTests.EnrollmentRedemptionIsAtomicAndRevocationKillsOnlyTargetOfficeSessions()&#xD;
+[xUnit.net 00:01:07.13]         D:\Projects\dotnetschool\dotnet\tests\Pencil2.Server.Tests\MultiSchool\OfficeBindingAuthTests.cs(324,0): at Pencil2.Server.Tests.MultiSchool.OfficeBindingAuthTests.EnrollmentRedemptionIsAtomicAndRevocationKillsOnlyTargetOfficeSessions()&#xD;
+[xUnit.net 00:01:07.13]         --- End of stack trace from previous location ---&#xD;
+[xUnit.net 00:01:21.46]   Finished:    Pencil2.Server.Tests&#xD;
+</StdOut>
+    </Output>
+    <RunInfos>
+      <RunInfo computerName="LEGION052025" outcome="Error" timestamp="2026-12-15T01:53:52.6604496+00:00">
+        <Text>[xUnit.net 00:00:39.04]     Pencil2.Server.Tests.MultiSchool.ProductionFirstDirectorActivationTests.ProductionHostWithInvitationsEnabledRequiresActivationConnectionAndRejectsNonEmptyOrUnproven [FAIL]</Text>
+      </RunInfo>
+      <RunInfo computerName="LEGION052025" outcome="Error" timestamp="2026-12-15T01:53:52.7943760+00:00">
+        <Text>[xUnit.net 00:00:39.18]     Pencil2.Server.Tests.MultiSchool.OfficeBindingAuthTests.DirecteurOnlyEnrollmentAndBindDirecteurAntiOracleParityHold [FAIL]</Text>
+      </RunInfo>
+      <RunInfo computerName="LEGION052025" outcome="Error" timestamp="2026-12-15T01:53:53.6752895+00:00">
+        <Text>[xUnit.net 00:00:40.06]     Pencil2.Server.Tests.MultiSchool.ProductionFirstDirectorActivationTests.EmptinessProofAuthorityAndInTxVerifierEnforceTenantBindingAndRejectNonEmptyOrMissingProof [FAIL]</Text>
+      </RunInfo>
+      <RunInfo computerName="LEGION052025" outcome="Error" timestamp="2026-12-15T01:53:55.8034576+00:00">
+        <Text>[xUnit.net 00:00:42.19]     Pencil2.Server.Tests.MultiSchool.OfficeBindingAuthTests.SingleSchoolModeLoginStillWorksWithOfficeBindingServicesRegistered [FAIL]</Text>
+      </RunInfo>
+      <RunInfo computerName="LEGION052025" outcome="Error" timestamp="2026-12-15T01:54:20.7478839+00:00">
+        <Text>[xUnit.net 00:01:07.13]     Pencil2.Server.Tests.MultiSchool.OfficeBindingAuthTests.EnrollmentRedemptionIsAtomicAndRevocationKillsOnlyTargetOfficeSessions [FAIL]</Text>
+      </RunInfo>
+    </RunInfos>
+  </ResultSummary>
+</TestRun>

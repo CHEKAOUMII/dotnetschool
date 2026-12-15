@@ -87,6 +87,7 @@ public sealed class PilotCorrespondenceReader : ICorrespondencePilotReader, IDis
         ArgumentException.ThrowIfNullOrWhiteSpace(schoolYear);
 
         string trimmedYear = schoolYear.Trim();
+        PilotSessionState.RequestScope sessionScope = _sessionState.CaptureScope();
         IPencil2PilotClient pilotClient = _sessionState.RequireClient();
         Uri baseUri = _sessionState.ServerBaseUri
             ?? throw new AuthorizationException(AuthorizationErrorCodes.AuthRequired, string.Empty);
@@ -116,7 +117,7 @@ public sealed class PilotCorrespondenceReader : ICorrespondencePilotReader, IDis
         {
             if (httpClient.HasObservedConfigVersion)
             {
-                _sessionState.ObserveConfigVersion(httpClient.LastObservedConfigVersion);
+                _sessionState.ObserveConfigVersion(sessionScope, httpClient.LastObservedConfigVersion);
             }
         }
 
@@ -210,6 +211,7 @@ public sealed class PilotCorrespondenceReader : ICorrespondencePilotReader, IDis
         CancellationToken ct)
     {
         ObjectDisposedException.ThrowIf(_disposed, this);
+        PilotSessionState.RequestScope sessionScope = _sessionState.CaptureScope();
         IPencil2PilotClient pilotClient = _sessionState.RequireClient();
         Uri baseUri = _sessionState.ServerBaseUri
             ?? throw new AuthorizationException(AuthorizationErrorCodes.AuthRequired, string.Empty);
@@ -282,7 +284,7 @@ public sealed class PilotCorrespondenceReader : ICorrespondencePilotReader, IDis
                     {
                         if (httpClient.HasObservedConfigVersion)
                         {
-                            _sessionState.ObserveConfigVersion(httpClient.LastObservedConfigVersion);
+                            _sessionState.ObserveConfigVersion(sessionScope, httpClient.LastObservedConfigVersion);
                         }
                     }
                 },

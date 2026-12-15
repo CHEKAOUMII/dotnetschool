@@ -1,0 +1,68 @@
+DRAFT — Wave 11 agent-4 proposal. DO NOT APPLY until Wave 10 is delivered
+and the coordinator integrates. Synthetic-lab verification only.
+Owner: Migrator/Schools Database. Server/shared change -> after integration,
+Pencil2.Server must be rebuilt+redeployed by the owner (AGENTS.md reminder).
+
+FINDING P1-1: SchoolDatabaseSql.RuntimeSchemaGrants grants DML on ALL public
+tables and carves back only __EFMigrationsHistory. The runtime role keeps
+UPDATE/DELETE on public.audit_log, unlike initdb/01 and harden-postgresql.sh.
+
+--- a/dotnet/src/Pencil2.Migrator/Schools/Database/SchoolDatabaseSql.cs
++++ b/dotnet/src/Pencil2.Migrator/Schools/Database/SchoolDatabaseSql.cs
+@@ RuntimeSchemaGrants(request)
+         Plain(
+             $"GRANT SELECT, INSERT, UPDATE, DELETE ON ALL TABLES IN SCHEMA public " +
+             $"TO {QuoteIdentifier(request.RuntimeRoleName)}"),
++        // Carve the academic audit log back out of the broad grant (parity with
++        // deploy/postgresql/initdb/01-create-app-role.sh and scripts/harden-postgresql.sh):
++        // the runtime role appends audit rows but must never rewrite history.
++        // audit_log exists whenever the schema history is non-empty (migration 0001),
++        // which GrantRuntimeAccessAfterSchemaAsync has just proven.
++        Plain(
++            $"REVOKE UPDATE, DELETE ON public.\"audit_log\" FROM {QuoteIdentifier(request.RuntimeRoleName)}"),
+         Plain(
+             $"REVOKE INSERT, UPDATE, DELETE ON public.\"__EFMigrationsHistory\" FROM {QuoteIdentifier(request.RuntimeRoleName)}"),
+
+--- a/dotnet/src/Pencil2.Migrator/Schools/Database/SchoolDatabaseProvisioner.cs
++++ b/dotnet/src/Pencil2.Migrator/Schools/Database/SchoolDatabaseProvisioner.cs
+@@ VerifyRuntimeAccessAsync — add after "runtime-table-dml-grants" check
++        checks.Add(await RunCheckAsync(
++            "runtime-audit-log-append-only",
++            async () =>
++            {
++                string? insert = await QueryScalarAsync(runtimeExecutor,
++                    SchoolDatabaseSql.SelectTablePrivilege(request.RuntimeRoleName, "audit_log", "INSERT"),
++                    SchoolDatabaseStep.GrantRuntimeSchemaAccess, cancellationToken).ConfigureAwait(false);
++                string? update = await QueryScalarAsync(runtimeExecutor,
++                    SchoolDatabaseSql.SelectTablePrivilege(request.RuntimeRoleName, "audit_log", "UPDATE"),
++                    SchoolDatabaseStep.GrantRuntimeSchemaAccess, cancellationToken).ConfigureAwait(false);
++                string? delete = await QueryScalarAsync(runtimeExecutor,
++                    SchoolDatabaseSql.SelectTablePrivilege(request.RuntimeRoleName, "audit_log", "DELETE"),
++                    SchoolDatabaseStep.GrantRuntimeSchemaAccess, cancellationToken).ConfigureAwait(false);
++                return IsTrue(insert) && IsFalse(update) && IsFalse(delete)
++                    ? (true, "Runtime role can append audit rows but cannot UPDATE/DELETE audit_log.")
++                    : (false, "Runtime role audit_log privileges are not append-only; re-run the grant step.");
++            }).ConfigureAwait(false));
++
++        checks.Add(await RunCheckAsync(
++            "runtime-migration-history-read-only",
++            async () =>
++            {
++                string? update = await QueryScalarAsync(runtimeExecutor,
++                    SchoolDatabaseSql.SelectTablePrivilege(request.RuntimeRoleName, "__EFMigrationsHistory", "UPDATE"),
++                    SchoolDatabaseStep.GrantRuntimeSchemaAccess, cancellationToken).ConfigureAwait(false);
++                return IsFalse(update)
++                    ? (true, "Runtime role cannot update __EFMigrationsHistory.")
++                    : (false, "Runtime role can still update the migration history.");
++            }).ConfigureAwait(false));
+
+NOTE (P2-3, same owner, decide with D08): in GrantRuntimeAccessAfterSchemaAsync,
+consider refusing when expectedHeadMigrationId is null on non-test paths, or at
+minimum document that null means "lab only". Fleet policy already requires the
+compiled head (PostgresSchoolFleetMigrator.cs:32).
+
+Expected after patch (lab): as runtime role,
+  UPDATE/DELETE public.audit_log  -> SQLSTATE 42501
+  INSERT public.audit_log         -> succeeds (rolled back in probe)
+  UPDATE public."__EFMigrationsHistory" -> 42501
+  UPDATE school_identity.identity -> 42501 (already SELECT-only)

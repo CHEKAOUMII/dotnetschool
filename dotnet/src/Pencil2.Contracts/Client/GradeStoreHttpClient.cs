@@ -469,8 +469,10 @@ public sealed class GradeStoreHttpClient : IGradeStoreHttpClient
             request.Content = JsonContent.Create(payload, payload.GetType(), options: Pencil2ClientHttp.JsonOptions);
         }
 
+        ConfigVersionRequestIdentity identity = ConfigVersionTracker.CaptureRequestIdentity(request);
+        _configVersions.RegisterRequest(identity);
         using HttpResponseMessage response = await _httpClient.SendAsync(request, ct).ConfigureAwait(false);
-        ObserveConfigVersion(response);
+        ObserveConfigVersion(response, identity);
         if (!response.IsSuccessStatusCode)
         {
             throw await Pencil2ClientHttp.CreateApiExceptionAsync(response, ct).ConfigureAwait(false);
@@ -494,6 +496,6 @@ public sealed class GradeStoreHttpClient : IGradeStoreHttpClient
             operationId,
             scope.SchoolCode);
 
-    private void ObserveConfigVersion(HttpResponseMessage response) =>
-        _configVersions.Observe(response, configVersionChanged: null);
+    private void ObserveConfigVersion(HttpResponseMessage response, ConfigVersionRequestIdentity identity) =>
+        _configVersions.Observe(response, identity, configVersionChanged: null);
 }

@@ -67,6 +67,16 @@ public static class SchoolSetupErrorCodes
 /// Optional already-normalized login code echoed for correlation only. It is
 /// never used to derive a database name, a file path or a routing decision.
 /// </param>
+/// <param name="BackupEvidencePath">
+/// Optional fully qualified path to the backup evidence for this tenant: a
+/// directory of <c>backup.sh</c> archives with sidecars or one sidecar file.
+/// A monitoring summary alone cannot identify and verify the database archive.
+/// Step 7 fails closed when it is absent or matches another tenant,
+/// destination or schema head, so activation can never complete without a
+/// successful trial backup of this tenant. It is deliberately not part of
+/// <see cref="Validate"/>: a missing backup must surface as its own failed
+/// readiness check (the resume hint), not mask the other step-7 checks.
+/// </param>
 public sealed record SchoolSetupPlan(
     Guid TenantId,
     string ExpectedDatabaseName,
@@ -77,9 +87,13 @@ public sealed record SchoolSetupPlan(
     string? SchoolOfficialCode = null,
     string? SchoolYear = null,
     string TenantKind = "Production",
-    string? LoginCodeNormalized = null)
+    string? LoginCodeNormalized = null,
+    string? BackupEvidencePath = null)
 {
     public override string ToString() => $"SchoolSetupPlan({TenantId:N})";
+
+    /// <summary>New schools can defer the document name to the first director.</summary>
+    public bool DeferDocumentName { get; init; }
 
     /// <summary>Tenant kinds accepted by the registry (spec §1.1).</summary>
     public static readonly IReadOnlySet<string> KnownTenantKinds =
@@ -385,6 +399,12 @@ public static class SchoolReadinessCheckNames
     public const string SchoolIdentityValues = "school_identity_values";
     public const string ConfigState = "config_state";
     public const string TenantDirectories = "tenant_directories";
+
+    /// <summary>
+    /// Independent backup result for this tenant and destination (spec §3.2
+    /// row 7). Fails closed when no verified trial-backup evidence matches.
+    /// </summary>
+    public const string Backup = "backup";
 }
 
 /// <summary>Step-7 report: one verdict per check plus the aggregate.</summary>

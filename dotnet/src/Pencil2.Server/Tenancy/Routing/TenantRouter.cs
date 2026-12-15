@@ -172,7 +172,8 @@ public sealed partial class TenantRouter
             {
                 command.CommandText = """
                     SELECT tenant_id, login_code_normalized, status, cluster_id, database_name,
-                           credential_ref, credential_version, revision, access_generation, tenant_kind
+                           credential_ref, credential_version, revision, access_generation, tenant_kind,
+                           school_code_normalized
                     FROM registry.routing
                     WHERE login_code_normalized = @login_code_normalized
                     """;
@@ -185,7 +186,8 @@ public sealed partial class TenantRouter
             {
                 command.CommandText = """
                     SELECT tenant_id, login_code_normalized, status, cluster_id, database_name,
-                           credential_ref, credential_version, revision, access_generation, tenant_kind
+                           credential_ref, credential_version, revision, access_generation, tenant_kind,
+                           school_code_normalized
                     FROM registry.routing
                     WHERE tenant_id = @tenant_id
                     """;
@@ -213,7 +215,8 @@ public sealed partial class TenantRouter
                     CredentialVersion: reader.GetInt64(6),
                     Revision: reader.GetInt64(7),
                     AccessGeneration: reader.GetInt64(8),
-                    TenantKind: reader.GetString(9));
+                    TenantKind: reader.GetString(9),
+                    SchoolCodeNormalized: reader.IsDBNull(10) ? null : reader.GetString(10));
             }
         }
         catch (OperationCanceledException) when (ct.IsCancellationRequested)
@@ -324,6 +327,19 @@ public sealed partial class TenantRouter
         {
             throw new TenantRegistryUnavailableException(RegistryInconsistentMessage);
         }
+
+        // The registry check constraints already require a verified code for
+        // production tenants and a canonical (trimmed, upper-case) value when
+        // present; treat any row that slips past them as inconsistent instead
+        // of routing with an unusable official code.
+        if ((string.Equals(row.TenantKind, "Production", StringComparison.Ordinal)
+                && string.IsNullOrWhiteSpace(row.SchoolCodeNormalized))
+            || (row.SchoolCodeNormalized is not null
+                && (row.SchoolCodeNormalized.Trim() != row.SchoolCodeNormalized
+                    || row.SchoolCodeNormalized.Any(c => char.ToUpperInvariant(c) != c))))
+        {
+            throw new TenantRegistryUnavailableException(RegistryInconsistentMessage);
+        }
     }
 
     private async Task<TenantDestination> ResolveVerifiedDestinationAsync(RoutingRow row, CancellationToken ct)
@@ -402,7 +418,11 @@ public sealed partial class TenantRouter
                 return new TenantDestination(
                     row.TenantId, row.ClusterId, row.DatabaseName, row.AccessGeneration,
                     row.Revision, row.CredentialVersion, cached.DataSource)
-                { TenantKind = row.TenantKind, IsSharedSource = true };
+                {
+                    TenantKind = row.TenantKind,
+                    IsSharedSource = true,
+                    RegisteredSchoolCode = row.SchoolCodeNormalized,
+                };
             }
 
             return await BuildVerifyAndRegisterAsync(row, ct).ConfigureAwait(false);
@@ -491,7 +511,12 @@ public sealed partial class TenantRouter
                 AccessGeneration: row.AccessGeneration,
                 Revision: row.Revision,
                 CredentialVersion: row.CredentialVersion,
-                DataSource: tenantSource) { TenantKind = row.TenantKind, IsSharedSource = sharedSource };
+                DataSource: tenantSource)
+            {
+                TenantKind = row.TenantKind,
+                IsSharedSource = sharedSource,
+                RegisteredSchoolCode = row.SchoolCodeNormalized,
+            };
             return (destination, fence);
         }
         catch (Exception ex)
@@ -744,7 +769,8 @@ public sealed partial class TenantRouter
         long CredentialVersion,
         long Revision,
         long AccessGeneration,
-        string TenantKind);
+        string TenantKind,
+        string? SchoolCodeNormalized);
 
     /// <summary>
     /// Route identity whose change means rotation: destination, credential

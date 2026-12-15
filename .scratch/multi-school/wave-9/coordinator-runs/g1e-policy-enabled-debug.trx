@@ -1,0 +1,55 @@
+﻿<?xml version="1.0" encoding="utf-8"?>
+<TestRun id="cf40b362-542e-469b-a988-ae0bca56cba3" name="cheka@LEGION052025 2026-12-14 19:24:03" runUser="LEGION052025\cheka" xmlns="http://microsoft.com/schemas/VisualStudio/TeamTest/2010">
+  <Times creation="2026-12-14T19:24:03.9833889+00:00" queuing="2026-12-14T19:24:03.9833893+00:00" start="2026-12-14T19:23:42.0765067+00:00" finish="2026-12-14T19:24:03.9894898+00:00" />
+  <TestSettings name="default" id="db727a62-5f52-470d-9017-b6f41b8934e4">
+    <Deployment runDeploymentRoot="cheka_LEGION052025_2026-12-14_19_24_03" />
+  </TestSettings>
+  <Results>
+    <UnitTestResult executionId="237a057e-62be-480f-82c1-089369e8a228" testId="281e3b9c-ce9a-7687-cf90-dd7a570a5c68" testName="Pencil2.Server.Tests.MultiSchool.Wave9Integration.Wave9IntegrationVerificationTests.SubscriptionPolicyEnabledOnCombinedHostDeniesExpiredSchoolWriteOnly" computerName="LEGION052025" duration="00:00:20.4845246" startTime="2026-12-14T19:23:43.3281100+00:00" endTime="2026-12-14T19:24:03.8391677+00:00" testType="13cdc9d9-ddb5-4fa4-a97d-d965ccfc6d4b" outcome="Failed" testListId="8c84fa94-04c1-424b-9868-57a2d4851a1d" relativeResultsDirectory="237a057e-62be-480f-82c1-089369e8a228">
+      <Output>
+        <ErrorInfo>
+          <Message>daily-save for active school must succeed; got 422: {"code":"FUTURE_DATE","message":"\u0644\u0627 \u064A\u0645\u0643\u0646 \u062A\u0633\u062C\u064A\u0644 \u0627\u0644\u063A\u064A\u0627\u0628 \u0644\u062A\u0627\u0631\u064A\u062E \u0645\u0633\u062A\u0642\u0628\u0644\u064A","failureKind":"Validation","traceId":"0HNQQ2V6IG68P"}</Message>
+          <StackTrace>   at Pencil2.Server.Tests.MultiSchool.Wave9Integration.Wave9IntegrationVerificationTests.SubscriptionPolicyEnabledOnCombinedHostDeniesExpiredSchoolWriteOnly() in D:\Projects\dotnetschool\dotnet\tests\Pencil2.Server.Tests\MultiSchool\Wave9Integration\Wave9IntegrationVerificationTests.cs:line 416&#xD;
+   at Pencil2.Server.Tests.MultiSchool.Wave9Integration.Wave9IntegrationVerificationTests.SubscriptionPolicyEnabledOnCombinedHostDeniesExpiredSchoolWriteOnly() in D:\Projects\dotnetschool\dotnet\tests\Pencil2.Server.Tests\MultiSchool\Wave9Integration\Wave9IntegrationVerificationTests.cs:line 422&#xD;
+   at Pencil2.Server.Tests.MultiSchool.Wave9Integration.Wave9IntegrationVerificationTests.SubscriptionPolicyEnabledOnCombinedHostDeniesExpiredSchoolWriteOnly() in D:\Projects\dotnetschool\dotnet\tests\Pencil2.Server.Tests\MultiSchool\Wave9Integration\Wave9IntegrationVerificationTests.cs:line 422&#xD;
+--- End of stack trace from previous location ---</StackTrace>
+        </ErrorInfo>
+      </Output>
+    </UnitTestResult>
+  </Results>
+  <TestDefinitions>
+    <UnitTest name="Pencil2.Server.Tests.MultiSchool.Wave9Integration.Wave9IntegrationVerificationTests.SubscriptionPolicyEnabledOnCombinedHostDeniesExpiredSchoolWriteOnly" storage="d:\projects\dotnetschool\dotnet\tests\pencil2.server.tests\bin\debug\net10.0\pencil2.server.tests.dll" id="281e3b9c-ce9a-7687-cf90-dd7a570a5c68">
+      <Execution id="237a057e-62be-480f-82c1-089369e8a228" />
+      <TestMethod codeBase="D:\Projects\dotnetschool\dotnet\tests\Pencil2.Server.Tests\bin\Debug\net10.0\Pencil2.Server.Tests.dll" adapterTypeName="executor://xunit/VsTestRunner3/netcore/" className="Pencil2.Server.Tests.MultiSchool.Wave9Integration.Wave9IntegrationVerificationTests" name="SubscriptionPolicyEnabledOnCombinedHostDeniesExpiredSchoolWriteOnly" />
+    </UnitTest>
+  </TestDefinitions>
+  <TestEntries>
+    <TestEntry testId="281e3b9c-ce9a-7687-cf90-dd7a570a5c68" executionId="237a057e-62be-480f-82c1-089369e8a228" testListId="8c84fa94-04c1-424b-9868-57a2d4851a1d" />
+  </TestEntries>
+  <TestLists>
+    <TestList name="Results Not in a List" id="8c84fa94-04c1-424b-9868-57a2d4851a1d" />
+    <TestList name="All Loaded Results" id="19431567-8539-422a-85d7-44ee4e166bda" />
+  </TestLists>
+  <ResultSummary outcome="Failed">
+    <Counters total="1" executed="1" passed="0" failed="1" error="0" timeout="0" aborted="0" inconclusive="0" passedButRunAborted="0" notRunnable="0" notExecuted="0" disconnected="0" warning="0" completed="0" inProgress="0" pending="0" />
+    <Output>
+      <StdOut>[xUnit.net 00:00:00.00] xUnit.net VSTest Adapter v4.0.0+05679a7ab5 (64-bit .NET 10.0.16)&#xD;
+[xUnit.net 00:00:00.33]   Discovering: Pencil2.Server.Tests&#xD;
+[xUnit.net 00:00:00.60]   Discovered:  Pencil2.Server.Tests&#xD;
+[xUnit.net 00:00:00.63]   Starting:    Pencil2.Server.Tests&#xD;
+[xUnit.net 00:00:21.18]       daily-save for active school must succeed; got 422: {"code":"FUTURE_DATE","message":"\u0644\u0627 \u064A\u0645\u0643\u0646 \u062A\u0633\u062C\u064A\u0644 \u0627\u0644\u063A\u064A\u0627\u0628 \u0644\u062A\u0627\u0631\u064A\u062E \u0645\u0633\u062A\u0642\u0628\u0644\u064A","failureKind":"Validation","traceId":"0HNQQ2V6IG68P"}&#xD;
+[xUnit.net 00:00:21.18]       Stack Trace:&#xD;
+[xUnit.net 00:00:21.18]         D:\Projects\dotnetschool\dotnet\tests\Pencil2.Server.Tests\MultiSchool\Wave9Integration\Wave9IntegrationVerificationTests.cs(416,0): at Pencil2.Server.Tests.MultiSchool.Wave9Integration.Wave9IntegrationVerificationTests.SubscriptionPolicyEnabledOnCombinedHostDeniesExpiredSchoolWriteOnly()&#xD;
+[xUnit.net 00:00:21.18]         D:\Projects\dotnetschool\dotnet\tests\Pencil2.Server.Tests\MultiSchool\Wave9Integration\Wave9IntegrationVerificationTests.cs(422,0): at Pencil2.Server.Tests.MultiSchool.Wave9Integration.Wave9IntegrationVerificationTests.SubscriptionPolicyEnabledOnCombinedHostDeniesExpiredSchoolWriteOnly()&#xD;
+[xUnit.net 00:00:21.18]         D:\Projects\dotnetschool\dotnet\tests\Pencil2.Server.Tests\MultiSchool\Wave9Integration\Wave9IntegrationVerificationTests.cs(422,0): at Pencil2.Server.Tests.MultiSchool.Wave9Integration.Wave9IntegrationVerificationTests.SubscriptionPolicyEnabledOnCombinedHostDeniesExpiredSchoolWriteOnly()&#xD;
+[xUnit.net 00:00:21.18]         --- End of stack trace from previous location ---&#xD;
+[xUnit.net 00:00:21.20]   Finished:    Pencil2.Server.Tests&#xD;
+</StdOut>
+    </Output>
+    <RunInfos>
+      <RunInfo computerName="LEGION052025" outcome="Error" timestamp="2026-12-14T19:24:03.8438530+00:00">
+        <Text>[xUnit.net 00:00:21.18]     Pencil2.Server.Tests.MultiSchool.Wave9Integration.Wave9IntegrationVerificationTests.SubscriptionPolicyEnabledOnCombinedHostDeniesExpiredSchoolWriteOnly [FAIL]</Text>
+      </RunInfo>
+    </RunInfos>
+  </ResultSummary>
+</TestRun>

@@ -230,6 +230,10 @@ internal sealed class EfStudentTransferStore(AmbientDbScope db, IUnitOfWork unit
             .Where(group => codes.Contains(group.Key) && group.Count() == 1)
             .Select(group => group.Single().Id)
             .ToArray();
+        if (uniqueMatches.Length == 0)
+        {
+            return [];
+        }
         // Lock in a stable order before materializing tracked records. The
         // second query reads all current roster values in one round trip.
         if (track)

@@ -1,0 +1,60 @@
+﻿<?xml version="1.0" encoding="utf-8"?>
+<TestRun id="613dcdb0-ac43-4f70-8d2e-f80431e9dca0" name="cheka@LEGION052025 2026-12-14 21:47:59" runUser="LEGION052025\cheka" xmlns="http://microsoft.com/schemas/VisualStudio/TeamTest/2010">
+  <Times creation="2026-12-14T21:47:59.3795313+00:00" queuing="2026-12-14T21:47:59.3795318+00:00" start="2026-12-14T21:43:10.6329186+00:00" finish="2026-12-14T21:47:59.3848362+00:00" />
+  <TestSettings name="default" id="19334d9e-53d3-458e-83cf-5296716bd93d">
+    <Deployment runDeploymentRoot="cheka_LEGION052025_2026-12-14_21_47_59" />
+  </TestSettings>
+  <Results>
+    <UnitTestResult executionId="38954b68-f81f-4023-ac17-2b724833d82b" testId="3eb604b5-5c05-12dd-5f2e-e93b4ba384a0" testName="Pencil2.Server.Tests.MultiSchool.TenantAuthTests.T02LoginFailureTimingIsUniformAcrossRounds" computerName="LEGION052025" duration="00:04:47.3373491" startTime="2026-12-14T21:43:11.8506856+00:00" endTime="2026-12-14T21:47:59.2114276+00:00" testType="13cdc9d9-ddb5-4fa4-a97d-d965ccfc6d4b" outcome="Failed" testListId="8c84fa94-04c1-424b-9868-57a2d4851a1d" relativeResultsDirectory="38954b68-f81f-4023-ac17-2b724833d82b">
+      <Output>
+        <StdOut>round 1 median_ms 409.22 409.97 406.42 p95_ms 413.11 466.93 460.49&#xD;
+round 2 median_ms 402.91 405.81 402.80 p95_ms 411.72 464.29 515.55</StdOut>
+        <ErrorInfo>
+          <Message>Round 1: p95 spread 103.8ms exceeds 15% of 411.7ms (p95s: 411.7, 464.3, 515.5).</Message>
+          <StackTrace>   at Pencil2.Server.Tests.MultiSchool.TenantAuthTests.T02LoginFailureTimingIsUniformAcrossRounds() in D:\Projects\dotnetschool\dotnet\tests\Pencil2.Server.Tests\MultiSchool\TenantAuthTests.cs:line 256&#xD;
+   at Pencil2.Server.Tests.MultiSchool.TenantAuthTests.T02LoginFailureTimingIsUniformAcrossRounds() in D:\Projects\dotnetschool\dotnet\tests\Pencil2.Server.Tests\MultiSchool\TenantAuthTests.cs:line 226&#xD;
+   at Pencil2.Server.Tests.MultiSchool.TenantAuthTests.T02LoginFailureTimingIsUniformAcrossRounds() in D:\Projects\dotnetschool\dotnet\tests\Pencil2.Server.Tests\MultiSchool\TenantAuthTests.cs:line 226&#xD;
+--- End of stack trace from previous location ---</StackTrace>
+        </ErrorInfo>
+      </Output>
+    </UnitTestResult>
+  </Results>
+  <TestDefinitions>
+    <UnitTest name="Pencil2.Server.Tests.MultiSchool.TenantAuthTests.T02LoginFailureTimingIsUniformAcrossRounds" storage="d:\projects\dotnetschool\dotnet\tests\pencil2.server.tests\bin\debug\net10.0\pencil2.server.tests.dll" id="3eb604b5-5c05-12dd-5f2e-e93b4ba384a0">
+      <Execution id="38954b68-f81f-4023-ac17-2b724833d82b" />
+      <TestMethod codeBase="D:\Projects\dotnetschool\dotnet\tests\Pencil2.Server.Tests\bin\Debug\net10.0\Pencil2.Server.Tests.dll" adapterTypeName="executor://xunit/VsTestRunner3/netcore/" className="Pencil2.Server.Tests.MultiSchool.TenantAuthTests" name="T02LoginFailureTimingIsUniformAcrossRounds" />
+    </UnitTest>
+  </TestDefinitions>
+  <TestEntries>
+    <TestEntry testId="3eb604b5-5c05-12dd-5f2e-e93b4ba384a0" executionId="38954b68-f81f-4023-ac17-2b724833d82b" testListId="8c84fa94-04c1-424b-9868-57a2d4851a1d" />
+  </TestEntries>
+  <TestLists>
+    <TestList name="Results Not in a List" id="8c84fa94-04c1-424b-9868-57a2d4851a1d" />
+    <TestList name="All Loaded Results" id="19431567-8539-422a-85d7-44ee4e166bda" />
+  </TestLists>
+  <ResultSummary outcome="Failed">
+    <Counters total="1" executed="1" passed="0" failed="1" error="0" timeout="0" aborted="0" inconclusive="0" passedButRunAborted="0" notRunnable="0" notExecuted="0" disconnected="0" warning="0" completed="0" inProgress="0" pending="0" />
+    <Output>
+      <StdOut>[xUnit.net 00:00:00.00] xUnit.net VSTest Adapter v4.0.0+05679a7ab5 (64-bit .NET 10.0.16)&#xD;
+[xUnit.net 00:00:00.32]   Discovering: Pencil2.Server.Tests&#xD;
+[xUnit.net 00:00:00.57]   Discovered:  Pencil2.Server.Tests&#xD;
+[xUnit.net 00:00:00.61]   Starting:    Pencil2.Server.Tests&#xD;
+[xUnit.net 00:04:48.01]       Round 1: p95 spread 103.8ms exceeds 15% of 411.7ms (p95s: 411.7, 464.3, 515.5).&#xD;
+[xUnit.net 00:04:48.01]       Stack Trace:&#xD;
+[xUnit.net 00:04:48.01]         D:\Projects\dotnetschool\dotnet\tests\Pencil2.Server.Tests\MultiSchool\TenantAuthTests.cs(256,0): at Pencil2.Server.Tests.MultiSchool.TenantAuthTests.T02LoginFailureTimingIsUniformAcrossRounds()&#xD;
+[xUnit.net 00:04:48.01]         D:\Projects\dotnetschool\dotnet\tests\Pencil2.Server.Tests\MultiSchool\TenantAuthTests.cs(226,0): at Pencil2.Server.Tests.MultiSchool.TenantAuthTests.T02LoginFailureTimingIsUniformAcrossRounds()&#xD;
+[xUnit.net 00:04:48.01]         D:\Projects\dotnetschool\dotnet\tests\Pencil2.Server.Tests\MultiSchool\TenantAuthTests.cs(226,0): at Pencil2.Server.Tests.MultiSchool.TenantAuthTests.T02LoginFailureTimingIsUniformAcrossRounds()&#xD;
+[xUnit.net 00:04:48.01]         --- End of stack trace from previous location ---&#xD;
+[xUnit.net 00:04:48.01]       Output:&#xD;
+[xUnit.net 00:04:48.01]         round 1 median_ms 409.22 409.97 406.42 p95_ms 413.11 466.93 460.49&#xD;
+[xUnit.net 00:04:48.01]         round 2 median_ms 402.91 405.81 402.80 p95_ms 411.72 464.29 515.55&#xD;
+[xUnit.net 00:04:48.03]   Finished:    Pencil2.Server.Tests&#xD;
+</StdOut>
+    </Output>
+    <RunInfos>
+      <RunInfo computerName="LEGION052025" outcome="Error" timestamp="2026-12-14T21:47:59.2157642+00:00">
+        <Text>[xUnit.net 00:04:48.01]     Pencil2.Server.Tests.MultiSchool.TenantAuthTests.T02LoginFailureTimingIsUniformAcrossRounds [FAIL]</Text>
+      </RunInfo>
+    </RunInfos>
+  </ResultSummary>
+</TestRun>

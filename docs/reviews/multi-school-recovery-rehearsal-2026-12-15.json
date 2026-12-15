@@ -1,0 +1,132 @@
+{
+  "schema": "pencil2.recovery-rehearsal.v1",
+  "generatedAtUtc": "2026-12-15T09:05:44.2009122+00:00",
+  "startedAtUtc": "2026-12-15T09:03:54.7701811+00:00",
+  "status": "ok",
+  "simulationOnly": true,
+  "acceptedForOperations": false,
+  "d03Judged": false,
+  "decisionsSigned": false,
+  "loopbackOnly": true,
+  "authMode": "scram-sha-256",
+  "postgresVersion": "postgres (PostgreSQL) 19.0",
+  "ageVersion": "v1.4.0",
+  "sourcePort": 51710,
+  "restorePort": 51711,
+  "labRoot": "C:\\Users\\cheka\\AppData\\Local\\Temp\\pencil2-recovery-rehearsal-7c4c6dd44ae2",
+  "labDeleted": true,
+  "tools": {
+    "pgDump": true,
+    "pgRestore": true,
+    "pgBasebackup": true,
+    "pgVerifybackup": true,
+    "walArchiveCheck": true,
+    "checkWalChain": true,
+    "age": true,
+    "backupSh": false,
+    "backupShReason": "backup.sh uses docker compose and the deploy environment, so it was not executed against this private cluster."
+  },
+  "checks": {
+    "isolationBeforeBackup": true,
+    "pgVerifyBackupExit": 0,
+    "transientFileExcluded": true,
+    "targetFileCount": 3,
+    "encryptionRoundTrip": true,
+    "localStagingCopyVerified": true,
+    "walArchiveCheckExit": 0,
+    "walSegmentCount": 5,
+    "alarms": true,
+    "sourceAvailableDuringRestore": true,
+    "clusterIdentityMatch": true,
+    "sourceProbesDuringRestore": 2,
+    "schoolAContinued": true,
+    "previousSessionRejected": true,
+    "newSessionAcceptedWhileActive": true,
+    "suspendedSessionRejected": true,
+    "schoolAGenerationUnchanged": true,
+    "sourceRegistryUnchanged": true,
+    "logicalRestoreMatch": true,
+    "destinationMatch": true,
+    "swappedSchoolCodeRefused": true,
+    "recoveredDatabaseNotRetargeted": true,
+    "fileSnapshotMatch": true,
+    "liveSchoolAFileKept": true,
+    "isolationAfterRestore": true,
+    "rollbackLeftSourceIntact": true,
+    "ageKeyDeleted": true
+  },
+  "timingsMs": {
+    "initMs": 18741,
+    "seedMs": 6462,
+    "baseBackupMs": 24347,
+    "pgVerifyBackupMs": 1309,
+    "logicalDumpAndEncryptMs": 1945,
+    "archiveLagSeconds": 0,
+    "restoreUntilReadyMs": 12742,
+    "schoolLoginReadWriteMatchMs": 1000,
+    "registryInvalidationAndSuspendMs": 2817,
+    "logicalRestoreMs": 2782,
+    "rollbackMs": 3014
+  },
+  "alarms": {
+    "missingFile": "permanent-file-missing",
+    "brokenChain": "wal-chain-gap",
+    "cleanBundle": "ok",
+    "singleTarget": "school-b-encrypted-archive-fingerprint-mismatch",
+    "otherTargetsIntact": [
+      "pencil2_lab_registry",
+      "pencil2_lab_school_a"
+    ],
+    "namedTenant": "22222222-2222-4222-8222-222222222222"
+  },
+  "limits": {
+    "fullSchoolSchema": false,
+    "httpLogin": false,
+    "offHostMoroccoCopy": false,
+    "plannedMaintenanceMeasured": false,
+    "authorizationCutoffMeasured": false,
+    "productionDataTouched": false,
+    "note": "Lab subset only: registry.tenants, registry.routing, rehearsal rows, sessions, and synthetic files. Login is a SQL role connection, not an HTTP session.",
+    "localStagingMeaning": "offhost-staging is another directory on this same workstation. It is not a copy inside Morocco."
+  },
+  "proposedLimits": {
+    "rpoSeconds": 900,
+    "schoolRtoSeconds": 7200,
+    "registryRtoSeconds": 1800,
+    "signed": false
+  },
+  "archives": {
+    "pencil2_lab_registry": {
+      "plainSha256": "690f5245aecb2714d4c66264c4fbad2880256071983641dd630fbdba66c0ac0a",
+      "archiveSha256": "83b869081a77568a80cdcfa849d33bd658bd07c390e0a6622db45c6caf9ddb09",
+      "archiveBytes": 9342
+    },
+    "pencil2_lab_school_a": {
+      "plainSha256": "ce33f069c161b5611c6b7e0107c8ffa98b119381c46ecc0fd14ade59caf8a8e1",
+      "archiveSha256": "9976544e23f4e1d17389f9d1dd399a8e9b608d8dd468a2745aa8539534b4f3fd",
+      "archiveBytes": 6857
+    },
+    "pencil2_lab_school_b": {
+      "plainSha256": "5dd34433d1ee48edad490455c9389cbee00754acb51610bc78b4c245fd1f7694",
+      "archiveSha256": "d8458a52f3c321b2f6e947f7494032ca97b346d28384bb6efbcb252c66db5f52",
+      "archiveBytes": 6857
+    }
+  },
+  "measurement": {
+    "recoveryTargetUtc": "2026-12-15T09:04:53.4133550+00:00",
+    "faultAtUtc": "2026-12-15T09:04:59.7468821+00:00",
+    "detectedAtUtc": "2026-12-15T09:05:06.5655560+00:00",
+    "schoolVerifiedAtUtc": "2026-12-15T09:05:27.6674796+00:00",
+    "registryVerifiedAtUtc": "2026-12-15T09:05:30.8137567+00:00",
+    "rpoSeconds": 6,
+    "schoolRtoSeconds": 21,
+    "registryRtoSeconds": 24,
+    "rtoClockShared": true,
+    "doNotAddSchoolAndRegistryRto": true,
+    "lostRows": "school B and registry rows committed after the recovery target",
+    "keptRows": "source school A post-target and post-restore rows"
+  },
+  "withinProposedTargets": true,
+  "binarySha256Unchanged": true,
+  "failureMessage": null
+}

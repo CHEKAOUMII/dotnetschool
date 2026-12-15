@@ -214,13 +214,20 @@ public static class InvitationEndpoints
 
         // Rebuild the request trimmed; the password is passed through
         // byte-for-byte (never trimmed, never logged).
+        string? rawDocName = request.DocumentSchoolName?.Trim();
+        if (string.Equals(rawDocName, InvitationConstants.UnspecifiedDocumentSchoolName, StringComparison.Ordinal))
+        {
+            return BadInput(httpContext, "Placeholder text cannot be saved as the document school name.");
+        }
+
         var trimmed = new InvitationActivationRequest(
             request.InvitationToken.Trim(),
             request.OperationId.Trim(),
             request.UserName.Trim(),
             request.FullName?.Trim(),
             request.Email?.Trim(),
-            request.NewPassword);
+            request.NewPassword,
+            string.IsNullOrWhiteSpace(rawDocName) ? null : rawDocName);
         InvitationActivationResponse? response;
         try
         {

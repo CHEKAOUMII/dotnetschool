@@ -375,7 +375,7 @@ public sealed class FirstSetupProgressHttpStoreTests
         foreach (RecordedProgressRequest request in server.Requests)
         {
             Assert.Equal("DEMO-A", request.SchoolHeader);
-            Assert.Equal(Pencil2HttpHeaders.SyntheticTenantVersion, request.AppVersionHeader);
+            Assert.Equal(ServerPilotOptions.ResolveClientAppVersion(), request.AppVersionHeader);
             Assert.Contains(FirstSetupProgressHttpStore.RequiredProgressPath, request.Path, StringComparison.Ordinal);
             foreach (string secret in new[] { TokenSentinel, PasswordSentinel, WrongTokenSentinel })
             {

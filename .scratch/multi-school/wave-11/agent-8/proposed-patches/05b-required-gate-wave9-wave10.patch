@@ -1,0 +1,29 @@
+--- a/.github/scripts/verify_required_tests.py
++++ b/.github/scripts/verify_required_tests.py
+@@ -133,10 +133,31 @@ DEFAULT_REQUIRED_TESTS = (
+     f"{SCHOOL}.Wave8RecoveryStaticTests.Batch11LabHelpersFailExplicitlyWhenAgeOrPgToolsAreMissing",
+     f"{SCHOOL}.Wave8RecoveryStaticTests.CiExcludesAgeAndPgToolDependentLabsByName",
+     # Wave-8 migrator invitation-schema contracts (pure; provisioning TRX).
+     "Pencil2.Migrator.Tests.Wave8InvitationContractTests.MigrationStoresOnlyFingerprintsWithLifetimeAndUniquenessGuards",
+     "Pencil2.Migrator.Tests.Wave8InvitationContractTests.MigrationHeaderKeepsFeatureDisabledAndLifetimeUnapproved",
+     "Pencil2.Migrator.Tests.Wave8InvitationContractTests.StoreEmbeddedSchemaMatchesMigrationContract",
++    # Wave-9/10 integration cycles (wave-11 track-8 draft). Coordinator:
++    # verify every name verbatim against the final wave-10 TRX before
++    # merging; a wrong name fails closed by design. Names below are the
++    # live cycle + default-off methods of the two integration classes.
++    f"{SCHOOL}.Wave9Integration.Wave9IntegrationVerificationTests.InvitationToLoginToUserAdminTwoSchoolsStayIsolatedWhenChainedOnOneHost",
++    f"{SCHOOL}.Wave9Integration.Wave9IntegrationVerificationTests.SubscriptionExpiryAndRecoveryOperationalSuspensionWinsOverRenewalOtherSchoolUnaffected",
++    f"{SCHOOL}.Wave9Integration.Wave9IntegrationVerificationTests.GateOnMissingSubscriptionFailsClosedForThatTenantOnly",
++    f"{SCHOOL}.Wave9Integration.Wave9IntegrationVerificationTests.SubscriptionPolicyEnabledOnCombinedHostDeniesExpiredSchoolWriteOnly",
++    f"{SCHOOL}.Wave9Integration.Wave9IntegrationVerificationTests.FlagsDisabledByDefaultInvitationsUnmappedAndGateOffIgnoresExpiredSubscription",
++    f"{SCHOOL}.Wave9Integration.Wave9DefaultOffPolicyTests.FeatureOptionsDefaultToDisabled",
++    f"{SCHOOL}.Wave9Integration.Wave9DefaultOffPolicyTests.WritePathInventoryCoversEveryWriteVerbRoute",
++    f"{SCHOOL}.Wave9Integration.Wave9DefaultOffPolicyTests.ShippedConfigFilesKeepFeaturesOffAndDesktopInServerPilotMode",
++    f"{SCHOOL}.Wave10.Wave10ReadinessRegressionTests.InviteActivateFirstSetupLoginAndUserAdminCycleKeepsTwoSchoolsIsolated",
++    f"{SCHOOL}.Wave10.Wave10ReadinessRegressionTests.ExpiredSubscriptionRealWriteDeniedWithCodeAndEmptyReadBackActiveSchoolSucceeds",
++    f"{SCHOOL}.Wave10.Wave10ReadinessRegressionTests.OperationalSuspensionThenReactivationKillsOldSessionAndAdmitsFreshLoginOnly",
++    f"{SCHOOL}.Wave10.Wave10ReadinessRegressionTests.DefaultsDisabledAbsentKeysChangeNoBehaviourExpiredSchoolWritesFully",
++    f"{SCHOOL}.Wave10.Wave10DefaultOffPolicyTests.FeatureOptionsDefaultToDisabled",
++    f"{SCHOOL}.Wave10.Wave10DefaultOffPolicyTests.WritePathInventoryCoversEveryWriteVerbRoute",
++    f"{SCHOOL}.Wave10.Wave10DefaultOffPolicyTests.ShippedConfigFilesKeepFeaturesOffAndDesktopInServerPilotMode",
+ )

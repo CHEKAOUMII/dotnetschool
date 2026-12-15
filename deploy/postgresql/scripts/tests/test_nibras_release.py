@@ -245,11 +245,21 @@ class ReleaseTests(unittest.TestCase):
     def test_schema_dry_run_blocks_pending_migrations(self):
         replies = ['{"passed":true,"warningCount":0}',
                    '{"succeeded":true,"wasDryRun":true,"pendingMigrationIds":["0007"]}']
-        with patch.object(release, "run", side_effect=replies) as call:
+        with patch.object(release, "run", side_effect=replies) as call, patch("sys.stdout", new_callable=io.StringIO) as out:
             with self.assertRaisesRegex(RuntimeError, "Pending migrations"):
                 release.preflight(self.root, self.new)
+            self.assertEqual(out.getvalue(), "NIBRAS_PENDING 0007\n")
             self.assertIn("apply-schema --dry-run", call.call_args.args[2])
             self.assertIn("default_transaction_read_only=on", call.call_args.args[2])
+
+    def test_invalid_pending_list_never_emits_a_ticket_or_untrusted_text(self):
+        for pending in (None, {}, "", ["bad\nNIBRAS_RESULT healthy"]):
+            replies = ['{"passed":true,"warningCount":0}',
+                       json.dumps(dict(succeeded=True, wasDryRun=True, pendingMigrationIds=pending))]
+            with patch.object(release, "run", side_effect=replies), patch("sys.stdout", new_callable=io.StringIO) as out:
+                with self.assertRaisesRegex(RuntimeError, "Invalid"):
+                    release.preflight(self.root, self.new)
+                self.assertEqual(out.getvalue(), "")
 
     def test_no_tag_only_activation(self):
         with patch.object(release, "run", side_effect=["", self.image_id(self.new), "[]"]):

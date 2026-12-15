@@ -47,6 +47,8 @@ public sealed class MassarRosterStagedPreviewService
     private readonly TenantFileLayout? _tenantFiles;
     private readonly TenantOperationScope? _tenantScope;
     private readonly ISchoolIdentityStore? _schoolIdentityStore;
+    private readonly ImportStageStore? _stageStore;
+    private readonly TenantImportDestinationGuard? _tenantDestinationGuard;
 
     public MassarRosterStagedPreviewService(
         IServerStagedUploadStore uploads,
@@ -54,7 +56,9 @@ public sealed class MassarRosterStagedPreviewService
         IActorProvider actor,
         TenantFileLayout? tenantFiles = null,
         TenantOperationScope? tenantScope = null,
-        ISchoolIdentityStore? schoolIdentityStore = null)
+        ISchoolIdentityStore? schoolIdentityStore = null,
+        ImportStageStore? stageStore = null,
+        TenantImportDestinationGuard? tenantDestinationGuard = null)
     {
         ArgumentNullException.ThrowIfNull(uploads);
         ArgumentNullException.ThrowIfNull(pipeline);
@@ -79,6 +83,8 @@ public sealed class MassarRosterStagedPreviewService
         _tenantFiles = tenantFiles;
         _tenantScope = tenantScope;
         _schoolIdentityStore = schoolIdentityStore;
+        _stageStore = stageStore;
+        _tenantDestinationGuard = tenantDestinationGuard;
     }
 
     public static string PreviewRootDirectory { get; } =
@@ -121,13 +127,16 @@ public sealed class MassarRosterStagedPreviewService
             string institutionName = request.InstitutionName?.Trim() ?? string.Empty;
             string? destinationCode = null;
             string? destinationName = null;
+            SchoolIdentity? tenantIdentity = null;
             if (_tenantScope is not null && _schoolIdentityStore is not null)
             {
-                SchoolIdentity identity = await _schoolIdentityStore.GetAsync(ct).ConfigureAwait(false);
-                destinationCode = string.IsNullOrWhiteSpace(identity.SchoolCode) ? null : identity.SchoolCode.Trim();
-                destinationName = string.IsNullOrWhiteSpace(identity.SchoolName) ? null : identity.SchoolName.Trim();
-                institutionCode = destinationCode ?? institutionCode;
-                institutionName = destinationName ?? institutionName;
+                tenantIdentity = await _schoolIdentityStore.GetAsync(ct).ConfigureAwait(false);
+                destinationCode = _tenantScope.RequireCurrent().RegisteredSchoolCode
+                    ?? (string.IsNullOrWhiteSpace(tenantIdentity.SchoolCode) ? null : tenantIdentity.SchoolCode.Trim());
+                string normalizedTenantName = SchoolIdentity.NormalizeDocumentSchoolName(tenantIdentity.SchoolName);
+                destinationName = string.IsNullOrEmpty(normalizedTenantName) ? null : normalizedTenantName;
+                institutionCode = destinationCode ?? string.Empty;
+                institutionName = destinationName ?? string.Empty;
             }
 
             ImportContext context = new(
@@ -143,7 +152,41 @@ public sealed class MassarRosterStagedPreviewService
                 context,
                 ct).ConfigureAwait(false);
 
-            return Map(uploadId, caller, preview, destinationCode, destinationName);
+            string? destinationStatus = null;
+            bool? isProvisional = null;
+            SchoolNameSuggestionDto? schoolNameSuggestion = null;
+            if (_tenantDestinationGuard is not null
+                && _tenantScope is not null
+                && _stageStore is not null
+                && preview.Failure is null
+                && preview.Review is not null
+                && preview.Token is not null)
+            {
+                ImportStage? staged = _stageStore.Peek(preview.Token);
+                if (staged is not null)
+                {
+                    TenantImportDestinationDecision decision =
+                        await _tenantDestinationGuard.EvaluateAsync(staged, ct).ConfigureAwait(false);
+                    destinationStatus = decision.Status.ToString();
+                    destinationCode = decision.DestinationInstitutionCode ?? destinationCode;
+                    destinationName = decision.DestinationInstitutionName ?? destinationName;
+                    isProvisional = tenantIdentity?.IsSchoolNameProvisional == true ? true : null;
+                    schoolNameSuggestion = ServerImportCenterService.BuildSchoolNameSuggestion(
+                        decision,
+                        tenantIdentity,
+                        _actor.Current);
+                }
+            }
+
+            return Map(
+                uploadId,
+                caller,
+                preview,
+                destinationCode,
+                destinationName,
+                destinationStatus,
+                isProvisional,
+                schoolNameSuggestion);
         }
         finally
         {
@@ -244,7 +287,10 @@ public sealed class MassarRosterStagedPreviewService
         MassarRosterPreviewCaller caller,
         ImportPreview preview,
         string? destinationSchoolCode = null,
-        string? destinationSchoolName = null)
+        string? destinationSchoolName = null,
+        string? destinationStatus = null,
+        bool? isDestinationSchoolNameProvisional = null,
+        SchoolNameSuggestionDto? schoolNameSuggestion = null)
     {
         if (preview.Failure is not null || preview.Review is null || preview.Token is null)
         {
@@ -299,6 +345,9 @@ public sealed class MassarRosterStagedPreviewService
         {
             DestinationSchoolCode = destinationSchoolCode,
             DestinationSchoolName = destinationSchoolName,
+            DestinationStatus = destinationStatus,
+            IsDestinationSchoolNameProvisional = isDestinationSchoolNameProvisional,
+            SchoolNameSuggestion = schoolNameSuggestion,
         };
 
         return new MassarRosterPreviewWork(response, null);

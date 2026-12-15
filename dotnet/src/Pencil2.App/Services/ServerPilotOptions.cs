@@ -34,12 +34,20 @@ public sealed record ServerPilotOptions(
 
     /// <summary>
     /// Opt-in multi-school routing (wave 3, batches 05–08). When <c>false</c> (default)
-    /// the desktop stays in preserved single-school mode: no school-code field, no
-    /// <c>X-School-Code</c> header, and the assembly app version is sent. When
-    /// <c>true</c>, login requires a normalized tenant login code and the client
-    /// sends the synthetic-pair app version (<see cref="Pencil2HttpHeaders.SyntheticTenantVersion"/>).
+    /// the desktop stays in preserved single-school mode: no school-code field and no
+    /// <c>X-School-Code</c> header. When <c>true</c>, login requires a normalized
+    /// tenant login code. Routing never changes the declared app version: the
+    /// client always sends its honest assembly version (review #5), so a build
+    /// below the server tenant minimum is refused with 426 until the build
+    /// version itself is raised.
     /// </summary>
     public bool TenantRoutingEnabled { get; init; }
+
+    /// <summary>
+    /// Enables per-office device binding and two-field login (username + password) when tenant routing is active.
+    /// Defaults to false to preserve legacy 3-field multi-school login until opted in.
+    /// </summary>
+    public bool OfficeBindingEnabled { get; init; }
 
     /// <summary>
     /// Wave-7 feature-14 gate (first-setup wizard). <b>Disabled by default</b>
@@ -107,6 +115,7 @@ public sealed record ServerPilotOptions(
         {
             OfficeRealtimeEnabled = section.GetValue("OfficeRealtimeEnabled", false),
             TenantRoutingEnabled = section.GetValue("TenantRoutingEnabled", false),
+            OfficeBindingEnabled = section.GetValue("OfficeBindingEnabled", false),
             FirstSetupEnabled = section.GetValue("FirstSetupEnabled", false),
         };
     }
@@ -234,13 +243,17 @@ public sealed record ServerPilotOptions(
     }
 
     /// <summary>
-    /// App version to declare in <c>X-App-Version</c>. The synthetic-pair version
-    /// (<c>0.3.0</c>) is sent only when tenant routing is explicitly opted in;
-    /// single-school mode keeps the assembly version.
+    /// App version to declare in <c>X-App-Version</c>: always the honest
+    /// assembly version of this build, in both routing modes (review #5).
+    /// Previously tenant routing declared the synthetic pair version
+    /// (<c>0.3.0</c>) regardless of the actual build version (<c>0.2.0</c>),
+    /// which let a pre-release build pass a floor it did not meet. The
+    /// server-side minimum is unchanged; admitting this build to a
+    /// multi-school host now requires the approved build-version bump (or
+    /// an operator minimum at or below the assembly version) instead of a
+    /// client-side claim.
     /// </summary>
-    public string EffectiveClientAppVersion => TenantRoutingEnabled
-        ? Pencil2.Contracts.Pencil2HttpHeaders.SyntheticTenantVersion
-        : ResolveClientAppVersion();
+    public string EffectiveClientAppVersion { get; } = ResolveClientAppVersion();
 
     public static string ResolveClientAppVersion()
     {

@@ -42,6 +42,7 @@ public sealed class SchoolRegistry
     private const string StatusProvisioning = "Provisioning";
     private const string StatusActive = "Active";
     private const string StatusSuspended = "Suspended";
+    private const string StatusMaintenance = "Maintenance";
     private const string StatusAwaitingActivation = "AwaitingActivation";
 
     private const string ActionReserve = "Reserve";
@@ -49,6 +50,8 @@ public sealed class SchoolRegistry
     private const string ActionSuspend = "Suspend";
     private const string ActionReactivate = "Reactivate";
     private const string ActionResume = "Resume";
+    private const string AuditAdoptPreWriteRollback = "AdoptPreWriteRollback";
+    private const string AuditRotateCredential = "RotateCredential";
 
     private const string AuditStepBegin = "StepBegin";
     private const string AuditStepComplete = "StepComplete";
@@ -996,6 +999,776 @@ public sealed class SchoolRegistry
             actor, reason, request.ExpectedRevision, ct).ConfigureAwait(false);
     }
 
+    /// <summary>
+    /// Begins the <see cref="SchoolProvisioningStep.Verify"/> step attempt for
+    /// an already-adopted tenant in <c>Provisioning</c> status (where
+    /// <c>Reserve</c> succeeded and new-school database/seed/first-directeur
+    /// steps were never run). Newly provisioned tenants cannot use this path to
+    /// skip steps 2–6.
+    /// </summary>
+    public async Task<SchoolStepAttempt> BeginAdoptedVerifyAsync(
+        SchoolStepExecutionRequest request,
+        CancellationToken ct = default)
+    {
+        ArgumentNullException.ThrowIfNull(request);
+        Guid operationId = SchoolRegistryValidation.RequireId(request.OperationId, "OperationId");
+        Guid tenantId = SchoolRegistryValidation.RequireId(request.TenantId, nameof(tenantId));
+        if (request.Step != SchoolProvisioningStep.Verify)
+        {
+            throw new ArgumentException("Adopted verification only records the Verify step.", nameof(request));
+        }
+
+        (string actor, string reason) = SchoolRegistryValidation.RequireActorReason(request.Actor, request.Reason);
+
+        await using NpgsqlConnection connection =
+            await OpenConnectionAsync(ct).ConfigureAwait(false);
+
+        SchoolStepAttempt? result = null;
+        SchoolRegistryException? rejection = null;
+        AuditWrite? rejectedAudit = new AuditWrite(
+            operationId, tenantId, actor, AuditStepBegin, reason, OutcomeFailed, null);
+
+        await using (NpgsqlTransaction transaction =
+                     await connection.BeginTransactionAsync(ct).ConfigureAwait(false))
+        {
+            bool ended = false;
+            try
+            {
+                string? loginCode = await LoadTenantLoginCodeAsync(connection, transaction, tenantId, ct)
+                    .ConfigureAwait(false);
+                if (loginCode is null)
+                {
+                    rejection = TenantNotFound(tenantId);
+                }
+                else
+                {
+                    await LockCodeAsync(connection, transaction, loginCode, ct).ConfigureAwait(false);
+                    SchoolTenantSnapshot tenant = await LoadTenantByIdForUpdateAsync(
+                        connection, transaction, tenantId, ct).ConfigureAwait(false)
+                        ?? throw new InvalidOperationException("Tenant disappeared during adopted verify begin.");
+                    List<SchoolStepAttempt> attempts =
+                        await LoadStepsAsync(connection, transaction, tenantId, ct).ConfigureAwait(false);
+
+                    if (tenant.Status != StatusProvisioning)
+                    {
+                        rejection = new SchoolRegistryStateException(
+                            "tenant-not-provisioning",
+                            $"Tenant is '{tenant.Status}'; adopted verification requires Provisioning status.");
+                    }
+                    else if (!IsAdoptedTenant(attempts))
+                    {
+                        rejection = new SchoolRegistryStateException(
+                            "not-adopted-tenant",
+                            "Tenant is not an adopted destination; standard provisioning steps are required.");
+                    }
+                    else
+                    {
+                        SchoolStepAttempt? running = attempts.FirstOrDefault(a =>
+                            a.Step == SchoolProvisioningStep.Verify && a.State == "Running");
+                        SchoolStepAttempt? sameCompleted = attempts.FirstOrDefault(a =>
+                            a.Step == SchoolProvisioningStep.Verify && a.OperationId == operationId
+                            && a.State is OutcomeSucceeded or OutcomeFailed);
+                        if (running is not null && running.OperationId == operationId)
+                        {
+                            result = running;
+                        }
+                        else if (sameCompleted is not null)
+                        {
+                            result = sameCompleted;
+                        }
+                        else if (running is not null)
+                        {
+                            rejection = new SchoolRegistryStateException(
+                                "step-already-running",
+                                "Step 'Verify' already has a running attempt.");
+                        }
+                        else
+                        {
+                            int nextAttempt = attempts
+                                .Where(a => a.Step == SchoolProvisioningStep.Verify)
+                                .Select(a => a.AttemptNo)
+                                .DefaultIfEmpty(0)
+                                .Max() + 1;
+                            await InsertStepAsync(
+                                connection, transaction, tenantId, operationId, SchoolProvisioningStep.Verify,
+                                nextAttempt, "Running", null, null, actor, finished: false, ct)
+                                .ConfigureAwait(false);
+                            await InsertAuditAsync(connection, transaction, new AuditWrite(
+                                operationId, tenantId, actor, AuditStepBegin, reason, OutcomeSucceeded, null), ct)
+                                .ConfigureAwait(false);
+                            result = await LoadStepAsync(
+                                connection, transaction, tenantId, SchoolProvisioningStep.Verify, nextAttempt, ct)
+                                .ConfigureAwait(false);
+                        }
+                    }
+                }
+
+                if (rejection is null)
+                {
+                    await transaction.CommitAsync(ct).ConfigureAwait(false);
+                }
+                else
+                {
+                    rejectedAudit = rejectedAudit is null ? null : rejectedAudit with { ErrorCode = rejection.ErrorCode };
+                    await transaction.RollbackAsync(CancellationToken.None).ConfigureAwait(false);
+                }
+
+                ended = true;
+            }
+            catch (PostgresException postgres) when (postgres.SqlState == SqlStateUniqueViolation)
+            {
+                if (!ended)
+                {
+                    await transaction.RollbackAsync(CancellationToken.None).ConfigureAwait(false);
+                }
+
+                rejection = new SchoolRegistryStateException(
+                    "step-already-running",
+                    "Step 'Verify' already has a running attempt.");
+                result = null;
+                rejectedAudit = rejectedAudit is null ? null : rejectedAudit with { ErrorCode = rejection.ErrorCode };
+            }
+        }
+
+        if (rejection is not null)
+        {
+            await RecordRejectedAsync(connection, null, rejectedAudit, ct).ConfigureAwait(false);
+            throw rejection;
+        }
+
+        return result!;
+    }
+
+    /// <summary>Marks the running adopted <c>Verify</c> attempt as succeeded.</summary>
+    public async Task<SchoolStepAttempt> CompleteAdoptedVerifyAsync(
+        SchoolStepExecutionRequest request,
+        CancellationToken ct = default)
+    {
+        ArgumentNullException.ThrowIfNull(request);
+        Guid operationId = SchoolRegistryValidation.RequireId(request.OperationId, "OperationId");
+        Guid tenantId = SchoolRegistryValidation.RequireId(request.TenantId, nameof(tenantId));
+        if (request.Step != SchoolProvisioningStep.Verify)
+        {
+            throw new ArgumentException("Adopted verification only records the Verify step.", nameof(request));
+        }
+
+        (string actor, string reason) = SchoolRegistryValidation.RequireActorReason(request.Actor, request.Reason);
+        return await FinishStepAsync(
+            tenantId, operationId, SchoolProvisioningStep.Verify, actor, reason,
+            succeeded: true, errorCode: null, errorDetail: null, ct).ConfigureAwait(false);
+    }
+
+    /// <summary>Marks the running adopted <c>Verify</c> attempt as failed with sanitized error details.</summary>
+    public async Task<SchoolStepAttempt> FailAdoptedVerifyAsync(
+        SchoolStepFailureRequest request,
+        CancellationToken ct = default)
+    {
+        ArgumentNullException.ThrowIfNull(request);
+        Guid operationId = SchoolRegistryValidation.RequireId(request.OperationId, "OperationId");
+        Guid tenantId = SchoolRegistryValidation.RequireId(request.TenantId, nameof(tenantId));
+        if (request.Step != SchoolProvisioningStep.Verify)
+        {
+            throw new ArgumentException("Adopted verification only records the Verify step.", nameof(request));
+        }
+
+        (string actor, string reason) = SchoolRegistryValidation.RequireActorReason(request.Actor, request.Reason);
+        if (!SchoolRegistryErrors.IsValidErrorCode(request.ErrorCode))
+        {
+            throw new ArgumentException(
+                "The error code must be a lowercase slug of at most 64 characters.",
+                nameof(request));
+        }
+
+        string? detail = SchoolRegistryErrors.SanitizeDetail(request.ErrorDetail);
+        return await FinishStepAsync(
+            tenantId, operationId, SchoolProvisioningStep.Verify, actor, reason,
+            succeeded: false, errorCode: request.ErrorCode, errorDetail: detail, ct).ConfigureAwait(false);
+    }
+
+    /// <summary>
+    /// Conditionally activates an adopted school in <c>Provisioning</c> status
+    /// with its existing active <c>directeur</c>, without creating, modifying,
+    /// or delivering a new director account. Requires a succeeded <c>Reserve</c>
+    /// and <c>Verify</c> step, no running steps, and refuses non-adopted
+    /// provisioning tenants.
+    /// </summary>
+    public async Task<SchoolOperationResult> ActivateAdoptedAsync(
+        SchoolAdoptedActivationRequest request,
+        CancellationToken ct = default)
+    {
+        ArgumentNullException.ThrowIfNull(request);
+        Guid operationId = SchoolRegistryValidation.RequireId(request.OperationId, "OperationId");
+        Guid tenantId = SchoolRegistryValidation.RequireId(request.TenantId, nameof(tenantId));
+        (string actor, string reason) = SchoolRegistryValidation.RequireActorReason(request.Actor, request.Reason);
+        string schemaVersion = SchoolRegistryValidation.RequireText(request.SchemaVersion, "SchemaVersion", "schema version");
+        if (request.VerifiedAtUtc == default || request.VerifiedAtUtc > DateTimeOffset.UtcNow.AddMinutes(5))
+        {
+            throw new ArgumentException("VerifiedAtUtc must be a valid non-future verification timestamp.", nameof(request));
+        }
+
+        if (!request.ExistingDirecteurVerified || request.ActiveDirecteurCount < 1)
+        {
+            throw new ArgumentException(
+                "Adopted activation requires verification of at least one pre-existing active directeur.",
+                nameof(request));
+        }
+
+        if (!request.GrantsVerified)
+        {
+            throw new ArgumentException("Adopted activation requires verified runtime grants.", nameof(request));
+        }
+
+        if (!request.BackupVerified)
+        {
+            throw new ArgumentException("Adopted activation requires verified backup evidence.", nameof(request));
+        }
+
+        if (!request.DraftIdentityVerified)
+        {
+            throw new ArgumentException("Adopted activation requires verified permanent/draft identity.", nameof(request));
+        }
+
+        await using NpgsqlConnection connection =
+            await OpenConnectionAsync(ct).ConfigureAwait(false);
+
+        SchoolOperationResult? result = null;
+        SchoolRegistryException? rejection = null;
+        OperationWrite? rejectedOperation = null;
+        AuditWrite? rejectedAudit = null;
+
+        await using (NpgsqlTransaction transaction =
+                     await connection.BeginTransactionAsync(ct).ConfigureAwait(false))
+        {
+            bool ended = false;
+            try
+            {
+                string? loginCode = await LoadTenantLoginCodeAsync(connection, transaction, tenantId, ct)
+                    .ConfigureAwait(false);
+                if (loginCode is null)
+                {
+                    rejection = TenantNotFound(tenantId);
+                    rejectedOperation = new OperationWrite(
+                        operationId, tenantId, null, ActionActivate, actor, reason,
+                        OutcomeFailed, rejection.ErrorCode, null, null, null, null, null, null);
+                    rejectedAudit = new AuditWrite(
+                        operationId, tenantId, actor, ActionActivate, reason, OutcomeFailed, rejection.ErrorCode);
+                }
+                else
+                {
+                    await LockCodeAsync(connection, transaction, loginCode, ct).ConfigureAwait(false);
+                    SchoolTenantSnapshot tenant = await LoadTenantByIdForUpdateAsync(
+                        connection, transaction, tenantId, ct).ConfigureAwait(false)
+                        ?? throw new InvalidOperationException("Tenant disappeared during adopted activation.");
+                    OperationRow? existingOperation =
+                        await FindOperationAsync(connection, transaction, operationId, ct).ConfigureAwait(false);
+                    if (existingOperation is not null
+                        && OperationMatches(existingOperation, tenantId, loginCode, ActionActivate, tenant.ClusterId, tenant.DatabaseName)
+                        && existingOperation.Status == OutcomeSucceeded)
+                    {
+                        result = ToResult(existingOperation, tenant, isReplay: true);
+                    }
+                    else if (existingOperation is not null
+                        && OperationMatches(existingOperation, tenantId, loginCode, ActionActivate, tenant.ClusterId, tenant.DatabaseName))
+                    {
+                        rejection = new SchoolRegistryStateException(
+                            existingOperation.ErrorCode ?? "operation-failed",
+                            "This activation operation already failed; use a new operation id to retry.");
+                        rejectedOperation = null;
+                        rejectedAudit = null;
+                    }
+                    else if (existingOperation is not null)
+                    {
+                        rejection = PayloadConflict(existingOperation);
+                        rejectedOperation = null;
+                        rejectedAudit = new AuditWrite(
+                            operationId, existingOperation.TenantId, actor, ActionActivate, reason,
+                            OutcomeFailed, rejection.ErrorCode);
+                    }
+                    else if (request.ExpectedRevision is long expected
+                        && expected != tenant.Revision)
+                    {
+                        rejection = RevisionConflict(expected, tenant.Revision);
+                        rejectedOperation = FailedTransitionWrite(
+                            operationId, tenant, ActionActivate, actor, reason, rejection.ErrorCode, null, null, null);
+                        rejectedAudit = FailedTransitionAudit(
+                            operationId, tenant, ActionActivate, actor, reason, rejection.ErrorCode);
+                    }
+                    else
+                    {
+                        List<SchoolStepAttempt> attempts =
+                            await LoadStepsAsync(connection, transaction, tenantId, ct).ConfigureAwait(false);
+                        List<string> blockers = AdoptedActivationBlockers(tenant, attempts);
+                        if (blockers.Count > 0)
+                        {
+                            rejection = new SchoolActivationBlockedException(blockers);
+                            rejectedOperation = FailedTransitionWrite(
+                                operationId, tenant, ActionActivate, actor, reason, rejection.ErrorCode, null, null, null);
+                            rejectedAudit = FailedTransitionAudit(
+                                operationId, tenant, ActionActivate, actor, reason, rejection.ErrorCode);
+                        }
+                        else
+                        {
+                            int updated = await UpdateTenantStatusAsync(
+                                connection, transaction, tenantId, tenant.Revision, StatusActive,
+                                schemaVersion, request.VerifiedAtUtc, ct).ConfigureAwait(false);
+                            if (updated != 1)
+                            {
+                                rejection = RevisionConflict(tenant.Revision, tenant.Revision);
+                                rejectedOperation = FailedTransitionWrite(
+                                    operationId, tenant, ActionActivate, actor, reason, rejection.ErrorCode, null, null, null);
+                                rejectedAudit = FailedTransitionAudit(
+                                    operationId, tenant, ActionActivate, actor, reason, rejection.ErrorCode);
+                            }
+                            else
+                            {
+                                await InsertStepAsync(
+                                    connection, transaction, tenantId, operationId,
+                                    SchoolProvisioningStep.Activate, attemptNo: 1, state: OutcomeSucceeded,
+                                    errorCode: null, errorDetail: null, actor, finished: true, ct)
+                                    .ConfigureAwait(false);
+                                await InsertOperationAsync(connection, transaction, new OperationWrite(
+                                    operationId, tenantId, loginCode, ActionActivate, actor, reason,
+                                    OutcomeSucceeded, null, StatusActive, tenant.ClusterId, tenant.DatabaseName,
+                                    null, null, null), ct).ConfigureAwait(false);
+                                await InsertAuditAsync(connection, transaction, new AuditWrite(
+                                    operationId, tenantId, actor, ActionActivate, reason, OutcomeSucceeded, null), ct)
+                                    .ConfigureAwait(false);
+                                SchoolTenantSnapshot activated = await LoadTenantByIdAsync(
+                                    connection, transaction, tenantId, ct).ConfigureAwait(false)
+                                    ?? throw new InvalidOperationException("Tenant was not recorded after adopted activation.");
+                                OperationRow receipt = await FindOperationAsync(connection, transaction, operationId, ct)
+                                    .ConfigureAwait(false)
+                                    ?? throw new InvalidOperationException("Adopted activation receipt was not recorded.");
+                                result = ToResult(receipt, activated, isReplay: false);
+                            }
+                        }
+                    }
+                }
+
+                if (rejection is null)
+                {
+                    await transaction.CommitAsync(ct).ConfigureAwait(false);
+                }
+                else
+                {
+                    await transaction.RollbackAsync(CancellationToken.None).ConfigureAwait(false);
+                }
+
+                ended = true;
+            }
+            catch (PostgresException postgres) when (postgres.SqlState == SqlStateUniqueViolation)
+            {
+                if (!ended)
+                {
+                    await transaction.RollbackAsync(CancellationToken.None).ConfigureAwait(false);
+                }
+
+                rejection = new SchoolRegistryConflictException(
+                    SchoolConflictKind.OperationPayload,
+                    SchoolRegistryValidation.ErrorCodeFor(SchoolConflictKind.OperationPayload),
+                    "The operation id is already in use with a different payload.");
+                result = null;
+                rejectedOperation = null;
+                rejectedAudit = new AuditWrite(
+                    operationId, tenantId, actor, ActionActivate, reason, OutcomeFailed, rejection.ErrorCode);
+            }
+        }
+
+        if (rejection is not null)
+        {
+            await RecordRejectedAsync(connection, rejectedOperation, rejectedAudit, ct).ConfigureAwait(false);
+            throw rejection;
+        }
+
+        return result!;
+    }
+
+    /// <summary>
+    /// Disables the registry destination during a pre-write rollback
+    /// (before general writes open): transitions <c>Provisioning</c>,
+    /// <c>Maintenance</c>, or <c>Active</c> to <c>Suspended</c> (raising
+    /// <c>access_generation</c> via the registry trigger) and verifies
+    /// <c>registry.routing</c> is no longer <c>Active</c>. Never deletes the
+    /// tenant row, identity, or audit trail. When no tenant row exists yet,
+    /// confirms no active routing entry exists and records an audit event.
+    /// </summary>
+    public async Task<SchoolPreWriteRollbackResult> DisableForPreWriteRollbackAsync(
+        SchoolPreWriteRollbackRequest request,
+        CancellationToken ct = default)
+    {
+        ArgumentNullException.ThrowIfNull(request);
+        Guid operationId = SchoolRegistryValidation.RequireId(request.OperationId, "OperationId");
+        Guid tenantId = SchoolRegistryValidation.RequireId(request.TenantId, nameof(tenantId));
+        (string actor, string reason) = SchoolRegistryValidation.RequireActorReason(request.Actor, request.Reason);
+        if (request.WritesOpened)
+        {
+            throw new SchoolRegistryStateException(
+                "writes-already-opened",
+                "Pre-write rollback is refused after general writes have opened.");
+        }
+
+        await using NpgsqlConnection connection =
+            await OpenConnectionAsync(ct).ConfigureAwait(false);
+
+        SchoolPreWriteRollbackResult? result = null;
+        SchoolRegistryException? rejection = null;
+        OperationWrite? rejectedOperation = null;
+        AuditWrite? rejectedAudit = null;
+
+        await using (NpgsqlTransaction transaction =
+                     await connection.BeginTransactionAsync(ct).ConfigureAwait(false))
+        {
+            bool ended = false;
+            try
+            {
+                string? loginCode = await LoadTenantLoginCodeAsync(connection, transaction, tenantId, ct)
+                    .ConfigureAwait(false);
+                if (loginCode is null)
+                {
+                    AuditRow? existingAudit = await FindAuditOperationAsync(connection, transaction, operationId, ct)
+                        .ConfigureAwait(false);
+                    if (existingAudit is not null)
+                    {
+                        if (existingAudit.TenantId == tenantId
+                            && string.Equals(existingAudit.Action, AuditAdoptPreWriteRollback, StringComparison.Ordinal)
+                            && string.Equals(existingAudit.Outcome, OutcomeSucceeded, StringComparison.Ordinal))
+                        {
+                            result = new SchoolPreWriteRollbackResult(
+                                operationId, tenantId, RegistryDestinationFound: false,
+                                RoutingActive: false, Status: null, AccessGeneration: null,
+                                IsReplay: true, Tenant: null);
+                        }
+                        else
+                        {
+                            rejection = new SchoolRegistryConflictException(
+                                SchoolConflictKind.OperationPayload,
+                                SchoolRegistryValidation.ErrorCodeFor(SchoolConflictKind.OperationPayload),
+                                "The operation id was already used with a different payload.",
+                                existingAudit.TenantId);
+                            rejectedAudit = new AuditWrite(
+                                operationId, existingAudit.TenantId, actor, AuditAdoptPreWriteRollback, reason,
+                                OutcomeFailed, rejection.ErrorCode);
+                        }
+                    }
+                    else
+                    {
+                        await InsertAuditAsync(connection, transaction, new AuditWrite(
+                            operationId, tenantId, actor, AuditAdoptPreWriteRollback, reason, OutcomeSucceeded, null), ct)
+                            .ConfigureAwait(false);
+                        result = new SchoolPreWriteRollbackResult(
+                            operationId, tenantId, RegistryDestinationFound: false,
+                            RoutingActive: false, Status: null, AccessGeneration: null,
+                            IsReplay: false, Tenant: null);
+                    }
+                }
+                else
+                {
+                    await LockCodeAsync(connection, transaction, loginCode, ct).ConfigureAwait(false);
+                    SchoolTenantSnapshot tenant = await LoadTenantByIdForUpdateAsync(
+                        connection, transaction, tenantId, ct).ConfigureAwait(false)
+                        ?? throw new InvalidOperationException("Tenant disappeared during pre-write rollback.");
+                    List<SchoolStepAttempt> adoptionSteps =
+                        await LoadStepsAsync(connection, transaction, tenantId, ct).ConfigureAwait(false);
+                    if (!IsAdoptedTenant(adoptionSteps)
+                        || !adoptionSteps.Any(step => step.Step == SchoolProvisioningStep.Reserve
+                            && step.State == "Succeeded" && step.OperationId == request.AdoptionOperationId)
+                        || !string.Equals(tenant.ClusterId, request.ClusterId, StringComparison.Ordinal)
+                        || !string.Equals(tenant.DatabaseName, request.DatabaseName, StringComparison.Ordinal))
+                    {
+                        throw new SchoolRegistryStateException(
+                            "rollback-destination-mismatch",
+                            "Rollback requires the original adoption operation and destination.");
+                    }
+                    OperationRow? existingOperation =
+                        await FindOperationAsync(connection, transaction, operationId, ct).ConfigureAwait(false);
+                    if (existingOperation is not null
+                        && OperationMatches(existingOperation, tenantId, loginCode, ActionSuspend, tenant.ClusterId, tenant.DatabaseName)
+                        && existingOperation.Status == OutcomeSucceeded)
+                    {
+                        (string? routingStatus, _) = await ReadRoutingStatusAsync(connection, transaction, tenantId, ct)
+                            .ConfigureAwait(false);
+                        result = new SchoolPreWriteRollbackResult(
+                            operationId, tenantId, RegistryDestinationFound: true,
+                            RoutingActive: string.Equals(routingStatus, StatusActive, StringComparison.Ordinal),
+                            Status: tenant.Status, AccessGeneration: tenant.AccessGeneration,
+                            IsReplay: true, Tenant: tenant);
+                    }
+                    else if (existingOperation is not null
+                        && OperationMatches(existingOperation, tenantId, loginCode, ActionSuspend, tenant.ClusterId, tenant.DatabaseName))
+                    {
+                        rejection = new SchoolRegistryStateException(
+                            existingOperation.ErrorCode ?? "operation-failed",
+                            "This rollback operation already failed; use a new operation id to retry.");
+                    }
+                    else if (existingOperation is not null)
+                    {
+                        rejection = PayloadConflict(existingOperation);
+                        rejectedAudit = new AuditWrite(
+                            operationId, existingOperation.TenantId, actor, AuditAdoptPreWriteRollback, reason,
+                            OutcomeFailed, rejection.ErrorCode);
+                    }
+                    else if (request.ExpectedRevision is long expected && expected != tenant.Revision)
+                    {
+                        rejection = RevisionConflict(expected, tenant.Revision);
+                        rejectedOperation = FailedTransitionWrite(
+                            operationId, tenant, ActionSuspend, actor, reason, rejection.ErrorCode, null, null, null);
+                        rejectedAudit = new AuditWrite(
+                            operationId, tenant.TenantId, actor, AuditAdoptPreWriteRollback, reason,
+                            OutcomeFailed, rejection.ErrorCode);
+                    }
+                    else if (tenant.Status is not (StatusProvisioning or StatusMaintenance or StatusActive or StatusSuspended))
+                    {
+                        rejection = new SchoolRegistryStateException(
+                            "invalid-status-transition",
+                            $"Tenant is '{tenant.Status}'; pre-write rollback cannot disable this status.");
+                        rejectedOperation = FailedTransitionWrite(
+                            operationId, tenant, ActionSuspend, actor, reason, rejection.ErrorCode, null, null, null);
+                        rejectedAudit = new AuditWrite(
+                            operationId, tenant.TenantId, actor, AuditAdoptPreWriteRollback, reason,
+                            OutcomeFailed, rejection.ErrorCode);
+                    }
+                    else
+                    {
+                        if (tenant.Status != StatusSuspended)
+                        {
+                            int updated = await UpdateTenantStatusAsync(
+                                connection, transaction, tenantId, tenant.Revision, StatusSuspended, null, null, ct)
+                                .ConfigureAwait(false);
+                            if (updated != 1)
+                            {
+                                rejection = RevisionConflict(tenant.Revision, tenant.Revision);
+                                rejectedOperation = FailedTransitionWrite(
+                                    operationId, tenant, ActionSuspend, actor, reason, rejection.ErrorCode, null, null, null);
+                                rejectedAudit = new AuditWrite(
+                                    operationId, tenant.TenantId, actor, AuditAdoptPreWriteRollback, reason,
+                                    OutcomeFailed, rejection.ErrorCode);
+                            }
+                        }
+
+                        if (rejection is null)
+                        {
+                            await InsertOperationAsync(connection, transaction, new OperationWrite(
+                                operationId, tenantId, loginCode, ActionSuspend, actor, reason,
+                                OutcomeSucceeded, null, StatusSuspended, tenant.ClusterId, tenant.DatabaseName,
+                                null, null, null), ct).ConfigureAwait(false);
+                            await InsertAuditAsync(connection, transaction, new AuditWrite(
+                                operationId, tenantId, actor, AuditAdoptPreWriteRollback, reason, OutcomeSucceeded, null), ct)
+                                .ConfigureAwait(false);
+                            SchoolTenantSnapshot updatedTenant = await LoadTenantByIdAsync(
+                                connection, transaction, tenantId, ct).ConfigureAwait(false)
+                                ?? throw new InvalidOperationException("Tenant disappeared after pre-write rollback.");
+                            (string? routingStatus, long? routingAccessGen) =
+                                await ReadRoutingStatusAsync(connection, transaction, tenantId, ct).ConfigureAwait(false);
+                            result = new SchoolPreWriteRollbackResult(
+                                operationId, tenantId, RegistryDestinationFound: true,
+                                RoutingActive: string.Equals(routingStatus, StatusActive, StringComparison.Ordinal),
+                                Status: updatedTenant.Status,
+                                AccessGeneration: routingAccessGen ?? updatedTenant.AccessGeneration,
+                                IsReplay: false, Tenant: updatedTenant);
+                        }
+                    }
+                }
+
+                if (rejection is null)
+                {
+                    await transaction.CommitAsync(ct).ConfigureAwait(false);
+                }
+                else
+                {
+                    await transaction.RollbackAsync(CancellationToken.None).ConfigureAwait(false);
+                }
+
+                ended = true;
+            }
+            catch (PostgresException postgres) when (postgres.SqlState == SqlStateUniqueViolation)
+            {
+                if (!ended)
+                {
+                    await transaction.RollbackAsync(CancellationToken.None).ConfigureAwait(false);
+                }
+
+                rejection = new SchoolRegistryConflictException(
+                    SchoolConflictKind.OperationPayload,
+                    SchoolRegistryValidation.ErrorCodeFor(SchoolConflictKind.OperationPayload),
+                    "The operation id is already in use with a different payload.");
+                result = null;
+                rejectedOperation = null;
+                rejectedAudit = new AuditWrite(
+                    operationId, tenantId, actor, AuditAdoptPreWriteRollback, reason, OutcomeFailed, rejection.ErrorCode);
+            }
+        }
+
+        if (rejection is not null)
+        {
+            await RecordRejectedAsync(connection, rejectedOperation, rejectedAudit, ct).ConfigureAwait(false);
+            throw rejection;
+        }
+
+        return result!;
+    }
+
+    /// <summary>
+    /// Rotates the tenant's credential reference and increments
+    /// <c>credential_version</c> (raising <c>access_generation</c> via the
+    /// registry trigger). Idempotent on <see cref="SchoolRotateCredentialRequest.OperationId"/>.
+    /// </summary>
+    public async Task<SchoolRotateCredentialResult> RotateCredentialAsync(
+        SchoolRotateCredentialRequest request,
+        CancellationToken ct = default)
+    {
+        ArgumentNullException.ThrowIfNull(request);
+        Guid operationId = SchoolRegistryValidation.RequireId(request.OperationId, "OperationId");
+        Guid tenantId = SchoolRegistryValidation.RequireId(request.TenantId, nameof(tenantId));
+        string newCredentialRef = SchoolRegistryValidation.RequireText(
+            request.NewCredentialRef, "NewCredentialRef", "new credential reference");
+        (string actor, string reason) = SchoolRegistryValidation.RequireActorReason(request.Actor, request.Reason);
+
+        await using NpgsqlConnection connection =
+            await OpenConnectionAsync(ct).ConfigureAwait(false);
+
+        SchoolRotateCredentialResult? result = null;
+        SchoolRegistryException? rejection = null;
+        AuditWrite? rejectedAudit = null;
+
+        await using (NpgsqlTransaction transaction =
+                     await connection.BeginTransactionAsync(ct).ConfigureAwait(false))
+        {
+            string? loginCode = await LoadTenantLoginCodeAsync(connection, transaction, tenantId, ct)
+                .ConfigureAwait(false);
+            if (loginCode is null)
+            {
+                rejection = TenantNotFound(tenantId);
+                rejectedAudit = new AuditWrite(
+                    operationId, tenantId, actor, AuditRotateCredential, reason, OutcomeFailed, rejection.ErrorCode);
+            }
+            else
+            {
+                await LockCodeAsync(connection, transaction, loginCode, ct).ConfigureAwait(false);
+                SchoolTenantSnapshot tenant = await LoadTenantByIdForUpdateAsync(
+                    connection, transaction, tenantId, ct).ConfigureAwait(false)
+                    ?? throw new InvalidOperationException("Tenant disappeared during credential rotation.");
+
+                OperationRow? conflictingOp =
+                    await FindOperationAsync(connection, transaction, operationId, ct).ConfigureAwait(false);
+                AuditRow? existingAudit =
+                    await FindAuditOperationAsync(connection, transaction, operationId, ct).ConfigureAwait(false);
+
+                if (conflictingOp is not null)
+                {
+                    rejection = PayloadConflict(conflictingOp);
+                    rejectedAudit = new AuditWrite(
+                        operationId, conflictingOp.TenantId, actor, AuditRotateCredential, reason,
+                        OutcomeFailed, rejection.ErrorCode);
+                }
+                else if (existingAudit is not null)
+                {
+                    if (existingAudit.TenantId == tenantId
+                        && string.Equals(existingAudit.Action, AuditRotateCredential, StringComparison.Ordinal)
+                        && string.Equals(existingAudit.Outcome, OutcomeSucceeded, StringComparison.Ordinal)
+                        && string.Equals(tenant.CredentialRef, newCredentialRef, StringComparison.Ordinal))
+                    {
+                        result = new SchoolRotateCredentialResult(
+                            operationId, tenantId, tenant.CredentialRef, tenant.CredentialVersion,
+                            tenant.AccessGeneration, IsReplay: true, tenant);
+                    }
+                    else
+                    {
+                        rejection = new SchoolRegistryConflictException(
+                            SchoolConflictKind.OperationPayload,
+                            SchoolRegistryValidation.ErrorCodeFor(SchoolConflictKind.OperationPayload),
+                            "The operation id was already used with a different payload.",
+                            existingAudit.TenantId);
+                        rejectedAudit = new AuditWrite(
+                            operationId, existingAudit.TenantId, actor, AuditRotateCredential, reason,
+                            OutcomeFailed, rejection.ErrorCode);
+                    }
+                }
+                else if (tenant.Status is not (StatusActive or StatusProvisioning or StatusSuspended or StatusMaintenance))
+                {
+                    rejection = new SchoolRegistryStateException(
+                        "invalid-status-transition",
+                        $"Tenant is '{tenant.Status}'; credential rotation is not allowed in this status.");
+                    rejectedAudit = new AuditWrite(
+                        operationId, tenantId, actor, AuditRotateCredential, reason, OutcomeFailed, rejection.ErrorCode);
+                }
+                else if (request.ExpectedRevision is long expectedRev && expectedRev != tenant.Revision)
+                {
+                    rejection = RevisionConflict(expectedRev, tenant.Revision);
+                    rejectedAudit = new AuditWrite(
+                        operationId, tenantId, actor, AuditRotateCredential, reason, OutcomeFailed, rejection.ErrorCode);
+                }
+                else if (request.ExpectedCredentialVersion is long expectedCredVer
+                    && expectedCredVer != tenant.CredentialVersion)
+                {
+                    rejection = new SchoolRegistryConflictException(
+                        SchoolConflictKind.RevisionMismatch,
+                        SchoolRegistryValidation.ErrorCodeFor(SchoolConflictKind.RevisionMismatch),
+                        string.Create(
+                            CultureInfo.InvariantCulture,
+                            $"Credential version mismatch: expected {expectedCredVer} but stored version is {tenant.CredentialVersion}."));
+                    rejectedAudit = new AuditWrite(
+                        operationId, tenantId, actor, AuditRotateCredential, reason, OutcomeFailed, rejection.ErrorCode);
+                }
+                else
+                {
+                    int updated = await RotateTenantCredentialAsync(
+                        connection, transaction, tenantId, tenant.Revision, tenant.CredentialVersion, newCredentialRef, ct)
+                        .ConfigureAwait(false);
+                    if (updated != 1)
+                    {
+                        rejection = RevisionConflict(tenant.Revision, tenant.Revision);
+                        rejectedAudit = new AuditWrite(
+                            operationId, tenantId, actor, AuditRotateCredential, reason, OutcomeFailed, rejection.ErrorCode);
+                    }
+                    else
+                    {
+                        await InsertAuditAsync(connection, transaction, new AuditWrite(
+                            operationId, tenantId, actor, AuditRotateCredential, reason, OutcomeSucceeded, null), ct)
+                            .ConfigureAwait(false);
+                        SchoolTenantSnapshot rotated = await LoadTenantByIdAsync(
+                            connection, transaction, tenantId, ct).ConfigureAwait(false)
+                            ?? throw new InvalidOperationException("Tenant was not recorded after credential rotation.");
+                        result = new SchoolRotateCredentialResult(
+                            operationId, tenantId, rotated.CredentialRef, rotated.CredentialVersion,
+                            rotated.AccessGeneration, IsReplay: false, rotated);
+                    }
+                }
+            }
+
+            if (rejection is null)
+            {
+                await transaction.CommitAsync(ct).ConfigureAwait(false);
+            }
+            else
+            {
+                await transaction.RollbackAsync(CancellationToken.None).ConfigureAwait(false);
+            }
+        }
+
+        if (rejection is not null)
+        {
+            await RecordRejectedAsync(connection, null, rejectedAudit, ct).ConfigureAwait(false);
+            throw rejection;
+        }
+
+        return result!;
+    }
+
+    /// <summary>Reads status and access generation directly from <c>registry.routing</c>, or null when absent.</summary>
+    public async Task<(string Status, long AccessGeneration)?> GetRoutingStateAsync(
+        Guid tenantId, CancellationToken ct = default)
+    {
+        SchoolRegistryValidation.RequireId(tenantId, nameof(tenantId));
+        await using NpgsqlConnection connection =
+            await OpenConnectionAsync(ct).ConfigureAwait(false);
+        await using NpgsqlTransaction transaction =
+            await connection.BeginTransactionAsync(ct).ConfigureAwait(false);
+        (string? status, long? generation) =
+            await ReadRoutingStatusAsync(connection, transaction, tenantId, ct).ConfigureAwait(false);
+        await transaction.CommitAsync(ct).ConfigureAwait(false);
+        return status is null || generation is null ? null : (status, generation.Value);
+    }
+
     /// <summary>Loads a tenant snapshot by identity, or <c>null</c> when absent.</summary>
     public async Task<SchoolTenantSnapshot?> GetTenantAsync(Guid tenantId, CancellationToken ct = default)
     {
@@ -1834,6 +2607,124 @@ public sealed class SchoolRegistry
             .ToList();
         return new SchoolProvisioningState(tenant, attempts, completed, next, running, failed);
     }
+
+    private static bool IsAdoptedTenant(List<SchoolStepAttempt> attempts) =>
+        attempts.Any(a => a.Step == SchoolProvisioningStep.Reserve && a.State == OutcomeSucceeded)
+        && !attempts.Any(a => a.Step is SchoolProvisioningStep.CreateDatabase
+            or SchoolProvisioningStep.SeedReferenceData
+            or SchoolProvisioningStep.FirstDirecteur);
+
+    private static List<string> AdoptedActivationBlockers(SchoolTenantSnapshot tenant, List<SchoolStepAttempt> attempts)
+    {
+        List<string> blockers = [];
+        if (tenant.Status != StatusProvisioning)
+        {
+            blockers.Add($"status:{tenant.Status}");
+        }
+
+        if (!attempts.Any(a => a.Step == SchoolProvisioningStep.Reserve && a.State == OutcomeSucceeded))
+        {
+            blockers.Add("step-not-succeeded:Reserve");
+        }
+
+        if (attempts.Any(a => a.Step is SchoolProvisioningStep.CreateDatabase
+            or SchoolProvisioningStep.SeedReferenceData
+            or SchoolProvisioningStep.FirstDirecteur))
+        {
+            blockers.Add("not-adopted-tenant");
+        }
+
+        if (!attempts.Any(a => a.Step == SchoolProvisioningStep.Verify && a.State == OutcomeSucceeded))
+        {
+            blockers.Add("step-not-succeeded:Verify");
+        }
+
+        foreach (SchoolStepAttempt running in attempts.Where(a => a.State == "Running"))
+        {
+            blockers.Add($"step-running:{running.Step}");
+        }
+
+        return blockers;
+    }
+
+    private static async Task<int> RotateTenantCredentialAsync(
+        NpgsqlConnection connection,
+        NpgsqlTransaction transaction,
+        Guid tenantId,
+        long expectedRevision,
+        long expectedCredentialVersion,
+        string newCredentialRef,
+        CancellationToken ct)
+    {
+        await using NpgsqlCommand command = new NpgsqlCommand(
+            """
+            UPDATE registry.tenants
+            SET credential_ref = @credential_ref,
+                credential_version = credential_version + 1
+            WHERE tenant_id = @tenant_id
+              AND revision = @expected_revision
+              AND credential_version = @expected_credential_version
+            """,
+            connection,
+            transaction);
+        command.Parameters.AddWithValue("@credential_ref", newCredentialRef);
+        command.Parameters.AddWithValue("@tenant_id", tenantId);
+        command.Parameters.AddWithValue("@expected_revision", expectedRevision);
+        command.Parameters.AddWithValue("@expected_credential_version", expectedCredentialVersion);
+        return await command.ExecuteNonQueryAsync(ct).ConfigureAwait(false);
+    }
+
+    private static async Task<(string? Status, long? AccessGeneration)> ReadRoutingStatusAsync(
+        NpgsqlConnection connection,
+        NpgsqlTransaction transaction,
+        Guid tenantId,
+        CancellationToken ct)
+    {
+        await using NpgsqlCommand command = new NpgsqlCommand(
+            "SELECT status, access_generation FROM registry.routing WHERE tenant_id = @tenant_id",
+            connection,
+            transaction);
+        command.Parameters.AddWithValue("@tenant_id", tenantId);
+        await using NpgsqlDataReader reader = await command.ExecuteReaderAsync(ct).ConfigureAwait(false);
+        if (!await reader.ReadAsync(ct).ConfigureAwait(false))
+        {
+            return (null, null);
+        }
+
+        return (reader.GetString(0), reader.GetInt64(1));
+    }
+
+    private static async Task<AuditRow?> FindAuditOperationAsync(
+        NpgsqlConnection connection,
+        NpgsqlTransaction transaction,
+        Guid operationId,
+        CancellationToken ct)
+    {
+        await using NpgsqlCommand command = new NpgsqlCommand(
+            """
+            SELECT operation_id, tenant_id, action, outcome
+            FROM registry.audit_events
+            WHERE operation_id = @operation_id
+            ORDER BY occurred_at_utc DESC
+            LIMIT 1
+            """,
+            connection,
+            transaction);
+        command.Parameters.AddWithValue("@operation_id", operationId);
+        await using NpgsqlDataReader reader = await command.ExecuteReaderAsync(ct).ConfigureAwait(false);
+        if (!await reader.ReadAsync(ct).ConfigureAwait(false))
+        {
+            return null;
+        }
+
+        return new AuditRow(
+            reader.GetGuid(0),
+            reader.GetGuid(1),
+            reader.GetString(2),
+            reader.GetString(3));
+    }
+
+    private sealed record AuditRow(Guid OperationId, Guid TenantId, string Action, string Outcome);
 
     private static List<string> ActivationBlockers(SchoolTenantSnapshot tenant, List<SchoolStepAttempt> attempts)
     {

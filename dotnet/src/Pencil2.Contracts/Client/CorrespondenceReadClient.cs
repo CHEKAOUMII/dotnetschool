@@ -79,8 +79,10 @@ public sealed class CorrespondenceReadHttpClient
     {
         using HttpRequestMessage request = CreateRequest(HttpMethod.Post, relativePath, scope, operationId);
         request.Content = JsonContent.Create(payload, options: Pencil2ClientHttp.JsonOptions);
+        ConfigVersionRequestIdentity identity = ConfigVersionTracker.CaptureRequestIdentity(request);
+        _configVersions.RegisterRequest(identity);
         using HttpResponseMessage response = await _httpClient.SendAsync(request, ct).ConfigureAwait(false);
-        ObserveConfigVersion(response);
+        ObserveConfigVersion(response, identity);
         if (!response.IsSuccessStatusCode)
         {
             throw await Pencil2ClientHttp.CreateApiExceptionAsync(response, ct).ConfigureAwait(false);
@@ -95,8 +97,10 @@ public sealed class CorrespondenceReadHttpClient
         CancellationToken ct)
     {
         using HttpRequestMessage request = CreateRequest(HttpMethod.Get, relativePath, scope, operationId: null);
+        ConfigVersionRequestIdentity identity = ConfigVersionTracker.CaptureRequestIdentity(request);
+        _configVersions.RegisterRequest(identity);
         using HttpResponseMessage response = await _httpClient.SendAsync(request, ct).ConfigureAwait(false);
-        ObserveConfigVersion(response);
+        ObserveConfigVersion(response, identity);
         if (!response.IsSuccessStatusCode)
         {
             throw await Pencil2ClientHttp.CreateApiExceptionAsync(response, ct).ConfigureAwait(false);
@@ -117,6 +121,6 @@ public sealed class CorrespondenceReadHttpClient
             operationId,
             scope.SchoolCode);
 
-    private void ObserveConfigVersion(HttpResponseMessage response) =>
-        _configVersions.Observe(response, version => ConfigVersionChanged?.Invoke(version));
+    private void ObserveConfigVersion(HttpResponseMessage response, ConfigVersionRequestIdentity identity) =>
+        _configVersions.Observe(response, identity, version => ConfigVersionChanged?.Invoke(version));
 }

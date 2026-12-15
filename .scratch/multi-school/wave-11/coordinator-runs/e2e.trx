@@ -1,0 +1,58 @@
+﻿<?xml version="1.0" encoding="utf-8"?>
+<TestRun id="043fc496-1328-475e-b14d-ebb1140ca0ad" name="cheka@LEGION052025 2026-12-14 21:34:09" runUser="LEGION052025\cheka" xmlns="http://microsoft.com/schemas/VisualStudio/TeamTest/2010">
+  <Times creation="2026-12-14T21:34:09.7593139+00:00" queuing="2026-12-14T21:34:09.7593144+00:00" start="2026-12-14T21:33:40.6726961+00:00" finish="2026-12-14T21:35:26.5635652+00:00" />
+  <TestSettings name="default" id="5c4b1b18-8b24-4a0d-944f-6560fc6efc36">
+    <Deployment runDeploymentRoot="cheka_LEGION052025_2026-12-14_21_34_09" />
+  </TestSettings>
+  <Results>
+    <UnitTestResult executionId="726694cd-b644-4275-a55d-b3c66b176561" testId="289021db-e9a3-56ed-298a-f36bd9a143d1" testName="Pencil2.Server.Tests.MultiSchool.HostTests.Wave11TwoSchoolE2E04MixedSchemasBothServeHttp" computerName="LEGION052025" duration="00:00:27.4431694" startTime="2026-12-14T21:33:42.2425402+00:00" endTime="2026-12-14T21:34:09.6993620+00:00" testType="13cdc9d9-ddb5-4fa4-a97d-d965ccfc6d4b" outcome="Passed" testListId="8c84fa94-04c1-424b-9868-57a2d4851a1d" relativeResultsDirectory="726694cd-b644-4275-a55d-b3c66b176561" />
+    <UnitTestResult executionId="347e8cf2-6794-453e-acbf-c14756a8d323" testId="ad8b23b4-e845-0c35-2d8c-139499f55c94" testName="Pencil2.Server.Tests.MultiSchool.HostTests.Wave11TwoSchoolE2E03SameOperationIdOneEffectPerSchool" computerName="LEGION052025" duration="00:00:16.9651190" startTime="2026-12-14T21:35:09.4729444+00:00" endTime="2026-12-14T21:35:26.4374959+00:00" testType="13cdc9d9-ddb5-4fa4-a97d-d965ccfc6d4b" outcome="Passed" testListId="8c84fa94-04c1-424b-9868-57a2d4851a1d" relativeResultsDirectory="347e8cf2-6794-453e-acbf-c14756a8d323" />
+    <UnitTestResult executionId="f35249b3-9903-4b55-b6a6-78d2d7b67ee7" testId="b58bc2a3-e4d5-7ae0-cb64-f111b84ac812" testName="Pencil2.Server.Tests.MultiSchool.HostTests.Wave11TwoSchoolE2E01RealOpsPersistReadBackAndIsolate" computerName="LEGION052025" duration="00:00:20.9407085" startTime="2026-12-14T21:34:48.5318123+00:00" endTime="2026-12-14T21:35:09.4718996+00:00" testType="13cdc9d9-ddb5-4fa4-a97d-d965ccfc6d4b" outcome="Passed" testListId="8c84fa94-04c1-424b-9868-57a2d4851a1d" relativeResultsDirectory="f35249b3-9903-4b55-b6a6-78d2d7b67ee7" />
+    <UnitTestResult executionId="99898b3c-dd42-4ecf-b251-f31a7ee8d64b" testId="cddf57d0-2fe0-d7a0-258e-8752e3307c90" testName="Pencil2.Server.Tests.MultiSchool.HostTests.Wave11TwoSchoolE2E02CrossSessionRejectedExactlyNoWrites" computerName="LEGION052025" duration="00:00:17.8929759" startTime="2026-12-14T21:34:30.6323784+00:00" endTime="2026-12-14T21:34:48.5289269+00:00" testType="13cdc9d9-ddb5-4fa4-a97d-d965ccfc6d4b" outcome="Passed" testListId="8c84fa94-04c1-424b-9868-57a2d4851a1d" relativeResultsDirectory="99898b3c-dd42-4ecf-b251-f31a7ee8d64b" />
+    <UnitTestResult executionId="508ef9c7-98ec-42a1-bcc3-56de1b7e73b8" testId="3a57f5bf-b5cb-6740-98e4-ac1775da14dc" testName="Pencil2.Server.Tests.MultiSchool.HostTests.Wave11TwoSchoolE2E05HostRestartKeepsDataReversedOrder" computerName="LEGION052025" duration="00:00:20.9273501" startTime="2026-12-14T21:34:09.7259506+00:00" endTime="2026-12-14T21:34:30.6305175+00:00" testType="13cdc9d9-ddb5-4fa4-a97d-d965ccfc6d4b" outcome="Passed" testListId="8c84fa94-04c1-424b-9868-57a2d4851a1d" relativeResultsDirectory="508ef9c7-98ec-42a1-bcc3-56de1b7e73b8" />
+  </Results>
+  <TestDefinitions>
+    <UnitTest name="Pencil2.Server.Tests.MultiSchool.HostTests.Wave11TwoSchoolE2E05HostRestartKeepsDataReversedOrder" storage="d:\projects\dotnetschool\dotnet\tests\pencil2.server.tests\bin\debug\net10.0\pencil2.server.tests.dll" id="3a57f5bf-b5cb-6740-98e4-ac1775da14dc">
+      <Execution id="508ef9c7-98ec-42a1-bcc3-56de1b7e73b8" />
+      <TestMethod codeBase="D:\Projects\dotnetschool\dotnet\tests\Pencil2.Server.Tests\bin\Debug\net10.0\Pencil2.Server.Tests.dll" adapterTypeName="executor://xunit/VsTestRunner3/netcore/" className="Pencil2.Server.Tests.MultiSchool.HostTests" name="Wave11TwoSchoolE2E05HostRestartKeepsDataReversedOrder" />
+    </UnitTest>
+    <UnitTest name="Pencil2.Server.Tests.MultiSchool.HostTests.Wave11TwoSchoolE2E02CrossSessionRejectedExactlyNoWrites" storage="d:\projects\dotnetschool\dotnet\tests\pencil2.server.tests\bin\debug\net10.0\pencil2.server.tests.dll" id="cddf57d0-2fe0-d7a0-258e-8752e3307c90">
+      <Execution id="99898b3c-dd42-4ecf-b251-f31a7ee8d64b" />
+      <TestMethod codeBase="D:\Projects\dotnetschool\dotnet\tests\Pencil2.Server.Tests\bin\Debug\net10.0\Pencil2.Server.Tests.dll" adapterTypeName="executor://xunit/VsTestRunner3/netcore/" className="Pencil2.Server.Tests.MultiSchool.HostTests" name="Wave11TwoSchoolE2E02CrossSessionRejectedExactlyNoWrites" />
+    </UnitTest>
+    <UnitTest name="Pencil2.Server.Tests.MultiSchool.HostTests.Wave11TwoSchoolE2E04MixedSchemasBothServeHttp" storage="d:\projects\dotnetschool\dotnet\tests\pencil2.server.tests\bin\debug\net10.0\pencil2.server.tests.dll" id="289021db-e9a3-56ed-298a-f36bd9a143d1">
+      <Execution id="726694cd-b644-4275-a55d-b3c66b176561" />
+      <TestMethod codeBase="D:\Projects\dotnetschool\dotnet\tests\Pencil2.Server.Tests\bin\Debug\net10.0\Pencil2.Server.Tests.dll" adapterTypeName="executor://xunit/VsTestRunner3/netcore/" className="Pencil2.Server.Tests.MultiSchool.HostTests" name="Wave11TwoSchoolE2E04MixedSchemasBothServeHttp" />
+    </UnitTest>
+    <UnitTest name="Pencil2.Server.Tests.MultiSchool.HostTests.Wave11TwoSchoolE2E03SameOperationIdOneEffectPerSchool" storage="d:\projects\dotnetschool\dotnet\tests\pencil2.server.tests\bin\debug\net10.0\pencil2.server.tests.dll" id="ad8b23b4-e845-0c35-2d8c-139499f55c94">
+      <Execution id="347e8cf2-6794-453e-acbf-c14756a8d323" />
+      <TestMethod codeBase="D:\Projects\dotnetschool\dotnet\tests\Pencil2.Server.Tests\bin\Debug\net10.0\Pencil2.Server.Tests.dll" adapterTypeName="executor://xunit/VsTestRunner3/netcore/" className="Pencil2.Server.Tests.MultiSchool.HostTests" name="Wave11TwoSchoolE2E03SameOperationIdOneEffectPerSchool" />
+    </UnitTest>
+    <UnitTest name="Pencil2.Server.Tests.MultiSchool.HostTests.Wave11TwoSchoolE2E01RealOpsPersistReadBackAndIsolate" storage="d:\projects\dotnetschool\dotnet\tests\pencil2.server.tests\bin\debug\net10.0\pencil2.server.tests.dll" id="b58bc2a3-e4d5-7ae0-cb64-f111b84ac812">
+      <Execution id="f35249b3-9903-4b55-b6a6-78d2d7b67ee7" />
+      <TestMethod codeBase="D:\Projects\dotnetschool\dotnet\tests\Pencil2.Server.Tests\bin\Debug\net10.0\Pencil2.Server.Tests.dll" adapterTypeName="executor://xunit/VsTestRunner3/netcore/" className="Pencil2.Server.Tests.MultiSchool.HostTests" name="Wave11TwoSchoolE2E01RealOpsPersistReadBackAndIsolate" />
+    </UnitTest>
+  </TestDefinitions>
+  <TestEntries>
+    <TestEntry testId="289021db-e9a3-56ed-298a-f36bd9a143d1" executionId="726694cd-b644-4275-a55d-b3c66b176561" testListId="8c84fa94-04c1-424b-9868-57a2d4851a1d" />
+    <TestEntry testId="ad8b23b4-e845-0c35-2d8c-139499f55c94" executionId="347e8cf2-6794-453e-acbf-c14756a8d323" testListId="8c84fa94-04c1-424b-9868-57a2d4851a1d" />
+    <TestEntry testId="b58bc2a3-e4d5-7ae0-cb64-f111b84ac812" executionId="f35249b3-9903-4b55-b6a6-78d2d7b67ee7" testListId="8c84fa94-04c1-424b-9868-57a2d4851a1d" />
+    <TestEntry testId="cddf57d0-2fe0-d7a0-258e-8752e3307c90" executionId="99898b3c-dd42-4ecf-b251-f31a7ee8d64b" testListId="8c84fa94-04c1-424b-9868-57a2d4851a1d" />
+    <TestEntry testId="3a57f5bf-b5cb-6740-98e4-ac1775da14dc" executionId="508ef9c7-98ec-42a1-bcc3-56de1b7e73b8" testListId="8c84fa94-04c1-424b-9868-57a2d4851a1d" />
+  </TestEntries>
+  <TestLists>
+    <TestList name="Results Not in a List" id="8c84fa94-04c1-424b-9868-57a2d4851a1d" />
+    <TestList name="All Loaded Results" id="19431567-8539-422a-85d7-44ee4e166bda" />
+  </TestLists>
+  <ResultSummary outcome="Completed">
+    <Counters total="5" executed="5" passed="5" failed="0" error="0" timeout="0" aborted="0" inconclusive="0" passedButRunAborted="0" notRunnable="0" notExecuted="0" disconnected="0" warning="0" completed="0" inProgress="0" pending="0" />
+    <Output>
+      <StdOut>[xUnit.net 00:00:00.00] xUnit.net VSTest Adapter v4.0.0+05679a7ab5 (64-bit .NET 10.0.16)&#xD;
+[xUnit.net 00:00:00.42]   Discovering: Pencil2.Server.Tests&#xD;
+[xUnit.net 00:00:00.74]   Discovered:  Pencil2.Server.Tests&#xD;
+[xUnit.net 00:00:00.77]   Starting:    Pencil2.Server.Tests&#xD;
+[xUnit.net 00:01:45.01]   Finished:    Pencil2.Server.Tests&#xD;
+</StdOut>
+    </Output>
+  </ResultSummary>
+</TestRun>

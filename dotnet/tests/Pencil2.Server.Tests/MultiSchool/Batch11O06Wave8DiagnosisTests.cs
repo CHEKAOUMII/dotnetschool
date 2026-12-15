@@ -361,12 +361,18 @@ public sealed class Batch11O06Wave8DiagnosisTests(ITestOutputHelper output)
     {
         using var deadline = CancellationTokenSource.CreateLinkedTokenSource(ct);
         deadline.CancelAfter(TimeSpan.FromSeconds(15));
+        // Disposal completes asynchronously with no observable signal, so
+        // the open attempt itself is the sampled condition: retry on a
+        // timer until the source refuses with ObjectDisposedException or
+        // the deadline token cancels the wait.
+        TimeSpan disposalPollInterval = TimeSpan.FromMilliseconds(200);
+        using var disposalTimer = new PeriodicTimer(disposalPollInterval);
         while (true)
         {
             try
             {
                 await using NpgsqlConnection connection = await source.OpenConnectionAsync(deadline.Token);
-                await Task.Delay(200, deadline.Token);
+                await disposalTimer.WaitForNextTickAsync(deadline.Token);
             }
             catch (ObjectDisposedException)
             {

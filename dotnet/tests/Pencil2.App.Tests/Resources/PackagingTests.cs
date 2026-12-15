@@ -14,7 +14,7 @@ public sealed class PackagingTests
     public void AssemblyVersionIsStamped()
     {
         Version version = typeof(AppHostFactory).Assembly.GetName().Version!;
-        Assert.Equal(new Version(0, 2, 0, 0), version);
+        Assert.Equal(new Version(0, 3, 0, 0), version);
     }
 
     [Fact]

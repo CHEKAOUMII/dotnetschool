@@ -93,7 +93,7 @@ public sealed class PilotImportCenterGateway : IImportCenterPilotGateway, IDispo
         string schoolYear,
         CancellationToken ct = default)
     {
-        (string year, PilotImportCallScope scope) = CaptureVerifiedScope(
+        (string year, PilotImportCallScope scope, PilotSessionState.RequestScope sessionScope) = CaptureVerifiedScope(
             schoolYear,
             allowRosterPreviewFallback: false,
             requireSchoolSettingsWrite: false,
@@ -115,7 +115,7 @@ public sealed class PilotImportCenterGateway : IImportCenterPilotGateway, IDispo
         }
         finally
         {
-            PublishConfigVersion(client);
+            PublishConfigVersion(client, sessionScope);
         }
     }
 
@@ -131,7 +131,7 @@ public sealed class PilotImportCenterGateway : IImportCenterPilotGateway, IDispo
         ArgumentNullException.ThrowIfNull(content);
         ArgumentException.ThrowIfNullOrWhiteSpace(fileName);
 
-        (string year, PilotImportCallScope scope) = CaptureVerifiedScope(
+        (string year, PilotImportCallScope scope, PilotSessionState.RequestScope sessionScope) = CaptureVerifiedScope(
             schoolYear,
             allowRosterPreviewFallback: false,
             requireSchoolSettingsWrite: false,
@@ -162,7 +162,7 @@ public sealed class PilotImportCenterGateway : IImportCenterPilotGateway, IDispo
         }
         finally
         {
-            PublishConfigVersion(client);
+            PublishConfigVersion(client, sessionScope);
         }
     }
 
@@ -174,7 +174,7 @@ public sealed class PilotImportCenterGateway : IImportCenterPilotGateway, IDispo
         ArgumentNullException.ThrowIfNull(request);
         ArgumentException.ThrowIfNullOrWhiteSpace(operationId);
 
-        (string year, PilotImportCallScope scope) = CaptureVerifiedScope(
+        (string year, PilotImportCallScope scope, PilotSessionState.RequestScope sessionScope) = CaptureVerifiedScope(
             request.SchoolYear ?? _sessionState.RequireClient().SelectedSchoolYear ?? string.Empty,
             allowRosterPreviewFallback: false,
             requireSchoolSettingsWrite: false,
@@ -199,7 +199,7 @@ public sealed class PilotImportCenterGateway : IImportCenterPilotGateway, IDispo
         }
         finally
         {
-            PublishConfigVersion(client);
+            PublishConfigVersion(client, sessionScope);
         }
     }
 
@@ -211,7 +211,7 @@ public sealed class PilotImportCenterGateway : IImportCenterPilotGateway, IDispo
         ArgumentNullException.ThrowIfNull(request);
         ArgumentException.ThrowIfNullOrWhiteSpace(operationId);
 
-        (string year, PilotImportCallScope scope) = CaptureVerifiedScope(
+        (string year, PilotImportCallScope scope, PilotSessionState.RequestScope sessionScope) = CaptureVerifiedScope(
             request.SchoolYear ?? _sessionState.RequireClient().SelectedSchoolYear ?? string.Empty,
             allowRosterPreviewFallback: true,
             requireSchoolSettingsWrite: false,
@@ -236,7 +236,7 @@ public sealed class PilotImportCenterGateway : IImportCenterPilotGateway, IDispo
         }
         finally
         {
-            PublishConfigVersion(client);
+            PublishConfigVersion(client, sessionScope);
         }
     }
 
@@ -249,7 +249,7 @@ public sealed class PilotImportCenterGateway : IImportCenterPilotGateway, IDispo
         ArgumentOutOfRangeException.ThrowIfNegativeOrZero(batchId);
         ArgumentException.ThrowIfNullOrWhiteSpace(operationId);
 
-        (_, PilotImportCallScope scope) = CaptureVerifiedScope(
+        (_, PilotImportCallScope scope, PilotSessionState.RequestScope sessionScope) = CaptureVerifiedScope(
             schoolYear,
             allowRosterPreviewFallback: false,
             requireSchoolSettingsWrite: false,
@@ -269,7 +269,7 @@ public sealed class PilotImportCenterGateway : IImportCenterPilotGateway, IDispo
         }
         finally
         {
-            PublishConfigVersion(client);
+            PublishConfigVersion(client, sessionScope);
         }
     }
 
@@ -281,7 +281,7 @@ public sealed class PilotImportCenterGateway : IImportCenterPilotGateway, IDispo
         ArgumentNullException.ThrowIfNull(request);
         ArgumentException.ThrowIfNullOrWhiteSpace(operationId);
 
-        (string year, PilotImportCallScope scope) = CaptureVerifiedScope(
+        (string year, PilotImportCallScope scope, PilotSessionState.RequestScope sessionScope) = CaptureVerifiedScope(
             request.SchoolYear,
             allowRosterPreviewFallback: false,
             requireSchoolSettingsWrite: false,
@@ -302,7 +302,7 @@ public sealed class PilotImportCenterGateway : IImportCenterPilotGateway, IDispo
         }
         finally
         {
-            PublishConfigVersion(client);
+            PublishConfigVersion(client, sessionScope);
         }
     }
 
@@ -315,7 +315,7 @@ public sealed class PilotImportCenterGateway : IImportCenterPilotGateway, IDispo
     {
         ArgumentException.ThrowIfNullOrWhiteSpace(operationId);
 
-        (string year, PilotImportCallScope scope) = CaptureVerifiedScope(
+        (string year, PilotImportCallScope scope, PilotSessionState.RequestScope sessionScope) = CaptureVerifiedScope(
             schoolYear,
             allowRosterPreviewFallback: false,
             requireSchoolSettingsWrite: true,
@@ -341,7 +341,7 @@ public sealed class PilotImportCenterGateway : IImportCenterPilotGateway, IDispo
         }
         finally
         {
-            PublishConfigVersion(client);
+            PublishConfigVersion(client, sessionScope);
         }
     }
 
@@ -364,7 +364,7 @@ public sealed class PilotImportCenterGateway : IImportCenterPilotGateway, IDispo
         httpClient?.Dispose();
     }
 
-    private (string Year, PilotImportCallScope Scope) CaptureVerifiedScope(
+    private (string Year, PilotImportCallScope Scope, PilotSessionState.RequestScope SessionScope) CaptureVerifiedScope(
         string schoolYear,
         bool allowRosterPreviewFallback,
         bool requireSchoolSettingsWrite,
@@ -381,6 +381,7 @@ public sealed class PilotImportCenterGateway : IImportCenterPilotGateway, IDispo
         }
 
         string year = schoolYear.Trim();
+        PilotSessionState.RequestScope sessionScope = _sessionState.CaptureScope();
         IPencil2PilotClient pilot = _sessionState.RequireClient();
         if (string.IsNullOrWhiteSpace(pilot.ActiveCycleCode))
         {
@@ -445,7 +446,7 @@ public sealed class PilotImportCenterGateway : IImportCenterPilotGateway, IDispo
             appVersion)
         {
             SchoolCode = pilot.SchoolCode,
-        });
+        }, sessionScope);
     }
 
     private static bool HasCapability(SettingsBootstrapResponse bootstrap, Capability capability) =>
@@ -488,11 +489,11 @@ public sealed class PilotImportCenterGateway : IImportCenterPilotGateway, IDispo
             Timeout = TimeSpan.FromSeconds(Math.Clamp(_sessionState.Options.RequestTimeoutSeconds, 5, 120)),
         };
 
-    private void PublishConfigVersion(IImportCenterPilotClient client)
+    private void PublishConfigVersion(IImportCenterPilotClient client, PilotSessionState.RequestScope sessionScope)
     {
         if (client is ImportCenterPilotClient httpClient && httpClient.HasObservedConfigVersion)
         {
-            _sessionState.ObserveConfigVersion(httpClient.LastObservedConfigVersion);
+            _sessionState.ObserveConfigVersion(sessionScope, httpClient.LastObservedConfigVersion);
         }
     }
 

@@ -5,6 +5,7 @@ using Microsoft.EntityFrameworkCore;
 using Microsoft.EntityFrameworkCore.Storage;
 using Pencil2.Application.Auth;
 using Pencil2.Application.SettingsMin;
+using Pencil2.Contracts;
 using Pencil2.Domain.Identity;
 using Pencil2.Infrastructure.Audit;
 using Pencil2.Infrastructure.Data;
@@ -41,7 +42,9 @@ public sealed record FirstDirectorActivationRequest(
     string NewPassword,
     string Actor,
     string Reason,
-    bool SchoolDatabaseVerifiedEmpty);
+    bool SchoolDatabaseVerifiedEmpty,
+    SchoolDatabaseEmptinessProof? EmptinessProof = null,
+    string? DocumentSchoolName = null);
 
 public enum FirstDirectorActivationOutcome
 {
@@ -109,6 +112,7 @@ public sealed class FirstDirectorActivationService
     private readonly IDbContextFactory<Pencil2DbContext> _schoolFactory;
     private readonly IPasswordHasher _hasher;
     private readonly TimeProvider _clock;
+    private readonly SchoolDatabaseEmptinessProofAuthority _proofAuthority;
     private readonly Func<CancellationToken, Task>? _afterSchoolEffectBeforeRegistryConfirm;
 
     public FirstDirectorActivationService(
@@ -116,12 +120,14 @@ public sealed class FirstDirectorActivationService
         IDbContextFactory<Pencil2DbContext> schoolFactory,
         IPasswordHasher hasher,
         TimeProvider clock,
-        Func<CancellationToken, Task>? afterSchoolEffectBeforeRegistryConfirm = null)
+        Func<CancellationToken, Task>? afterSchoolEffectBeforeRegistryConfirm = null,
+        SchoolDatabaseEmptinessProofAuthority? proofAuthority = null)
     {
         _registry = registry ?? throw new ArgumentNullException(nameof(registry));
         _schoolFactory = schoolFactory ?? throw new ArgumentNullException(nameof(schoolFactory));
         _hasher = hasher ?? throw new ArgumentNullException(nameof(hasher));
         _clock = clock ?? throw new ArgumentNullException(nameof(clock));
+        _proofAuthority = proofAuthority ?? SchoolDatabaseEmptinessProofAuthority.ProcessDefault;
         _afterSchoolEffectBeforeRegistryConfirm = afterSchoolEffectBeforeRegistryConfirm;
     }
 
@@ -149,6 +155,7 @@ public sealed class FirstDirectorActivationService
         string userName = NormalizeUserName(request.UserName);
         string fullName = NormalizeFullName(request.FullName, userName);
         string? email = NormalizeEmail(request.Email);
+        string? documentSchoolName = NormalizeOptionalDocumentSchoolName(request.DocumentSchoolName);
         if (string.IsNullOrWhiteSpace(request.InvitationToken))
         {
             throw new ArgumentException("An invitation token is required.", nameof(request));
@@ -204,7 +211,7 @@ public sealed class FirstDirectorActivationService
         }
 
         SchoolEffectResult effect = await ApplySchoolEffectAsync(
-            request, operationId, userName, fullName, email, trace, reason, ct).ConfigureAwait(false);
+            request, operationId, userName, fullName, email, documentSchoolName, trace, reason, ct).ConfigureAwait(false);
         if (!effect.Matches)
         {
             // Another operation (manual provisioning or a competing
@@ -260,6 +267,7 @@ public sealed class FirstDirectorActivationService
         string userName,
         string fullName,
         string? email,
+        string? documentSchoolName,
         string trace,
         string reason,
         CancellationToken ct)
@@ -276,7 +284,11 @@ public sealed class FirstDirectorActivationService
             SchoolEffectResult result;
             if (users.Count == 0)
             {
-                if (!request.SchoolDatabaseVerifiedEmpty)
+                bool verifiedInTx = request.SchoolDatabaseVerifiedEmpty
+                    && await SchoolDatabaseEmptinessVerifier.VerifyProofAndEmptinessInTransactionAsync(
+                        db, request.TenantId, request.EmptinessProof, _proofAuthority, ct)
+                        .ConfigureAwait(false);
+                if (!verifiedInTx)
                 {
                     await RollbackQuietlyAsync(transaction).ConfigureAwait(false);
                     return new SchoolEffectResult(false, false, 0);
@@ -307,6 +319,12 @@ public sealed class FirstDirectorActivationService
                     .ConfigureAwait(false);
                 await UpsertSettingAsync(
                     db, InvitationTraceSettingKey(user.Id), trace, ct).ConfigureAwait(false);
+                if (documentSchoolName is not null)
+                {
+                    await UpsertSchoolIdentityAsync(db, SchoolIdentityKeys.SchoolName, documentSchoolName, ct)
+                        .ConfigureAwait(false);
+                }
+
                 using (AuditSaveChangesInterceptor.WithReason(ActivatedReason))
                 {
                     await db.SaveChangesAsync(ct).ConfigureAwait(false);
@@ -441,6 +459,24 @@ public sealed class FirstDirectorActivationService
         }
     }
 
+    private static async Task UpsertSchoolIdentityAsync(
+        Pencil2DbContext db,
+        string key,
+        string value,
+        CancellationToken ct)
+    {
+        SchoolIdentityRow? row = await db.SchoolIdentity.FirstOrDefaultAsync(s => s.Key == key, ct)
+            .ConfigureAwait(false);
+        if (row is null)
+        {
+            db.SchoolIdentity.Add(new SchoolIdentityRow { Key = key, Value = value });
+        }
+        else
+        {
+            row.Value = value;
+        }
+    }
+
     private static async Task UpsertSettingAsync(
         Pencil2DbContext db,
         string key,
@@ -522,6 +558,22 @@ public sealed class FirstDirectorActivationService
         if (normalized.Length > 512 || normalized.Any(char.IsControl))
         {
             throw new ArgumentException("The email exceeds the allowed length.", nameof(value));
+        }
+
+        return normalized;
+    }
+
+    private static string? NormalizeOptionalDocumentSchoolName(string? value)
+    {
+        string? normalized = InvitationConstants.NormalizeOptionalDocumentSchoolName(value);
+        if (normalized is null)
+        {
+            return null;
+        }
+
+        if (normalized.Length > 512 || normalized.Any(char.IsControl))
+        {
+            throw new ArgumentException("The document school name exceeds the allowed length.", nameof(value));
         }
 
         return normalized;

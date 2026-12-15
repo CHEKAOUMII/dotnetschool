@@ -1,0 +1,115 @@
+# Wave-11 track-2 DRAFT patch (NOT applied, NOT run). Migrator operator tooling.
+# Problem (G-11-2-02): RegistryInvitationStore.IssueAsync exists but the only
+# caller in the repo is a test. There is no operator entry point to issue a
+# first-director invitation (spec 5.1 / 6.1).
+# This draft adds `school invite --manifest <synthetic.json>`:
+#  - same manifest shape and synthetic-lab guards as every other school
+#    command (SchoolEnvironment.Read: loopback + Synthetic mode + test
+#    registry naming), so it cannot run against production today;
+#  - lifetime is REQUIRED from env PENCIL2_SCHOOL_INVITE_LIFETIME_HOURS
+#    (1..720) - no hidden default, mirroring IssueAsync's explicit-lifetime
+#    contract. The spec-proposed 24h stays UNAPPROVED until D05 adopts it;
+#  - the plaintext token is printed ONCE in the command JSON for the operator
+#    hand-off channel. D05 must decide the real delivery channel before any
+#    production use; the token never enters logs/audit (store contract).
+# FOLLOW-UP (not in this patch, G-11-2-01): a provision variant that lands a
+# tenant in AwaitingActivation (skip FirstDirecteur step, stop before
+# Activate). Touch points when taken: SchoolManifest strict parse (new
+# optional-but-validated field), SchoolProvisioningSteps.RequiredForActivation
+# split, SchoolOperator.Workflow step loop + final registry transition to
+# AwaitingActivation, plus O01-style resume/concurrency tests.
+# No server change: Pencil2.Server untouched by this patch.
+
+diff --git a/dotnet/src/Pencil2.Migrator/Schools/SchoolCommand.cs b/dotnet/src/Pencil2.Migrator/Schools/SchoolCommand.cs
+--- a/dotnet/src/Pencil2.Migrator/Schools/SchoolCommand.cs
++++ b/dotnet/src/Pencil2.Migrator/Schools/SchoolCommand.cs
+@@
+         if (core is not [var action, "--manifest", var path]
+-            || action is not ("plan" or "provision" or "resume" or "verify" or "suspend" or "reactivate" or "reissue" or "fleet-plan" or "adopt"))
++            || action is not ("plan" or "provision" or "resume" or "verify" or "suspend" or "reactivate" or "reissue" or "fleet-plan" or "adopt" or "invite"))
+         {
+             await error.WriteLineAsync("SCHOOL_INVALID_COMMAND").ConfigureAwait(false);
+             return 2;
+         }
+@@
+             if (action == "fleet-plan")
+             {
+                 var report = await Fleet.SchoolFleetOperator.PlanAsync(settings, targets, ct).ConfigureAwait(false);
+                 await output.WriteLineAsync(JsonSerializer.Serialize(report)).ConfigureAwait(false);
+                 return report.Succeeded ? 0 : 1;
+             }
++            if (action == "invite")
++            {
++                // Wave-11 draft (see patch header): issue one first-director
++                // invitation for the manifest tenant. The plaintext token is
++                // emitted once on stdout for the operator hand-off; it is
++                // never written to the registry audit log or any file here.
++                var issuance = await Invitations.SchoolInviteOperator.IssueAsync(settings, request, ct).ConfigureAwait(false);
++                await output.WriteLineAsync(JsonSerializer.Serialize(new
++                {
++                    request.TenantId,
++                    request.OperationId,
++                    invitationId = issuance.Invitation.InvitationId,
++                    issuance.Invitation.ExpiresAtUtc,
++                    invitationToken = issuance.PlaintextToken,
++                })).ConfigureAwait(false);
++                return 0;
++            }
+             if (action == "adopt")
+             {
+diff --git a/dotnet/src/Pencil2.Migrator/Schools/Invitations/SchoolInviteOperator.cs b/dotnet/src/Pencil2.Migrator/Schools/Invitations/SchoolInviteOperator.cs
+new file mode 100644
+--- /dev/null
++++ b/dotnet/src/Pencil2.Migrator/Schools/Invitations/SchoolInviteOperator.cs
+@@
++namespace Pencil2.Migrator.Schools.Invitations;
++
++/// <summary>
++/// Operator entry point for <c>school invite</c> (wave-11 draft, spec 5.1).
++/// Issues exactly one first-director invitation through the existing
++/// <see cref="RegistryInvitationStore"/>; superseding a previous outstanding
++/// invitation is the store's documented behaviour. The lifetime must be
++/// supplied explicitly by the operator environment — there is intentionally
++/// no default (the spec-proposed 24h is unapproved pending D05).
++/// </summary>
++internal static class SchoolInviteOperator
++{
++    internal const string LifetimeHoursVariable = "PENCIL2_SCHOOL_INVITE_LIFETIME_HOURS";
++
++    internal static async Task<RegistryInvitationIssuance> IssueAsync(
++        SchoolEnvironment settings, SchoolManifest request, CancellationToken ct)
++    {
++        ArgumentNullException.ThrowIfNull(settings);
++        ArgumentNullException.ThrowIfNull(request);
++
++        string? raw = Environment.GetEnvironmentVariable(LifetimeHoursVariable);
++        if (!int.TryParse(raw, out int hours) || hours is < 1 or > 720)
++        {
++            throw new InvalidOperationException(
++                $"{LifetimeHoursVariable} must be an integer in [1,720].");
++        }
++
++        // Prefer the least-privilege activation-role connection when the
++        // operator environment provides one; the synthetic-lab registry
++        // connection is the fallback only because SchoolEnvironment already
++        // confines this tool to loopback synthetic registries.
++        string connection =
++            Environment.GetEnvironmentVariable("PENCIL2_SCHOOL_INVITATION_REGISTRY")
++            ?? settings.Registry;
++
++        var store = new RegistryInvitationStore(connection);
++        return await store.IssueAsync(
++            tenantId: request.TenantId,
++            schoolDisplayName: request.Name,
++            // TODO(owner/D01): the manifest has no delegator field yet; the
++            // operator actor stands in for the synthetic lab. Production use
++            // needs the delegation reference from the manifest/registry.
++            delegatorReference: request.Actor,
++            purpose: "first-director-invitation",
++            lifetime: TimeSpan.FromHours(hours),
++            nowUtc: DateTimeOffset.UtcNow,
++            operationId: request.OperationId.ToString("D"),
++            actor: request.Actor,
++            ct).ConfigureAwait(false);
++    }
++}

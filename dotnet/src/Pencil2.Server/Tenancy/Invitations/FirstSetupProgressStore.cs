@@ -713,6 +713,7 @@ internal static class FirstSetupProgressWireValidator
             || !TryCanonicalizeText(wire.DocumentAcademy, MaxTextLength, out string academy)
             || !TryCanonicalizeText(wire.DocumentDirectorate, MaxTextLength, out string directorate)
             || !TryCanonicalizeText(wire.DocumentSchoolName, MaxTextLength, out string schoolName)
+            || string.Equals(schoolName, Pencil2.Contracts.InvitationConstants.UnspecifiedDocumentSchoolName, StringComparison.Ordinal)
             || !TryCanonicalizeText(wire.DocumentCommune, MaxTextLength, out string commune)
             || !TryCanonicalizeText(wire.DocumentDirectorName, MaxTextLength, out string directorName)
             || !TryCanonicalizeSchoolYear(wire.CurrentSchoolYear, out string schoolYear)

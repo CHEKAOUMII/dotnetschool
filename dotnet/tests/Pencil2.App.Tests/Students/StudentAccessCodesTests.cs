@@ -12,6 +12,7 @@ using Pencil2.App.Students.Documents;
 using Pencil2.App.Students.Views;
 using Pencil2.App.Tests.TestDoubles;
 using Pencil2.App.Tests.TestSupport;
+using Pencil2.Application.SettingsMin;
 using Pencil2.Infrastructure.ImportCenter.Readers;
 using Pencil2.UI.Theming;
 using Xunit;
@@ -233,9 +234,54 @@ public sealed class StudentAccessCodesTests
         }
     }
 
-    private static string ReadExport(StudentAccessReport report, StudentAccessExportFormat format)
+    // Finding 4 (T28): the non-production tenant mark must appear in the actual
+    // generated Word, Excel and text files, next to the school name.
+    [Theory]
+    [InlineData("تدريب")]
+    [InlineData("تجربة")]
+    [InlineData("عرض توضيحي")]
+    public void ExportsIncludeNonProductionTenantMarkInEveryFormat(string mark)
     {
-        using var stream = new MemoryStream(StudentAccessOutput.BuildExport(report, format));
+        var scope = new Application.Students.StudentAccessScope("2026/2027", "الأولى إعدادي", "1APIC-1");
+        var pupil = new Application.Students.StudentAccessEntry(scope, "T000000001", "تلميذ تجريبي", "", "ذكر",
+            "T000000001@taalim.ma", SamplePassword);
+        var report = new StudentAccessReport([new NumberedEntry(1, pupil)], cards: false, includePasswords: false, printDate: false, pageNumbers: false);
+        DocumentBrandingSnapshot branding = DocumentBrandingSnapshot.FromIdentity(
+                SchoolIdentity.Defaults with { SchoolName = "مدرسة تجريبية" })
+            .WithTenantPin(Guid.Parse("11111111-1111-1111-1111-111111111111"), "DEMO-A", 1, mark);
+
+        foreach (StudentAccessExportFormat format in Enum.GetValues<StudentAccessExportFormat>())
+        {
+            string text = ReadExport(report, format, branding);
+            Assert.Contains("مدرسة تجريبية", text, StringComparison.Ordinal);
+            Assert.Contains(mark, text, StringComparison.Ordinal);
+        }
+    }
+
+    [Fact]
+    public void ProductionExportHasNoTenantMarkInAnyFormat()
+    {
+        var scope = new Application.Students.StudentAccessScope("2026/2027", "الأولى إعدادي", "1APIC-1");
+        var pupil = new Application.Students.StudentAccessEntry(scope, "T000000001", "تلميذ تجريبي", "", "ذكر",
+            "T000000001@taalim.ma", SamplePassword);
+        var report = new StudentAccessReport([new NumberedEntry(1, pupil)], cards: false, includePasswords: false, printDate: false, pageNumbers: false);
+        DocumentBrandingSnapshot branding = DocumentBrandingSnapshot.FromIdentity(
+            SchoolIdentity.Defaults with { SchoolName = "مدرسة تجريبية" });
+        Assert.Empty(branding.TenantMark);
+
+        foreach (StudentAccessExportFormat format in Enum.GetValues<StudentAccessExportFormat>())
+        {
+            string text = ReadExport(report, format, branding);
+            Assert.Contains("مدرسة تجريبية", text, StringComparison.Ordinal);
+            Assert.DoesNotContain("تدريب", text, StringComparison.Ordinal);
+            Assert.DoesNotContain("تجربة", text, StringComparison.Ordinal);
+            Assert.DoesNotContain("عرض توضيحي", text, StringComparison.Ordinal);
+        }
+    }
+
+    private static string ReadExport(StudentAccessReport report, StudentAccessExportFormat format, DocumentBrandingSnapshot? branding = null)
+    {
+        using var stream = new MemoryStream(StudentAccessOutput.BuildExport(report, format, branding));
         if (format == StudentAccessExportFormat.Word)
         {
             using var document = WordprocessingDocument.Open(stream, false);

@@ -76,7 +76,7 @@ public sealed class PilotOrientationScreenGateway : IPilotOrientationScreenGatew
         OrientationScreenQuery? query = null,
         CancellationToken ct = default)
     {
-        (string year, OrientationCallScope scope) = CaptureVerifiedScope(schoolYear);
+        (string year, OrientationCallScope scope, PilotSessionState.RequestScope sessionScope) = CaptureVerifiedScope(schoolYear);
         OrientationScreenHttpClient client = GetClient();
 
         try
@@ -94,7 +94,7 @@ public sealed class PilotOrientationScreenGateway : IPilotOrientationScreenGatew
         }
         finally
         {
-            PublishConfigVersion(client);
+            PublishConfigVersion(client, sessionScope);
         }
     }
 
@@ -144,7 +144,7 @@ public sealed class PilotOrientationScreenGateway : IPilotOrientationScreenGatew
         Func<OrientationScreenHttpClient, OrientationCallScope, string, CancellationToken, Task<OrientationOperationOutcome>> call,
         CancellationToken ct)
     {
-        (string year, OrientationCallScope scope) = CaptureVerifiedScope(schoolYear);
+        (string year, OrientationCallScope scope, PilotSessionState.RequestScope sessionScope) = CaptureVerifiedScope(schoolYear);
         OrientationScreenHttpClient client = GetClient();
         return _operations.ExecuteAsync(
             operationKey,
@@ -164,7 +164,7 @@ public sealed class PilotOrientationScreenGateway : IPilotOrientationScreenGatew
                 }
                 finally
                 {
-                    PublishConfigVersion(client);
+                    PublishConfigVersion(client, sessionScope);
                 }
             },
             ct);
@@ -189,7 +189,7 @@ public sealed class PilotOrientationScreenGateway : IPilotOrientationScreenGatew
         httpClient?.Dispose();
     }
 
-    private (string Year, OrientationCallScope Scope) CaptureVerifiedScope(string schoolYear)
+    private (string Year, OrientationCallScope Scope, PilotSessionState.RequestScope SessionScope) CaptureVerifiedScope(string schoolYear)
     {
         if (!_sessionState.IsPilotMode)
         {
@@ -202,6 +202,7 @@ public sealed class PilotOrientationScreenGateway : IPilotOrientationScreenGatew
         }
 
         string year = schoolYear.Trim();
+        PilotSessionState.RequestScope sessionScope = _sessionState.CaptureScope();
         IPencil2PilotClient pilot = _sessionState.RequireClient();
         if (string.IsNullOrWhiteSpace(pilot.ActiveCycleCode))
         {
@@ -247,7 +248,7 @@ public sealed class PilotOrientationScreenGateway : IPilotOrientationScreenGatew
             appVersion)
         {
             SchoolCode = pilot.SchoolCode,
-        });
+        }, sessionScope);
     }
 
     private OrientationScreenHttpClient GetClient()
@@ -282,11 +283,11 @@ public sealed class PilotOrientationScreenGateway : IPilotOrientationScreenGatew
             Timeout = TimeSpan.FromSeconds(Math.Clamp(_sessionState.Options.RequestTimeoutSeconds, 5, 120)),
         };
 
-    private void PublishConfigVersion(OrientationScreenHttpClient client)
+    private void PublishConfigVersion(OrientationScreenHttpClient client, PilotSessionState.RequestScope sessionScope)
     {
         if (client.HasObservedConfigVersion)
         {
-            _sessionState.ObserveConfigVersion(client.LastObservedConfigVersion);
+            _sessionState.ObserveConfigVersion(sessionScope, client.LastObservedConfigVersion);
         }
     }
 

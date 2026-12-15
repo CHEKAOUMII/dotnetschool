@@ -101,6 +101,7 @@ public sealed partial class ImportCenterViewModel
     private void CloseImportDialog()
     {
         CancelPilotQueueWaitingOnClose();
+        ClearSchoolNameSuggestion();
         IsImportDialogOpen = false;
     }
 

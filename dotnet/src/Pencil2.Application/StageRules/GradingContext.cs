@@ -39,12 +39,12 @@ public sealed record GradingContext(
     RuleSetPayload? RuleSet);
 
 /// <summary>Builds GradingContext from partial input + branch (stage-keyed derivation).</summary>
-public static class GradingContextBuilder
+public static partial class GradingContextBuilder
 {
     public delegate (string? Code, string? Label) LevelDeriver(GradingContextInput source, string? branch);
 
-    private static readonly Regex PrimaryLevelPattern =
-        new(@"(?<![A-Za-z0-9])([1-6])AP(?![A-Za-z])", RegexOptions.Compiled | RegexOptions.IgnoreCase);
+    [GeneratedRegex(@"(?<![A-Za-z0-9])([1-6])AP(?![A-Za-z])", RegexOptions.IgnoreCase)]
+    private static partial Regex PrimaryLevelPattern();
 
     private static readonly Dictionary<string, string> PrimaryLabels =
         new(StringComparer.OrdinalIgnoreCase)
@@ -58,7 +58,7 @@ public static class GradingContextBuilder
         };
 
     private static readonly Dictionary<string, (string Label, string? DefaultStream, LevelDeriver DeriveLevel)> Policies =
-        new Dictionary<string, (string, string?, LevelDeriver)>(StringComparer.Ordinal)
+        new(StringComparer.Ordinal)
         {
             [CycleCodes.Primary] = ("الابتدائي", "*", static (source, _) =>
                 MatchPrimaryLevel(FirstText(source.LevelCode, source.Section, source.ClassName))),
@@ -192,7 +192,7 @@ public static class GradingContextBuilder
             return (null, null);
         }
 
-        Match match = PrimaryLevelPattern.Match(text.Trim());
+        Match match = PrimaryLevelPattern().Match(text.Trim());
         if (!match.Success)
         {
             return (null, null);
@@ -207,16 +207,6 @@ public static class GradingContextBuilder
     private static string? Text(string? value) =>
         string.IsNullOrWhiteSpace(value) ? null : value.Trim();
 
-    private static string? FirstText(params string?[] values)
-    {
-        foreach (string? value in values)
-        {
-            if (!string.IsNullOrWhiteSpace(value))
-            {
-                return value;
-            }
-        }
-
-        return null;
-    }
+    private static string? FirstText(params string?[] values) =>
+        Array.Find(values, static value => !string.IsNullOrWhiteSpace(value));
 }

@@ -1,0 +1,22 @@
+--- a/dotnet/tests/Pencil2.Server.Tests/MultiSchool/TenantAuthTests.cs
++++ b/dotnet/tests/Pencil2.Server.Tests/MultiSchool/TenantAuthTests.cs
+@@ -568,10 +568,14 @@ public sealed class TenantAuthTests(Xunit.Abstractions.ITestOutputHelper output)
+         HttpResponseMessage[] responses = await Task.WhenAll(disableTwo, disableOne);
+ 
+         Assert.Single(responses, response => response.StatusCode == HttpStatusCode.OK);
+-        Assert.All(responses.Where(response => response.StatusCode != HttpStatusCode.OK),
+-            response => Assert.True(
+-                response.StatusCode is HttpStatusCode.Unauthorized or HttpStatusCode.Forbidden or HttpStatusCode.UnprocessableEntity,
+-                $"Losing attempt returned {response.StatusCode}."));
++        HttpResponseMessage loser = Assert.Single(responses,
++            response => response.StatusCode != HttpStatusCode.OK);
++        // Both attempts used revisions read immediately beforehand and
++        // the account lock serializes them, so the loser is refused by
++        // the last-Directeur guard deterministically: exact status and
++        // stable code read from the body, not a permissive status set.
++        Assert.Equal(HttpStatusCode.UnprocessableEntity, loser.StatusCode);
++        Assert.Equal(UserAdminException.LastDirecteurCode, (await ReadErrorAsync(loser)).Code);
+         foreach (HttpResponseMessage response in responses)
+         {
+             response.Dispose();
+         }

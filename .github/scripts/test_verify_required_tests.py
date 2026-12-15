@@ -135,6 +135,32 @@ class VerifyRequiredTestsGateTest(unittest.TestCase):
             f"expected a failed-test failure naming {failed}, got: {failures}",
         )
 
+    def test_recovery_tests_are_mandatory_in_the_same_run(self) -> None:
+        # Review #7: the logical backup/restore cases run in the hosted
+        # postgres19 job; deleting/skipping one must fail the TRX gate even
+        # when every other required test passes.
+        for missing in (
+            "Pencil2.Server.Tests.MultiSchool.Batch11LocalCompletionTests."
+            "AgeRoundTripRestoresNonEmptySchoolDatabaseAndPermanentFilesIntoSeparateEmptyDatabase",
+            "Pencil2.Server.Tests.MultiSchool.Batch11HttpAfterWalRestoreTests."
+            "HttpLoginReadWriteAfterPointInTimeRestoreOfSchoolBWhileSchoolAUnaffected",
+            "Pencil2.Server.Tests.MultiSchool.Batch11O04EncryptedBackupTests."
+            "O04OneFailingTargetIsIsolatedAndHealthyTargetsStayRecoverable",
+            "Pencil2.Migrator.Tests.SchoolOperatorTests."
+            "MissingBackupEvidenceBlocksActivationThenResumeAfterRepairDoesNotReplaceDirector",
+        ):
+            self.assertIn(missing, gate.DEFAULT_REQUIRED_TESTS)
+            results = [
+                (name, outcome)
+                for name, outcome in passing_results()
+                if name != missing
+            ]
+            failures = self.evaluate(results)
+            self.assertTrue(
+                any(missing in failure for failure in failures),
+                f"expected a missing-test failure naming {missing}, got: {failures}",
+            )
+
     def test_missing_trx_file_fails_gate(self) -> None:
         absent = self._dir / "does-not-exist.trx"
         failures = gate.evaluate(

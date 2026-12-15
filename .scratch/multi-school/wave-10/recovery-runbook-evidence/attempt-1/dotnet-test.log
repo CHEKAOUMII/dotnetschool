@@ -1,0 +1,20 @@
+Test run for C:\Users\cheka\AppData\Local\Temp\pencil2-wave10-path7-build-0e41a425\bin\Pencil2.Server.Tests\debug\Pencil2.Server.Tests.dll (.NETCoreApp,Version=v10.0)
+A total of 1 test files matched the specified pattern.
+C:\Users\cheka\AppData\Local\Temp\pencil2-wave10-path7-build-0e41a425\bin\Pencil2.Server.Tests\debug\Pencil2.Server.Tests.dll
+[xUnit.net 00:00:00.00] xUnit.net VSTest Adapter v4.0.0+05679a7ab5 (64-bit .NET 10.0.16)
+[xUnit.net 00:00:01.62]   Discovering: Pencil2.Server.Tests
+[xUnit.net 00:00:01.94]   Discovered:  Pencil2.Server.Tests
+[xUnit.net 00:00:02.00]   Starting:    Pencil2.Server.Tests
+[xUnit.net 00:01:45.04]   Finished:    Pencil2.Server.Tests
+  Passed Pencil2.Server.Tests.MultiSchool.Wave9WalRecoveryExperimentTests.HttpLoginReadWriteAfterPhysicalWalRestoreOfSchoolBWhileSchoolAUnaffected [1 m 42 s]
+  Standard Output Messages:
+ wave9-wal-experiment wave10-wal-runbook-experiment restoreKind=physical-pg_basebackup+WAL-replay generationB 1->2 generationA-source=1 generationA-restored=1 backupMs=41858 restoreStartMs=12297 restoreUntilReadyMs=14543 pgVerifybackupExit=0 pgVerifyBackupMs=1179 invalidateMs=1400 filesVerifyMs=17 archivedSegments=6 filesRegistryCount=1 filesRegistryBeforeSha256=7ed08eb0b8b60ac4d7bc9a9867137e22e4fb40ec6e439644994ea946f1c13863 filesSchoolBCount=1 filesSchoolBBeforeSha256=989bc737003e1052ef3cb96d3e86fd580d2af0d7e7fc1b3de1bb7b957741a51d filesSchoolABeforeSha256=1a9671f301eafc045eca435097f87bd7451c3ddbc4db9279f3d177268629aaf2 preTargetPresent=true postTargetAbsentInRestored=true staleSession401=true freshLoginReadWrite=true restoredASnapshotAtTarget=true schoolA-sourceUnaffected=true registryRestoredAtTarget=true registryFilesRestoredAtTarget=true schoolFilesRestoredAtTarget=true sourceSchoolAFilesUnaffected=true simulationOnly=true acceptedForOperations=false d03Judgment=none-pending
+
+
+Results File: D:\Projects\dotnetschool\.scratch\multi-school\wave-10\recovery-runbook-evidence\attempt-1\dotnet-test.trx
+
+Test Run Successful.
+Total tests: 1
+     Passed: 1
+ Total time: 1.7727 Minutes
+

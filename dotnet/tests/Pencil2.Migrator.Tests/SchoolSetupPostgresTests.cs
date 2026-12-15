@@ -29,8 +29,18 @@ public sealed class SchoolSetupPostgresTests
         Guid tenantId = Guid.NewGuid();
         string storageRoot = Path.Combine(
             Path.GetTempPath(), "pencil2-school-setup-pg-" + Guid.NewGuid().ToString("N"));
+        string backupEvidenceDir = Path.Combine(
+            Path.GetTempPath(), "pencil2-school-setup-pg-backup-" + Guid.NewGuid().ToString("N"));
         try
         {
+            // Explicit synthetic trial-backup evidence (same on-disk contract
+            // backup.sh publishes) bound to this tenant and destination, at
+            // the compiled schema head step 7 requires.
+            string compiledHead = SchoolReadinessVerifier.CompiledMigrationIds
+                .Order(StringComparer.Ordinal).Last();
+            SchoolBackupEvidenceFixture.WriteDirectoryEvidence(
+                backupEvidenceDir, tenantId, database.DatabaseName, compiledHead,
+                snapshotAtUtc: Clock.GetUtcNow().AddMinutes(-5));
             SchoolSetupPlan plan = new(
                 TenantId: tenantId,
                 ExpectedDatabaseName: database.DatabaseName,
@@ -39,7 +49,8 @@ public sealed class SchoolSetupPostgresTests
                 StorageRoot: storageRoot,
                 SchoolOfficialCode: "DEMO-001",
                 SchoolYear: "2026/2027",
-                TenantKind: "Production");
+                TenantKind: "Production",
+                BackupEvidencePath: backupEvidenceDir);
             SchoolSetupService service = new(clock: Clock);
 
             SchoolProvisioningReport provisioned = await service.RunStepsThroughReferencesAsync(plan);
@@ -80,6 +91,44 @@ public sealed class SchoolSetupPostgresTests
 
             SchoolReadinessReport ready = await service.VerifyReadinessStepAsync(plan);
             Assert.True(ready.Passed, string.Join("; ", ready.Errors));
+            SchoolReadinessCheck backupCheck = Assert.Single(
+                ready.Checks, check => check.Name == SchoolReadinessCheckNames.Backup);
+            Assert.True(backupCheck.Passed);
+
+            // Without configured evidence the backup check fails closed while
+            // every database check still passes: activation stays blocked
+            // until a trial backup of this tenant succeeds.
+            SchoolReadinessReport withoutEvidence =
+                await service.VerifyReadinessStepAsync(plan with { BackupEvidencePath = null });
+            Assert.False(withoutEvidence.Passed);
+            SchoolReadinessCheck missingBackup = Assert.Single(
+                withoutEvidence.Checks, check => check.Name == SchoolReadinessCheckNames.Backup);
+            Assert.False(missingBackup.Passed);
+            Assert.All(
+                withoutEvidence.Checks.Where(check => check.Name != SchoolReadinessCheckNames.Backup),
+                check => Assert.True(check.Passed, $"{check.Name}: {check.Detail}"));
+
+            // Evidence bound to another tenant is not this tenant's backup.
+            string foreignEvidenceDir = Path.Combine(
+                Path.GetTempPath(), "pencil2-school-setup-pg-foreign-" + Guid.NewGuid().ToString("N"));
+            try
+            {
+                SchoolBackupEvidenceFixture.WriteDirectoryEvidence(
+                    foreignEvidenceDir, Guid.NewGuid(), database.DatabaseName, compiledHead,
+                    snapshotAtUtc: Clock.GetUtcNow().AddMinutes(-5));
+                SchoolReadinessReport foreign =
+                    await service.VerifyReadinessStepAsync(plan with { BackupEvidencePath = foreignEvidenceDir });
+                Assert.False(foreign.Passed);
+                Assert.False(Assert.Single(
+                    foreign.Checks, check => check.Name == SchoolReadinessCheckNames.Backup).Passed);
+            }
+            finally
+            {
+                if (Directory.Exists(foreignEvidenceDir))
+                {
+                    Directory.Delete(foreignEvidenceDir, recursive: true);
+                }
+            }
 
             // Resume: identity already present, config row preserved, schema at head.
             SchoolTenantIdentityResult resume = await SchoolTenantIdentity.EnsureAsync(
@@ -111,6 +160,11 @@ public sealed class SchoolSetupPostgresTests
             if (Directory.Exists(storageRoot))
             {
                 Directory.Delete(storageRoot, recursive: true);
+            }
+
+            if (Directory.Exists(backupEvidenceDir))
+            {
+                Directory.Delete(backupEvidenceDir, recursive: true);
             }
         }
     }

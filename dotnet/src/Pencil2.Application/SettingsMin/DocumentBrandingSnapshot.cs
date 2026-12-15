@@ -134,7 +134,7 @@ public sealed record DocumentBrandingSnapshot
             Ministry = identity.Ministry ?? string.Empty,
             Academy = identity.Academy ?? string.Empty,
             Directorate = identity.Directorate ?? string.Empty,
-            SchoolName = identity.SchoolName ?? string.Empty,
+            SchoolName = SchoolIdentity.NormalizeDocumentSchoolName(identity.SchoolName),
             SchoolCode = identity.SchoolCode ?? string.Empty,
             DirectorName = identity.DirectorName ?? string.Empty,
             DirectorTitle = identity.DirectorTitle ?? string.Empty,

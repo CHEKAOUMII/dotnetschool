@@ -1,0 +1,35 @@
+--- a/.github/workflows/dotnet.yml
++++ b/.github/workflows/dotnet.yml
+@@ -76,5 +76,5 @@
+       # Wave8RecoveryStaticTests.CiExcludesAgeAndPgToolDependentLabsByName
+       # pins this list against the workflow text.
+       - name: Test PostgreSQL 19 multi-school batches 02-10 except timing
+-        run: dotnet test tests/Pencil2.Server.Tests/Pencil2.Server.Tests.csproj -c Release --no-build --filter "FullyQualifiedName~Pencil2.Server.Tests.MultiSchool&FullyQualifiedName!~T02LoginFailureTimingIsUniformAcrossRounds&FullyQualifiedName!~AgeRoundTripRestoresNonEmptySchoolDatabaseAndPermanentFilesIntoSeparateEmptyDatabase&FullyQualifiedName!~PointInTimeRestoreInvalidatesPreRestoreSessionByAccessGenerationWhileHealthySchoolKeepsWorking&FullyQualifiedName!~RestoreMeasurementLargerSyntheticDatasetAgeRoundTripTimingRecordedWithoutAcceptance&FullyQualifiedName!~RepresentativeSchoolVolumeAgeRoundTripTimingRecordedWithoutAcceptance&FullyQualifiedName!~HttpLoginReadWriteAfterPointInTimeRestoreOfSchoolBWhileSchoolAUnaffected&FullyQualifiedName!~O04OneFailingTargetIsIsolatedAndHealthyTargetsStayRecoverable&FullyQualifiedName!~Batch11O06" --results-directory "$PG_RESULTS" --logger "trx;LogFileName=postgres19-multischool.trx" -- xUnit.MaxParallelThreads=2
++        run: dotnet test tests/Pencil2.Server.Tests/Pencil2.Server.Tests.csproj -c Release --no-build --filter "FullyQualifiedName~Pencil2.Server.Tests.MultiSchool&FullyQualifiedName!~T02LoginFailureTimingIsUniformAcrossRounds&FullyQualifiedName!~AgeRoundTripRestoresNonEmptySchoolDatabaseAndPermanentFilesIntoSeparateEmptyDatabase&FullyQualifiedName!~PointInTimeRestoreInvalidatesPreRestoreSessionByAccessGenerationWhileHealthySchoolKeepsWorking&FullyQualifiedName!~RestoreMeasurementLargerSyntheticDatasetAgeRoundTripTimingRecordedWithoutAcceptance&FullyQualifiedName!~RepresentativeSchoolVolumeAgeRoundTripTimingRecordedWithoutAcceptance&FullyQualifiedName!~HttpLoginReadWriteAfterPointInTimeRestoreOfSchoolBWhileSchoolAUnaffected&FullyQualifiedName!~O04OneFailingTargetIsIsolatedAndHealthyTargetsStayRecoverable&FullyQualifiedName!~Batch11O06&FullyQualifiedName!~HttpLoginReadWriteAfterPhysicalWalRestoreOfSchoolBWhileSchoolAUnaffected&FullyQualifiedName!~DefaultModePerformsNoOperationAndCreatesNothing&FullyQualifiedName!~MutatingModeWithoutConfirmationIsRefusedBeforeCreatingLab&FullyQualifiedName!~NonLoopbackHostIsRefusedInLabContext&FullyQualifiedName!~LabRootOutsideOperationsRootIsRefused" --results-directory "$PG_RESULTS" --logger "trx;LogFileName=postgres19-multischool.trx" -- xUnit.MaxParallelThreads=2
+       - name: Measure T02 alone after other PostgreSQL tests exit
+--- a/dotnet/tests/Pencil2.Server.Tests/MultiSchool/Wave8RecoveryStaticTests.cs
++++ b/dotnet/tests/Pencil2.Server.Tests/MultiSchool/Wave8RecoveryStaticTests.cs
+@@ -91,11 +91,18 @@ public sealed class Wave8RecoveryStaticTests
+     // CI conscious-exclusion pin: every lab-only name needing age or
+     // PENCIL2_TEST_PG_BIN must be excluded by name in the workflow, so a
+     // rename on either side fails here instead of silently changing CI.
++    // Wave-11 track-8 addition: the physical WAL experiment needs lab
++    // directories + PG bin tools, and the four PITR guard cases need
++    // pwsh/powershell (explicit lab-host requirements, never silent).
+     [Theory]
+     [InlineData("AgeRoundTripRestoresNonEmptySchoolDatabaseAndPermanentFilesIntoSeparateEmptyDatabase")]
+     [InlineData("PointInTimeRestoreInvalidatesPreRestoreSessionByAccessGenerationWhileHealthySchoolKeepsWorking")]
+     [InlineData("RestoreMeasurementLargerSyntheticDatasetAgeRoundTripTimingRecordedWithoutAcceptance")]
+     [InlineData("RepresentativeSchoolVolumeAgeRoundTripTimingRecordedWithoutAcceptance")]
+     [InlineData("HttpLoginReadWriteAfterPointInTimeRestoreOfSchoolBWhileSchoolAUnaffected")]
+     [InlineData("O04OneFailingTargetIsIsolatedAndHealthyTargetsStayRecoverable")]
++    [InlineData("HttpLoginReadWriteAfterPhysicalWalRestoreOfSchoolBWhileSchoolAUnaffected")]
++    [InlineData("DefaultModePerformsNoOperationAndCreatesNothing")]
++    [InlineData("MutatingModeWithoutConfirmationIsRefusedBeforeCreatingLab")]
++    [InlineData("NonLoopbackHostIsRefusedInLabContext")]
++    [InlineData("LabRootOutsideOperationsRootIsRefused")]
+     public void CiExcludesAgeAndPgToolDependentLabsByName(string testName)
+     {
+         string workflow = ReadRepoFile(".github/workflows/dotnet.yml");
+         Assert.Contains($"FullyQualifiedName!~{testName}", workflow, StringComparison.Ordinal);
+     }

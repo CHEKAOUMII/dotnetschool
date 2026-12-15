@@ -36,19 +36,52 @@ builder.Services.AddSerilog((services, loggerConfiguration) =>
         .ReadFrom.Services(services)
         .Enrich.FromLogContext());
 
+// Production multi-school composition (separately opt-in, DISABLED BY
+// DEFAULT): absent/false MultiSchool:Enabled registers and maps nothing,
+// so the single-school composition below is unchanged. When explicitly
+// enabled, the process runs ONLY the production tenant host (live
+// registry routing, verified per-tenant destinations, credential
+// resolution from the secret-store environment variables named by the
+// MultiSchool:TenantCredentials references). Validation failures throw
+// with stable secret-free codes -- the process never falls through to
+// the single-school composition, and no fallback school is ever picked.
+// The Testing environment is refused here (synthetic labs use the
+// candidate composition below).
+if (ProductionMultiSchoolComposition.IsEnabled(builder.Configuration))
+{
+    ProductionMultiSchoolRuntime productionRuntime =
+        ProductionMultiSchoolComposition.CreateRuntime(builder.Configuration);
+    WebApplication? productionApp = await ProductionMultiSchoolComposition.BuildProductionHostAsync(
+        builder, productionRuntime);
+    if (productionApp is null)
+    {
+        // Unreachable while enabled (BuildProductionHostAsync throws on
+        // any validation finding); belt-and-braces fail-closed guard so
+        // an enabled production composition can never silently degrade
+        // into the single-school host below.
+        throw new InvalidOperationException(
+            "Production multi-school composition validation failed: MULTISCHOOL_HOST_NOT_BUILT");
+    }
+
+    await productionApp.RunAsync();
+    return;
+}
+
 // Wave-10 candidate multi-school composition (track 2, DISABLED BY DEFAULT):
 // absent/false CandidateMultiSchool:Enabled registers and maps nothing, so
 // the single-school composition below is unchanged. When explicitly enabled
-// (synthetic lab only in wave 10; the delegated synthetic host requires the
-// Testing environment) the candidate host is built instead and this process
-// runs it. Production enablement additionally needs a real
-// ITenantCredentialResolver and lifting the synthetic host's Testing guard
-// (coordinator/operator decision, pending D08) -- neither is done here.
+// (synthetic lab only; the delegated synthetic host requires the Testing
+// environment) the candidate host is built instead and this process runs
+// it. Its credential resolver is the environment-backed resolver built
+// from the secret-free CandidateMultiSchool:TenantCredentials references;
+// with no references configured it is null and candidate validation fails
+// closed (no fallback school, no single-school database).
 if (CandidateMultiSchoolComposition.IsEnabled(builder.Configuration))
 {
     var candidateRuntime = new CandidateMultiSchoolRuntime(
         Environment.GetEnvironmentVariable("PENCIL2_CANDIDATE_REGISTRY_READER_CS") ?? string.Empty,
-        null /* TODO(coordinator/D08): register the production ITenantCredentialResolver here */,
+        EnvironmentTenantCredentialResolver.Create(
+            builder.Configuration, CandidateMultiSchoolOptions.SectionName),
         StorageRoot: Environment.GetEnvironmentVariable("PENCIL2_CANDIDATE_STORAGE_ROOT") ?? string.Empty);
     WebApplication? candidateApp = await CandidateMultiSchoolComposition.BuildCandidateHostAsync(builder, candidateRuntime);
     if (candidateApp is not null)

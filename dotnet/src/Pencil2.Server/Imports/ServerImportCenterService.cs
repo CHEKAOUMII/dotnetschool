@@ -278,7 +278,8 @@ public sealed class ServerImportCenterService
             return new ImportCenterStateResponse(
                 CycleCode: cycleCode,
                 SchoolYear: schoolYear,
-                InstitutionCode: string.IsNullOrWhiteSpace(identity.SchoolCode) ? null : identity.SchoolCode,
+                InstitutionCode: _tenantScope?.RequireCurrent().RegisteredSchoolCode
+                    ?? (string.IsNullOrWhiteSpace(identity.SchoolCode) ? null : identity.SchoolCode),
                 InstitutionName: string.IsNullOrWhiteSpace(identity.SchoolName) ? null : identity.SchoolName,
                 SchoolYearState: yearState,
                 ReopenUntilUtc: reopenUntilUtc,
@@ -362,14 +363,17 @@ public sealed class ServerImportCenterService
             string institutionName = request.InstitutionName?.Trim() ?? string.Empty;
             string? destinationCode = null;
             string? destinationName = null;
+            SchoolIdentity? tenantIdentity = null;
             if (_tenantScope is not null)
             {
-                SchoolIdentity identity = await _dbScope.ReadAsync(
+                tenantIdentity = await _dbScope.ReadAsync(
                     token => _schoolIdentityStore.GetAsync(token), ct).ConfigureAwait(false);
-                destinationCode = string.IsNullOrWhiteSpace(identity.SchoolCode) ? null : identity.SchoolCode.Trim();
-                destinationName = string.IsNullOrWhiteSpace(identity.SchoolName) ? null : identity.SchoolName.Trim();
-                institutionCode = destinationCode ?? institutionCode;
-                institutionName = destinationName ?? institutionName;
+                destinationCode = _tenantScope.RequireCurrent().RegisteredSchoolCode
+                    ?? (string.IsNullOrWhiteSpace(tenantIdentity.SchoolCode) ? null : tenantIdentity.SchoolCode.Trim());
+                string normalizedDestName = SchoolIdentity.NormalizeDocumentSchoolName(tenantIdentity.SchoolName);
+                destinationName = normalizedDestName.Length == 0 ? null : normalizedDestName;
+                institutionCode = destinationCode ?? string.Empty;
+                institutionName = destinationName ?? string.Empty;
             }
 
             ImportContext context = new(
@@ -400,6 +404,24 @@ public sealed class ServerImportCenterService
                     new ImportCenterRefusal(StatusCodes.Status422UnprocessableEntity, failure.Code, message, failure));
             }
 
+            string? destinationStatus = null;
+            bool? isProvisional = null;
+            SchoolNameSuggestionDto? schoolNameSuggestion = null;
+            if (_tenantDestinationGuard is not null && _tenantScope is not null)
+            {
+                ImportStage? staged = _stages.Peek(preview.Token);
+                if (staged is not null)
+                {
+                    TenantImportDestinationDecision decision =
+                        await _tenantDestinationGuard.EvaluateAsync(staged, ct).ConfigureAwait(false);
+                    destinationStatus = decision.Status.ToString();
+                    destinationCode = decision.DestinationInstitutionCode ?? destinationCode;
+                    destinationName = decision.DestinationInstitutionName ?? destinationName;
+                    isProvisional = tenantIdentity?.IsSchoolNameProvisional == true ? true : null;
+                    schoolNameSuggestion = BuildSchoolNameSuggestion(decision, tenantIdentity, _actor.Current);
+                }
+            }
+
             ImportReviewReport sanitizedReview = preview.Review with { ValidationPayload = null };
             ImportCenterStagedPreviewResponse response = new(
                 ImportCenterStagedPreviewResponse.PreviewOutcome,
@@ -415,6 +437,9 @@ public sealed class ServerImportCenterService
             {
                 DestinationSchoolCode = destinationCode,
                 DestinationSchoolName = destinationName,
+                DestinationStatus = destinationStatus,
+                IsDestinationSchoolNameProvisional = isProvisional,
+                SchoolNameSuggestion = schoolNameSuggestion,
             };
             return new ImportCenterPreviewWork(response, null);
         }
@@ -456,6 +481,11 @@ public sealed class ServerImportCenterService
             return new ImportCenterCommitWork(null, mismatch);
         }
 
+        if (ValidateSchoolNameDecisionInput(request.SchoolNameDecision) is { } inputRefusal)
+        {
+            return inputRefusal;
+        }
+
         ImportStageToken stageToken = new(request.StageToken.Trim());
         ImportStage? peeked = _stages.Claim(stageToken, out string? claimError);
         if (peeked is null)
@@ -467,6 +497,7 @@ public sealed class ServerImportCenterService
                 new ImportCenterRefusal(StatusCodes.Status422UnprocessableEntity, refusalCode, refusalCode, failure));
         }
 
+        string? targetSchoolNameToSave = null;
         // Multi-school destination check (T26): a file that explicitly belongs to a
         // different school is never committed here, and a file without verifiable
         // school evidence needs the authorized user's explicit confirmation. The
@@ -500,6 +531,23 @@ public sealed class ServerImportCenterService
                         decision.Message,
                         failure));
             }
+
+            if (ResolveTargetSchoolName(request.SchoolNameDecision, decision, peeked.FileName, out targetSchoolNameToSave) is { } nameRefusal)
+            {
+                _stages.Release(stageToken);
+                return nameRefusal;
+            }
+        }
+        else if (request.SchoolNameDecision is { Action: not SchoolNameUpdateAction.KeepCurrent } nonTenantNameDecision)
+        {
+            SchoolIdentity currentIdentity = await _dbScope.ReadAsync(
+                token => _schoolIdentityStore.GetAsync(token), ct).ConfigureAwait(false);
+            TenantImportDestinationDecision localDecision = TenantImportDestinationGuard.Evaluate(peeked, currentIdentity);
+            if (ResolveTargetSchoolName(nonTenantNameDecision, localDecision, peeked.FileName, out targetSchoolNameToSave) is { } nameRefusal)
+            {
+                _stages.Release(stageToken);
+                return nameRefusal;
+            }
         }
 
         // Phase 1: staged-input preparation. Owns the peeked stage claim until
@@ -522,6 +570,7 @@ public sealed class ServerImportCenterService
             preparedCommit,
             caller,
             request,
+            targetSchoolNameToSave,
             writeIdempotencyOutcome,
             ct).ConfigureAwait(false);
 
@@ -672,6 +721,7 @@ public sealed class ServerImportCenterService
         PreparedImportCommit prepared,
         ImportCenterCaller caller,
         ImportCenterCommitRequest request,
+        string? targetSchoolNameToSave,
         Func<IResult, CancellationToken, Task>? writeIdempotencyOutcome,
         CancellationToken ct)
     {
@@ -723,9 +773,24 @@ public sealed class ServerImportCenterService
         // A retried data transaction replaces the previous, rolled-back snapshot.
         async Task CaptureResponseAsync(ImportCommitResult committed, CancellationToken token)
         {
+            if (targetSchoolNameToSave is not null)
+            {
+                SchoolIdentity currentIdentity = await _schoolIdentityStore.GetAsync(token).ConfigureAwait(false);
+                await _schoolIdentityStore.SaveAsync(
+                    currentIdentity with
+                    {
+                        SchoolName = targetSchoolNameToSave,
+                        IsSchoolNameProvisional = false,
+                    },
+                    token).ConfigureAwait(false);
+            }
+
             var departed = await ComputeDepartedStudentsInTransactionAsync(caller, request.Kind, committed, token)
                 .ConfigureAwait(false);
-            response = new ImportCenterCommitResponse(ImportCenterCommitResponse.CommittedOutcome, committed, departed);
+            response = new ImportCenterCommitResponse(ImportCenterCommitResponse.CommittedOutcome, committed, departed)
+            {
+                UpdatedSchoolName = targetSchoolNameToSave,
+            };
             if (writeIdempotencyOutcome is not null)
             {
                 await writeIdempotencyOutcome(Results.Ok(response), token).ConfigureAwait(false);
@@ -1238,6 +1303,131 @@ public sealed class ServerImportCenterService
         }
 
         return name.Length <= 120 ? name : name[..120];
+    }
+
+    internal static SchoolNameSuggestionDto? BuildSchoolNameSuggestion(
+        TenantImportDestinationDecision decision,
+        SchoolIdentity? identity,
+        ActorContext actor)
+    {
+        ArgumentNullException.ThrowIfNull(decision);
+        ArgumentNullException.ThrowIfNull(actor);
+
+        if (decision.Status != TenantImportDestinationStatus.Allowed
+            || !decision.HasMatchingOfficialCode
+            || string.IsNullOrWhiteSpace(decision.ConsistentFileSchoolName)
+            || SchoolIdentity.IsPlaceholderSchoolName(decision.ConsistentFileSchoolName)
+            || !AccessPolicy.IsAllowed(actor, Capability.SchoolSettingsWrite))
+        {
+            return null;
+        }
+
+        string extracted = decision.ConsistentFileSchoolName.Trim();
+        string current = SchoolIdentity.NormalizeDocumentSchoolName(identity?.SchoolName);
+        bool isProvisional = identity?.IsSchoolNameProvisional == true;
+        if (!isProvisional && string.Equals(extracted, current, StringComparison.Ordinal))
+        {
+            return null;
+        }
+
+        string sourceLabel = string.IsNullOrWhiteSpace(decision.FileSchoolNameSource)
+            ? "بيانات الملف المستورد"
+            : decision.FileSchoolNameSource;
+        return new SchoolNameSuggestionDto(current, extracted, sourceLabel, CanApply: true);
+    }
+
+    private ImportCenterCommitWork? ValidateSchoolNameDecisionInput(SchoolNameUpdateDecisionDto? decision)
+    {
+        if (decision is null || decision.Action == SchoolNameUpdateAction.KeepCurrent)
+        {
+            return null;
+        }
+
+        // Non-director importers cannot mutate document identity even via crafted requests.
+        AccessPolicy.Require(_actor.Current, Capability.SchoolSettingsWrite);
+
+        if (decision.Action == SchoolNameUpdateAction.AdoptExtracted)
+        {
+            return null;
+        }
+
+        if (decision.Action == SchoolNameUpdateAction.EditManually)
+        {
+            string normalized = SchoolIdentity.NormalizeDocumentSchoolName(decision.ManualSchoolName);
+            if (normalized.Length == 0)
+            {
+                return RefusedCommit(
+                    StatusCodes.Status400BadRequest,
+                    "INVALID_SCHOOL_NAME",
+                    "يرجى إدخال اسم مؤسسة صالح قبل اعتماد التعديل.");
+            }
+
+            return null;
+        }
+
+        return RefusedCommit(
+            StatusCodes.Status400BadRequest,
+            "INVALID_INPUT",
+            "إجراء تحديث اسم المؤسسة غير معروف.");
+    }
+
+    private static ImportCenterCommitWork? ResolveTargetSchoolName(
+        SchoolNameUpdateDecisionDto? requestDecision,
+        TenantImportDestinationDecision destinationDecision,
+        string? fileName,
+        out string? targetSchoolName)
+    {
+        targetSchoolName = null;
+        if (requestDecision is null || requestDecision.Action == SchoolNameUpdateAction.KeepCurrent)
+        {
+            return null;
+        }
+
+        if (requestDecision.Action == SchoolNameUpdateAction.AdoptExtracted)
+        {
+            string? extracted = SchoolIdentity.NormalizeDocumentSchoolName(destinationDecision.ConsistentFileSchoolName);
+            if (destinationDecision.Status != TenantImportDestinationStatus.Allowed
+                || !destinationDecision.HasMatchingOfficialCode
+                || string.IsNullOrEmpty(extracted))
+            {
+                const string message = "لا يمكن اعتماد اسم المؤسسة من الملف لغياب رمز المؤسسة المطابق أو لوجود تعارض في بيانات الملف.";
+                ImportFailure failure = new(
+                    ImportErrorCodes.InstitutionCodeMismatch,
+                    ImportSaveState.NoneSaved,
+                    fileName,
+                    [message]);
+                return new ImportCenterCommitWork(
+                    null,
+                    new ImportCenterRefusal(
+                        StatusCodes.Status422UnprocessableEntity,
+                        ImportErrorCodes.InstitutionCodeMismatch,
+                        message,
+                        failure));
+            }
+
+            targetSchoolName = extracted;
+            return null;
+        }
+
+        if (requestDecision.Action == SchoolNameUpdateAction.EditManually)
+        {
+            string manual = SchoolIdentity.NormalizeDocumentSchoolName(requestDecision.ManualSchoolName);
+            if (manual.Length == 0)
+            {
+                return RefusedCommit(
+                    StatusCodes.Status400BadRequest,
+                    "INVALID_SCHOOL_NAME",
+                    "يرجى إدخال اسم مؤسسة صالح قبل اعتماد التعديل.");
+            }
+
+            targetSchoolName = manual;
+            return null;
+        }
+
+        return RefusedCommit(
+            StatusCodes.Status400BadRequest,
+            "INVALID_INPUT",
+            "إجراء تحديث اسم المؤسسة غير معروف.");
     }
 
     private static string? Normalize(string? value) =>

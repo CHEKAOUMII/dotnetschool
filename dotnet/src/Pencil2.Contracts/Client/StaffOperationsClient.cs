@@ -155,6 +155,10 @@ public sealed class StaffOperationsClient : IStaffOperationsClient, IDisposable
 
     public string AppVersion { get; set; } = Pencil2HttpPilotClient.CurrentAppVersion;
 
+    public long LastObservedConfigVersion => _configVersions.LastObservedConfigVersion;
+
+    public bool HasObservedConfigVersion => _configVersions.HasObservedConfigVersion;
+
     public event Action<long>? ConfigVersionChanged;
 
     public Task<CompensationScreenResponse> GetCompensationScreenAsync(
@@ -389,8 +393,10 @@ public sealed class StaffOperationsClient : IStaffOperationsClient, IDisposable
         CancellationToken ct)
     {
         using HttpRequestMessage request = CreateRequest(method, relativePath, body, operationId);
+        ConfigVersionRequestIdentity identity = ConfigVersionTracker.CaptureRequestIdentity(request);
+        _configVersions.RegisterRequest(identity);
         using HttpResponseMessage response = await _httpClient.SendAsync(request, ct).ConfigureAwait(false);
-        ObserveConfigVersion(response);
+        ObserveConfigVersion(response, identity);
         if (!response.IsSuccessStatusCode)
         {
             throw await Pencil2ClientHttp.CreateApiExceptionAsync(response, ct).ConfigureAwait(false);
@@ -424,8 +430,8 @@ public sealed class StaffOperationsClient : IStaffOperationsClient, IDisposable
         return request;
     }
 
-    private void ObserveConfigVersion(HttpResponseMessage response) =>
-        _configVersions.Observe(response, version => ConfigVersionChanged?.Invoke(version));
+    private void ObserveConfigVersion(HttpResponseMessage response, ConfigVersionRequestIdentity identity) =>
+        _configVersions.Observe(response, identity, version => ConfigVersionChanged?.Invoke(version));
 
     private static void AppendOptionalQuery(StringBuilder builder, string key, string? value)
     {

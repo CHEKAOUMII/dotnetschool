@@ -84,6 +84,7 @@ public sealed class Batch14WiredInvitationTests
         const string winnerPasswordMarker = "SyntheticWinnerPassword1!";
         const string loserPasswordMarker = "SyntheticLoserPassword2!";
 
+        SchoolDatabaseEmptinessProof? proofA = await Lab.ProofForAsync(lab.TenantA, "DEMO-A", lab.FactoryA);
         FirstDirectorActivationRequest RequestFor(string operationId, string password) => new(
             TenantId: lab.TenantA,
             InvitationToken: issuance.PlaintextToken,
@@ -94,7 +95,8 @@ public sealed class Batch14WiredInvitationTests
             NewPassword: password,
             Actor: Actor,
             Reason: "first-directeur-invitation-activated",
-            SchoolDatabaseVerifiedEmpty: true);
+            SchoolDatabaseVerifiedEmpty: true,
+            EmptinessProof: proofA);
 
         FirstDirectorActivationService service = lab.ServiceFor(lab.FactoryA);
         FirstDirectorActivationResult[] results = await Task.WhenAll(
@@ -164,7 +166,8 @@ public sealed class Batch14WiredInvitationTests
             NewPassword: "ResumeChosenPassword1!",
             Actor: Actor,
             Reason: "first-directeur-invitation-activated",
-            SchoolDatabaseVerifiedEmpty: true);
+            SchoolDatabaseVerifiedEmpty: true,
+            EmptinessProof: await Lab.ProofForAsync(lab.TenantA, "DEMO-A", lab.FactoryA));
 
         await Assert.ThrowsAsync<InvalidOperationException>(() => service.ActivateAsync(request));
 
@@ -223,7 +226,8 @@ public sealed class Batch14WiredInvitationTests
             NewPassword: "WinnerChosenPassword1!",
             Actor: Actor,
             Reason: "first-directeur-invitation-activated",
-            SchoolDatabaseVerifiedEmpty: true);
+            SchoolDatabaseVerifiedEmpty: true,
+            EmptinessProof: await Lab.ProofForAsync(lab.TenantA, "DEMO-A", lab.FactoryA));
 
         await Assert.ThrowsAsync<InvalidOperationException>(() => service.ActivateAsync(winnerRequest));
         string winnerHash = Assert.Single(await UsersAsync(lab.FactoryA)).PasswordHash!;
@@ -270,7 +274,8 @@ public sealed class Batch14WiredInvitationTests
             NewPassword: "CrossTenantPassword1!",
             Actor: Actor,
             Reason: "first-directeur-invitation-activated",
-            SchoolDatabaseVerifiedEmpty: true));
+            SchoolDatabaseVerifiedEmpty: true,
+            EmptinessProof: await Lab.ProofForAsync(lab.TenantB, "DEMO-B", lab.FactoryB)));
 
         Assert.Equal(FirstDirectorActivationOutcome.Rejected, replay.Outcome);
         Assert.Empty(await UsersAsync(lab.FactoryB));
@@ -313,7 +318,8 @@ public sealed class Batch14WiredInvitationTests
                 NewPassword: "LateChosenPassword1!",
                 Actor: Actor,
                 Reason: "first-directeur-invitation-activated",
-                SchoolDatabaseVerifiedEmpty: true));
+                SchoolDatabaseVerifiedEmpty: true,
+                EmptinessProof: await Lab.ProofForAsync(lab.TenantA, "DEMO-A", lab.FactoryA)));
 
         Assert.Equal(FirstDirectorActivationOutcome.Rejected, result.Outcome);
         Assert.Empty(await UsersAsync(lab.FactoryA));
@@ -348,6 +354,7 @@ public sealed class Batch14WiredInvitationTests
 
         RegistryInvitationIssuance third = await IssueAsync(
             lab, lab.TenantA, "Demo A School", "issue-op-3", T0.AddMinutes(5));
+        SchoolDatabaseEmptinessProof? proofA = await Lab.ProofForAsync(lab.TenantA, "DEMO-A", lab.FactoryA);
         FirstDirectorActivationResult activated = await lab.ServiceFor(lab.FactoryA).ActivateAsync(
             new FirstDirectorActivationRequest(
                 TenantId: lab.TenantA,
@@ -359,7 +366,8 @@ public sealed class Batch14WiredInvitationTests
                 NewPassword: "ThirdChosenPassword1!",
                 Actor: Actor,
                 Reason: "first-directeur-invitation-activated",
-                SchoolDatabaseVerifiedEmpty: true));
+                SchoolDatabaseVerifiedEmpty: true,
+                EmptinessProof: proofA));
         Assert.Equal(FirstDirectorActivationOutcome.Activated, activated.Outcome);
 
         // Consumed token replay: preview, reserve and activate all refuse; no second account.
@@ -491,12 +499,12 @@ public sealed class Batch14WiredInvitationTests
 
         RegistryInvitationIssuance issuance = await IssueAsync(lab, lab.TenantA, "Demo A School", "issue-op-1");
         Wave8InvitationActivationBackend backend = Wave8Backend(lab);
-        const string winnerPassword = "Wave8WinnerPassword1!";
+        static string AttemptPassword(int index) => $"Wave8AttemptPassword{index}!";
 
         Task<InvitationActivationResponse?>[] attempts = Enumerable.Range(0, 16)
             .Select(index => backend.ActivateAsync("DEMO-A", new InvitationActivationRequest(
                 issuance.PlaintextToken, $"wave8-op-{index}", "directeur", "Demo Director A", null,
-                index == 0 ? winnerPassword : $"Wave8LoserPassword{index}!"), CancellationToken.None))
+                AttemptPassword(index)), CancellationToken.None))
             .ToArray();
         InvitationActivationResponse?[] results = await Task.WhenAll(attempts);
 
@@ -505,8 +513,11 @@ public sealed class Batch14WiredInvitationTests
         Assert.Equal(InvitationTenantStatuses.Active, winner.Status);
 
         UserAccount directeur = Assert.Single(await UsersAsync(lab.FactoryA));
-        Assert.True(lab.Hasher.Verify(winnerPassword, directeur.PasswordHash));
-        Assert.False(lab.Hasher.Verify("Wave8LoserPassword3!", directeur.PasswordHash));
+        // Task.WhenAll preserves input order. The database lock can be won by any attempt.
+        for (int index = 0; index < results.Length; index++)
+        {
+            Assert.Equal(results[index] is not null, lab.Hasher.Verify(AttemptPassword(index), directeur.PasswordHash));
+        }
         Assert.Equal(winner.UserId, directeur.Id);
 
         // Foreign and expired presentations are uniform nulls with no effects.
@@ -532,14 +543,18 @@ public sealed class Batch14WiredInvitationTests
 
     private sealed class Wave8DestinationResolver(Lab lab) : IWave8InvitationDestinationResolver
     {
-        public Task<Wave8InvitationDestination?> ResolveAsync(
+        public async Task<Wave8InvitationDestination?> ResolveAsync(
             string normalizedLoginCode, CancellationToken ct) =>
-            Task.FromResult<Wave8InvitationDestination?>(normalizedLoginCode switch
+            normalizedLoginCode switch
             {
-                "DEMO-A" => new Wave8InvitationDestination(lab.TenantA, "DEMO-A", lab.FactoryA, true),
-                "DEMO-B" => new Wave8InvitationDestination(lab.TenantB, "DEMO-B", lab.FactoryB, true),
+                "DEMO-A" => new Wave8InvitationDestination(
+                    lab.TenantA, "DEMO-A", lab.FactoryA, true,
+                    await Lab.ProofForAsync(lab.TenantA, "DEMO-A", lab.FactoryA, ct)),
+                "DEMO-B" => new Wave8InvitationDestination(
+                    lab.TenantB, "DEMO-B", lab.FactoryB, true,
+                    await Lab.ProofForAsync(lab.TenantB, "DEMO-B", lab.FactoryB, ct)),
                 _ => null,
-            });
+            };
     }
 
     [Fact]
@@ -687,6 +702,11 @@ public sealed class Batch14WiredInvitationTests
 
         public FirstDirectorActivationService ServiceFor(Pencil2DbContextFactory factory) =>
             new(Store, factory, Hasher, Clock);
+
+        public static Task<SchoolDatabaseEmptinessProof?> ProofForAsync(
+            Guid tenantId, string loginCode, Pencil2DbContextFactory factory, CancellationToken ct = default) =>
+            SchoolDatabaseEmptinessVerifier.VerifyAndIssueProofAsync(
+                factory, tenantId, loginCode, ct: ct);
 
         public static async Task<Lab?> TryCreateAsync()
         {

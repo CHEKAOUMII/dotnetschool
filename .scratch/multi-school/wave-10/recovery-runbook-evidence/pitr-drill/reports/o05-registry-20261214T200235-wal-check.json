@@ -1,0 +1,28 @@
+{
+  "schema": "pencil2.wal-archive-check.v1",
+  "generatedAtUtc": "2026-12-14T20:02:39.9070714+00:00",
+  "simulationOnly": true,
+  "acceptedForOperations": false,
+  "disclaimer": "Simulated lab exercise only. Proposed D03 targets are not operational acceptance and this report is not a sign-off.",
+  "withinProposedBounds": true,
+  "rejectionReasons": [],
+  "archiveDir": "C:\\Users\\cheka\\AppData\\Local\\Temp\\pencil2-wave10-path7-pitr-lab-88c1f998\\wal-archive",
+  "faultAtUtc": "2026-12-14T20:02:37.8354585+00:00",
+  "maxArchiveLagMinutes": 15,
+  "segmentCount": 8,
+  "historyFiles": [],
+  "timelines": [
+    {
+      "timeline": "00000001",
+      "segmentCount": 8,
+      "firstSegment": "000000010000000000000001",
+      "latestSegment": "000000010000000000000008"
+    }
+  ],
+  "gaps": [],
+  "latestSegment": "000000010000000000000008",
+  "latestSegmentArchivedAtUtc": "2026-12-14T20:02:38.2226119+00:00",
+  "archiveLagSeconds": 0,
+  "manifestProblems": [],
+  "liveCheck": null
+}

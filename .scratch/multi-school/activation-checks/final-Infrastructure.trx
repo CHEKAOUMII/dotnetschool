@@ -1,0 +1,106 @@
+﻿<?xml version="1.0" encoding="utf-8"?>
+<TestRun id="c054e5d0-f413-494c-8253-de1e37ae8199" name="cheka@LEGION052025 2026-12-15 01:56:58" runUser="LEGION052025\cheka" xmlns="http://microsoft.com/schemas/VisualStudio/TeamTest/2010">
+  <Times creation="2026-12-15T01:56:58.3277743+00:00" queuing="2026-12-15T01:56:58.3277748+00:00" start="2026-12-15T01:56:55.6124900+00:00" finish="2026-12-15T01:57:24.7510035+00:00" />
+  <TestSettings name="default" id="750e3494-240e-47d5-9d52-ad87f263a0a0">
+    <Deployment runDeploymentRoot="cheka_LEGION052025_2026-12-15_01_56_58" />
+  </TestSettings>
+  <Results>
+    <UnitTestResult executionId="989744b1-5332-4516-93a3-ac133cbeb5e1" testId="eca50e6e-9b55-efa0-c27a-a3db78fe163d" testName="Pencil2.Infrastructure.Tests.Settings.SchoolIdentityPersistenceAndCompatibilityTests.LegacyElectronImportPreservesLogoSealSignatureAndDefaultsAbsentMinistryLogo" computerName="LEGION052025" duration="00:00:11.9989259" startTime="2026-12-15T01:56:57.9109263+00:00" endTime="2026-12-15T01:57:09.9170855+00:00" testType="13cdc9d9-ddb5-4fa4-a97d-d965ccfc6d4b" outcome="Passed" testListId="8c84fa94-04c1-424b-9868-57a2d4851a1d" relativeResultsDirectory="989744b1-5332-4516-93a3-ac133cbeb5e1" />
+    <UnitTestResult executionId="991080f0-d9a9-4d69-8ca9-d4396208671b" testId="96b50dac-016b-d532-9925-4e63c17482d4" testName="Pencil2.Infrastructure.Tests.ImportCenter.ReadersTests.XlsReaderSkipsHiddenSheetsOnlyForMassarStudents" computerName="LEGION052025" duration="00:00:00.0960964" startTime="2026-12-15T01:57:03.9218427+00:00" endTime="2026-12-15T01:57:04.0181835+00:00" testType="13cdc9d9-ddb5-4fa4-a97d-d965ccfc6d4b" outcome="Passed" testListId="8c84fa94-04c1-424b-9868-57a2d4851a1d" relativeResultsDirectory="991080f0-d9a9-4d69-8ca9-d4396208671b" />
+    <UnitTestResult executionId="01267fb2-9d31-487b-bcbf-aaa793b0c297" testId="008a0672-e5e4-bfaa-8aab-579cbc1c5774" testName="Pencil2.Infrastructure.Tests.ImportCenter.ReadersTests.XlsxReaderReadsWorkbookPreservingLeadingZeros" computerName="LEGION052025" duration="00:00:00.0468991" startTime="2026-12-15T01:57:03.8744751+00:00" endTime="2026-12-15T01:57:03.9215088+00:00" testType="13cdc9d9-ddb5-4fa4-a97d-d965ccfc6d4b" outcome="Passed" testListId="8c84fa94-04c1-424b-9868-57a2d4851a1d" relativeResultsDirectory="01267fb2-9d31-487b-bcbf-aaa793b0c297" />
+    <UnitTestResult executionId="8e4b4705-9056-4f95-a95d-e6a2c9cd9cec" testId="34b118b0-6eef-2351-611c-23851307d67f" testName="Pencil2.Infrastructure.Tests.ImportCenter.ReadersTests.XlsReaderNormalizesAMalformedWorkbookToInvalidDataException" computerName="LEGION052025" duration="00:00:00.0168326" startTime="2026-12-15T01:57:04.0186035+00:00" endTime="2026-12-15T01:57:04.0355686+00:00" testType="13cdc9d9-ddb5-4fa4-a97d-d965ccfc6d4b" outcome="Passed" testListId="8c84fa94-04c1-424b-9868-57a2d4851a1d" relativeResultsDirectory="8e4b4705-9056-4f95-a95d-e6a2c9cd9cec" />
+    <UnitTestResult executionId="ff759267-58fe-4171-ba7c-d00c7e7cf67a" testId="5e5413bc-6aa8-212f-abf0-1de0def03258" testName="Pencil2.Infrastructure.Tests.Settings.SchoolIdentityPersistenceAndCompatibilityTests.BackupAndRestoreRoundTripPreservesLogosSealScalesAndLegacySignature" computerName="LEGION052025" duration="00:00:14.7270390" startTime="2026-12-15T01:57:09.9323014+00:00" endTime="2026-12-15T01:57:24.6478335+00:00" testType="13cdc9d9-ddb5-4fa4-a97d-d965ccfc6d4b" outcome="Passed" testListId="8c84fa94-04c1-424b-9868-57a2d4851a1d" relativeResultsDirectory="ff759267-58fe-4171-ba7c-d00c7e7cf67a" />
+    <UnitTestResult executionId="d83232f4-e8d4-4178-b4a1-7d3e8ae4e392" testId="ebe6028e-bf63-9bc5-c974-50e7c151ed56" testName="Pencil2.Infrastructure.Tests.ImportCenter.ReadersTests.CsvReaderAddsMassarProvenanceUsingLogicalRecordNumbers" computerName="LEGION052025" duration="00:00:00.1246954" startTime="2026-12-15T01:56:57.9080988+00:00" endTime="2026-12-15T01:56:58.0587290+00:00" testType="13cdc9d9-ddb5-4fa4-a97d-d965ccfc6d4b" outcome="Passed" testListId="8c84fa94-04c1-424b-9868-57a2d4851a1d" relativeResultsDirectory="d83232f4-e8d4-4178-b4a1-7d3e8ae4e392" />
+    <UnitTestResult executionId="3adc2865-5e0b-4ae8-8692-ddde5ff901d4" testId="06b47070-be69-7d62-753f-13f31b3e162e" testName="Pencil2.Infrastructure.Tests.ImportCenter.CsvReaderEncodingTests.CorruptedOrBinaryFileIsRejectedWithCsvInvalidEncoding" computerName="LEGION052025" duration="00:00:00.0319301" startTime="2026-12-15T01:56:58.0733547+00:00" endTime="2026-12-15T01:56:58.0882182+00:00" testType="13cdc9d9-ddb5-4fa4-a97d-d965ccfc6d4b" outcome="Passed" testListId="8c84fa94-04c1-424b-9868-57a2d4851a1d" relativeResultsDirectory="3adc2865-5e0b-4ae8-8692-ddde5ff901d4" />
+    <UnitTestResult executionId="31ef532e-6bbe-444e-8dfa-d11e61a582c4" testId="8373a36d-6a95-c699-85a2-82ca5355af26" testName="Pencil2.Infrastructure.Tests.ImportCenter.CsvReaderEncodingTests.CleanUtf8CsvImportsAsBefore" computerName="LEGION052025" duration="00:00:00.1234620" startTime="2026-12-15T01:56:57.9110329+00:00" endTime="2026-12-15T01:56:58.0510615+00:00" testType="13cdc9d9-ddb5-4fa4-a97d-d965ccfc6d4b" outcome="Passed" testListId="8c84fa94-04c1-424b-9868-57a2d4851a1d" relativeResultsDirectory="31ef532e-6bbe-444e-8dfa-d11e61a582c4" />
+    <UnitTestResult executionId="db64b0a5-9713-40ae-a448-583aaf69ab62" testId="7967137b-6ad1-ef8e-bfed-0421604fe4a6" testName="Pencil2.Infrastructure.Tests.ImportCenter.ReadersTests.CsvReaderDoesNotInferMassarMetadataFromItsFileName" computerName="LEGION052025" duration="00:00:00.0225228" startTime="2026-12-15T01:57:04.0358697+00:00" endTime="2026-12-15T01:57:04.0586703+00:00" testType="13cdc9d9-ddb5-4fa4-a97d-d965ccfc6d4b" outcome="Passed" testListId="8c84fa94-04c1-424b-9868-57a2d4851a1d" relativeResultsDirectory="db64b0a5-9713-40ae-a448-583aaf69ab62" />
+    <UnitTestResult executionId="31a9af4b-abf9-49e8-8b86-cd29ac2b1b72" testId="d9692bf6-c450-4676-65de-d52ac006ed2b" testName="Pencil2.Infrastructure.Tests.ImportCenter.ReadersTests.CsvReaderReadsCommaSeparatedArabicContent" computerName="LEGION052025" duration="00:00:00.0293806" startTime="2026-12-15T01:56:58.0733996+00:00" endTime="2026-12-15T01:56:58.0874393+00:00" testType="13cdc9d9-ddb5-4fa4-a97d-d965ccfc6d4b" outcome="Passed" testListId="8c84fa94-04c1-424b-9868-57a2d4851a1d" relativeResultsDirectory="31a9af4b-abf9-49e8-8b86-cd29ac2b1b72" />
+    <UnitTestResult executionId="d5d458d0-c58b-4e33-b354-fbdede63fdf3" testId="59f819b9-e0b7-f3f5-3c24-9ac876b3af99" testName="Pencil2.Infrastructure.Tests.ImportCenter.ReadersTests.XlsxReaderNormalizesAMalformedWorkbookToInvalidDataException" computerName="LEGION052025" duration="00:00:00.0203724" startTime="2026-12-15T01:57:03.8548235+00:00" endTime="2026-12-15T01:57:03.8740834+00:00" testType="13cdc9d9-ddb5-4fa4-a97d-d965ccfc6d4b" outcome="Passed" testListId="8c84fa94-04c1-424b-9868-57a2d4851a1d" relativeResultsDirectory="d5d458d0-c58b-4e33-b354-fbdede63fdf3" />
+    <UnitTestResult executionId="20eadcb0-028e-4cc6-bfbb-ad41978df1ae" testId="7d038ffc-0dd3-85aa-22ad-dc3300b85315" testName="Pencil2.Infrastructure.Tests.ImportCenter.ReadersTests.XlsxReaderAddsMassarProvenanceAndKeepsGlobalRowNumbers" computerName="LEGION052025" duration="00:00:05.7649788" startTime="2026-12-15T01:56:58.0876984+00:00" endTime="2026-12-15T01:57:03.8532221+00:00" testType="13cdc9d9-ddb5-4fa4-a97d-d965ccfc6d4b" outcome="Passed" testListId="8c84fa94-04c1-424b-9868-57a2d4851a1d" relativeResultsDirectory="20eadcb0-028e-4cc6-bfbb-ad41978df1ae" />
+    <UnitTestResult executionId="146569a4-627a-4137-b2ac-7ef93894eba1" testId="a6cbd255-5240-6627-c356-8389d02b8332" testName="Pencil2.Infrastructure.Tests.ImportCenter.CsvReaderEncodingTests.Windows1256ArabicCsvImportsCleanly" computerName="LEGION052025" duration="00:00:00.0398526" startTime="2026-12-15T01:56:58.0885386+00:00" endTime="2026-12-15T01:56:58.1303738+00:00" testType="13cdc9d9-ddb5-4fa4-a97d-d965ccfc6d4b" outcome="Passed" testListId="8c84fa94-04c1-424b-9868-57a2d4851a1d" relativeResultsDirectory="146569a4-627a-4137-b2ac-7ef93894eba1" />
+  </Results>
+  <TestDefinitions>
+    <UnitTest name="Pencil2.Infrastructure.Tests.Settings.SchoolIdentityPersistenceAndCompatibilityTests.BackupAndRestoreRoundTripPreservesLogosSealScalesAndLegacySignature" storage="d:\projects\dotnetschool\dotnet\tests\pencil2.infrastructure.tests\bin\debug\net10.0-windows\pencil2.infrastructure.tests.dll" id="5e5413bc-6aa8-212f-abf0-1de0def03258">
+      <Execution id="ff759267-58fe-4171-ba7c-d00c7e7cf67a" />
+      <TestMethod codeBase="D:\Projects\dotnetschool\dotnet\tests\Pencil2.Infrastructure.Tests\bin\Debug\net10.0-windows\Pencil2.Infrastructure.Tests.dll" adapterTypeName="executor://xunit/VsTestRunner3/netcore/" className="Pencil2.Infrastructure.Tests.Settings.SchoolIdentityPersistenceAndCompatibilityTests" name="BackupAndRestoreRoundTripPreservesLogosSealScalesAndLegacySignature" />
+    </UnitTest>
+    <UnitTest name="Pencil2.Infrastructure.Tests.ImportCenter.ReadersTests.CsvReaderDoesNotInferMassarMetadataFromItsFileName" storage="d:\projects\dotnetschool\dotnet\tests\pencil2.infrastructure.tests\bin\debug\net10.0-windows\pencil2.infrastructure.tests.dll" id="7967137b-6ad1-ef8e-bfed-0421604fe4a6">
+      <Execution id="db64b0a5-9713-40ae-a448-583aaf69ab62" />
+      <TestMethod codeBase="D:\Projects\dotnetschool\dotnet\tests\Pencil2.Infrastructure.Tests\bin\Debug\net10.0-windows\Pencil2.Infrastructure.Tests.dll" adapterTypeName="executor://xunit/VsTestRunner3/netcore/" className="Pencil2.Infrastructure.Tests.ImportCenter.ReadersTests" name="CsvReaderDoesNotInferMassarMetadataFromItsFileName" />
+    </UnitTest>
+    <UnitTest name="Pencil2.Infrastructure.Tests.ImportCenter.CsvReaderEncodingTests.Windows1256ArabicCsvImportsCleanly" storage="d:\projects\dotnetschool\dotnet\tests\pencil2.infrastructure.tests\bin\debug\net10.0-windows\pencil2.infrastructure.tests.dll" id="a6cbd255-5240-6627-c356-8389d02b8332">
+      <Execution id="146569a4-627a-4137-b2ac-7ef93894eba1" />
+      <TestMethod codeBase="D:\Projects\dotnetschool\dotnet\tests\Pencil2.Infrastructure.Tests\bin\Debug\net10.0-windows\Pencil2.Infrastructure.Tests.dll" adapterTypeName="executor://xunit/VsTestRunner3/netcore/" className="Pencil2.Infrastructure.Tests.ImportCenter.CsvReaderEncodingTests" name="Windows1256ArabicCsvImportsCleanly" />
+    </UnitTest>
+    <UnitTest name="Pencil2.Infrastructure.Tests.ImportCenter.CsvReaderEncodingTests.CleanUtf8CsvImportsAsBefore" storage="d:\projects\dotnetschool\dotnet\tests\pencil2.infrastructure.tests\bin\debug\net10.0-windows\pencil2.infrastructure.tests.dll" id="8373a36d-6a95-c699-85a2-82ca5355af26">
+      <Execution id="31ef532e-6bbe-444e-8dfa-d11e61a582c4" />
+      <TestMethod codeBase="D:\Projects\dotnetschool\dotnet\tests\Pencil2.Infrastructure.Tests\bin\Debug\net10.0-windows\Pencil2.Infrastructure.Tests.dll" adapterTypeName="executor://xunit/VsTestRunner3/netcore/" className="Pencil2.Infrastructure.Tests.ImportCenter.CsvReaderEncodingTests" name="CleanUtf8CsvImportsAsBefore" />
+    </UnitTest>
+    <UnitTest name="Pencil2.Infrastructure.Tests.ImportCenter.ReadersTests.XlsxReaderAddsMassarProvenanceAndKeepsGlobalRowNumbers" storage="d:\projects\dotnetschool\dotnet\tests\pencil2.infrastructure.tests\bin\debug\net10.0-windows\pencil2.infrastructure.tests.dll" id="7d038ffc-0dd3-85aa-22ad-dc3300b85315">
+      <Execution id="20eadcb0-028e-4cc6-bfbb-ad41978df1ae" />
+      <TestMethod codeBase="D:\Projects\dotnetschool\dotnet\tests\Pencil2.Infrastructure.Tests\bin\Debug\net10.0-windows\Pencil2.Infrastructure.Tests.dll" adapterTypeName="executor://xunit/VsTestRunner3/netcore/" className="Pencil2.Infrastructure.Tests.ImportCenter.ReadersTests" name="XlsxReaderAddsMassarProvenanceAndKeepsGlobalRowNumbers" />
+    </UnitTest>
+    <UnitTest name="Pencil2.Infrastructure.Tests.ImportCenter.ReadersTests.XlsxReaderNormalizesAMalformedWorkbookToInvalidDataException" storage="d:\projects\dotnetschool\dotnet\tests\pencil2.infrastructure.tests\bin\debug\net10.0-windows\pencil2.infrastructure.tests.dll" id="59f819b9-e0b7-f3f5-3c24-9ac876b3af99">
+      <Execution id="d5d458d0-c58b-4e33-b354-fbdede63fdf3" />
+      <TestMethod codeBase="D:\Projects\dotnetschool\dotnet\tests\Pencil2.Infrastructure.Tests\bin\Debug\net10.0-windows\Pencil2.Infrastructure.Tests.dll" adapterTypeName="executor://xunit/VsTestRunner3/netcore/" className="Pencil2.Infrastructure.Tests.ImportCenter.ReadersTests" name="XlsxReaderNormalizesAMalformedWorkbookToInvalidDataException" />
+    </UnitTest>
+    <UnitTest name="Pencil2.Infrastructure.Tests.ImportCenter.ReadersTests.CsvReaderAddsMassarProvenanceUsingLogicalRecordNumbers" storage="d:\projects\dotnetschool\dotnet\tests\pencil2.infrastructure.tests\bin\debug\net10.0-windows\pencil2.infrastructure.tests.dll" id="ebe6028e-bf63-9bc5-c974-50e7c151ed56">
+      <Execution id="d83232f4-e8d4-4178-b4a1-7d3e8ae4e392" />
+      <TestMethod codeBase="D:\Projects\dotnetschool\dotnet\tests\Pencil2.Infrastructure.Tests\bin\Debug\net10.0-windows\Pencil2.Infrastructure.Tests.dll" adapterTypeName="executor://xunit/VsTestRunner3/netcore/" className="Pencil2.Infrastructure.Tests.ImportCenter.ReadersTests" name="CsvReaderAddsMassarProvenanceUsingLogicalRecordNumbers" />
+    </UnitTest>
+    <UnitTest name="Pencil2.Infrastructure.Tests.ImportCenter.ReadersTests.XlsReaderNormalizesAMalformedWorkbookToInvalidDataException" storage="d:\projects\dotnetschool\dotnet\tests\pencil2.infrastructure.tests\bin\debug\net10.0-windows\pencil2.infrastructure.tests.dll" id="34b118b0-6eef-2351-611c-23851307d67f">
+      <Execution id="8e4b4705-9056-4f95-a95d-e6a2c9cd9cec" />
+      <TestMethod codeBase="D:\Projects\dotnetschool\dotnet\tests\Pencil2.Infrastructure.Tests\bin\Debug\net10.0-windows\Pencil2.Infrastructure.Tests.dll" adapterTypeName="executor://xunit/VsTestRunner3/netcore/" className="Pencil2.Infrastructure.Tests.ImportCenter.ReadersTests" name="XlsReaderNormalizesAMalformedWorkbookToInvalidDataException" />
+    </UnitTest>
+    <UnitTest name="Pencil2.Infrastructure.Tests.ImportCenter.CsvReaderEncodingTests.CorruptedOrBinaryFileIsRejectedWithCsvInvalidEncoding" storage="d:\projects\dotnetschool\dotnet\tests\pencil2.infrastructure.tests\bin\debug\net10.0-windows\pencil2.infrastructure.tests.dll" id="06b47070-be69-7d62-753f-13f31b3e162e">
+      <Execution id="3adc2865-5e0b-4ae8-8692-ddde5ff901d4" />
+      <TestMethod codeBase="D:\Projects\dotnetschool\dotnet\tests\Pencil2.Infrastructure.Tests\bin\Debug\net10.0-windows\Pencil2.Infrastructure.Tests.dll" adapterTypeName="executor://xunit/VsTestRunner3/netcore/" className="Pencil2.Infrastructure.Tests.ImportCenter.CsvReaderEncodingTests" name="CorruptedOrBinaryFileIsRejectedWithCsvInvalidEncoding" />
+    </UnitTest>
+    <UnitTest name="Pencil2.Infrastructure.Tests.Settings.SchoolIdentityPersistenceAndCompatibilityTests.LegacyElectronImportPreservesLogoSealSignatureAndDefaultsAbsentMinistryLogo" storage="d:\projects\dotnetschool\dotnet\tests\pencil2.infrastructure.tests\bin\debug\net10.0-windows\pencil2.infrastructure.tests.dll" id="eca50e6e-9b55-efa0-c27a-a3db78fe163d">
+      <Execution id="989744b1-5332-4516-93a3-ac133cbeb5e1" />
+      <TestMethod codeBase="D:\Projects\dotnetschool\dotnet\tests\Pencil2.Infrastructure.Tests\bin\Debug\net10.0-windows\Pencil2.Infrastructure.Tests.dll" adapterTypeName="executor://xunit/VsTestRunner3/netcore/" className="Pencil2.Infrastructure.Tests.Settings.SchoolIdentityPersistenceAndCompatibilityTests" name="LegacyElectronImportPreservesLogoSealSignatureAndDefaultsAbsentMinistryLogo" />
+    </UnitTest>
+    <UnitTest name="Pencil2.Infrastructure.Tests.ImportCenter.ReadersTests.XlsxReaderReadsWorkbookPreservingLeadingZeros" storage="d:\projects\dotnetschool\dotnet\tests\pencil2.infrastructure.tests\bin\debug\net10.0-windows\pencil2.infrastructure.tests.dll" id="008a0672-e5e4-bfaa-8aab-579cbc1c5774">
+      <Execution id="01267fb2-9d31-487b-bcbf-aaa793b0c297" />
+      <TestMethod codeBase="D:\Projects\dotnetschool\dotnet\tests\Pencil2.Infrastructure.Tests\bin\Debug\net10.0-windows\Pencil2.Infrastructure.Tests.dll" adapterTypeName="executor://xunit/VsTestRunner3/netcore/" className="Pencil2.Infrastructure.Tests.ImportCenter.ReadersTests" name="XlsxReaderReadsWorkbookPreservingLeadingZeros" />
+    </UnitTest>
+    <UnitTest name="Pencil2.Infrastructure.Tests.ImportCenter.ReadersTests.CsvReaderReadsCommaSeparatedArabicContent" storage="d:\projects\dotnetschool\dotnet\tests\pencil2.infrastructure.tests\bin\debug\net10.0-windows\pencil2.infrastructure.tests.dll" id="d9692bf6-c450-4676-65de-d52ac006ed2b">
+      <Execution id="31a9af4b-abf9-49e8-8b86-cd29ac2b1b72" />
+      <TestMethod codeBase="D:\Projects\dotnetschool\dotnet\tests\Pencil2.Infrastructure.Tests\bin\Debug\net10.0-windows\Pencil2.Infrastructure.Tests.dll" adapterTypeName="executor://xunit/VsTestRunner3/netcore/" className="Pencil2.Infrastructure.Tests.ImportCenter.ReadersTests" name="CsvReaderReadsCommaSeparatedArabicContent" />
+    </UnitTest>
+    <UnitTest name="Pencil2.Infrastructure.Tests.ImportCenter.ReadersTests.XlsReaderSkipsHiddenSheetsOnlyForMassarStudents" storage="d:\projects\dotnetschool\dotnet\tests\pencil2.infrastructure.tests\bin\debug\net10.0-windows\pencil2.infrastructure.tests.dll" id="96b50dac-016b-d532-9925-4e63c17482d4">
+      <Execution id="991080f0-d9a9-4d69-8ca9-d4396208671b" />
+      <TestMethod codeBase="D:\Projects\dotnetschool\dotnet\tests\Pencil2.Infrastructure.Tests\bin\Debug\net10.0-windows\Pencil2.Infrastructure.Tests.dll" adapterTypeName="executor://xunit/VsTestRunner3/netcore/" className="Pencil2.Infrastructure.Tests.ImportCenter.ReadersTests" name="XlsReaderSkipsHiddenSheetsOnlyForMassarStudents" />
+    </UnitTest>
+  </TestDefinitions>
+  <TestEntries>
+    <TestEntry testId="eca50e6e-9b55-efa0-c27a-a3db78fe163d" executionId="989744b1-5332-4516-93a3-ac133cbeb5e1" testListId="8c84fa94-04c1-424b-9868-57a2d4851a1d" />
+    <TestEntry testId="96b50dac-016b-d532-9925-4e63c17482d4" executionId="991080f0-d9a9-4d69-8ca9-d4396208671b" testListId="8c84fa94-04c1-424b-9868-57a2d4851a1d" />
+    <TestEntry testId="008a0672-e5e4-bfaa-8aab-579cbc1c5774" executionId="01267fb2-9d31-487b-bcbf-aaa793b0c297" testListId="8c84fa94-04c1-424b-9868-57a2d4851a1d" />
+    <TestEntry testId="34b118b0-6eef-2351-611c-23851307d67f" executionId="8e4b4705-9056-4f95-a95d-e6a2c9cd9cec" testListId="8c84fa94-04c1-424b-9868-57a2d4851a1d" />
+    <TestEntry testId="5e5413bc-6aa8-212f-abf0-1de0def03258" executionId="ff759267-58fe-4171-ba7c-d00c7e7cf67a" testListId="8c84fa94-04c1-424b-9868-57a2d4851a1d" />
+    <TestEntry testId="ebe6028e-bf63-9bc5-c974-50e7c151ed56" executionId="d83232f4-e8d4-4178-b4a1-7d3e8ae4e392" testListId="8c84fa94-04c1-424b-9868-57a2d4851a1d" />
+    <TestEntry testId="06b47070-be69-7d62-753f-13f31b3e162e" executionId="3adc2865-5e0b-4ae8-8692-ddde5ff901d4" testListId="8c84fa94-04c1-424b-9868-57a2d4851a1d" />
+    <TestEntry testId="8373a36d-6a95-c699-85a2-82ca5355af26" executionId="31ef532e-6bbe-444e-8dfa-d11e61a582c4" testListId="8c84fa94-04c1-424b-9868-57a2d4851a1d" />
+    <TestEntry testId="7967137b-6ad1-ef8e-bfed-0421604fe4a6" executionId="db64b0a5-9713-40ae-a448-583aaf69ab62" testListId="8c84fa94-04c1-424b-9868-57a2d4851a1d" />
+    <TestEntry testId="d9692bf6-c450-4676-65de-d52ac006ed2b" executionId="31a9af4b-abf9-49e8-8b86-cd29ac2b1b72" testListId="8c84fa94-04c1-424b-9868-57a2d4851a1d" />
+    <TestEntry testId="59f819b9-e0b7-f3f5-3c24-9ac876b3af99" executionId="d5d458d0-c58b-4e33-b354-fbdede63fdf3" testListId="8c84fa94-04c1-424b-9868-57a2d4851a1d" />
+    <TestEntry testId="7d038ffc-0dd3-85aa-22ad-dc3300b85315" executionId="20eadcb0-028e-4cc6-bfbb-ad41978df1ae" testListId="8c84fa94-04c1-424b-9868-57a2d4851a1d" />
+    <TestEntry testId="a6cbd255-5240-6627-c356-8389d02b8332" executionId="146569a4-627a-4137-b2ac-7ef93894eba1" testListId="8c84fa94-04c1-424b-9868-57a2d4851a1d" />
+  </TestEntries>
+  <TestLists>
+    <TestList name="Results Not in a List" id="8c84fa94-04c1-424b-9868-57a2d4851a1d" />
+    <TestList name="All Loaded Results" id="19431567-8539-422a-85d7-44ee4e166bda" />
+  </TestLists>
+  <ResultSummary outcome="Completed">
+    <Counters total="13" executed="13" passed="13" failed="0" error="0" timeout="0" aborted="0" inconclusive="0" passedButRunAborted="0" notRunnable="0" notExecuted="0" disconnected="0" warning="0" completed="0" inProgress="0" pending="0" />
+    <Output>
+      <StdOut>[xUnit.net 00:00:00.00] xUnit.net VSTest Adapter v4.0.0+05679a7ab5 (64-bit .NET 10.0.16)&#xD;
+[xUnit.net 00:00:00.49]   Discovering: Pencil2.Infrastructure.Tests&#xD;
+[xUnit.net 00:00:00.92]   Discovered:  Pencil2.Infrastructure.Tests&#xD;
+[xUnit.net 00:00:00.99]   Starting:    Pencil2.Infrastructure.Tests&#xD;
+[xUnit.net 00:00:27.77]   Finished:    Pencil2.Infrastructure.Tests&#xD;
+</StdOut>
+    </Output>
+  </ResultSummary>
+</TestRun>

@@ -14,6 +14,7 @@ using Pencil2.App.Services;
 using Pencil2.App.Services.Pilot;
 using Pencil2.App.Startup;
 using Pencil2.App.Tests.TestDoubles;
+using Pencil2.App.Timetable;
 using Pencil2.Application.Auth;
 using Pencil2.Contracts;
 using Pencil2.Contracts.Client;
@@ -378,6 +379,321 @@ public sealed class MultiSchoolSessionTests
         var production = Pencil2.Application.SettingsMin.DocumentBrandingSnapshot.FromIdentity(await store.GetAsync());
         Assert.Empty(production.TenantMark);
         Assert.False(production.MatchesTenantPin(TenantA, "DEMO-A", 7));
+    }
+
+    private static List<long> EventSnapshot(List<long> events, object gate)
+    {
+        lock (gate)
+        {
+            return [.. events];
+        }
+    }
+
+    private static TimetableReadScreenResponse SliceScreen() => new(
+        CycleCodes.Collegial,
+        "2026/2027",
+        TimetableReadScopeKinds.Section,
+        "1APIC-1",
+        "1APIC-1",
+        HasTimetable: false,
+        Revision: 0,
+        GenerationId: null,
+        TotalTeacherCount: 0,
+        TotalSubjectCount: 0,
+        TotalClassCount: 0,
+        AvailableSubjects: [],
+        AvailableSections: [],
+        AvailableTeachers: [],
+        Activities: []);
+
+    // Finding 3 (main client): an account response sent under school A but
+    // arriving after the switch to school B (config 3) carries version 100.
+    // It must be discarded without mutating B's counter, and B's next valid
+    // version 4 must still advance and notify.
+    [Fact]
+    public async Task T15CompletedPasswordChangeIgnoresPreviousSchoolHeaderBeforeFirstRequest()
+    {
+        using DelayedAccountHandler handler = new();
+        using PilotSessionState session = SessionWith(handler, RoutingOptions());
+        session.CompleteLoginAsync(ServerUri, LoginFor("token-a", new SchoolSessionIdentity(TenantA, "DEMO-A", 1)), "DEMO-A");
+        Task stale = session.ExecuteAsync((client, ct) => client.GetMeAsync(ct));
+        await handler.Started.Task.WaitAsync(TimeSpan.FromSeconds(5));
+        session.CompleteLoginAsync(ServerUri, new LoginResponse(
+            "token-b", DateTimeOffset.UtcNow.AddHours(8),
+            SessionFor(new SchoolSessionIdentity(TenantB, "DEMO-B", 1), 3)), "DEMO-B");
+
+        handler.Release.SetResult();
+        await Assert.ThrowsAsync<BusinessRuleException>(() => stale);
+        Assert.Equal(3, session.LastConfigVersion);
+        await session.ExecuteAsync((client, ct) => client.GetMeAsync(ct));
+        Assert.Equal(4, session.LastConfigVersion);
+    }
+
+    [Fact]
+    public async Task T15LateAccountResponseFromPreviousSchoolCannotMutateNewSchoolConfigVersion()
+    {
+        using DelayedAccountHandler handler = new();
+        using PilotSessionState session = SessionWith(handler, RoutingOptions());
+        List<long> events = [];
+        object gate = new();
+        session.ConfigVersionChanged += version =>
+        {
+            lock (gate)
+            {
+                events.Add(version);
+            }
+        };
+
+        await session.LoginAsync(ServerUri, "directeur", "Secret123!", "DEMO-A");
+        session.SyncDestination(CycleCodes.Collegial, "2026/2027");
+        Task stale = session.RefreshMeAsync();
+        await handler.Started.Task.WaitAsync(TimeSpan.FromSeconds(5));
+
+        await session.LoginAsync(ServerUri, "directeur", "Secret123!", "DEMO-B");
+        session.SyncDestination(CycleCodes.Collegial, "2026/2027");
+        Assert.Equal(3, session.LastConfigVersion);
+
+        handler.Release.SetResult();
+        await Assert.ThrowsAsync<BusinessRuleException>(() => stale);
+        Assert.Equal(3, session.LastConfigVersion);
+        Assert.DoesNotContain(100L, EventSnapshot(events, gate));
+
+        await session.RefreshMeAsync();
+        Assert.Equal(4, session.LastConfigVersion);
+        Assert.Contains(4L, EventSnapshot(events, gate));
+        Assert.DoesNotContain(100L, EventSnapshot(events, gate));
+    }
+
+    // Finding 3 (polling/specialized publishing): observations made under a
+    // captured request scope are dropped once that scope's session ends, while
+    // the new school's own scope still advances and notifies.
+    [Fact]
+    public async Task T15ScopedConfigObservationFromPreviousSchoolIsDropped()
+    {
+        using RecordingHandler handler = new(_ => throw new InvalidOperationException());
+        using PilotSessionState session = SessionWith(handler, RoutingOptions());
+        List<long> events = [];
+        object gate = new();
+        session.ConfigVersionChanged += version =>
+        {
+            lock (gate)
+            {
+                events.Add(version);
+            }
+        };
+
+        session.CompleteLoginAsync(ServerUri, new LoginResponse(
+            "token-a", DateTimeOffset.UtcNow.AddHours(8),
+            SessionFor(new SchoolSessionIdentity(TenantA, "DEMO-A", 1), 1)), "DEMO-A");
+        session.SyncDestination(CycleCodes.Collegial, "2026/2027");
+        PilotSessionState.RequestScope scopeA = session.CaptureScope();
+
+        session.CompleteLoginAsync(ServerUri, new LoginResponse(
+            "token-b", DateTimeOffset.UtcNow.AddHours(8),
+            SessionFor(new SchoolSessionIdentity(TenantB, "DEMO-B", 1), 3)), "DEMO-B");
+        Assert.Equal(3, session.LastConfigVersion);
+
+        Assert.False(session.ObserveConfigVersion(scopeA, 100));
+        Assert.Equal(3, session.LastConfigVersion);
+        Assert.Empty(EventSnapshot(events, gate));
+
+        session.SyncDestination(CycleCodes.Collegial, "2026/2027");
+        PilotSessionState.RequestScope scopeB = session.CaptureScope();
+        Assert.True(session.ObserveConfigVersion(scopeB, 4));
+        Assert.Equal(4, session.LastConfigVersion);
+        Assert.Equal([4L], EventSnapshot(events, gate));
+    }
+
+    // Finding 3 (specialized desktop gateway): the reused timetable slice
+    // client must not let a late school-A response (version 100) mutate the
+    // school-B session (config 3) or suppress B's valid version 4.
+    [Fact]
+    public async Task T15LateTimetableSliceResponseFromPreviousSchoolCannotMutateNewSchoolConfigVersion()
+    {
+        using DelayedSliceHandler handler = new();
+        using PilotSessionState session = SessionWith(handler, RoutingOptions());
+        List<long> events = [];
+        object gate = new();
+        session.ConfigVersionChanged += version =>
+        {
+            lock (gate)
+            {
+                events.Add(version);
+            }
+        };
+
+        await session.LoginAsync(ServerUri, "directeur", "Secret123!", "DEMO-A");
+        session.SyncDestination(CycleCodes.Collegial, "2026/2027");
+        using HttpClient sliceHttp = new(handler) { BaseAddress = ServerUri };
+        using PilotTimetableReadSliceSource source = new(
+            session,
+            _ => new TimetableReadSliceHttpClient(sliceHttp));
+        Task<TimetableReadScreenResponse> stale = source.LoadScreenAsync(
+            "2026/2027", CycleCodes.Collegial, TimetableReadScopeKinds.Section, "1APIC-1");
+        await handler.Started.Task.WaitAsync(TimeSpan.FromSeconds(5));
+
+        await session.LoginAsync(ServerUri, "directeur", "Secret123!", "DEMO-B");
+        session.SyncDestination(CycleCodes.Collegial, "2026/2027");
+        Assert.Equal(3, session.LastConfigVersion);
+
+        handler.Release.SetResult();
+        await Assert.ThrowsAsync<BusinessRuleException>(() => stale);
+        Assert.Equal(3, session.LastConfigVersion);
+        Assert.DoesNotContain(100L, EventSnapshot(events, gate));
+
+        TimetableReadScreenResponse valid = await source.LoadScreenAsync(
+            "2026/2027", CycleCodes.Collegial, TimetableReadScopeKinds.Section, "1APIC-1");
+        Assert.Equal("2026/2027", valid.SchoolYear);
+        Assert.Equal(4, session.LastConfigVersion);
+        Assert.Contains(4L, EventSnapshot(events, gate));
+        Assert.DoesNotContain(100L, EventSnapshot(events, gate));
+    }
+
+    // Finding 3 (reused specialized client): once a request under the new
+    // school's scope has been sent, a late response under the previous scope
+    // is ignored by the client tracker and never fires.
+    [Fact]
+    public async Task T15SpecializedClientIgnoresLateResponseFromPreviousSchoolScope()
+    {
+        using DelayedSliceHandler handler = new();
+        using HttpClient http = new(handler) { BaseAddress = ServerUri };
+        TimetableReadSliceHttpClient client = new(http);
+        List<long> events = [];
+        object gate = new();
+        client.ConfigVersionChanged += version =>
+        {
+            lock (gate)
+            {
+                events.Add(version);
+            }
+        };
+        TimetableReadSliceCallScope scopeA = new("token-a", CycleCodes.Collegial, "2026/2027", "0.3.0")
+        {
+            SchoolCode = "DEMO-A",
+        };
+        TimetableReadSliceCallScope scopeB = new("token-b", CycleCodes.Collegial, "2026/2027", "0.3.0")
+        {
+            SchoolCode = "DEMO-B",
+        };
+
+        Task<TimetableReadScreenResponse> stale = client.GetScreenAsync(
+            "2026/2027", TimetableReadScopeKinds.Section, "1APIC-1", scopeA);
+        await handler.Started.Task.WaitAsync(TimeSpan.FromSeconds(5));
+
+        await client.GetScreenAsync("2026/2027", TimetableReadScopeKinds.Section, "1APIC-1", scopeB);
+        Assert.Equal(4, client.LastObservedConfigVersion);
+        Assert.Equal([4L], EventSnapshot(events, gate));
+
+        handler.Release.SetResult();
+        await stale;
+        Assert.Equal(4, client.LastObservedConfigVersion);
+        Assert.Equal([4L], EventSnapshot(events, gate));
+
+        await client.GetScreenAsync("2026/2027", TimetableReadScopeKinds.Section, "1APIC-1", scopeB);
+        Assert.Equal(5, client.LastObservedConfigVersion);
+        Assert.Equal([4L, 5L], EventSnapshot(events, gate));
+    }
+
+    private sealed class DelayedAccountHandler : HttpMessageHandler
+    {
+        public TaskCompletionSource Started { get; } = new(TaskCreationOptions.RunContinuationsAsynchronously);
+        public TaskCompletionSource Release { get; } = new(TaskCreationOptions.RunContinuationsAsynchronously);
+
+        protected override async Task<HttpResponseMessage> SendAsync(HttpRequestMessage request, CancellationToken cancellationToken)
+        {
+            string path = request.RequestUri!.AbsolutePath;
+            string school = request.Headers.GetValues(Pencil2HttpHeaders.SchoolCode).Single();
+            if (path == "/api/v1/auth/login")
+            {
+                bool isB = school == "DEMO-B";
+                return new HttpResponseMessage(HttpStatusCode.OK)
+                {
+                    Content = JsonContent.Create(new LoginResponse(
+                        isB ? "token-b" : "token-a",
+                        DateTimeOffset.UtcNow.AddHours(8),
+                        SessionFor(
+                            new SchoolSessionIdentity(isB ? TenantB : TenantA, school, 1),
+                            isB ? 3 : 1))),
+                };
+            }
+
+            if (path == "/api/v1/auth/me")
+            {
+                if (school == "DEMO-A")
+                {
+                    Started.SetResult();
+                    await Release.Task.WaitAsync(TimeSpan.FromSeconds(10), cancellationToken);
+                    return AccountResponse(new SchoolSessionIdentity(TenantA, "DEMO-A", 1), 100);
+                }
+
+                return AccountResponse(new SchoolSessionIdentity(TenantB, "DEMO-B", 1), 4);
+            }
+
+            return new HttpResponseMessage(HttpStatusCode.NotFound);
+        }
+
+        private static HttpResponseMessage AccountResponse(SchoolSessionIdentity school, long configVersion)
+        {
+            var response = new HttpResponseMessage(HttpStatusCode.OK)
+            {
+                Content = JsonContent.Create(SessionFor(school, configVersion)),
+            };
+            response.Headers.TryAddWithoutValidation(
+                Pencil2HttpHeaders.ConfigVersion, configVersion.ToString(System.Globalization.CultureInfo.InvariantCulture));
+            return response;
+        }
+    }
+
+    private sealed class DelayedSliceHandler : HttpMessageHandler
+    {
+        private int _schoolBCalls;
+
+        public TaskCompletionSource Started { get; } = new(TaskCreationOptions.RunContinuationsAsynchronously);
+        public TaskCompletionSource Release { get; } = new(TaskCreationOptions.RunContinuationsAsynchronously);
+
+        protected override async Task<HttpResponseMessage> SendAsync(HttpRequestMessage request, CancellationToken cancellationToken)
+        {
+            string path = request.RequestUri!.AbsolutePath;
+            string school = request.Headers.GetValues(Pencil2HttpHeaders.SchoolCode).Single();
+            if (path == "/api/v1/auth/login")
+            {
+                bool isB = school == "DEMO-B";
+                return new HttpResponseMessage(HttpStatusCode.OK)
+                {
+                    Content = JsonContent.Create(new LoginResponse(
+                        isB ? "token-b" : "token-a",
+                        DateTimeOffset.UtcNow.AddHours(8),
+                        SessionFor(
+                            new SchoolSessionIdentity(isB ? TenantB : TenantA, school, 1),
+                            isB ? 3 : 1))),
+                };
+            }
+
+            if (path == "/api/v1/timetable/screen")
+            {
+                if (school == "DEMO-A")
+                {
+                    Started.SetResult();
+                    await Release.Task.WaitAsync(TimeSpan.FromSeconds(10), cancellationToken);
+                    return SliceResponse("100");
+                }
+
+                int call = Interlocked.Increment(ref _schoolBCalls);
+                return SliceResponse(call == 1 ? "4" : "5");
+            }
+
+            return new HttpResponseMessage(HttpStatusCode.NotFound);
+        }
+
+        private static HttpResponseMessage SliceResponse(string configVersion)
+        {
+            var response = new HttpResponseMessage(HttpStatusCode.OK)
+            {
+                Content = JsonContent.Create(SliceScreen()),
+            };
+            response.Headers.TryAddWithoutValidation(Pencil2HttpHeaders.ConfigVersion, configVersion);
+            return response;
+        }
     }
 
     private sealed class DelayedLoginHandler : HttpMessageHandler

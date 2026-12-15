@@ -1316,4 +1316,181 @@ public sealed class ImportCenterPilotModeTests
                 SupportedPages = ["settings-imports", "students-roster-preview"],
             });
     }
+
+    [Fact]
+    public async Task PilotMassarRosterPreviewSupportsAllowedSchoolNameSuggestionAndRequiresExplicitChoiceOrCancel()
+    {
+        StubPilotClient stub = new() { Role = Roles.Directeur };
+        Uri server = new("https://staging.example.test/");
+        PilotSessionState pilot = new(
+            new ServerPilotOptions(Enabled: true, BaseUrl: server.AbsoluteUri),
+            new SessionContext(),
+            _ => stub);
+        await pilot.LoginAsync(server, "principal", "Pass123!");
+        await pilot.RefreshBootstrapAsync();
+        pilot.SyncDestination(CycleCodes.Collegial, "2026/2027");
+
+        MassarRosterStagedPreviewResponse previewWithSuggestion = new(
+            MassarRosterStagedPreviewResponse.PreviewOutcome,
+            "upload-suggest",
+            "massar-roster.xlsx",
+            "sha-suggest",
+            CycleCodes.Collegial,
+            "2026/2027",
+            ImportTargetKinds.MassarRoster,
+            "stage-token-suggest",
+            TotalRows: 2,
+            AcceptedRows: 2,
+            RejectedRows: 0,
+            WarningCount: 1,
+            RejectsTruncated: false,
+            WarningsTruncated: false,
+            Rejects: [],
+            Warnings: [new MassarRosterPreviewIssue(0, ImportErrorCodes.InstitutionCodeMismatch, "الاسم المستخرج يختلف عن الاسم الحالي")],
+            Scope: new MassarRosterPreviewScope(2, ["1AC-1"], []))
+        {
+            DestinationSchoolCode = "12345X",
+            DestinationSchoolName = null,
+            DestinationStatus = "Allowed",
+            IsDestinationSchoolNameProvisional = true,
+            SchoolNameSuggestion = new SchoolNameSuggestionDto(
+                CurrentSchoolName: string.Empty,
+                ExtractedSchoolName: "ثانوية النخيل التأهيلية",
+                SourceLabel: "ورقة التلاميذ",
+                CanApply: true),
+        };
+
+        FakeImportCenterPilotGateway gateway = new();
+        using PilotMassarRosterPreviewViewModel vm = new(
+            new FakePilotPreviewClient(previewWithSuggestion),
+            pilot,
+            new RecordingErrorSink(),
+            localizer: new ResxLocalizer(),
+            filePicker: () => "massar-roster.xlsx",
+            openRead: _ => new MemoryStream([1, 2, 3]),
+            importGateway: gateway);
+
+        vm.ChooseFileCommand.Execute(null);
+        await ((IAsyncRelayCommand)vm.PreviewCommand).ExecuteAsync(null);
+
+        // Preview alone must never commit; preflight name warning must not block Allowed destination.
+        Assert.Empty(gateway.RecordedMassarCommits);
+        Assert.True(vm.HasSchoolNameSuggestion);
+        Assert.Equal(SchoolNameUpdateAction.KeepCurrent, vm.SelectedSchoolNameAction);
+
+        vm.ChangesConfirmed = true;
+        Assert.True(vm.CanCommit);
+
+        // Selecting EditManually requires a non-empty, non-placeholder school name.
+        vm.IsEditManualSchoolName = true;
+        Assert.False(vm.CanCommit);
+        vm.ManualSchoolNameInput = SchoolIdentity.UnsetDisplayLabel;
+        Assert.False(vm.CanCommit);
+
+        // Choosing AdoptExtracted sends AdoptExtracted decision at commit.
+        vm.IsAdoptExtractedSchoolName = true;
+        vm.ChangesConfirmed = true;
+        Assert.True(vm.CanCommit);
+
+        await ((IAsyncRelayCommand)vm.CommitCommand).ExecuteAsync(null);
+        Assert.Single(gateway.RecordedMassarCommits);
+        Assert.Equal(
+            SchoolNameUpdateAction.AdoptExtracted,
+            gateway.RecordedMassarCommits[0].Request.SchoolNameDecision?.Action);
+    }
+
+    [Fact]
+    public async Task ImportCenterViewModelClearsSuggestionOnCloseWithoutCommitAndPreservesResultAcrossNameRefresh()
+    {
+        var initial = new FakeImportCenterPilotGateway().CurrentState with
+        {
+            InstitutionName = "الاسم المؤقت",
+            StudentsCount = 10,
+            AvailableKinds = [ImportKind.Grades],
+        };
+        var (vm, gateway, _) = await CreatePilotViewModelAsync("2026/2027", initial);
+        vm.OpenFileStream = _ => new MemoryStream([1, 2, 3, 4]);
+        gateway.NextPreviewOutcome = new ImportCenterPreviewOutcome(
+            new ImportCenterStagedPreviewResponse(
+                ImportCenterStagedPreviewResponse.PreviewOutcome,
+                "u-1",
+                ImportKind.Grades,
+                "notes.xlsx",
+                "sha-notes",
+                CycleCodes.Collegial,
+                "2026/2027",
+                "import-center",
+                "tok-notes",
+                new ImportReviewReport(
+                    ImportKind.Grades,
+                    "notes.xlsx",
+                    10,
+                    10,
+                    [],
+                    [],
+                    true)
+                {
+                    Warnings = [new RowReject(0, ImportErrorCodes.InstitutionCodeMismatch, "الاسم المؤقت != ثانوية الفتح")],
+                })
+            {
+                DestinationSchoolCode = "12345X",
+                DestinationSchoolName = "الاسم المؤقت",
+                DestinationStatus = "Allowed",
+                IsDestinationSchoolNameProvisional = true,
+                SchoolNameSuggestion = new SchoolNameSuggestionDto(
+                    "الاسم المؤقت",
+                    "ثانوية الفتح",
+                    "البيانات الوصفية لـ NotesCC",
+                    true),
+            },
+            null);
+        gateway.CommitBehavior = (request, _) =>
+        {
+            string currentInstitutionName = request.SchoolNameDecision?.ManualSchoolName ?? "ثانوية الفتح";
+            gateway.CurrentState = gateway.CurrentState with { InstitutionName = currentInstitutionName };
+            return new ImportCenterCommitOutcome(
+                new ImportCenterCommitResponse(
+                    ImportCenterCommitResponse.CommittedOutcome,
+                    new ImportCommitResult(ImportKind.Grades, "notes.xlsx", 10, 0, [], ImportSaveState.FullySaved),
+                    [])
+                {
+                    UpdatedSchoolName = currentInstitutionName,
+                },
+                null);
+        };
+
+
+        await vm.RefreshStateAsync();
+        vm.SelectedCard = vm.Cards.First(c => c.Kind == ImportKind.Grades);
+        vm.SetNavigationParameter(ImportKind.Grades);
+        vm.OpenImportCommand.Execute(null);
+        vm.FilePath = "notes.xlsx";
+
+        await ((IAsyncRelayCommand)vm.PreviewCommand).ExecuteAsync(null);
+        Assert.True(vm.HasSchoolNameSuggestion);
+        vm.ChangesConfirmed = true;
+        Assert.True(vm.CanCommit);
+        Assert.Empty(gateway.RecordedCommits);
+
+        // Cancelling/closing before commit leaves gateway untouched and clears suggestion.
+        vm.CloseImportCommand.Execute(null);
+        Assert.False(vm.HasSchoolNameSuggestion);
+        Assert.Empty(gateway.RecordedCommits);
+
+        // Re-preview and commit with AdoptExtracted; refresh updating Context.InstitutionName must preserve ImportResult.
+        vm.SelectedCard = vm.Cards.First(c => c.Kind == ImportKind.Grades);
+        vm.SetNavigationParameter(ImportKind.Grades);
+        vm.OpenImportCommand.Execute(null);
+        vm.FilePath = "notes.xlsx";
+        await ((IAsyncRelayCommand)vm.PreviewCommand).ExecuteAsync(null);
+        vm.IsAdoptExtractedSchoolName = true;
+        vm.ChangesConfirmed = true;
+        await ((IAsyncRelayCommand)vm.CommitCommand).ExecuteAsync(null);
+
+        Assert.Single(gateway.RecordedCommits);
+        Assert.Equal(SchoolNameUpdateAction.AdoptExtracted, gateway.RecordedCommits[0].Request.SchoolNameDecision?.Action);
+        Assert.NotNull(vm.ImportResult);
+        Assert.Equal(ImportSaveState.FullySaved, vm.ImportResult!.SaveState);
+        Assert.Equal("ثانوية الفتح", vm.Context.InstitutionName);
+    }
 }

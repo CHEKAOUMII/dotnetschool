@@ -2,6 +2,7 @@ using Npgsql;
 using Pencil2.Application.ImportCenter;
 using Pencil2.Application.SettingsMin;
 using Pencil2.Infrastructure.Data;
+using Pencil2.Server.Endpoints;
 using Pencil2.Server.Tenancy.Resources;
 using Xunit;
 
@@ -113,6 +114,100 @@ public sealed class TenantImportDestinationGuardTests : IAsyncDisposable
     }
 
     [Fact]
+    public void T26RegisteredCodeBlocksForeignFileEvenWhenIdentityCodeIsCleared()
+    {
+        // The editable identity code was cleared (finding 2): the registry
+        // code must still block a file carrying school A's code, instead of
+        // downgrading the explicit mismatch to a confirmation prompt.
+        SchoolIdentity clearedDestination = SchoolIdentity.Defaults with
+        {
+            SchoolCode = string.Empty,
+            SchoolName = "مدرسة ب التجريبية",
+        };
+
+        TenantImportDestinationDecision decision = TenantImportDestinationGuard.Evaluate(
+            Stage(metadata: new Dictionary<string, string?> { ["school_code"] = "CODE-A" }),
+            clearedDestination,
+            registeredSchoolCode: "CODE-B");
+
+        Assert.Equal(TenantImportDestinationStatus.BlockedExplicitMismatch, decision.Status);
+        Assert.Equal("CODE-A", decision.FileInstitutionCode);
+        Assert.Equal("CODE-B", decision.DestinationInstitutionCode);
+    }
+
+    [Fact]
+    public void T26RegisteredCodeIgnoresIdentityCodeEditedToMatchForeignFile()
+    {
+        // The identity code was rewritten to the foreign file's code: trusting
+        // it would allow the file, so the registered code must win and block.
+        SchoolIdentity editedDestination = SchoolIdentity.Defaults with
+        {
+            SchoolCode = "CODE-A",
+            SchoolName = "مدرسة ب التجريبية",
+        };
+
+        TenantImportDestinationDecision decision = TenantImportDestinationGuard.Evaluate(
+            Stage(metadata: new Dictionary<string, string?> { ["school_code"] = "CODE-A" }),
+            editedDestination,
+            registeredSchoolCode: "CODE-B");
+
+        Assert.Equal(TenantImportDestinationStatus.BlockedExplicitMismatch, decision.Status);
+    }
+
+    [Fact]
+    public void T26RegisteredCodeAllowsOwnFileEvenWhenIdentityCodeDiverges()
+    {
+        SchoolIdentity driftedDestination = SchoolIdentity.Defaults with
+        {
+            SchoolCode = "CODE-X",
+            SchoolName = "مدرسة ب التجريبية",
+        };
+
+        TenantImportDestinationDecision decision = TenantImportDestinationGuard.Evaluate(
+            Stage(metadata: new Dictionary<string, string?> { ["school_code"] = "CODE-B" }),
+            driftedDestination,
+            registeredSchoolCode: "CODE-B");
+
+        Assert.Equal(TenantImportDestinationStatus.Allowed, decision.Status);
+        Assert.Equal("CODE-B", decision.DestinationInstitutionCode);
+    }
+
+    [Fact]
+    public async Task EvaluateAsyncUsesRegisteredCodeFromTenantDestination()
+    {
+        // Identity store holds the cleared code; the tenant destination row
+        // carries the registry code. The hosted guard must block the foreign
+        // file even though a confirmed commit would otherwise proceed past a
+        // ConfirmationRequired decision.
+        var clearedStore = new StubIdentityStore(
+            SchoolIdentity.Defaults with { SchoolCode = string.Empty, SchoolName = "مدرسة ب التجريبية" });
+        var guard = new TenantImportDestinationGuard(clearedStore, _scope);
+        using (_scope.Enter(NewDestination(_tenantB, registeredSchoolCode: "CODE-B")))
+        {
+            TenantImportDestinationDecision blocked = await guard.EvaluateAsync(
+                Stage(metadata: new Dictionary<string, string?> { ["school_code"] = "CODE-A" }));
+            Assert.Equal(TenantImportDestinationStatus.BlockedExplicitMismatch, blocked.Status);
+            Assert.Equal("CODE-B", blocked.DestinationInstitutionCode);
+
+            TenantImportDestinationDecision allowed = await guard.EvaluateAsync(
+                Stage(metadata: new Dictionary<string, string?> { ["school_code"] = "CODE-B" }));
+            Assert.Equal(TenantImportDestinationStatus.Allowed, allowed.Status);
+        }
+    }
+
+    [Fact]
+    public void RegisteredSchoolCodeChangeDetectionCoversChangeRemovalAndAllowedEdits()
+    {
+        Assert.True(CalendarAndSettingsEndpoints.IsRegisteredSchoolCodeChange("CODE-B", "CODE-A"));
+        Assert.True(CalendarAndSettingsEndpoints.IsRegisteredSchoolCodeChange("CODE-B", string.Empty));
+        Assert.True(CalendarAndSettingsEndpoints.IsRegisteredSchoolCodeChange("CODE-B", null));
+        Assert.False(CalendarAndSettingsEndpoints.IsRegisteredSchoolCodeChange("CODE-B", "CODE-B"));
+        Assert.False(CalendarAndSettingsEndpoints.IsRegisteredSchoolCodeChange("CODE-B", " code-b "));
+        Assert.False(CalendarAndSettingsEndpoints.IsRegisteredSchoolCodeChange(null, "CODE-A"));
+        Assert.False(CalendarAndSettingsEndpoints.IsRegisteredSchoolCodeChange("  ", string.Empty));
+    }
+
+    [Fact]
     public async Task EvaluateAsyncWithoutTenantOperationFailsClosed()
     {
         var guard = new TenantImportDestinationGuard(_identityStore, _scope);
@@ -133,9 +228,110 @@ public sealed class TenantImportDestinationGuardTests : IAsyncDisposable
         }
     }
 
+    [Fact]
+    public void MatchingCodeWithConsistentSheetNameAndProvisionalOrUnsetDestinationYieldsSuggestionEvidence()
+    {
+        SchoolIdentity provisional = Destination() with
+        {
+            SchoolName = "اسم مؤقت",
+            IsSchoolNameProvisional = true,
+        };
+        TenantImportDestinationDecision provisionalDecision = TenantImportDestinationGuard.Evaluate(
+            Stage(
+                metadata: new Dictionary<string, string?> { ["school_code"] = "CODE-B" },
+                rows: [RowWithSheetSchoolAndCode("الثانوية الإعدادية الأمل", "CODE-B")]),
+            provisional,
+            "CODE-B");
+
+        Assert.Equal(TenantImportDestinationStatus.Allowed, provisionalDecision.Status);
+        Assert.True(provisionalDecision.HasMatchingOfficialCode);
+        Assert.Equal("الثانوية الإعدادية الأمل", provisionalDecision.ConsistentFileSchoolName);
+
+        SchoolIdentity unset = Destination() with { SchoolName = string.Empty, IsSchoolNameProvisional = false };
+        TenantImportDestinationDecision unsetDecision = TenantImportDestinationGuard.Evaluate(
+            Stage(
+                kind: ImportKind.Grades,
+                metadata: new Dictionary<string, string?>
+                {
+                    ["school_code"] = "CODE-B",
+                    ["school_name"] = "الثانوية الإعدادية الأمل",
+                }),
+            unset,
+            "CODE-B");
+
+        Assert.Equal(TenantImportDestinationStatus.Allowed, unsetDecision.Status);
+        Assert.True(unsetDecision.HasMatchingOfficialCode);
+        Assert.Equal("الثانوية الإعدادية الأمل", unsetDecision.ConsistentFileSchoolName);
+    }
+
+    [Fact]
+    public void ConfirmedDestinationAllowsMatchedCodeForeignNameWhenEveryNamedSheetCarriesMatchingCode()
+    {
+        TenantImportDestinationDecision decision = TenantImportDestinationGuard.Evaluate(
+            Stage(
+                kind: ImportKind.MassarStudents,
+                metadata: new Dictionary<string, string?> { ["school_code"] = "CODE-B" },
+                rows: [RowWithSheetSchoolAndCode("ثانوية ب الرسمية", "CODE-B")]),
+            Destination(),
+            "CODE-B");
+
+        Assert.Equal(TenantImportDestinationStatus.Allowed, decision.Status);
+        Assert.True(decision.HasMatchingOfficialCode);
+        Assert.Equal("ثانوية ب الرسمية", decision.ConsistentFileSchoolName);
+    }
+
+    [Fact]
+    public void MixedCodesOrConflictingNamesAcrossSheetsRemainBlockedEvenWhenCoverCodeMatches()
+    {
+        TenantImportDestinationDecision conflictingCodes = TenantImportDestinationGuard.Evaluate(
+            Stage(
+                metadata: new Dictionary<string, string?> { ["school_code"] = "CODE-B" },
+                rows:
+                [
+                    RowWithSheetSchoolAndCode("مدرسة ب التجريبية", "CODE-B"),
+                    RowWithSheetSchoolAndCode("مدرسة أ الأخرى", "CODE-A"),
+                ]),
+            Destination(),
+            "CODE-B");
+
+        Assert.Equal(TenantImportDestinationStatus.BlockedExplicitMismatch, conflictingCodes.Status);
+        Assert.True(conflictingCodes.HasConflictingFileEvidence);
+        Assert.False(conflictingCodes.HasMatchingOfficialCode);
+
+        TenantImportDestinationDecision conflictingNames = TenantImportDestinationGuard.Evaluate(
+            Stage(
+                metadata: new Dictionary<string, string?> { ["school_code"] = "CODE-B" },
+                rows:
+                [
+                    RowWithSheetSchoolAndCode("مدرسة ب الأولى", "CODE-B"),
+                    RowWithSheetSchoolAndCode("مدرسة ب الثانية", "CODE-B"),
+                ]),
+            Destination(),
+            "CODE-B");
+
+        Assert.Equal(TenantImportDestinationStatus.BlockedExplicitMismatch, conflictingNames.Status);
+        Assert.True(conflictingNames.HasConflictingFileEvidence);
+        Assert.False(conflictingNames.HasMatchingOfficialCode);
+    }
+
+    [Fact]
+    public void MissingCodeRequiresConfirmationAndNeverGrantsMatchingOfficialCode()
+    {
+        SchoolIdentity provisional = Destination() with { SchoolName = "اسم مؤقت", IsSchoolNameProvisional = true };
+        TenantImportDestinationDecision decision = TenantImportDestinationGuard.Evaluate(
+            Stage(
+                metadata: new Dictionary<string, string?> { ["school_name"] = "اسم مؤقت" }),
+            provisional,
+            "CODE-B");
+
+        Assert.Equal(TenantImportDestinationStatus.ConfirmationRequired, decision.Status);
+        Assert.False(decision.HasMatchingOfficialCode);
+        Assert.Null(decision.ConsistentFileSchoolName);
+    }
+
     private SchoolIdentity Destination() => _identityStore.Identity;
 
-    private TenantDestination NewDestination(Guid tenantId)
+    private TenantDestination NewDestination(Guid tenantId, string? registeredSchoolCode = null)
     {
         NpgsqlDataSource source = NpgsqlDataSource.Create(
             $"Host=127.0.0.1;Port=5432;Database=tenant_{tenantId:N};Username=synthetic_app;Password=synthetic-test-password");
@@ -147,7 +343,10 @@ public sealed class TenantImportDestinationGuardTests : IAsyncDisposable
             AccessGeneration: 1,
             Revision: 1,
             CredentialVersion: 1,
-            DataSource: source);
+            DataSource: source)
+        {
+            RegisteredSchoolCode = registeredSchoolCode,
+        };
     }
 
     private static ImportStage Stage(
@@ -174,6 +373,14 @@ public sealed class TenantImportDestinationGuardTests : IAsyncDisposable
         {
             ["code"] = "S1",
             ["__sheet_school"] = schoolName,
+        });
+
+    private static ImportRow RowWithSheetSchoolAndCode(string schoolName, string schoolCode) =>
+        new(1, new Dictionary<string, string?>
+        {
+            ["code"] = "S1",
+            ["__sheet_school"] = schoolName,
+            ["__sheet_school_code"] = schoolCode,
         });
 
     internal sealed class StubIdentityStore(SchoolIdentity identity) : ISchoolIdentityStore

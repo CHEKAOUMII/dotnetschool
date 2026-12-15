@@ -261,7 +261,12 @@ public sealed class Batch11O06ConnectionBudgetTests(ITestOutputHelper output)
                         // MoveNext (not a completed/faulted one) is the signal.
                         Task<bool> pendingA = watchA.Stream.MoveNextAsync().AsTask();
                         Task<bool> pendingB = watchB.Stream.MoveNextAsync().AsTask();
-                        await Task.Delay(500, CancellationToken.None);
+                        // Negative assertion over a bounded window: race the
+                        // watches against the window so a watch that ends
+                        // early completes WhenAny at once instead of after a
+                        // blind sleep; the window winning is the pass signal.
+                        TimeSpan watchSurvivalWindow = TimeSpan.FromMilliseconds(500);
+                        await Task.WhenAny(pendingA, pendingB, Task.Delay(watchSurvivalWindow, CancellationToken.None));
                         Assert.False(pendingA.IsCompleted, "Office watch A ended during the backup.");
                         Assert.False(pendingB.IsCompleted, "Office watch B ended during the backup.");
 
@@ -546,7 +551,12 @@ public sealed class Batch11O06ConnectionBudgetTests(ITestOutputHelper output)
 
             var stopwatch = Stopwatch.StartNew();
             Task<NpgsqlConnection> sixth = source.OpenConnectionAsync(ct).AsTask();
-            await Task.Delay(600, CancellationToken.None);
+            // Bounded negative wait: the borrow must still be pending when
+            // the window elapses. Racing it against the window fails fast
+            // (the assertions below) if the pool grants it early, instead
+            // of sleeping blindly and only noticing afterwards.
+            TimeSpan borrowWaitWindow = TimeSpan.FromMilliseconds(600);
+            await Task.WhenAny(sixth, Task.Delay(borrowWaitWindow, CancellationToken.None));
             Assert.False(sixth.IsCompleted, "Sixth borrow completed while the pool was exhausted.");
             await holders[0].DisposeAsync();
             holders.RemoveAt(0);
@@ -575,6 +585,11 @@ public sealed class Batch11O06ConnectionBudgetTests(ITestOutputHelper output)
         await connection.OpenAsync(ct);
         using var deadline = CancellationTokenSource.CreateLinkedTokenSource(ct);
         deadline.CancelAfter(TimeSpan.FromSeconds(15));
+        // The drain count in pg_stat_activity has no change notification, so
+        // it is sampled on a timer until it reaches zero or the deadline
+        // token cancels the wait.
+        TimeSpan drainPollInterval = TimeSpan.FromMilliseconds(200);
+        using var drainTimer = new PeriodicTimer(drainPollInterval);
         while (true)
         {
             await using var command = connection.CreateCommand();
@@ -590,7 +605,7 @@ public sealed class Batch11O06ConnectionBudgetTests(ITestOutputHelper output)
                 return;
             }
 
-            await Task.Delay(200, deadline.Token);
+            await drainTimer.WaitForNextTickAsync(deadline.Token);
         }
     }
 

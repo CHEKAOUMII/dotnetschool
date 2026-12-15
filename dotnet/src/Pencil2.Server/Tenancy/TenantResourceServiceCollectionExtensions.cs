@@ -66,6 +66,9 @@ public static class TenantResourceServiceCollectionExtensions
         services.AddSingleton<TenantFileLayout>();
         services.AddSingleton<TenantStorageQuotaGuard>();
         services.AddSingleton<TenantImportDestinationGuard>();
+        // Backstop for the endpoint check: the application identity service
+        // refuses generic saves that change or clear the registry code.
+        services.TryAddSingleton<IRegisteredSchoolCodeProvider, TenantRegisteredSchoolCodeProvider>();
         services.AddSingleton<TenantBackgroundJobRunner>();
         services.AddSingleton<TenantStagedUploadPurger>();
 

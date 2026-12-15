@@ -39,14 +39,14 @@ public sealed class ClassCouncilPilotOverviewClient(
         ArgumentException.ThrowIfNullOrWhiteSpace(schoolYear);
 
         string trimmedYear = schoolYear.Trim();
-        (ClassCouncilOverviewHttpClient http, ClassCouncilOverviewCallScope callScope) = BindCallScope(trimmedYear);
+        (ClassCouncilOverviewHttpClient http, ClassCouncilOverviewCallScope callScope, PilotSessionState.RequestScope sessionScope) = BindCallScope(trimmedYear);
 
         try
         {
             ClassCouncilOverviewScopeResponse response = await http
                 .GetScopeAsync(trimmedYear, callScope, ct)
                 .ConfigureAwait(false);
-            SyncConfigVersion(http);
+            SyncConfigVersion(http, sessionScope);
             ValidateScopeMatch(response.CycleCode, response.SchoolYear, callScope.CycleCode, trimmedYear);
             return response;
         }
@@ -72,14 +72,14 @@ public sealed class ClassCouncilPilotOverviewClient(
         string trimmedYear = schoolYear.Trim();
         string trimmedTerm = termCode.Trim();
         string trimmedSection = sectionCode.Trim();
-        (ClassCouncilOverviewHttpClient http, ClassCouncilOverviewCallScope callScope) = BindCallScope(trimmedYear);
+        (ClassCouncilOverviewHttpClient http, ClassCouncilOverviewCallScope callScope, PilotSessionState.RequestScope sessionScope) = BindCallScope(trimmedYear);
 
         try
         {
             ClassCouncilOverviewResponse response = await http
                 .GetOverviewAsync(trimmedYear, trimmedTerm, trimmedSection, referenceDateText, callScope, ct)
                 .ConfigureAwait(false);
-            SyncConfigVersion(http);
+            SyncConfigVersion(http, sessionScope);
             ValidateScopeMatch(response.CycleCode, response.SchoolYear, callScope.CycleCode, trimmedYear);
             if (!string.Equals(response.TermCode, trimmedTerm, StringComparison.Ordinal)
                 || !string.Equals(response.SectionCode, trimmedSection, StringComparison.OrdinalIgnoreCase))
@@ -142,7 +142,7 @@ public sealed class ClassCouncilPilotOverviewClient(
     {
         ObjectDisposedException.ThrowIf(_disposed, this);
         string trimmedYear = schoolYear.Trim();
-        (ClassCouncilOverviewHttpClient http, ClassCouncilOverviewCallScope callScope) = BindCallScope(trimmedYear);
+        (ClassCouncilOverviewHttpClient http, ClassCouncilOverviewCallScope callScope, PilotSessionState.RequestScope sessionScope) = BindCallScope(trimmedYear);
         return _operations.ExecuteAsync(
             operationKey,
             callScope.CycleCode ?? string.Empty,
@@ -153,7 +153,7 @@ public sealed class ClassCouncilPilotOverviewClient(
                 try
                 {
                     TResponse response = await call(http, callScope, operationId, token).ConfigureAwait(false);
-                    SyncConfigVersion(http);
+                    SyncConfigVersion(http, sessionScope);
                     return response;
                 }
                 catch (Pencil2ApiException apiEx) when (IsSessionInvalidation(apiEx))
@@ -182,7 +182,7 @@ public sealed class ClassCouncilPilotOverviewClient(
         }
     }
 
-    private (ClassCouncilOverviewHttpClient Http, ClassCouncilOverviewCallScope CallScope) BindCallScope(string requestedYear)
+    private (ClassCouncilOverviewHttpClient Http, ClassCouncilOverviewCallScope CallScope, PilotSessionState.RequestScope SessionScope) BindCallScope(string requestedYear)
     {
         Uri baseUri = _sessionState.ServerBaseUri
             ?? throw new AuthorizationException(AuthorizationErrorCodes.AuthRequired, string.Empty);
@@ -232,15 +232,15 @@ public sealed class ClassCouncilPilotOverviewClient(
                 _boundBaseUri = baseUri;
             }
 
-            return (_overviewClient, callScope);
+            return (_overviewClient, callScope, scope);
         }
     }
 
-    private void SyncConfigVersion(ClassCouncilOverviewHttpClient http)
+    private void SyncConfigVersion(ClassCouncilOverviewHttpClient http, PilotSessionState.RequestScope sessionScope)
     {
         if (http.HasObservedConfigVersion)
         {
-            _sessionState.ObserveConfigVersion(http.LastObservedConfigVersion);
+            _sessionState.ObserveConfigVersion(sessionScope, http.LastObservedConfigVersion);
         }
     }
 

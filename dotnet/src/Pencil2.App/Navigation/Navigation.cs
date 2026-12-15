@@ -1,6 +1,7 @@
 // Ports main/auth/permissions.js (page registry + access checks) and the
 // top-bar stage switcher contract from js/sidebar.js (buildCycleSwitcherOptions).
 using System.Collections.Concurrent;
+using Pencil2.App.Settings;
 using Pencil2.Application.Auth;
 
 namespace Pencil2.App.Navigation;
@@ -58,7 +59,7 @@ public sealed class PageRegistry
     private static readonly HashSet<string> AllScopePages = new(StringComparer.OrdinalIgnoreCase)
     {
         "index", "settings-school", "settings-imports", "settings-users",
-        "settings-sync",
+        OfficeDirectoryViewModel.PageId, "settings-sync",
         "staff-work-certificates", "staff-minutes",
     };
 
@@ -195,6 +196,8 @@ public sealed class PageRegistry
             IsContextual: id == "student-profile-prototype")),
         new("students-roster-preview", "Nav.students-roster-preview",
             RoleCapabilities.RolesForPage("settings-imports"), IsContextual: true),
+        new(OfficeDirectoryViewModel.PageId, $"Nav.{OfficeDirectoryViewModel.PageId}",
+            RoleCapabilities.RolesForPage("settings-users"), PageCycleScope.All),
     ];
 }
 

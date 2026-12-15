@@ -20,7 +20,7 @@ ENV ASPNETCORE_URLS=http://+:8080 \
     DOTNET_EnableDiagnostics=0
 
 COPY --from=prepare /source /app
-RUN install -d -o app -g app -m 0700 /app/staged-uploads
+RUN install -d -o app -g app -m 0700 /app/staged-uploads /var/lib/pencil2/multischool
 
 USER app
 

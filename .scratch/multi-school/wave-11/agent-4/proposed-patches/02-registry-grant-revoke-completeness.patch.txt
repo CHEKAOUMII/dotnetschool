@@ -1,0 +1,54 @@
+DRAFT — Wave 11 agent-4 proposal. DO NOT APPLY until Wave 10 is delivered
+and the coordinator integrates. Owner: Infrastructure.PostgreSql Registry.
+Server/shared change -> owner must rebuild+redeploy Pencil2.Server after.
+
+FINDING P2-1: RegistrySchema.GrantAsync's convergence revoke covers only
+tenants/routing/audit_events. Newer tables (tenant_subscriptions,
+subscription_ledger, provisioning_operations, provisioning_steps,
+fleet_progress, invitations) keep any earlier/wider grants forever.
+The subscriptions-role block has the inverse hole when subscriptions==null
+(previous subscriptions grants are never revoked).
+
+Safe shape: existence-guarded DO blocks (same pattern as
+deploy/postgresql/scripts/harden-postgresql.sh:98-119) so a base-only
+registry (no provisioning tables yet) does not fail.
+
+--- a/dotnet/src/Pencil2.Infrastructure.PostgreSql/Registry/RegistrySchema.cs
++++ b/dotnet/src/Pencil2.Infrastructure.PostgreSql/Registry/RegistrySchema.cs
+@@ GrantAsync, inside the first transaction, before the GRANTs
+         await using var transaction = await connection.BeginTransactionAsync(ct).ConfigureAwait(false);
++
++        // Convergence must cover tables added after the original three objects,
++        // otherwise stale wider grants survive every re-run (Wave11 P2-1).
++        // Existence-guarded: provisioning/fleet/invitation tables are created by
++        // the Migrator schema steps and may legitimately be absent here.
++        string convergenceSql = $$"""
++            DO $conv$
++            DECLARE r text;
++            BEGIN
++                FOREACH r IN ARRAY ARRAY['registry.tenant_subscriptions','registry.subscription_ledger',
++                    'registry.provisioning_operations','registry.provisioning_steps',
++                    'registry.fleet_progress','registry.invitations']
++                LOOP
++                    IF to_regclass(r) IS NOT NULL THEN
++                        EXECUTE format('REVOKE ALL PRIVILEGES ON %s FROM {{routerIdentifier}}, {{appenderIdentifier}}, {{supportIdentifier}}', r);
++                        -- NOTE: format with %s on a regclass-validated literal is safe here
++                        -- because r comes from the fixed array above.
++                    END IF;
++                END LOOP;
++            END
++            $conv$;
++            """;
++        await using var convergenceCommand =
++            new NpgsqlCommand(convergenceSql, connection, transaction);
++        await convergenceCommand.ExecuteNonQueryAsync(ct).ConfigureAwait(false);
+
+@@ subscriptions block: move its REVOKE outside `if (subscriptionsIdentifier is not null)`
+   so calling GrantAsync without a subscriptions role also converges a former one.
+   (Coordinator: restructure so the subscriptions REVOKE always runs when the
+   tables exist, and the GRANTs run only when a role is supplied.)
+
+Expected after patch (lab): grant support SELECT on registry.provisioning_steps
+manually, re-run GrantAsync, then
+  SELECT has_table_privilege('<support>','registry.provisioning_steps','SELECT'); -> false
+and a registry without provisioning tables still migrates+grants cleanly.

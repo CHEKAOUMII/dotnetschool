@@ -7,6 +7,7 @@
 using System.ComponentModel;
 using System.Windows;
 using System.Windows.Input;
+using Pencil2.App.Common;
 using Pencil2.App.Common.Mvvm;
 using Pencil2.App.Services;
 using Pencil2.App.Services.Pilot;
@@ -16,6 +17,7 @@ namespace Pencil2.App.Startup;
 public partial class FirstSetupWizardWindow : Window, IDisposable
 {
     private readonly FirstSetupWizardViewModel _viewModel;
+    private readonly ICommandErrorSink? _errors;
     private readonly Guid? _resumeTenantId;
     private readonly string? _resumeLoginCode;
     private bool _disposed;
@@ -23,17 +25,25 @@ public partial class FirstSetupWizardWindow : Window, IDisposable
     public FirstSetupWizardWindow(
         FirstSetupWizardViewModel viewModel,
         Guid? resumeTenantId = null,
-        string? resumeLoginCode = null)
+        string? resumeLoginCode = null,
+        ICommandErrorSink? errors = null,
+        string? activationLink = null)
     {
         ArgumentNullException.ThrowIfNull(viewModel);
         InitializeComponent();
         _viewModel = viewModel;
+        _errors = errors;
         _resumeTenantId = resumeTenantId;
         _resumeLoginCode = resumeLoginCode;
         DataContext = _viewModel;
         _viewModel.PropertyChanged += OnViewModelChanged;
+        if (!string.IsNullOrWhiteSpace(activationLink))
+        {
+            _viewModel.ApplyActivationLink(activationLink);
+        }
+
         LoginCodeBox.Text = _viewModel.LoginCodeInput;
-        Loaded += OnWindowLoadedAsync;
+        Loaded += OnWindowLoaded;
         Closed += (_, _) => Dispose();
     }
 
@@ -53,11 +63,14 @@ public partial class FirstSetupWizardWindow : Window, IDisposable
         FirstSetupWizardOptions? options = null,
         ILocalizer? localizer = null,
         Guid? resumeTenantId = null,
-        string? resumeLoginCode = null)
+        string? resumeLoginCode = null,
+        string? activationLink = null)
         : this(
             new FirstSetupWizardViewModel(gateway, progressStore, errors, options, localizer),
             resumeTenantId,
-            resumeLoginCode)
+            resumeLoginCode,
+            errors,
+            activationLink)
     {
     }
 
@@ -77,32 +90,26 @@ public partial class FirstSetupWizardWindow : Window, IDisposable
         GC.SuppressFinalize(this);
     }
 
-    private async void OnWindowLoadedAsync(object sender, RoutedEventArgs e)
+    private void OnWindowLoaded(object sender, RoutedEventArgs e)
     {
         // NoResize + SizeToContent must never push the verify panel's bottom
         // actions off a short work area: bound the height, the ScrollViewer
         // in the markup provides the rest.
         MaxHeight = System.Math.Max(320, SystemParameters.WorkArea.Height - 48);
-        try
+        RunWindowOperationAsync(() => ResumeAsync(_resumeTenantId, _resumeLoginCode), () =>
         {
-            if (_resumeTenantId is { } tenantId && !string.IsNullOrWhiteSpace(_resumeLoginCode))
+            if (!_disposed && _viewModel.IsVerifyStep)
             {
-                await _viewModel.ResumeAsync(tenantId, _resumeLoginCode);
+                if (_viewModel.IsSchoolCodeSuppliedByLink)
+                {
+                    TokenBox.Focus();
+                }
+                else
+                {
+                    LoginCodeBox.Focus();
+                }
             }
-            else if (!string.IsNullOrWhiteSpace(_resumeLoginCode))
-            {
-                await _viewModel.ResumeByLoginCodeAsync(_resumeLoginCode);
-            }
-        }
-        catch (OperationCanceledException)
-        {
-            // Window closed while resuming: the view-model discards the reply.
-        }
-
-        if (_viewModel.IsVerifyStep)
-        {
-            LoginCodeBox.Focus();
-        }
+        }).LogFault(nameof(OnWindowLoaded));
     }
 
     private void OnViewModelChanged(object? sender, PropertyChangedEventArgs e)
@@ -124,51 +131,57 @@ public partial class FirstSetupWizardWindow : Window, IDisposable
 
     private void SyncLoginCodeInput() => _viewModel.LoginCodeInput = LoginCodeBox.Text;
 
-    private async void Preview_Click(object sender, RoutedEventArgs e)
+    private void Preview_Click(object sender, RoutedEventArgs e)
     {
+        string candidate = LoginCodeBox.Text.Trim();
+        if (_viewModel.ShowManualLoginCodeInput && candidate.Contains(':'))
+        {
+            LoginCodeBox.Clear();
+            if (!_viewModel.ApplyActivationLink(candidate))
+            {
+                TokenBox.Clear();
+                LoginCodeBox.Focus();
+                return;
+            }
+            LoginCodeBox.Text = _viewModel.LoginCodeInput;
+        }
         SyncLoginCodeInput();
         string token = TokenBox.Password;
         TokenBox.Clear();
-        try
-        {
-            await _viewModel.PreviewCommand.ExecuteAsync(token);
-        }
-        finally
-        {
-            TokenBox.Clear();
-        }
+        RunWindowOperationAsync(() => _viewModel.PreviewCommand.ExecuteAsync(token), TokenBox.Clear)
+            .LogFault(nameof(Preview_Click));
     }
 
-    private async void Activate_Click(object sender, RoutedEventArgs e)
+    private void Activate_Click(object sender, RoutedEventArgs e)
     {
         SyncLoginCodeInput();
         string password = DirecteurPasswordBox.Password;
         string confirm = DirecteurConfirmBox.Password;
         DirecteurPasswordBox.Clear();
         DirecteurConfirmBox.Clear();
-        try
-        {
-            await _viewModel.ActivateCommand.ExecuteAsync(new FirstSetupActivationInput(
-                DirecteurUserBox.Text,
-                password,
-                confirm,
-                string.IsNullOrWhiteSpace(DirecteurEmailBox.Text) ? null : DirecteurEmailBox.Text));
-        }
-        finally
+        var input = new FirstSetupActivationInput(
+            DirecteurUserBox.Text,
+            password,
+            confirm,
+            string.IsNullOrWhiteSpace(DirecteurEmailBox.Text) ? null : DirecteurEmailBox.Text,
+            string.IsNullOrWhiteSpace(DirecteurDocumentSchoolNameBox.Text) ? null : DirecteurDocumentSchoolNameBox.Text);
+        RunWindowOperationAsync(() => _viewModel.ActivateCommand.ExecuteAsync(input), () =>
         {
             DirecteurPasswordBox.Clear();
             DirecteurConfirmBox.Clear();
-        }
+        }).LogFault(nameof(Activate_Click));
     }
 
-    private async void CompleteStep_Click(object sender, RoutedEventArgs e)
+    private void CompleteStep_Click(object sender, RoutedEventArgs e)
     {
         SyncLoginCodeInput();
-        await _viewModel.CompleteStepCommand.ExecuteAsync(Guid.NewGuid().ToString("N"));
+        RunWindowOperationAsync(() => _viewModel.CompleteStepCommand.ExecuteAsync(Guid.NewGuid().ToString("N")))
+            .LogFault(nameof(CompleteStep_Click));
     }
 
-    private async void DeferImport_Click(object sender, RoutedEventArgs e) =>
-        await _viewModel.DeferImportCommand.ExecuteAsync(Guid.NewGuid().ToString("N"));
+    private void DeferImport_Click(object sender, RoutedEventArgs e) =>
+        RunWindowOperationAsync(() => _viewModel.DeferImportCommand.ExecuteAsync(Guid.NewGuid().ToString("N")))
+            .LogFault(nameof(DeferImport_Click));
 
     // RecordImport_Click is intentionally inert and unbound: the button is
     // disabled in markup until the coordinator wires the real approved import
@@ -179,17 +192,9 @@ public partial class FirstSetupWizardWindow : Window, IDisposable
     {
     }
 
-    private async void ResumeProgress_Click(object sender, RoutedEventArgs e)
-    {
-        if (_viewModel.PinnedTenantId is { } tenantId && _viewModel.PinnedLoginCode is { } code)
-        {
-            await _viewModel.ResumeAsync(tenantId, code);
-        }
-        else if (_viewModel.PinnedLoginCode is { } loginCode)
-        {
-            await _viewModel.ResumeByLoginCodeAsync(loginCode);
-        }
-    }
+    private void ResumeProgress_Click(object sender, RoutedEventArgs e) =>
+        RunWindowOperationAsync(() => ResumeAsync(_viewModel.PinnedTenantId, _viewModel.PinnedLoginCode))
+            .LogFault(nameof(ResumeProgress_Click));
 
     private void Reset_Click(object sender, RoutedEventArgs e)
     {
@@ -229,8 +234,53 @@ public partial class FirstSetupWizardWindow : Window, IDisposable
         }
     }
 
-    private async void AddTeam_Click(object sender, RoutedEventArgs e) =>
-        await _viewModel.AddTeamMemberCommand.ExecuteAsync(null);
+    private void AddTeam_Click(object sender, RoutedEventArgs e) =>
+        RunWindowOperationAsync(() => _viewModel.AddTeamMemberCommand.ExecuteAsync(null)).LogFault(nameof(AddTeam_Click));
+
+    private void GoToImport_Click(object sender, RoutedEventArgs e) =>
+        _viewModel.GoToImportStep();
+
+    private void EditDocumentsManually_Click(object sender, RoutedEventArgs e) =>
+        _viewModel.EditDocumentIdentityManually();
 
     private void Finish_Click(object sender, RoutedEventArgs e) => DialogResult = true;
+
+    private Task ResumeAsync(Guid? tenantId, string? loginCode)
+    {
+        if (string.IsNullOrWhiteSpace(loginCode))
+        {
+            return Task.CompletedTask;
+        }
+
+        return tenantId is { } id
+            ? _viewModel.ResumeAsync(id, loginCode)
+            : _viewModel.ResumeByLoginCodeAsync(loginCode);
+    }
+
+    private async Task RunWindowOperationAsync(Func<Task> operation, Action? onFinished = null)
+    {
+        try
+        {
+            await operation().ConfigureAwait(true);
+        }
+        catch (OperationCanceledException)
+        {
+            // Closing or resetting the wizard cancels work in progress.
+        }
+        catch (Exception ex)
+        {
+            if (_errors is not null)
+            {
+                _errors.Report(ex);
+            }
+            else
+            {
+                Serilog.Log.Error(ex, "First-setup wizard operation failed.");
+            }
+        }
+        finally
+        {
+            onFinished?.Invoke();
+        }
+    }
 }

@@ -155,12 +155,15 @@ public static class AppHostFactory
 
         services.AddSingleton(options);
         services.AddSingleton(pilotOptions);
+        services.AddSingleton<Pencil2.App.Startup.IOfficeDeviceBindingStore>(
+            new Pencil2.App.Startup.OfficeDeviceBindingStore(Path.Combine(options.DataDir, "office-binding.json")));
         services.AddSingleton<PilotIdempotentOperationRunner>();
         services.AddSingleton(sp => new PilotSessionState(
             sp.GetRequiredService<ServerPilotOptions>(),
             sp.GetRequiredService<Pencil2.Application.Auth.SessionContext>(),
             sp.GetService<Func<Uri, Pencil2.Contracts.Client.IPencil2PilotClient>>(),
-            sp.GetService<TimeProvider>() ?? TimeProvider.System));
+            sp.GetService<TimeProvider>() ?? TimeProvider.System,
+            sp.GetService<Pencil2.App.Startup.IOfficeDeviceBindingStore>()));
         services.AddSingleton<ILocalizer, ResxLocalizer>();
         services.AddSingleton<IMessageService, WpfMessageService>();
         services.AddSingleton<IShortcutService, ShortcutService>();

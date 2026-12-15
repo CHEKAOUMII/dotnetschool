@@ -558,7 +558,7 @@ public sealed class FirstSetupProgressHttpStore : IFirstSetupProgressStore, IDis
             .ToArray(),
         progress.DocumentAcademy,
         progress.DocumentDirectorate,
-        progress.DocumentSchoolName,
+        InvitationConstants.NormalizeOptionalDocumentSchoolName(progress.DocumentSchoolName) ?? string.Empty,
         progress.DocumentCommune,
         progress.DocumentDirectorName,
         progress.CurrentSchoolYear,
@@ -588,7 +588,7 @@ public sealed class FirstSetupProgressHttpStore : IFirstSetupProgressStore, IDis
         {
             DocumentAcademy = wire.DocumentAcademy ?? string.Empty,
             DocumentDirectorate = wire.DocumentDirectorate ?? string.Empty,
-            DocumentSchoolName = wire.DocumentSchoolName ?? string.Empty,
+            DocumentSchoolName = InvitationConstants.NormalizeOptionalDocumentSchoolName(wire.DocumentSchoolName) ?? string.Empty,
             DocumentCommune = wire.DocumentCommune ?? string.Empty,
             DocumentDirectorName = wire.DocumentDirectorName ?? string.Empty,
             CurrentSchoolYear = wire.CurrentSchoolYear ?? string.Empty,

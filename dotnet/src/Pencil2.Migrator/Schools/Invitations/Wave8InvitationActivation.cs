@@ -19,7 +19,8 @@ public sealed record Wave8InvitationDestination(
     Guid TenantId,
     string LoginCodeNormalized,
     IDbContextFactory<Pencil2DbContext> SchoolFactory,
-    bool SchoolDatabaseVerifiedEmpty);
+    bool SchoolDatabaseVerifiedEmpty,
+    SchoolDatabaseEmptinessProof? EmptinessProof = null);
 
 /// <summary>
 /// Resolves a normalized login code to a <see cref="Wave8InvitationDestination"/>
@@ -70,6 +71,7 @@ public sealed class Wave8InvitationActivationBackend : IWave8InvitationActivatio
     private readonly IWave8InvitationDestinationResolver _resolver;
     private readonly PasswordHasher _hasher;
     private readonly TimeProvider _clock;
+    private readonly SchoolDatabaseEmptinessProofAuthority _proofAuthority;
     private readonly string _actor;
     private readonly string _reason;
 
@@ -79,12 +81,14 @@ public sealed class Wave8InvitationActivationBackend : IWave8InvitationActivatio
         PasswordHasher hasher,
         TimeProvider clock,
         string? actor = null,
-        string? reason = null)
+        string? reason = null,
+        SchoolDatabaseEmptinessProofAuthority? proofAuthority = null)
     {
         _store = store ?? throw new ArgumentNullException(nameof(store));
         _resolver = resolver ?? throw new ArgumentNullException(nameof(resolver));
         _hasher = hasher ?? throw new ArgumentNullException(nameof(hasher));
         _clock = clock ?? throw new ArgumentNullException(nameof(clock));
+        _proofAuthority = proofAuthority ?? SchoolDatabaseEmptinessProofAuthority.ProcessDefault;
         _actor = RequireReference(actor ?? DefaultActor, nameof(actor));
         _reason = RequireReference(reason ?? DefaultReason, nameof(reason));
     }
@@ -129,7 +133,7 @@ public sealed class Wave8InvitationActivationBackend : IWave8InvitationActivatio
         }
 
         var service = new FirstDirectorActivationService(
-            _store, destination.SchoolFactory, _hasher, _clock);
+            _store, destination.SchoolFactory, _hasher, _clock, proofAuthority: _proofAuthority);
         FirstDirectorActivationResult result;
         try
         {
@@ -143,7 +147,9 @@ public sealed class Wave8InvitationActivationBackend : IWave8InvitationActivatio
                 NewPassword: request.NewPassword,
                 Actor: _actor,
                 Reason: _reason,
-                SchoolDatabaseVerifiedEmpty: destination.SchoolDatabaseVerifiedEmpty), ct)
+                SchoolDatabaseVerifiedEmpty: destination.SchoolDatabaseVerifiedEmpty,
+                EmptinessProof: destination.EmptinessProof,
+                DocumentSchoolName: request.DocumentSchoolName), ct)
                 .ConfigureAwait(false);
         }
         catch (ArgumentException)

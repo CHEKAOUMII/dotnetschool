@@ -1,0 +1,82 @@
+From: Wave 11 agent-1 (review draft — DO NOT APPLY until coordinator merges after Wave 10)
+Subject: [PATCH 03] Login window: busy + live error, honest remember-me
+ automation name, school-code hint, localized change-password heading,
+ bind the first-setup entry caption to its resource key
+
+Notes for the merger:
+- Depends on patch 04 for Pilot.ChangePasswordHeading (ar+fr) and for the
+  already-existing-in-ar Pilot.FirstSetup.Open fr entry. Land 03+04 together.
+- No behavior change: validation, pinning (T05), busy scope and the
+  default-off gates (TenantRoutingEnabled / FirstSetupEnabled) untouched.
+- "Remember me" default (true) is deliberately NOT changed here; it is a
+  human product/security decision logged as P2-2.
+
+diff --git a/dotnet/src/Pencil2.App/Startup/LoginWindow.xaml b/dotnet/src/Pencil2.App/Startup/LoginWindow.xaml
+--- a/dotnet/src/Pencil2.App/Startup/LoginWindow.xaml
++++ b/dotnet/src/Pencil2.App/Startup/LoginWindow.xaml
+@@ -18,8 +18,14 @@
+                Visibility="{Binding IsPilotMode, Converter={StaticResource Ui.BoolToVisibility}, FallbackValue=Collapsed}"
+                Margin="0,0,0,16" />
+     <TextBlock x:Name="ErrorText" Style="{StaticResource Ui.Text.Body}"
+-               Foreground="{DynamicResource Pencil.Danger}" TextWrapping="Wrap"
++               Foreground="{DynamicResource Pencil.Danger}" TextWrapping="Wrap"
++               AutomationProperties.LiveSetting="Polite"
+                Visibility="Collapsed" Margin="0,0,0,12" />
++    <StackPanel Orientation="Horizontal" Margin="0,0,0,12"
++                Visibility="{Binding IsBusy, Converter={StaticResource Ui.BoolToVisibility}, FallbackValue=Collapsed}">
++      <ProgressBar Width="120" Height="8" IsIndeterminate="True" Margin="0,0,8,0" VerticalAlignment="Center" />
++      <TextBlock Text="جارٍ تنفيذ العملية…" Style="{StaticResource Ui.Text.Caption}" />
++    </StackPanel>
+     <StackPanel x:Name="LoginPanel">
+       <StackPanel x:Name="ServerUrlPanel"
+                   Visibility="{Binding IsPilotMode, Converter={StaticResource Ui.BoolToVisibility}, FallbackValue=Collapsed}">
+@@ -33,7 +38,10 @@
+         <TextBlock Text="{Binding SchoolCodeLabel, FallbackValue='رمز المؤسسة'}" Style="{StaticResource Ui.Text.Label}" Margin="0,0,0,4" />
+         <TextBox x:Name="SchoolCodeBox" Height="{DynamicResource Pencil.ControlHeightLarge}"
+                  FlowDirection="LeftToRight"
+                  Margin="0,0,0,12" AutomationProperties.Name="رمز المؤسسة" />
++        <TextBlock Text="أدخل رمز المؤسسة كما سُلّم إليك من مشغل المنصة. هو ليس كلمة المرور."
++                   Style="{StaticResource Ui.Text.Caption}" Foreground="{DynamicResource Pencil.TextMuted}"
++                   TextWrapping="Wrap" Margin="0,0,0,12" />
+       </StackPanel>
+       <TextBlock Text="اسم المستخدم أو البريد" Style="{StaticResource Ui.Text.Label}" Margin="0,0,0,4" />
+       <TextBox x:Name="UserBox" Height="{DynamicResource Pencil.ControlHeightLarge}"
+@@ -41,12 +49,12 @@
+       <PasswordBox x:Name="PasswordBox" Height="{DynamicResource Pencil.ControlHeightLarge}"
+                    Margin="0,0,0,12" AutomationProperties.Name="كلمة المرور" />
+       <CheckBox x:Name="RememberCheck" Content="تذكرني" Margin="0,0,0,16"
+-                AutomationProperties.Name="تذكرني (حفظ اسم المستخدم فقط)" />
++                AutomationProperties.Name="تذكّرني (حفظ اسم المستخدم ورمز المؤسسة وعنوان الخادم، دون كلمة المرور أبداً)" />
+       <StackPanel Orientation="Horizontal">
+         <Button x:Name="LoginButton" Content="دخول" IsDefault="True"
+                 Style="{StaticResource Ui.Button.Primary.Large}"
+                 Margin="0,0,8,0" Click="Login_Click" />
+-        <Button Content="تفعيل مؤسسة جديدة"
++        <Button Content="{Binding FirstSetupOpenLabel, FallbackValue='تفعيل مؤسسة جديدة'}"
+                 Style="{StaticResource Ui.Button.Secondary.Large}"
+                 Margin="0,0,8,0" Click="FirstSetup_Click"
+                 Visibility="{Binding IsFirstSetupVisible, Converter={StaticResource Ui.BoolToVisibility}, FallbackValue=Collapsed}"
+diff --git a/dotnet/src/Pencil2.App/Startup/LoginWindow.xaml.cs b/dotnet/src/Pencil2.App/Startup/LoginWindow.xaml.cs
+--- a/dotnet/src/Pencil2.App/Startup/LoginWindow.xaml.cs
++++ b/dotnet/src/Pencil2.App/Startup/LoginWindow.xaml.cs
+@@ -286,7 +286,7 @@ public partial class LoginWindow : Window, IDisposable
+     private void OnPasswordChangeRequired()
+     {
+         PasswordBox.Clear();
+-        HeadingText.Text = "تغيير كلمة المرور";
++        HeadingText.Text = _localizer.GetString("Pilot.ChangePasswordHeading");
+         LoginPanel.Visibility = Visibility.Collapsed;
+         ChangePanel.Visibility = Visibility.Visible;
+         ErrorText.Visibility = Visibility.Collapsed;
+diff --git a/dotnet/src/Pencil2.App/Startup/LoginViewModel.cs b/dotnet/src/Pencil2.App/Startup/LoginViewModel.cs
+--- a/dotnet/src/Pencil2.App/Startup/LoginViewModel.cs
++++ b/dotnet/src/Pencil2.App/Startup/LoginViewModel.cs
+@@ -149,5 +149,8 @@ public sealed class LoginViewModel : PageViewModel
+     /// explicitly enabled it (ServerPilot:FirstSetupEnabled, default false and
+     /// absent from appsettings.json). Hidden means byte-identical login.</summary>
+     public bool IsFirstSetupVisible => IsPilotMode && _pilotSession!.Options.FirstSetupEnabled;
+ 
++    /// <summary>Caption of the first-setup entry button (resource key already shipped in ar; fr added by patch 04).</summary>
++    public string FirstSetupOpenLabel => _localizer.GetString("Pilot.FirstSetup.Open");
++
+     public string SchoolCodeLabel => _localizer.GetString("Pilot.SchoolCodeLabel");

@@ -36,6 +36,20 @@ public static class SchoolAdoptionErrorCodes
     /// adoption operation resumes and clears the quarantine.
     /// </summary>
     public const string Quarantined = "adopt-quarantined";
+
+    public const string DraftInstitutionMissing = "adopt-draft-institution-missing";
+    public const string DraftInstitutionMismatch = "adopt-draft-institution-mismatch";
+    public const string SchoolCodeMissing = "adopt-school-code-missing";
+    public const string SchoolCodeConflict = "adopt-school-code-conflict";
+    public const string PreviewRequired = "adopt-preview-required";
+    public const string PreviewMismatch = "adopt-preview-mismatch";
+    public const string GrantsVerifyFailed = "adopt-grants-verify-failed";
+    public const string BackupVerifyFailed = "adopt-backup-verify-failed";
+    public const string StorageInvalid = "adopt-storage-invalid";
+    public const string RollbackWritesAlreadyOpened = "adopt-rollback-writes-already-opened";
+    public const string ProductionDisabled = "adopt-production-disabled";
+    public const string ProductionModeMismatch = "adopt-production-mode-mismatch";
+    public const string RoleSeparationViolation = "adopt-role-separation-violation";
 }
 
 /// <summary>
@@ -98,6 +112,44 @@ public sealed record SchoolAdoptionRequest
 
     /// <summary>School year (<c>YYYY/YYYY</c>) carried into the schema-upgrade step plan.</summary>
     public string? SchoolYear { get; init; }
+
+    /// <summary>
+    /// Explicit declaration of whether client/server drafts (<c>InputProtection:InstitutionId</c>)
+    /// were used on the legacy server. Required in strict production mode.
+    /// </summary>
+    public bool? DraftsUsed { get; init; }
+
+    /// <summary>
+    /// Legacy <c>InputProtection:InstitutionId</c> when drafts were used; must
+    /// match <see cref="TenantId"/> exactly (never auto-generated).
+    /// </summary>
+    public Guid? LegacyDraftInstitutionId { get; init; }
+
+    /// <summary>
+    /// Expected username of an existing active <c>directeur</c> with a password
+    /// credential inside the school database. When supplied, adoption refuses
+    /// if that active directeur does not exist.
+    /// </summary>
+    public string? ExpectedDirectorUsername { get; init; }
+
+    /// <summary>
+    /// Expected restricted runtime role name; must differ from
+    /// <see cref="ExpectedOwnerRole"/> (owner/runtime separation).
+    /// </summary>
+    public string? ExpectedRuntimeRole { get; init; }
+
+    /// <summary>
+    /// When true, <see cref="DraftsUsed"/> must be explicitly supplied (true/false),
+    /// and when true <see cref="LegacyDraftInstitutionId"/> must equal <see cref="TenantId"/>.
+    /// </summary>
+    public bool RequireExplicitDraftIdentityCheck { get; init; }
+
+    /// <summary>
+    /// When true, enforces strict production preconditions (Production kind,
+    /// verified official school code, non-synthetic cluster, separated owner/runtime
+    /// roles, explicit drafts declaration, and named existing directeur).
+    /// </summary>
+    public bool RequireStrictProductionChecks { get; init; }
 }
 
 /// <summary>Schema position of the candidate database relative to this build.</summary>
@@ -160,7 +212,47 @@ public sealed record SchoolAdoptionPlanResult(
     bool AlreadyRegistered,
     bool IsQuarantined,
     bool CanAdopt,
-    IReadOnlyList<string> Blockers);
+    IReadOnlyList<string> Blockers)
+{
+    /// <summary>Whether legacy drafts were declared as used for this adoption.</summary>
+    public bool DraftsUsed { get; init; }
+
+    /// <summary>Verified legacy drafts InstitutionId when supplied.</summary>
+    public Guid? LegacyDraftInstitutionId { get; init; }
+
+    /// <summary>Expected active directeur username verified in the database, when supplied.</summary>
+    public string? ExpectedDirectorUsername { get; init; }
+
+    /// <summary>Expected runtime role name, when supplied.</summary>
+    public string? ExpectedRuntimeRole { get; init; }
+
+    /// <summary>Official school code read from <c>public.school_identity</c>, if present.</summary>
+    public string? SchoolIdentityCode { get; init; }
+
+    /// <summary>Normalized official school code from the request, if present.</summary>
+    public string? SchoolCodeNormalized { get; init; }
+
+    /// <summary>Tenant kind from the request.</summary>
+    public string? TenantKind { get; init; }
+
+    /// <summary>Cluster identifier from the request.</summary>
+    public string? ClusterId { get; init; }
+
+    /// <summary>Display name from the request.</summary>
+    public string? DisplayName { get; init; }
+
+    /// <summary>Secret-free credential reference from the request.</summary>
+    public string? CredentialRef { get; init; }
+
+    /// <summary>Expected owner role from the request, when supplied.</summary>
+    public string? ExpectedOwnerRole { get; init; }
+
+    /// <summary>SHA-256 hex digest binding immutable target/manifest/identity/draft facts.</summary>
+    public string TargetBindingDigest { get; init; } = string.Empty;
+
+    /// <summary>SHA-256 hex digest binding the full read-only preview state before writing.</summary>
+    public string PreviewDigest { get; init; } = string.Empty;
+}
 
 /// <summary>Outcome of one successful adoption (or its idempotent replay/resume).</summary>
 public sealed record SchoolAdoptionResult(
@@ -434,7 +526,7 @@ public sealed class SchoolAdoptionService(
             // The pre-upgrade schema may spell the directeur role in legacy
             // form; the binding active-directeur gate runs now, at head,
             // before stamp and registration.
-            long directeurs = await CountActiveDirecteursAsync(ct).ConfigureAwait(false);
+            long directeurs = await CountActiveDirecteursAsync(req.ExpectedDirectorUsername, ct).ConfigureAwait(false);
             if (directeurs < 1)
             {
                 throw new SchoolAdoptionException(
@@ -837,7 +929,7 @@ public sealed class SchoolAdoptionService(
         SchoolAdoptionRequest req = Validate(request);
 
         SchoolBaselineSnapshot baseline = await CaptureBaselineAsync(ct).ConfigureAwait(false);
-        SchoolProbeFacts probe = await ReadProbeAsync(ct).ConfigureAwait(false);
+        SchoolProbeFacts probe = await ReadProbeAsync(req.ExpectedDirectorUsername, ct).ConfigureAwait(false);
 
         SchoolAdoptionSchemaClassification schema = ClassifySchema(
             baseline.AppliedMigrationIds,
@@ -925,9 +1017,17 @@ public sealed class SchoolAdoptionService(
         }
 
         bool directeurDeferred = schema.State == SchoolAdoptionSchemaState.OlderPrefix;
-        if (!directeurDeferred && probe.ActiveDirecteurs < 1)
+        if (!directeurDeferred && (probe.ActiveDirecteurs < 1
+            || (req.ExpectedDirectorUsername is not null && probe.ExpectedDirectorCount < 1)))
         {
             Block(SchoolAdoptionErrorCodes.DirecteurMissing);
+        }
+
+        if (!string.IsNullOrWhiteSpace(probe.SchoolIdentityCode)
+            && req.SchoolCode is not null
+            && !string.Equals(probe.SchoolIdentityCode.Trim(), req.SchoolCode, StringComparison.OrdinalIgnoreCase))
+        {
+            Block(SchoolAdoptionErrorCodes.SchoolCodeConflict);
         }
 
         bool fieldsMatchExisting = existing is not null
@@ -979,7 +1079,7 @@ public sealed class SchoolAdoptionService(
             // leaves the destination quarantined.
         }
 
-        var plan = new SchoolAdoptionPlanResult(
+        var preliminaryPlan = new SchoolAdoptionPlanResult(
             TenantId: req.TenantId,
             OperationId: req.OperationId,
             LoginCodeNormalized: SchoolRegistryValidation.NormalizeLoginCode(req.LoginCode),
@@ -1004,7 +1104,25 @@ public sealed class SchoolAdoptionService(
             AlreadyRegistered: existing is not null,
             IsQuarantined: isQuarantined,
             CanAdopt: blockers.Count == 0,
-            Blockers: blockers);
+            Blockers: blockers)
+        {
+            DraftsUsed = req.DraftsUsed == true,
+            LegacyDraftInstitutionId = req.LegacyDraftInstitutionId,
+            ExpectedDirectorUsername = req.ExpectedDirectorUsername,
+            ExpectedRuntimeRole = req.ExpectedRuntimeRole,
+            SchoolIdentityCode = probe.SchoolIdentityCode,
+            SchoolCodeNormalized = req.SchoolCode,
+            TenantKind = req.TenantKind.ToString(),
+            ClusterId = req.ClusterId,
+            DisplayName = req.DisplayName,
+            CredentialRef = req.CredentialRef,
+            ExpectedOwnerRole = req.ExpectedOwnerRole,
+        };
+        SchoolAdoptionPlanResult plan = preliminaryPlan with
+        {
+            TargetBindingDigest = SchoolAdoptionPreviewBinding.ComputeTargetBindingDigest(preliminaryPlan),
+            PreviewDigest = SchoolAdoptionPreviewBinding.ComputePreviewDigest(preliminaryPlan),
+        };
         return (req, plan);
     }
 
@@ -1029,9 +1147,11 @@ public sealed class SchoolAdoptionService(
         string SessionUser,
         string DatabaseOwner,
         IReadOnlyList<Guid> IdentityIds,
-        long ActiveDirecteurs);
+        long ActiveDirecteurs,
+        long ExpectedDirectorCount,
+        string? SchoolIdentityCode);
 
-    private async Task<SchoolProbeFacts> ReadProbeAsync(CancellationToken ct)
+    private async Task<SchoolProbeFacts> ReadProbeAsync(string? expectedDirectorUsername, CancellationToken ct)
     {
         try
         {
@@ -1074,7 +1194,40 @@ public sealed class SchoolAdoptionService(
                 """,
                 ct).ConfigureAwait(false);
 
-            return new SchoolProbeFacts(databaseName, currentUser, sessionUser, owner, identityIds, directeurs);
+            long expectedDirectorCount = directeurs;
+            if (!string.IsNullOrWhiteSpace(expectedDirectorUsername))
+            {
+                await using NpgsqlCommand dirCommand = connection.CreateCommand();
+                dirCommand.CommandText = """
+                    SELECT count(*) FROM public.users
+                    WHERE name = @director_name AND role = 'directeur' AND NOT disabled
+                      AND password_hash IS NOT NULL AND btrim(password_hash) <> '';
+                    """;
+                dirCommand.Parameters.AddWithValue("director_name", expectedDirectorUsername.Trim());
+                expectedDirectorCount = Convert.ToInt64(
+                    await dirCommand.ExecuteScalarAsync(ct).ConfigureAwait(false),
+                    CultureInfo.InvariantCulture);
+            }
+
+            string? schoolIdentityCode = null;
+            await using (NpgsqlCommand idExists = connection.CreateCommand())
+            {
+                idExists.CommandText = "SELECT to_regclass('public.school_identity') IS NOT NULL;";
+                if (await idExists.ExecuteScalarAsync(ct).ConfigureAwait(false) is true)
+                {
+                    await using NpgsqlCommand codeCommand = connection.CreateCommand();
+                    codeCommand.CommandText = "SELECT value FROM public.school_identity WHERE key = 'school_code' LIMIT 1;";
+                    object? rawCode = await codeCommand.ExecuteScalarAsync(ct).ConfigureAwait(false);
+                    if (rawCode is string text && !string.IsNullOrWhiteSpace(text))
+                    {
+                        schoolIdentityCode = text.Trim();
+                    }
+                }
+            }
+
+            return new SchoolProbeFacts(
+                databaseName, currentUser, sessionUser, owner, identityIds,
+                directeurs, expectedDirectorCount, schoolIdentityCode);
         }
         catch (Exception ex) when (ex is PostgresException or NpgsqlException)
         {
@@ -1084,12 +1237,24 @@ public sealed class SchoolAdoptionService(
         }
     }
 
-    private async Task<long> CountActiveDirecteursAsync(CancellationToken ct)
+    private async Task<long> CountActiveDirecteursAsync(string? expectedDirectorUsername, CancellationToken ct)
     {
         try
         {
             await using NpgsqlConnection connection = SchoolConnections.Create(_schoolConnectionString);
             await connection.OpenAsync(ct).ConfigureAwait(false);
+            if (!string.IsNullOrWhiteSpace(expectedDirectorUsername))
+            {
+                await using NpgsqlCommand command = connection.CreateCommand();
+                command.CommandText = """
+                    SELECT count(*) FROM public.users
+                    WHERE name = @director_name AND role = 'directeur' AND NOT disabled
+                      AND password_hash IS NOT NULL AND btrim(password_hash) <> '';
+                    """;
+                command.Parameters.AddWithValue("director_name", expectedDirectorUsername.Trim());
+                return Convert.ToInt64(await command.ExecuteScalarAsync(ct).ConfigureAwait(false), CultureInfo.InvariantCulture);
+            }
+
             return await ScalarLongAsync(
                 connection,
                 """
@@ -1147,16 +1312,21 @@ public sealed class SchoolAdoptionService(
             req.Actor,
             req.Reason,
             req.ExpectedOwnerRole ?? string.Empty,
-            req.SchoolYear ?? string.Empty);
+            req.SchoolYear ?? string.Empty,
+            req.DraftsUsed?.ToString() ?? string.Empty,
+            req.LegacyDraftInstitutionId?.ToString("N") ?? string.Empty,
+            req.ExpectedRuntimeRole ?? string.Empty,
+            req.ExpectedDirectorUsername ?? string.Empty);
         return SHA256.HashData(Encoding.UTF8.GetBytes(canonical));
     }
 
     private static SchoolAdoptionRequest Validate(SchoolAdoptionRequest request)
     {
+        Guid tenantId;
         try
         {
             Guid operationId = SchoolRegistryValidation.RequireId(request.OperationId, "OperationId");
-            Guid tenantId = SchoolRegistryValidation.RequireId(request.TenantId, "TenantId");
+            tenantId = SchoolRegistryValidation.RequireId(request.TenantId, "TenantId");
             string loginCode = SchoolRegistryValidation.NormalizeLoginCode(request.LoginCode);
             SchoolRegistryValidation.RequireDefined(request.TenantKind, "TenantKind");
             string? schoolCode = SchoolRegistryValidation.NormalizeSchoolCode(request.SchoolCode);
@@ -1165,6 +1335,14 @@ public sealed class SchoolAdoptionService(
             {
                 throw new ArgumentException(
                     "A production adoption requires an official school code and its verification moment.");
+            }
+
+            if (request.TenantKind == SchoolTenantKind.Production
+                && (request.SchoolCodeVerifiedAtUtc == default(DateTimeOffset)
+                    || request.SchoolCodeVerifiedAtUtc > DateTimeOffset.UtcNow.AddMinutes(5)))
+            {
+                throw new ArgumentException(
+                    "A production adoption requires a non-future official school code verification timestamp.");
             }
 
             string displayName = SchoolRegistryValidation.RequireText(request.DisplayName, "DisplayName", "display name");
@@ -1181,6 +1359,84 @@ public sealed class SchoolAdoptionService(
             string? ownerRole = string.IsNullOrWhiteSpace(request.ExpectedOwnerRole)
                 ? null
                 : request.ExpectedOwnerRole.Trim();
+            string? runtimeRole = string.IsNullOrWhiteSpace(request.ExpectedRuntimeRole)
+                ? null
+                : request.ExpectedRuntimeRole.Trim();
+            string? directorUsername = string.IsNullOrWhiteSpace(request.ExpectedDirectorUsername)
+                ? null
+                : request.ExpectedDirectorUsername.Trim();
+
+            if (request.RequireExplicitDraftIdentityCheck && request.DraftsUsed is null)
+            {
+                throw new SchoolAdoptionException(
+                    SchoolAdoptionErrorCodes.DraftInstitutionMissing,
+                    "Explicit declaration of whether legacy drafts (InstitutionId) were used is required.");
+            }
+
+            if (request.DraftsUsed == true)
+            {
+                if (request.LegacyDraftInstitutionId is null || request.LegacyDraftInstitutionId == Guid.Empty)
+                {
+                    throw new SchoolAdoptionException(
+                        SchoolAdoptionErrorCodes.DraftInstitutionMissing,
+                        "When legacy drafts are used, LegacyDraftInstitutionId must be supplied and match TenantId; no replacement id is generated.");
+                }
+
+                if (request.LegacyDraftInstitutionId.Value != tenantId)
+                {
+                    throw new SchoolAdoptionException(
+                        SchoolAdoptionErrorCodes.DraftInstitutionMismatch,
+                        "LegacyDraftInstitutionId does not match the permanent TenantId; refusing adoption.");
+                }
+            }
+            else if (request.LegacyDraftInstitutionId is Guid suppliedDraftId)
+            {
+                if (suppliedDraftId == Guid.Empty || suppliedDraftId != tenantId)
+                {
+                    throw new SchoolAdoptionException(
+                        SchoolAdoptionErrorCodes.DraftInstitutionMismatch,
+                        "Supplied LegacyDraftInstitutionId does not match the permanent TenantId; refusing adoption.");
+                }
+            }
+
+            if (ownerRole is not null && runtimeRole is not null
+                && string.Equals(ownerRole, runtimeRole, StringComparison.OrdinalIgnoreCase))
+            {
+                throw new SchoolAdoptionException(
+                    SchoolAdoptionErrorCodes.RoleSeparationViolation,
+                    "Owner role and runtime role must be distinct.");
+            }
+
+            if (request.RequireStrictProductionChecks)
+            {
+                if (request.TenantKind != SchoolTenantKind.Production)
+                {
+                    throw new SchoolAdoptionException(
+                        SchoolAdoptionErrorCodes.InvalidRequest,
+                        "Production adoption requires TenantKind = Production.");
+                }
+
+                if (string.Equals(clusterId, "local-synthetic", StringComparison.OrdinalIgnoreCase))
+                {
+                    throw new SchoolAdoptionException(
+                        SchoolAdoptionErrorCodes.InvalidRequest,
+                        "Production adoption refuses the local-synthetic cluster identifier.");
+                }
+
+                if (ownerRole is null || runtimeRole is null)
+                {
+                    throw new SchoolAdoptionException(
+                        SchoolAdoptionErrorCodes.RoleSeparationViolation,
+                        "Production adoption requires both ExpectedOwnerRole and ExpectedRuntimeRole.");
+                }
+
+                if (directorUsername is null)
+                {
+                    throw new SchoolAdoptionException(
+                        SchoolAdoptionErrorCodes.DirecteurMissing,
+                        "Production adoption requires ExpectedDirectorUsername for the existing active directeur.");
+                }
+            }
 
             return request with
             {
@@ -1195,7 +1451,13 @@ public sealed class SchoolAdoptionService(
                 Actor = actor,
                 Reason = reason,
                 ExpectedOwnerRole = ownerRole,
+                ExpectedRuntimeRole = runtimeRole,
+                ExpectedDirectorUsername = directorUsername,
             };
+        }
+        catch (SchoolAdoptionException)
+        {
+            throw;
         }
         catch (ArgumentException ex)
         {

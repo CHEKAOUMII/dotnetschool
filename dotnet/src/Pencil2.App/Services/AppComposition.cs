@@ -518,7 +518,13 @@ public static class AppComposition
                 "عنوان خادم الوضع التجريبي غير متوفر.");
 
             PilotMassarRosterPreviewClient client = GetOrCreateClient(baseUri);
-            return await client.PreviewAsync(content, fileName, scope, ct).ConfigureAwait(false);
+            MassarRosterStagedPreviewResponse result = await client.PreviewAsync(content, fileName, scope, ct).ConfigureAwait(false);
+            if (client.HasObservedConfigVersion)
+            {
+                _sessionState.ObserveConfigVersion(activeScope, client.LastObservedConfigVersion);
+            }
+
+            return result;
         }
 
         public void Dispose()
@@ -552,7 +558,6 @@ public static class AppComposition
                     Timeout = TimeSpan.FromSeconds(Math.Clamp(_sessionState.Options.RequestTimeoutSeconds, 5, 120)),
                 };
                 _client = new(_httpClient);
-                _client.ConfigVersionChanged += _sessionState.ObserveConfigVersion;
                 return _client;
             }
         }
@@ -561,7 +566,6 @@ public static class AppComposition
         {
             if (_client is not null)
             {
-                _client.ConfigVersionChanged -= _sessionState.ObserveConfigVersion;
                 _client = null;
             }
 

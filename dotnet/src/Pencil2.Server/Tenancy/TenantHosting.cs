@@ -2,6 +2,7 @@ using Npgsql;
 using NpgsqlTypes;
 using Pencil2.Infrastructure.Data;
 using Pencil2.Server.Persistence;
+using Pencil2.Server.Tenancy.Resources;
 using Pencil2.Server.Tenancy.Routing;
 using Pencil2.Server.Tenancy.Subscriptions;
 using Pencil2.Server.Tenancy.Support;
@@ -22,7 +23,8 @@ internal static class TenantHosting
         string? subscriptionExportDestinationRoot = null,
         IPlatformOperatorMfaProvider? platformOperatorMfaProvider = null,
         PlatformOperatorMfaService? platformOperatorMfaService = null,
-        string? supportAuditAppenderConnection = null)
+        string? supportAuditAppenderConnection = null,
+        bool stagedUploadPurgeEnabled = false)
     {
         ArgumentException.ThrowIfNullOrWhiteSpace(registryConnection);
         ArgumentNullException.ThrowIfNull(credentials);
@@ -126,7 +128,47 @@ internal static class TenantHosting
         services.AddSubscriptionStateAdvanceScheduling(
             subscriptionScheduling ?? new SubscriptionSchedulingOptions(),
             tenantId => ResolveLiveOperationalStateAsync(routingRegistry.Source, tenantId));
+        // Tenant-aware staged purge (opt-in at this seam; the shared tenant
+        // school host enables it): the hosted cycle re-reads tenant ids
+        // live from the routing view and purges every tenant inside its
+        // own verified operation scope via TenantStagedUploadPurger.
+        // Default false keeps every direct AddTenantHosting call site
+        // inert (registered singleton purger, no scheduler), exactly as
+        // before this seam existed.
+        if (stagedUploadPurgeEnabled)
+        {
+            services.AddHostedService(sp => new TenantStagedUploadPurgeHostedService(
+                sp.GetRequiredService<TenantStagedUploadPurger>(),
+                ct => ListTenantIdsAsync(routingRegistry.Source, ct),
+                sp.GetService<ILogger<TenantStagedUploadPurgeHostedService>>()));
+        }
+
         return services;
+    }
+
+    /// <summary>
+    /// Lists every tenant id currently present in the registry routing
+    /// view, read live on each call. Used by the tenant staged-upload
+    /// purge cycle; routing itself still re-verifies each tenant's status
+    /// and destination per operation, so listing a suspended or broken
+    /// tenant here can only produce a recorded per-tenant failure.
+    /// </summary>
+    internal static async Task<IReadOnlyList<Guid>> ListTenantIdsAsync(
+        NpgsqlDataSource source, CancellationToken ct = default)
+    {
+        ArgumentNullException.ThrowIfNull(source);
+        await using NpgsqlConnection connection = source.CreateConnection();
+        await connection.OpenAsync(ct).ConfigureAwait(false);
+        await using NpgsqlCommand command = connection.CreateCommand();
+        command.CommandText = "SELECT tenant_id FROM registry.routing ORDER BY tenant_id";
+        var tenantIds = new List<Guid>();
+        await using NpgsqlDataReader reader = await command.ExecuteReaderAsync(ct).ConfigureAwait(false);
+        while (await reader.ReadAsync(ct).ConfigureAwait(false))
+        {
+            tenantIds.Add(reader.GetGuid(0));
+        }
+
+        return tenantIds;
     }
 
     private static async Task<TenantOperationalState> ResolveLiveOperationalStateAsync(
@@ -163,7 +205,7 @@ internal static class TenantHosting
                 // Verify the reader's contract even before the first school is provisioned.
                 await using var command = registry.Source.CreateCommand("""
                     SELECT tenant_id, login_code_normalized, status, cluster_id, database_name,
-                           credential_ref, credential_version, revision, access_generation, tenant_kind
+                           credential_ref, credential_version, revision, access_generation, tenant_kind, school_code_normalized
                     FROM registry.routing LIMIT 0
                     """);
                 await command.ExecuteNonQueryAsync(ct).ConfigureAwait(false);

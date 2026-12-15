@@ -1,0 +1,450 @@
+﻿<?xml version="1.0" encoding="utf-8"?>
+<TestRun id="acdebb9d-22c3-49a7-9566-2dd90cd6cc2b" name="cheka@LEGION052025 2026-12-13 00:50:25" runUser="LEGION052025\cheka" xmlns="http://microsoft.com/schemas/VisualStudio/TeamTest/2010">
+  <Times creation="2026-12-13T00:50:25.2642571+00:00" queuing="2026-12-13T00:50:25.2642575+00:00" start="2026-12-13T00:50:20.0407815+00:00" finish="2026-12-13T00:50:28.2900364+00:00" />
+  <TestSettings name="default" id="94f9d5cc-0507-4c4f-a1e7-84096da71991">
+    <Deployment runDeploymentRoot="cheka_LEGION052025_2026-12-13_00_50_25" />
+  </TestSettings>
+  <Results>
+    <UnitTestResult executionId="5f9a4a35-01e4-486b-8a02-3cd41e32e28a" testId="b2a91f94-28e6-655b-4c5f-556b578966d1" testName="Pencil2.Server.Tests.StudentManagementEndpointsTests.MovementsRecordAtomicUpdatesStudentAndSupportsHistoricalCorrection" computerName="LEGION052025" duration="00:00:00.7045207" startTime="2026-12-13T00:50:25.5942401+00:00" endTime="2026-12-13T00:50:26.4641507+00:00" testType="13cdc9d9-ddb5-4fa4-a97d-d965ccfc6d4b" outcome="Passed" testListId="8c84fa94-04c1-424b-9868-57a2d4851a1d" relativeResultsDirectory="5f9a4a35-01e4-486b-8a02-3cd41e32e28a" />
+    <UnitTestResult executionId="c5174c8d-be6e-43d7-922d-207cacff0e01" testId="a086a18c-0051-dc08-8273-59958691daf1" testName="Pencil2.Server.Tests.StudentManagementEndpointsTests.FilesListToggleBulkHistoricalCorrectionAndRoleGuards" computerName="LEGION052025" duration="00:00:00.4293874" startTime="2026-12-13T00:50:27.3109218+00:00" endTime="2026-12-13T00:50:27.9285700+00:00" testType="13cdc9d9-ddb5-4fa4-a97d-d965ccfc6d4b" outcome="Passed" testListId="8c84fa94-04c1-424b-9868-57a2d4851a1d" relativeResultsDirectory="c5174c8d-be6e-43d7-922d-207cacff0e01" />
+    <UnitTestResult executionId="e992e4f1-d173-4d5e-ad39-27b67875ba97" testId="bda83810-5c50-9f81-d78e-dbf897b120fd" testName="Pencil2.Server.Tests.StudentManagementEndpointsTests.StatusQueryBulkUpdateIdempotencyAndClosedYearGuard" computerName="LEGION052025" duration="00:00:00.9281005" startTime="2026-12-13T00:50:21.1218313+00:00" endTime="2026-12-13T00:50:25.2220066+00:00" testType="13cdc9d9-ddb5-4fa4-a97d-d965ccfc6d4b" outcome="Passed" testListId="8c84fa94-04c1-424b-9868-57a2d4851a1d" relativeResultsDirectory="e992e4f1-d173-4d5e-ad39-27b67875ba97" />
+    <UnitTestResult executionId="ecd0d2c0-1935-439a-a466-8da400313a2d" testId="5d6f9d6c-2e3e-7dbb-0de4-5a53eebbc0ba" testName="Pencil2.Server.Tests.StudentManagementEndpointsTests.RegisterCrudConcurrencyCycleIsolationArchiveConflictAndIdempotency" computerName="LEGION052025" duration="00:00:00.3658905" startTime="2026-12-13T00:50:26.4645466+00:00" endTime="2026-12-13T00:50:27.0094155+00:00" testType="13cdc9d9-ddb5-4fa4-a97d-d965ccfc6d4b" outcome="Passed" testListId="8c84fa94-04c1-424b-9868-57a2d4851a1d" relativeResultsDirectory="ecd0d2c0-1935-439a-a466-8da400313a2d" />
+    <UnitTestResult executionId="e88b2a5a-365a-4131-98b2-c0cf5b39dc3f" testId="d1879859-94fd-fa67-4f4c-b34b69eae8c5" testName="Pencil2.Server.Tests.StudentManagementEndpointsTests.Neon03StudentCodeIndexDoesNotExposeYearWideCycleData" computerName="LEGION052025" duration="00:00:00.0759968" startTime="2026-12-13T00:50:27.9289194+00:00" endTime="2026-12-13T00:50:28.1909054+00:00" testType="13cdc9d9-ddb5-4fa4-a97d-d965ccfc6d4b" outcome="Passed" testListId="8c84fa94-04c1-424b-9868-57a2d4851a1d" relativeResultsDirectory="e88b2a5a-365a-4131-98b2-c0cf5b39dc3f" />
+    <UnitTestResult executionId="e10590a0-cc79-45c5-a886-79ef5bf0d0be" testId="e3cb201f-cf2d-9539-3d96-91fde821485d" testName="Pencil2.Server.Tests.StudentManagementEndpointsTests.RegisterClosedYearRejectsNormalWritesAndAllowsConfirmedHistoricalCorrection" computerName="LEGION052025" duration="00:00:00.0811391" startTime="2026-12-13T00:50:27.0097624+00:00" endTime="2026-12-13T00:50:27.3106696+00:00" testType="13cdc9d9-ddb5-4fa4-a97d-d965ccfc6d4b" outcome="Passed" testListId="8c84fa94-04c1-424b-9868-57a2d4851a1d" relativeResultsDirectory="e10590a0-cc79-45c5-a886-79ef5bf0d0be" />
+    <UnitTestResult executionId="d1a7d0da-8aab-4f96-b3b9-3c3228bce4a5" testId="d58e67f3-8588-1c87-90d4-73b67700c65d" testName="Pencil2.Server.Tests.StudentManagementEndpointsTests.Neon03MassarCodeCycleLookupReturnsOnlyRequestedSyntheticCodes" computerName="LEGION052025" duration="00:00:00.0953971" startTime="2026-12-13T00:50:25.2459194+00:00" endTime="2026-12-13T00:50:25.5924929+00:00" testType="13cdc9d9-ddb5-4fa4-a97d-d965ccfc6d4b" outcome="Passed" testListId="8c84fa94-04c1-424b-9868-57a2d4851a1d" relativeResultsDirectory="d1a7d0da-8aab-4f96-b3b9-3c3228bce4a5" />
+  </Results>
+  <TestDefinitions>
+    <UnitTest name="Pencil2.Server.Tests.StudentManagementEndpointsTests.MovementsRecordAtomicUpdatesStudentAndSupportsHistoricalCorrection" storage="d:\projects\dotnetschool\dotnet\tests\pencil2.server.tests\bin\debug\net10.0\pencil2.server.tests.dll" id="b2a91f94-28e6-655b-4c5f-556b578966d1">
+      <Execution id="5f9a4a35-01e4-486b-8a02-3cd41e32e28a" />
+      <TestMethod codeBase="D:\Projects\dotnetschool\dotnet\tests\Pencil2.Server.Tests\bin\Debug\net10.0\Pencil2.Server.Tests.dll" adapterTypeName="executor://xunit/VsTestRunner3/netcore/" className="Pencil2.Server.Tests.StudentManagementEndpointsTests" name="MovementsRecordAtomicUpdatesStudentAndSupportsHistoricalCorrection" />
+    </UnitTest>
+    <UnitTest name="Pencil2.Server.Tests.StudentManagementEndpointsTests.FilesListToggleBulkHistoricalCorrectionAndRoleGuards" storage="d:\projects\dotnetschool\dotnet\tests\pencil2.server.tests\bin\debug\net10.0\pencil2.server.tests.dll" id="a086a18c-0051-dc08-8273-59958691daf1">
+      <Execution id="c5174c8d-be6e-43d7-922d-207cacff0e01" />
+      <TestMethod codeBase="D:\Projects\dotnetschool\dotnet\tests\Pencil2.Server.Tests\bin\Debug\net10.0\Pencil2.Server.Tests.dll" adapterTypeName="executor://xunit/VsTestRunner3/netcore/" className="Pencil2.Server.Tests.StudentManagementEndpointsTests" name="FilesListToggleBulkHistoricalCorrectionAndRoleGuards" />
+    </UnitTest>
+    <UnitTest name="Pencil2.Server.Tests.StudentManagementEndpointsTests.StatusQueryBulkUpdateIdempotencyAndClosedYearGuard" storage="d:\projects\dotnetschool\dotnet\tests\pencil2.server.tests\bin\debug\net10.0\pencil2.server.tests.dll" id="bda83810-5c50-9f81-d78e-dbf897b120fd">
+      <Execution id="e992e4f1-d173-4d5e-ad39-27b67875ba97" />
+      <TestMethod codeBase="D:\Projects\dotnetschool\dotnet\tests\Pencil2.Server.Tests\bin\Debug\net10.0\Pencil2.Server.Tests.dll" adapterTypeName="executor://xunit/VsTestRunner3/netcore/" className="Pencil2.Server.Tests.StudentManagementEndpointsTests" name="StatusQueryBulkUpdateIdempotencyAndClosedYearGuard" />
+    </UnitTest>
+    <UnitTest name="Pencil2.Server.Tests.StudentManagementEndpointsTests.RegisterClosedYearRejectsNormalWritesAndAllowsConfirmedHistoricalCorrection" storage="d:\projects\dotnetschool\dotnet\tests\pencil2.server.tests\bin\debug\net10.0\pencil2.server.tests.dll" id="e3cb201f-cf2d-9539-3d96-91fde821485d">
+      <Execution id="e10590a0-cc79-45c5-a886-79ef5bf0d0be" />
+      <TestMethod codeBase="D:\Projects\dotnetschool\dotnet\tests\Pencil2.Server.Tests\bin\Debug\net10.0\Pencil2.Server.Tests.dll" adapterTypeName="executor://xunit/VsTestRunner3/netcore/" className="Pencil2.Server.Tests.StudentManagementEndpointsTests" name="RegisterClosedYearRejectsNormalWritesAndAllowsConfirmedHistoricalCorrection" />
+    </UnitTest>
+    <UnitTest name="Pencil2.Server.Tests.StudentManagementEndpointsTests.Neon03MassarCodeCycleLookupReturnsOnlyRequestedSyntheticCodes" storage="d:\projects\dotnetschool\dotnet\tests\pencil2.server.tests\bin\debug\net10.0\pencil2.server.tests.dll" id="d58e67f3-8588-1c87-90d4-73b67700c65d">
+      <Execution id="d1a7d0da-8aab-4f96-b3b9-3c3228bce4a5" />
+      <TestMethod codeBase="D:\Projects\dotnetschool\dotnet\tests\Pencil2.Server.Tests\bin\Debug\net10.0\Pencil2.Server.Tests.dll" adapterTypeName="executor://xunit/VsTestRunner3/netcore/" className="Pencil2.Server.Tests.StudentManagementEndpointsTests" name="Neon03MassarCodeCycleLookupReturnsOnlyRequestedSyntheticCodes" />
+    </UnitTest>
+    <UnitTest name="Pencil2.Server.Tests.StudentManagementEndpointsTests.Neon03StudentCodeIndexDoesNotExposeYearWideCycleData" storage="d:\projects\dotnetschool\dotnet\tests\pencil2.server.tests\bin\debug\net10.0\pencil2.server.tests.dll" id="d1879859-94fd-fa67-4f4c-b34b69eae8c5">
+      <Execution id="e88b2a5a-365a-4131-98b2-c0cf5b39dc3f" />
+      <TestMethod codeBase="D:\Projects\dotnetschool\dotnet\tests\Pencil2.Server.Tests\bin\Debug\net10.0\Pencil2.Server.Tests.dll" adapterTypeName="executor://xunit/VsTestRunner3/netcore/" className="Pencil2.Server.Tests.StudentManagementEndpointsTests" name="Neon03StudentCodeIndexDoesNotExposeYearWideCycleData" />
+    </UnitTest>
+    <UnitTest name="Pencil2.Server.Tests.StudentManagementEndpointsTests.RegisterCrudConcurrencyCycleIsolationArchiveConflictAndIdempotency" storage="d:\projects\dotnetschool\dotnet\tests\pencil2.server.tests\bin\debug\net10.0\pencil2.server.tests.dll" id="5d6f9d6c-2e3e-7dbb-0de4-5a53eebbc0ba">
+      <Execution id="ecd0d2c0-1935-439a-a466-8da400313a2d" />
+      <TestMethod codeBase="D:\Projects\dotnetschool\dotnet\tests\Pencil2.Server.Tests\bin\Debug\net10.0\Pencil2.Server.Tests.dll" adapterTypeName="executor://xunit/VsTestRunner3/netcore/" className="Pencil2.Server.Tests.StudentManagementEndpointsTests" name="RegisterCrudConcurrencyCycleIsolationArchiveConflictAndIdempotency" />
+    </UnitTest>
+  </TestDefinitions>
+  <TestEntries>
+    <TestEntry testId="b2a91f94-28e6-655b-4c5f-556b578966d1" executionId="5f9a4a35-01e4-486b-8a02-3cd41e32e28a" testListId="8c84fa94-04c1-424b-9868-57a2d4851a1d" />
+    <TestEntry testId="a086a18c-0051-dc08-8273-59958691daf1" executionId="c5174c8d-be6e-43d7-922d-207cacff0e01" testListId="8c84fa94-04c1-424b-9868-57a2d4851a1d" />
+    <TestEntry testId="bda83810-5c50-9f81-d78e-dbf897b120fd" executionId="e992e4f1-d173-4d5e-ad39-27b67875ba97" testListId="8c84fa94-04c1-424b-9868-57a2d4851a1d" />
+    <TestEntry testId="5d6f9d6c-2e3e-7dbb-0de4-5a53eebbc0ba" executionId="ecd0d2c0-1935-439a-a466-8da400313a2d" testListId="8c84fa94-04c1-424b-9868-57a2d4851a1d" />
+    <TestEntry testId="d1879859-94fd-fa67-4f4c-b34b69eae8c5" executionId="e88b2a5a-365a-4131-98b2-c0cf5b39dc3f" testListId="8c84fa94-04c1-424b-9868-57a2d4851a1d" />
+    <TestEntry testId="e3cb201f-cf2d-9539-3d96-91fde821485d" executionId="e10590a0-cc79-45c5-a886-79ef5bf0d0be" testListId="8c84fa94-04c1-424b-9868-57a2d4851a1d" />
+    <TestEntry testId="d58e67f3-8588-1c87-90d4-73b67700c65d" executionId="d1a7d0da-8aab-4f96-b3b9-3c3228bce4a5" testListId="8c84fa94-04c1-424b-9868-57a2d4851a1d" />
+  </TestEntries>
+  <TestLists>
+    <TestList name="Results Not in a List" id="8c84fa94-04c1-424b-9868-57a2d4851a1d" />
+    <TestList name="All Loaded Results" id="19431567-8539-422a-85d7-44ee4e166bda" />
+  </TestLists>
+  <ResultSummary outcome="Completed">
+    <Counters total="7" executed="7" passed="7" failed="0" error="0" timeout="0" aborted="0" inconclusive="0" passedButRunAborted="0" notRunnable="0" notExecuted="0" disconnected="0" warning="0" completed="0" inProgress="0" pending="0" />
+    <Output>
+      <StdOut>[xUnit.net 00:00:00.00] xUnit.net VSTest Adapter v4.0.0+05679a7ab5 (64-bit .NET 10.0.16)&#xD;
+[xUnit.net 00:00:00.28]   Discovering: Pencil2.Server.Tests&#xD;
+[xUnit.net 00:00:00.39]   Discovered:  Pencil2.Server.Tests&#xD;
+[xUnit.net 00:00:00.43]   Starting:    Pencil2.Server.Tests&#xD;
+fail: Microsoft.EntityFrameworkCore.Database.Command[20102]&#xD;
+      Failed executing DbCommand (1ms) [Parameters=[@p0='?' (Size = 42), @p1='?' (Size = 27), @p2='?' (DbType = Int64), @p3='?', @p4='?' (DbType = Boolean), @p5='?' (Size = 33), @p6='?' (Size = 64), @p7='?', @p8='?' (DbType = Int32)], CommandType='Text', CommandTimeout='30']&#xD;
+      INSERT INTO "server_idempotency_outcomes" ("operation_id", "route_key", "user_id", "content_type", "is_in_flight", "recorded_at_utc", "request_hash", "response_body_json", "status_code")&#xD;
+      VALUES (@p0, @p1, @p2, @p3, @p4, @p5, @p6, @p7, @p8);&#xD;
+fail: Microsoft.EntityFrameworkCore.Update[10000]&#xD;
+      An exception occurred in the database while saving changes for context type 'Pencil2.Server.Persistence.ServerOperationalDbContext'.&#xD;
+      Microsoft.EntityFrameworkCore.DbUpdateException: An error occurred while saving the entity changes. See the inner exception for details.&#xD;
+       ---&gt; Microsoft.Data.Sqlite.SqliteException (0x80004005): SQLite Error 19: 'UNIQUE constraint failed: server_idempotency_outcomes.user_id, server_idempotency_outcomes.route_key, server_idempotency_outcomes.operation_id'.&#xD;
+         at Microsoft.Data.Sqlite.SqliteException.ThrowExceptionForRC(Int32 rc, sqlite3 db)&#xD;
+         at Microsoft.Data.Sqlite.SqliteDataReader.NextResult()&#xD;
+         at Microsoft.Data.Sqlite.SqliteCommand.ExecuteReader(CommandBehavior behavior)&#xD;
+         at Microsoft.Data.Sqlite.SqliteCommand.ExecuteReaderAsync(CommandBehavior behavior, CancellationToken cancellationToken)&#xD;
+         at Microsoft.Data.Sqlite.SqliteCommand.ExecuteDbDataReaderAsync(CommandBehavior behavior, CancellationToken cancellationToken)&#xD;
+         at Microsoft.EntityFrameworkCore.Storage.RelationalCommand.ExecuteReaderAsync(RelationalCommandParameterObject parameterObject, CancellationToken cancellationToken)&#xD;
+         at Microsoft.EntityFrameworkCore.Storage.RelationalCommand.ExecuteReaderAsync(RelationalCommandParameterObject parameterObject, CancellationToken cancellationToken)&#xD;
+         at Microsoft.EntityFrameworkCore.Update.ReaderModificationCommandBatch.ExecuteAsync(IRelationalConnection connection, CancellationToken cancellationToken)&#xD;
+         --- End of inner exception stack trace ---&#xD;
+         at Microsoft.EntityFrameworkCore.Update.ReaderModificationCommandBatch.ExecuteAsync(IRelationalConnection connection, CancellationToken cancellationToken)&#xD;
+         at Microsoft.EntityFrameworkCore.Update.Internal.BatchExecutor.ExecuteAsync(IEnumerable`1 commandBatches, IRelationalConnection connection, CancellationToken cancellationToken)&#xD;
+         at Microsoft.EntityFrameworkCore.Update.Internal.BatchExecutor.ExecuteAsync(IEnumerable`1 commandBatches, IRelationalConnection connection, CancellationToken cancellationToken)&#xD;
+         at Microsoft.EntityFrameworkCore.Update.Internal.BatchExecutor.ExecuteAsync(IEnumerable`1 commandBatches, IRelationalConnection connection, CancellationToken cancellationToken)&#xD;
+         at Microsoft.EntityFrameworkCore.Storage.RelationalDatabase.SaveChangesAsync(IList`1 entries, CancellationToken cancellationToken)&#xD;
+         at Microsoft.EntityFrameworkCore.ChangeTracking.Internal.StateManager.SaveChangesAsync(IList`1 entriesToSave, CancellationToken cancellationToken)&#xD;
+         at Microsoft.EntityFrameworkCore.ChangeTracking.Internal.StateManager.SaveChangesAsync(StateManager stateManager, Boolean acceptAllChangesOnSuccess, CancellationToken cancellationToken)&#xD;
+         at Microsoft.EntityFrameworkCore.DbContext.SaveChangesAsync(Boolean acceptAllChangesOnSuccess, CancellationToken cancellationToken)&#xD;
+      Microsoft.EntityFrameworkCore.DbUpdateException: An error occurred while saving the entity changes. See the inner exception for details.&#xD;
+       ---&gt; Microsoft.Data.Sqlite.SqliteException (0x80004005): SQLite Error 19: 'UNIQUE constraint failed: server_idempotency_outcomes.user_id, server_idempotency_outcomes.route_key, server_idempotency_outcomes.operation_id'.&#xD;
+         at Microsoft.Data.Sqlite.SqliteException.ThrowExceptionForRC(Int32 rc, sqlite3 db)&#xD;
+         at Microsoft.Data.Sqlite.SqliteDataReader.NextResult()&#xD;
+         at Microsoft.Data.Sqlite.SqliteCommand.ExecuteReader(CommandBehavior behavior)&#xD;
+         at Microsoft.Data.Sqlite.SqliteCommand.ExecuteReaderAsync(CommandBehavior behavior, CancellationToken cancellationToken)&#xD;
+         at Microsoft.Data.Sqlite.SqliteCommand.ExecuteDbDataReaderAsync(CommandBehavior behavior, CancellationToken cancellationToken)&#xD;
+         at Microsoft.EntityFrameworkCore.Storage.RelationalCommand.ExecuteReaderAsync(RelationalCommandParameterObject parameterObject, CancellationToken cancellationToken)&#xD;
+         at Microsoft.EntityFrameworkCore.Storage.RelationalCommand.ExecuteReaderAsync(RelationalCommandParameterObject parameterObject, CancellationToken cancellationToken)&#xD;
+         at Microsoft.EntityFrameworkCore.Update.ReaderModificationCommandBatch.ExecuteAsync(IRelationalConnection connection, CancellationToken cancellationToken)&#xD;
+         --- End of inner exception stack trace ---&#xD;
+         at Microsoft.EntityFrameworkCore.Update.ReaderModificationCommandBatch.ExecuteAsync(IRelationalConnection connection, CancellationToken cancellationToken)&#xD;
+         at Microsoft.EntityFrameworkCore.Update.Internal.BatchExecutor.ExecuteAsync(IEnumerable`1 commandBatches, IRelationalConnection connection, CancellationToken cancellationToken)&#xD;
+         at Microsoft.EntityFrameworkCore.Update.Internal.BatchExecutor.ExecuteAsync(IEnumerable`1 commandBatches, IRelationalConnection connection, CancellationToken cancellationToken)&#xD;
+         at Microsoft.EntityFrameworkCore.Update.Internal.BatchExecutor.ExecuteAsync(IEnumerable`1 commandBatches, IRelationalConnection connection, CancellationToken cancellationToken)&#xD;
+         at Microsoft.EntityFrameworkCore.Storage.RelationalDatabase.SaveChangesAsync(IList`1 entries, CancellationToken cancellationToken)&#xD;
+         at Microsoft.EntityFrameworkCore.ChangeTracking.Internal.StateManager.SaveChangesAsync(IList`1 entriesToSave, CancellationToken cancellationToken)&#xD;
+         at Microsoft.EntityFrameworkCore.ChangeTracking.Internal.StateManager.SaveChangesAsync(StateManager stateManager, Boolean acceptAllChangesOnSuccess, CancellationToken cancellationToken)&#xD;
+         at Microsoft.EntityFrameworkCore.DbContext.SaveChangesAsync(Boolean acceptAllChangesOnSuccess, CancellationToken cancellationToken)&#xD;
+warn: Pencil2.Server.Reliability.ApiExceptionHandler[1]&#xD;
+      Handled API exception mapped to HTTP 409 (YEAR_CLOSED) for trace 00-5172f868e83fed5a0460cfd9ebbf157a-fae0fb6af5e8b9b2-00&#xD;
+      Pencil2.Domain.Common.BusinessRuleException: ������ �駩��� ���� �� ��� �����.&#xD;
+         at Pencil2.Application.Auth.AcademicWriteGuard.Require(AcademicWriteIntent intent) in D:\Projects\dotnetschool\dotnet\src\Pencil2.Application\Auth\AcademicWriteGuard.cs:line 270&#xD;
+         at Pencil2.Application.Students.StudentCommandService.RequireBulkStatusYearsAsync(IReadOnlyList`1 items, String cycle, CancellationToken ct) in D:\Projects\dotnetschool\dotnet\src\Pencil2.Application\Students\StudentCommands.cs:line 412&#xD;
+         at Pencil2.Application.Students.StudentCommandService.&lt;&gt;c__DisplayClass18_0.&lt;&lt;UpdateStatusBulkAsync&gt;b__0&gt;d.MoveNext() in D:\Projects\dotnetschool\dotnet\src\Pencil2.Application\Students\StudentCommands.cs:line 376&#xD;
+      --- End of stack trace from previous location ---&#xD;
+         at Pencil2.Application.Students.StudentCommandService.UpdateStatusBulkAsync(IReadOnlyList`1 items, CancellationToken ct) in D:\Projects\dotnetschool\dotnet\src\Pencil2.Application\Students\StudentCommands.cs:line 374&#xD;
+         at Pencil2.Server.Endpoints.StudentManagementEndpoints.&lt;&gt;c__DisplayClass17_0.&lt;&lt;BulkUpdateStatusAsync&gt;b__4&gt;d.MoveNext() in D:\Projects\dotnetschool\dotnet\src\Pencil2.Server\Endpoints\StudentManagementEndpoints.cs:line 761&#xD;
+      --- End of stack trace from previous location ---&#xD;
+         at Pencil2.Infrastructure.Data.EfUnitOfWork.ExecuteInTransactionAsync[T](Pencil2DbContext context, IDbContextTransaction transaction, Func`2 work, CancellationToken ct) in D:\Projects\dotnetschool\dotnet\src\Pencil2.Infrastructure\Data\EfUnitOfWork.cs:line 136&#xD;
+         at Pencil2.Infrastructure.Data.EfUnitOfWork.ExecuteInTransactionAsync[T](Pencil2DbContext context, IDbContextTransaction transaction, Func`2 work, CancellationToken ct) in D:\Projects\dotnetschool\dotnet\src\Pencil2.Infrastructure\Data\EfUnitOfWork.cs:line 152&#xD;
+         at Pencil2.Infrastructure.Data.EfUnitOfWork.ExecuteInTransactionAsync[T](Pencil2DbContext context, IDbContextTransaction transaction, Func`2 work, CancellationToken ct) in D:\Projects\dotnetschool\dotnet\src\Pencil2.Infrastructure\Data\EfUnitOfWork.cs:line 165&#xD;
+         at Pencil2.Infrastructure.Data.EfUnitOfWork.RunAsync[T](Func`2 work, CancellationToken ct) in D:\Projects\dotnetschool\dotnet\src\Pencil2.Infrastructure\Data\EfUnitOfWork.cs:line 126&#xD;
+         at Pencil2.Infrastructure.Data.EfUnitOfWork.RunAsync[T](Func`2 work, CancellationToken ct) in D:\Projects\dotnetschool\dotnet\src\Pencil2.Infrastructure\Data\EfUnitOfWork.cs:line 126&#xD;
+         at Pencil2.Infrastructure.Data.EfUnitOfWork.RunAsync[T](Func`2 work, CancellationToken ct) in D:\Projects\dotnetschool\dotnet\src\Pencil2.Infrastructure\Data\EfUnitOfWork.cs:line 126&#xD;
+         at Pencil2.Server.Endpoints.StudentManagementEndpoints.BulkUpdateStatusAsync(HttpContext httpContext, StudentStatusBulkUpdateRequest request, ServerRequestContextAccessor accessor, IActorProvider actorProvider, IStudentRepository repository, IUnitOfWork unitOfWork, CancellationToken ct) in D:\Projects\dotnetschool\dotnet\src\Pencil2.Server\Endpoints\StudentManagementEndpoints.cs:line 759&#xD;
+         at Microsoft.AspNetCore.Http.RequestDelegateFactory.&lt;TaskOfTToValueTaskOfObject&gt;g__ExecuteAwaited|92_0[T](Task`1 task)&#xD;
+         at Pencil2.Server.Reliability.IdempotencyEndpointFilter.InvokeCoreAsync(EndpointFilterInvocationContext context, EndpointFilterDelegate next, IdempotencyMetadata metadata) in D:\Projects\dotnetschool\dotnet\src\Pencil2.Server\Reliability\IdempotencyEndpointFilter.cs:line 172&#xD;
+         at Pencil2.Server.Reliability.IdempotencyEndpointFilter.InvokeCoreAsync(EndpointFilterInvocationContext context, EndpointFilterDelegate next, IdempotencyMetadata metadata) in D:\Projects\dotnetschool\dotnet\src\Pencil2.Server\Reliability\IdempotencyEndpointFilter.cs:line 197&#xD;
+         at Microsoft.AspNetCore.Http.RequestDelegateFactory.&lt;ExecuteValueTaskOfObject&gt;g__ExecuteAwaited|130_0(ValueTask`1 valueTask, HttpContext httpContext, JsonTypeInfo`1 jsonTypeInfo)&#xD;
+         at Microsoft.AspNetCore.Http.RequestDelegateFactory.&lt;&gt;c__DisplayClass102_2.&lt;&lt;HandleRequestBodyAndCompileRequestDelegateForJson&gt;b__2&gt;d.MoveNext()&#xD;
+      --- End of stack trace from previous location ---&#xD;
+         at Pencil2.Server.Tests.StudentManagementEndpointsTests.StudentManagementTestHost.&lt;&gt;c.&lt;&lt;StartAsync&gt;b__31_7&gt;d.MoveNext() in D:\Projects\dotnetschool\dotnet\tests\Pencil2.Server.Tests\StudentManagementEndpointsTests.cs:line 722&#xD;
+      --- End of stack trace from previous location ---&#xD;
+         at Microsoft.AspNetCore.Diagnostics.ExceptionHandlerMiddlewareImpl.&lt;Invoke&gt;g__Awaited|10_0(ExceptionHandlerMiddlewareImpl middleware, HttpContext context, Task task)&#xD;
+warn: Pencil2.Server.Reliability.ApiExceptionHandler[1]&#xD;
+      Handled API exception mapped to HTTP 403 (FORBIDDEN) for trace 00-d8640d51aa71b5145ecd0b96f9d9ee61-c4cf0a418bbf7c9f-00&#xD;
+      Pencil2.Application.Auth.AuthorizationException&#xD;
+         at Pencil2.Application.Students.StudentCommandService.&lt;&gt;c__DisplayClass20_0.&lt;&lt;AddMovementAsync&gt;b__0&gt;d.MoveNext() in D:\Projects\dotnetschool\dotnet\src\Pencil2.Application\Students\StudentCommands.cs:line 460&#xD;
+      --- End of stack trace from previous location ---&#xD;
+         at Pencil2.Infrastructure.Data.EfUnitOfWork.ExecuteAsync(Func`2 work, CancellationToken ct) in D:\Projects\dotnetschool\dotnet\src\Pencil2.Infrastructure\Data\EfUnitOfWork.cs:line 39&#xD;
+         at Pencil2.Application.Students.StudentCommandService.AddMovementAsync(AddMovementRequest request, CancellationToken ct) in D:\Projects\dotnetschool\dotnet\src\Pencil2.Application\Students\StudentCommands.cs:line 452&#xD;
+         at Pencil2.Server.Endpoints.StudentManagementEndpoints.&lt;&gt;c__DisplayClass13_0.&lt;&lt;RecordMovementAsync&gt;b__0&gt;d.MoveNext() in D:\Projects\dotnetschool\dotnet\src\Pencil2.Server\Endpoints\StudentManagementEndpoints.cs:line 505&#xD;
+      --- End of stack trace from previous location ---&#xD;
+         at Pencil2.Infrastructure.Data.EfUnitOfWork.ExecuteInTransactionAsync[T](Pencil2DbContext context, IDbContextTransaction transaction, Func`2 work, CancellationToken ct) in D:\Projects\dotnetschool\dotnet\src\Pencil2.Infrastructure\Data\EfUnitOfWork.cs:line 136&#xD;
+         at Pencil2.Infrastructure.Data.EfUnitOfWork.ExecuteInTransactionAsync[T](Pencil2DbContext context, IDbContextTransaction transaction, Func`2 work, CancellationToken ct) in D:\Projects\dotnetschool\dotnet\src\Pencil2.Infrastructure\Data\EfUnitOfWork.cs:line 152&#xD;
+         at Pencil2.Infrastructure.Data.EfUnitOfWork.ExecuteInTransactionAsync[T](Pencil2DbContext context, IDbContextTransaction transaction, Func`2 work, CancellationToken ct) in D:\Projects\dotnetschool\dotnet\src\Pencil2.Infrastructure\Data\EfUnitOfWork.cs:line 165&#xD;
+         at Pencil2.Infrastructure.Data.EfUnitOfWork.RunAsync[T](Func`2 work, CancellationToken ct) in D:\Projects\dotnetschool\dotnet\src\Pencil2.Infrastructure\Data\EfUnitOfWork.cs:line 126&#xD;
+         at Pencil2.Infrastructure.Data.EfUnitOfWork.RunAsync[T](Func`2 work, CancellationToken ct) in D:\Projects\dotnetschool\dotnet\src\Pencil2.Infrastructure\Data\EfUnitOfWork.cs:line 126&#xD;
+         at Pencil2.Infrastructure.Data.EfUnitOfWork.RunAsync[T](Func`2 work, CancellationToken ct) in D:\Projects\dotnetschool\dotnet\src\Pencil2.Infrastructure\Data\EfUnitOfWork.cs:line 126&#xD;
+         at Pencil2.Server.Endpoints.StudentManagementEndpoints.RecordMovementAsync(HttpContext httpContext, StudentMovementRecordRequest request, ServerRequestContextAccessor accessor, IActorProvider actorProvider, IUnitOfWork unitOfWork, CancellationToken ct) in D:\Projects\dotnetschool\dotnet\src\Pencil2.Server\Endpoints\StudentManagementEndpoints.cs:line 503&#xD;
+         at Microsoft.AspNetCore.Http.RequestDelegateFactory.&lt;TaskOfTToValueTaskOfObject&gt;g__ExecuteAwaited|92_0[T](Task`1 task)&#xD;
+         at Pencil2.Server.Reliability.IdempotencyEndpointFilter.InvokeCoreAsync(EndpointFilterInvocationContext context, EndpointFilterDelegate next, IdempotencyMetadata metadata) in D:\Projects\dotnetschool\dotnet\src\Pencil2.Server\Reliability\IdempotencyEndpointFilter.cs:line 172&#xD;
+         at Pencil2.Server.Reliability.IdempotencyEndpointFilter.InvokeCoreAsync(EndpointFilterInvocationContext context, EndpointFilterDelegate next, IdempotencyMetadata metadata) in D:\Projects\dotnetschool\dotnet\src\Pencil2.Server\Reliability\IdempotencyEndpointFilter.cs:line 197&#xD;
+         at Microsoft.AspNetCore.Http.RequestDelegateFactory.&lt;ExecuteValueTaskOfObject&gt;g__ExecuteAwaited|130_0(ValueTask`1 valueTask, HttpContext httpContext, JsonTypeInfo`1 jsonTypeInfo)&#xD;
+         at Microsoft.AspNetCore.Http.RequestDelegateFactory.&lt;&gt;c__DisplayClass102_2.&lt;&lt;HandleRequestBodyAndCompileRequestDelegateForJson&gt;b__2&gt;d.MoveNext()&#xD;
+      --- End of stack trace from previous location ---&#xD;
+         at Pencil2.Server.Tests.StudentManagementEndpointsTests.StudentManagementTestHost.&lt;&gt;c.&lt;&lt;StartAsync&gt;b__31_7&gt;d.MoveNext() in D:\Projects\dotnetschool\dotnet\tests\Pencil2.Server.Tests\StudentManagementEndpointsTests.cs:line 722&#xD;
+      --- End of stack trace from previous location ---&#xD;
+         at Microsoft.AspNetCore.Diagnostics.ExceptionHandlerMiddlewareImpl.&lt;Invoke&gt;g__Awaited|10_0(ExceptionHandlerMiddlewareImpl middleware, HttpContext context, Task task)&#xD;
+warn: Pencil2.Server.Reliability.ApiExceptionHandler[1]&#xD;
+      Handled API exception mapped to HTTP 409 (YEAR_CLOSED) for trace 00-a9f922a10fa23991082842ba7feb8f8a-793e025519ea5b62-00&#xD;
+      Pencil2.Domain.Common.BusinessRuleException: ������ �駩��� ���� �� ��� �����.&#xD;
+         at Pencil2.Application.Auth.AcademicWriteGuard.Require(AcademicWriteIntent intent) in D:\Projects\dotnetschool\dotnet\src\Pencil2.Application\Auth\AcademicWriteGuard.cs:line 270&#xD;
+         at Pencil2.Application.Students.StudentCommandService.AddMovementAsync(AddMovementRequest request, CancellationToken ct) in D:\Projects\dotnetschool\dotnet\src\Pencil2.Application\Students\StudentCommands.cs:line 438&#xD;
+         at Pencil2.Server.Endpoints.StudentManagementEndpoints.&lt;&gt;c__DisplayClass13_0.&lt;&lt;RecordMovementAsync&gt;b__0&gt;d.MoveNext() in D:\Projects\dotnetschool\dotnet\src\Pencil2.Server\Endpoints\StudentManagementEndpoints.cs:line 505&#xD;
+      --- End of stack trace from previous location ---&#xD;
+         at Pencil2.Infrastructure.Data.EfUnitOfWork.ExecuteInTransactionAsync[T](Pencil2DbContext context, IDbContextTransaction transaction, Func`2 work, CancellationToken ct) in D:\Projects\dotnetschool\dotnet\src\Pencil2.Infrastructure\Data\EfUnitOfWork.cs:line 136&#xD;
+         at Pencil2.Infrastructure.Data.EfUnitOfWork.ExecuteInTransactionAsync[T](Pencil2DbContext context, IDbContextTransaction transaction, Func`2 work, CancellationToken ct) in D:\Projects\dotnetschool\dotnet\src\Pencil2.Infrastructure\Data\EfUnitOfWork.cs:line 152&#xD;
+         at Pencil2.Infrastructure.Data.EfUnitOfWork.ExecuteInTransactionAsync[T](Pencil2DbContext context, IDbContextTransaction transaction, Func`2 work, CancellationToken ct) in D:\Projects\dotnetschool\dotnet\src\Pencil2.Infrastructure\Data\EfUnitOfWork.cs:line 165&#xD;
+         at Pencil2.Infrastructure.Data.EfUnitOfWork.RunAsync[T](Func`2 work, CancellationToken ct) in D:\Projects\dotnetschool\dotnet\src\Pencil2.Infrastructure\Data\EfUnitOfWork.cs:line 126&#xD;
+         at Pencil2.Infrastructure.Data.EfUnitOfWork.RunAsync[T](Func`2 work, CancellationToken ct) in D:\Projects\dotnetschool\dotnet\src\Pencil2.Infrastructure\Data\EfUnitOfWork.cs:line 126&#xD;
+         at Pencil2.Infrastructure.Data.EfUnitOfWork.RunAsync[T](Func`2 work, CancellationToken ct) in D:\Projects\dotnetschool\dotnet\src\Pencil2.Infrastructure\Data\EfUnitOfWork.cs:line 126&#xD;
+         at Pencil2.Server.Endpoints.StudentManagementEndpoints.RecordMovementAsync(HttpContext httpContext, StudentMovementRecordRequest request, ServerRequestContextAccessor accessor, IActorProvider actorProvider, IUnitOfWork unitOfWork, CancellationToken ct) in D:\Projects\dotnetschool\dotnet\src\Pencil2.Server\Endpoints\StudentManagementEndpoints.cs:line 503&#xD;
+         at Microsoft.AspNetCore.Http.RequestDelegateFactory.&lt;TaskOfTToValueTaskOfObject&gt;g__ExecuteAwaited|92_0[T](Task`1 task)&#xD;
+         at Pencil2.Server.Reliability.IdempotencyEndpointFilter.InvokeCoreAsync(EndpointFilterInvocationContext context, EndpointFilterDelegate next, IdempotencyMetadata metadata) in D:\Projects\dotnetschool\dotnet\src\Pencil2.Server\Reliability\IdempotencyEndpointFilter.cs:line 172&#xD;
+         at Pencil2.Server.Reliability.IdempotencyEndpointFilter.InvokeCoreAsync(EndpointFilterInvocationContext context, EndpointFilterDelegate next, IdempotencyMetadata metadata) in D:\Projects\dotnetschool\dotnet\src\Pencil2.Server\Reliability\IdempotencyEndpointFilter.cs:line 197&#xD;
+         at Microsoft.AspNetCore.Http.RequestDelegateFactory.&lt;ExecuteValueTaskOfObject&gt;g__ExecuteAwaited|130_0(ValueTask`1 valueTask, HttpContext httpContext, JsonTypeInfo`1 jsonTypeInfo)&#xD;
+         at Microsoft.AspNetCore.Http.RequestDelegateFactory.&lt;&gt;c__DisplayClass102_2.&lt;&lt;HandleRequestBodyAndCompileRequestDelegateForJson&gt;b__2&gt;d.MoveNext()&#xD;
+      --- End of stack trace from previous location ---&#xD;
+         at Pencil2.Server.Tests.StudentManagementEndpointsTests.StudentManagementTestHost.&lt;&gt;c.&lt;&lt;StartAsync&gt;b__31_7&gt;d.MoveNext() in D:\Projects\dotnetschool\dotnet\tests\Pencil2.Server.Tests\StudentManagementEndpointsTests.cs:line 722&#xD;
+      --- End of stack trace from previous location ---&#xD;
+         at Microsoft.AspNetCore.Diagnostics.ExceptionHandlerMiddlewareImpl.&lt;Invoke&gt;g__Awaited|10_0(ExceptionHandlerMiddlewareImpl middleware, HttpContext context, Task task)&#xD;
+warn: Pencil2.Server.Reliability.ApiExceptionHandler[1]&#xD;
+      Handled API exception mapped to HTTP 422 (CORRECTION_TOKEN_MISMATCH) for trace 00-e6e3704c73efcca4229289a2abd14ba7-d6a9207582a6cdb2-00&#xD;
+      Pencil2.Domain.Common.BusinessRuleException: The correction confirmation token does not match the active session, operation, or reason.&#xD;
+         at Pencil2.Server.Security.ServerCorrectionTokenService.ExecuteWithConfirmedCorrectionAsync[T](ConfirmedCorrectionEnvelope envelope, CorrectionOperation expectedOperation, Func`2 action, CancellationToken ct) in D:\Projects\dotnetschool\dotnet\src\Pencil2.Server\Security\ConfirmedCorrectionBridge.cs:line 127&#xD;
+         at Pencil2.Server.Endpoints.StudentManagementEndpoints.CorrectMovementAsync(HttpContext httpContext, StudentMovementCorrectHttpRequest request, ServerRequestContextAccessor accessor, IActorProvider actorProvider, IServerCorrectionTokenService correctionTokenService, IUnitOfWork unitOfWork, CancellationToken ct) in D:\Projects\dotnetschool\dotnet\src\Pencil2.Server\Endpoints\StudentManagementEndpoints.cs:line 640&#xD;
+         at Microsoft.AspNetCore.Http.RequestDelegateFactory.&lt;TaskOfTToValueTaskOfObject&gt;g__ExecuteAwaited|92_0[T](Task`1 task)&#xD;
+         at Pencil2.Server.Reliability.IdempotencyEndpointFilter.InvokeCoreAsync(EndpointFilterInvocationContext context, EndpointFilterDelegate next, IdempotencyMetadata metadata) in D:\Projects\dotnetschool\dotnet\src\Pencil2.Server\Reliability\IdempotencyEndpointFilter.cs:line 172&#xD;
+         at Pencil2.Server.Reliability.IdempotencyEndpointFilter.InvokeCoreAsync(EndpointFilterInvocationContext context, EndpointFilterDelegate next, IdempotencyMetadata metadata) in D:\Projects\dotnetschool\dotnet\src\Pencil2.Server\Reliability\IdempotencyEndpointFilter.cs:line 197&#xD;
+         at Microsoft.AspNetCore.Http.RequestDelegateFactory.&lt;ExecuteValueTaskOfObject&gt;g__ExecuteAwaited|130_0(ValueTask`1 valueTask, HttpContext httpContext, JsonTypeInfo`1 jsonTypeInfo)&#xD;
+         at Microsoft.AspNetCore.Http.RequestDelegateFactory.&lt;&gt;c__DisplayClass102_2.&lt;&lt;HandleRequestBodyAndCompileRequestDelegateForJson&gt;b__2&gt;d.MoveNext()&#xD;
+      --- End of stack trace from previous location ---&#xD;
+         at Pencil2.Server.Tests.StudentManagementEndpointsTests.StudentManagementTestHost.&lt;&gt;c.&lt;&lt;StartAsync&gt;b__31_7&gt;d.MoveNext() in D:\Projects\dotnetschool\dotnet\tests\Pencil2.Server.Tests\StudentManagementEndpointsTests.cs:line 722&#xD;
+      --- End of stack trace from previous location ---&#xD;
+         at Microsoft.AspNetCore.Diagnostics.ExceptionHandlerMiddlewareImpl.&lt;Invoke&gt;g__Awaited|10_0(ExceptionHandlerMiddlewareImpl middleware, HttpContext context, Task task)&#xD;
+fail: Microsoft.EntityFrameworkCore.Database.Command[20102]&#xD;
+      Failed executing DbCommand (0ms) [Parameters=[@p0='?' (Size = 42), @p1='?' (Size = 22), @p2='?' (DbType = Int64), @p3='?', @p4='?' (DbType = Boolean), @p5='?' (Size = 33), @p6='?' (Size = 64), @p7='?', @p8='?' (DbType = Int32)], CommandType='Text', CommandTimeout='30']&#xD;
+      INSERT INTO "server_idempotency_outcomes" ("operation_id", "route_key", "user_id", "content_type", "is_in_flight", "recorded_at_utc", "request_hash", "response_body_json", "status_code")&#xD;
+      VALUES (@p0, @p1, @p2, @p3, @p4, @p5, @p6, @p7, @p8);&#xD;
+fail: Microsoft.EntityFrameworkCore.Update[10000]&#xD;
+      An exception occurred in the database while saving changes for context type 'Pencil2.Server.Persistence.ServerOperationalDbContext'.&#xD;
+      Microsoft.EntityFrameworkCore.DbUpdateException: An error occurred while saving the entity changes. See the inner exception for details.&#xD;
+       ---&gt; Microsoft.Data.Sqlite.SqliteException (0x80004005): SQLite Error 19: 'UNIQUE constraint failed: server_idempotency_outcomes.user_id, server_idempotency_outcomes.route_key, server_idempotency_outcomes.operation_id'.&#xD;
+         at Microsoft.Data.Sqlite.SqliteException.ThrowExceptionForRC(Int32 rc, sqlite3 db)&#xD;
+         at Microsoft.Data.Sqlite.SqliteDataReader.NextResult()&#xD;
+         at Microsoft.Data.Sqlite.SqliteCommand.ExecuteReader(CommandBehavior behavior)&#xD;
+         at Microsoft.Data.Sqlite.SqliteCommand.ExecuteReaderAsync(CommandBehavior behavior, CancellationToken cancellationToken)&#xD;
+         at Microsoft.Data.Sqlite.SqliteCommand.ExecuteDbDataReaderAsync(CommandBehavior behavior, CancellationToken cancellationToken)&#xD;
+         at Microsoft.EntityFrameworkCore.Storage.RelationalCommand.ExecuteReaderAsync(RelationalCommandParameterObject parameterObject, CancellationToken cancellationToken)&#xD;
+         at Microsoft.EntityFrameworkCore.Storage.RelationalCommand.ExecuteReaderAsync(RelationalCommandParameterObject parameterObject, CancellationToken cancellationToken)&#xD;
+         at Microsoft.EntityFrameworkCore.Update.ReaderModificationCommandBatch.ExecuteAsync(IRelationalConnection connection, CancellationToken cancellationToken)&#xD;
+         --- End of inner exception stack trace ---&#xD;
+         at Microsoft.EntityFrameworkCore.Update.ReaderModificationCommandBatch.ExecuteAsync(IRelationalConnection connection, CancellationToken cancellationToken)&#xD;
+         at Microsoft.EntityFrameworkCore.Update.Internal.BatchExecutor.ExecuteAsync(IEnumerable`1 commandBatches, IRelationalConnection connection, CancellationToken cancellationToken)&#xD;
+         at Microsoft.EntityFrameworkCore.Update.Internal.BatchExecutor.ExecuteAsync(IEnumerable`1 commandBatches, IRelationalConnection connection, CancellationToken cancellationToken)&#xD;
+         at Microsoft.EntityFrameworkCore.Update.Internal.BatchExecutor.ExecuteAsync(IEnumerable`1 commandBatches, IRelationalConnection connection, CancellationToken cancellationToken)&#xD;
+         at Microsoft.EntityFrameworkCore.Storage.RelationalDatabase.SaveChangesAsync(IList`1 entries, CancellationToken cancellationToken)&#xD;
+         at Microsoft.EntityFrameworkCore.ChangeTracking.Internal.StateManager.SaveChangesAsync(IList`1 entriesToSave, CancellationToken cancellationToken)&#xD;
+         at Microsoft.EntityFrameworkCore.ChangeTracking.Internal.StateManager.SaveChangesAsync(StateManager stateManager, Boolean acceptAllChangesOnSuccess, CancellationToken cancellationToken)&#xD;
+         at Microsoft.EntityFrameworkCore.DbContext.SaveChangesAsync(Boolean acceptAllChangesOnSuccess, CancellationToken cancellationToken)&#xD;
+      Microsoft.EntityFrameworkCore.DbUpdateException: An error occurred while saving the entity changes. See the inner exception for details.&#xD;
+       ---&gt; Microsoft.Data.Sqlite.SqliteException (0x80004005): SQLite Error 19: 'UNIQUE constraint failed: server_idempotency_outcomes.user_id, server_idempotency_outcomes.route_key, server_idempotency_outcomes.operation_id'.&#xD;
+         at Microsoft.Data.Sqlite.SqliteException.ThrowExceptionForRC(Int32 rc, sqlite3 db)&#xD;
+         at Microsoft.Data.Sqlite.SqliteDataReader.NextResult()&#xD;
+         at Microsoft.Data.Sqlite.SqliteCommand.ExecuteReader(CommandBehavior behavior)&#xD;
+         at Microsoft.Data.Sqlite.SqliteCommand.ExecuteReaderAsync(CommandBehavior behavior, CancellationToken cancellationToken)&#xD;
+         at Microsoft.Data.Sqlite.SqliteCommand.ExecuteDbDataReaderAsync(CommandBehavior behavior, CancellationToken cancellationToken)&#xD;
+         at Microsoft.EntityFrameworkCore.Storage.RelationalCommand.ExecuteReaderAsync(RelationalCommandParameterObject parameterObject, CancellationToken cancellationToken)&#xD;
+         at Microsoft.EntityFrameworkCore.Storage.RelationalCommand.ExecuteReaderAsync(RelationalCommandParameterObject parameterObject, CancellationToken cancellationToken)&#xD;
+         at Microsoft.EntityFrameworkCore.Update.ReaderModificationCommandBatch.ExecuteAsync(IRelationalConnection connection, CancellationToken cancellationToken)&#xD;
+         --- End of inner exception stack trace ---&#xD;
+         at Microsoft.EntityFrameworkCore.Update.ReaderModificationCommandBatch.ExecuteAsync(IRelationalConnection connection, CancellationToken cancellationToken)&#xD;
+         at Microsoft.EntityFrameworkCore.Update.Internal.BatchExecutor.ExecuteAsync(IEnumerable`1 commandBatches, IRelationalConnection connection, CancellationToken cancellationToken)&#xD;
+         at Microsoft.EntityFrameworkCore.Update.Internal.BatchExecutor.ExecuteAsync(IEnumerable`1 commandBatches, IRelationalConnection connection, CancellationToken cancellationToken)&#xD;
+         at Microsoft.EntityFrameworkCore.Update.Internal.BatchExecutor.ExecuteAsync(IEnumerable`1 commandBatches, IRelationalConnection connection, CancellationToken cancellationToken)&#xD;
+         at Microsoft.EntityFrameworkCore.Storage.RelationalDatabase.SaveChangesAsync(IList`1 entries, CancellationToken cancellationToken)&#xD;
+         at Microsoft.EntityFrameworkCore.ChangeTracking.Internal.StateManager.SaveChangesAsync(IList`1 entriesToSave, CancellationToken cancellationToken)&#xD;
+         at Microsoft.EntityFrameworkCore.ChangeTracking.Internal.StateManager.SaveChangesAsync(StateManager stateManager, Boolean acceptAllChangesOnSuccess, CancellationToken cancellationToken)&#xD;
+         at Microsoft.EntityFrameworkCore.DbContext.SaveChangesAsync(Boolean acceptAllChangesOnSuccess, CancellationToken cancellationToken)&#xD;
+fail: Microsoft.EntityFrameworkCore.Database.Command[20102]&#xD;
+      Failed executing DbCommand (0ms) [Parameters=[@p0='?' (Size = 42), @p1='?' (Size = 22), @p2='?' (DbType = Int64), @p3='?', @p4='?' (DbType = Boolean), @p5='?' (Size = 33), @p6='?' (Size = 64), @p7='?', @p8='?' (DbType = Int32)], CommandType='Text', CommandTimeout='30']&#xD;
+      INSERT INTO "server_idempotency_outcomes" ("operation_id", "route_key", "user_id", "content_type", "is_in_flight", "recorded_at_utc", "request_hash", "response_body_json", "status_code")&#xD;
+      VALUES (@p0, @p1, @p2, @p3, @p4, @p5, @p6, @p7, @p8);&#xD;
+fail: Microsoft.EntityFrameworkCore.Update[10000]&#xD;
+      An exception occurred in the database while saving changes for context type 'Pencil2.Server.Persistence.ServerOperationalDbContext'.&#xD;
+      Microsoft.EntityFrameworkCore.DbUpdateException: An error occurred while saving the entity changes. See the inner exception for details.&#xD;
+       ---&gt; Microsoft.Data.Sqlite.SqliteException (0x80004005): SQLite Error 19: 'UNIQUE constraint failed: server_idempotency_outcomes.user_id, server_idempotency_outcomes.route_key, server_idempotency_outcomes.operation_id'.&#xD;
+         at Microsoft.Data.Sqlite.SqliteException.ThrowExceptionForRC(Int32 rc, sqlite3 db)&#xD;
+         at Microsoft.Data.Sqlite.SqliteDataReader.NextResult()&#xD;
+         at Microsoft.Data.Sqlite.SqliteCommand.ExecuteReader(CommandBehavior behavior)&#xD;
+         at Microsoft.Data.Sqlite.SqliteCommand.ExecuteReaderAsync(CommandBehavior behavior, CancellationToken cancellationToken)&#xD;
+         at Microsoft.Data.Sqlite.SqliteCommand.ExecuteDbDataReaderAsync(CommandBehavior behavior, CancellationToken cancellationToken)&#xD;
+         at Microsoft.EntityFrameworkCore.Storage.RelationalCommand.ExecuteReaderAsync(RelationalCommandParameterObject parameterObject, CancellationToken cancellationToken)&#xD;
+         at Microsoft.EntityFrameworkCore.Storage.RelationalCommand.ExecuteReaderAsync(RelationalCommandParameterObject parameterObject, CancellationToken cancellationToken)&#xD;
+         at Microsoft.EntityFrameworkCore.Update.ReaderModificationCommandBatch.ExecuteAsync(IRelationalConnection connection, CancellationToken cancellationToken)&#xD;
+         --- End of inner exception stack trace ---&#xD;
+         at Microsoft.EntityFrameworkCore.Update.ReaderModificationCommandBatch.ExecuteAsync(IRelationalConnection connection, CancellationToken cancellationToken)&#xD;
+         at Microsoft.EntityFrameworkCore.Update.Internal.BatchExecutor.ExecuteAsync(IEnumerable`1 commandBatches, IRelationalConnection connection, CancellationToken cancellationToken)&#xD;
+         at Microsoft.EntityFrameworkCore.Update.Internal.BatchExecutor.ExecuteAsync(IEnumerable`1 commandBatches, IRelationalConnection connection, CancellationToken cancellationToken)&#xD;
+         at Microsoft.EntityFrameworkCore.Update.Internal.BatchExecutor.ExecuteAsync(IEnumerable`1 commandBatches, IRelationalConnection connection, CancellationToken cancellationToken)&#xD;
+         at Microsoft.EntityFrameworkCore.Storage.RelationalDatabase.SaveChangesAsync(IList`1 entries, CancellationToken cancellationToken)&#xD;
+         at Microsoft.EntityFrameworkCore.ChangeTracking.Internal.StateManager.SaveChangesAsync(IList`1 entriesToSave, CancellationToken cancellationToken)&#xD;
+         at Microsoft.EntityFrameworkCore.ChangeTracking.Internal.StateManager.SaveChangesAsync(StateManager stateManager, Boolean acceptAllChangesOnSuccess, CancellationToken cancellationToken)&#xD;
+         at Microsoft.EntityFrameworkCore.DbContext.SaveChangesAsync(Boolean acceptAllChangesOnSuccess, CancellationToken cancellationToken)&#xD;
+      Microsoft.EntityFrameworkCore.DbUpdateException: An error occurred while saving the entity changes. See the inner exception for details.&#xD;
+       ---&gt; Microsoft.Data.Sqlite.SqliteException (0x80004005): SQLite Error 19: 'UNIQUE constraint failed: server_idempotency_outcomes.user_id, server_idempotency_outcomes.route_key, server_idempotency_outcomes.operation_id'.&#xD;
+         at Microsoft.Data.Sqlite.SqliteException.ThrowExceptionForRC(Int32 rc, sqlite3 db)&#xD;
+         at Microsoft.Data.Sqlite.SqliteDataReader.NextResult()&#xD;
+         at Microsoft.Data.Sqlite.SqliteCommand.ExecuteReader(CommandBehavior behavior)&#xD;
+         at Microsoft.Data.Sqlite.SqliteCommand.ExecuteReaderAsync(CommandBehavior behavior, CancellationToken cancellationToken)&#xD;
+         at Microsoft.Data.Sqlite.SqliteCommand.ExecuteDbDataReaderAsync(CommandBehavior behavior, CancellationToken cancellationToken)&#xD;
+         at Microsoft.EntityFrameworkCore.Storage.RelationalCommand.ExecuteReaderAsync(RelationalCommandParameterObject parameterObject, CancellationToken cancellationToken)&#xD;
+         at Microsoft.EntityFrameworkCore.Storage.RelationalCommand.ExecuteReaderAsync(RelationalCommandParameterObject parameterObject, CancellationToken cancellationToken)&#xD;
+         at Microsoft.EntityFrameworkCore.Update.ReaderModificationCommandBatch.ExecuteAsync(IRelationalConnection connection, CancellationToken cancellationToken)&#xD;
+         --- End of inner exception stack trace ---&#xD;
+         at Microsoft.EntityFrameworkCore.Update.ReaderModificationCommandBatch.ExecuteAsync(IRelationalConnection connection, CancellationToken cancellationToken)&#xD;
+         at Microsoft.EntityFrameworkCore.Update.Internal.BatchExecutor.ExecuteAsync(IEnumerable`1 commandBatches, IRelationalConnection connection, CancellationToken cancellationToken)&#xD;
+         at Microsoft.EntityFrameworkCore.Update.Internal.BatchExecutor.ExecuteAsync(IEnumerable`1 commandBatches, IRelationalConnection connection, CancellationToken cancellationToken)&#xD;
+         at Microsoft.EntityFrameworkCore.Update.Internal.BatchExecutor.ExecuteAsync(IEnumerable`1 commandBatches, IRelationalConnection connection, CancellationToken cancellationToken)&#xD;
+         at Microsoft.EntityFrameworkCore.Storage.RelationalDatabase.SaveChangesAsync(IList`1 entries, CancellationToken cancellationToken)&#xD;
+         at Microsoft.EntityFrameworkCore.ChangeTracking.Internal.StateManager.SaveChangesAsync(IList`1 entriesToSave, CancellationToken cancellationToken)&#xD;
+         at Microsoft.EntityFrameworkCore.ChangeTracking.Internal.StateManager.SaveChangesAsync(StateManager stateManager, Boolean acceptAllChangesOnSuccess, CancellationToken cancellationToken)&#xD;
+         at Microsoft.EntityFrameworkCore.DbContext.SaveChangesAsync(Boolean acceptAllChangesOnSuccess, CancellationToken cancellationToken)&#xD;
+warn: Pencil2.Server.Reliability.ApiExceptionHandler[1]&#xD;
+      Handled API exception mapped to HTTP 422 (CONCURRENT_CHANGE) for trace 00-52810bc873ff027f668849a8a4327deb-e63e44078311f3ca-00&#xD;
+      Pencil2.Domain.Common.BusinessRuleException: �� ���� ��럢 ����� �� �髡 ����&#xD;
+       ---&gt; Microsoft.EntityFrameworkCore.DbUpdateConcurrencyException: The database operation was expected to affect 1 row(s), but actually affected 0 row(s); data may have been modified or deleted since entities were loaded. See https://go.microsoft.com/fwlink/?LinkId=527962 for information on understanding and handling optimistic concurrency exceptions.&#xD;
+         at Microsoft.EntityFrameworkCore.Update.AffectedCountModificationCommandBatch.ThrowAggregateUpdateConcurrencyExceptionAsync(RelationalDataReader reader, Int32 commandIndex, Int32 expectedRowsAffected, Int32 rowsAffected, CancellationToken cancellationToken)&#xD;
+         at Microsoft.EntityFrameworkCore.Update.AffectedCountModificationCommandBatch.ConsumeResultSetWithRowsAffectedOnlyAsync(Int32 commandIndex, RelationalDataReader reader, CancellationToken cancellationToken)&#xD;
+         at Microsoft.EntityFrameworkCore.Update.AffectedCountModificationCommandBatch.ConsumeAsync(RelationalDataReader reader, CancellationToken cancellationToken)&#xD;
+         at Microsoft.EntityFrameworkCore.Update.ReaderModificationCommandBatch.ExecuteAsync(IRelationalConnection connection, CancellationToken cancellationToken)&#xD;
+         at Microsoft.EntityFrameworkCore.Update.ReaderModificationCommandBatch.ExecuteAsync(IRelationalConnection connection, CancellationToken cancellationToken)&#xD;
+         at Microsoft.EntityFrameworkCore.Update.Internal.BatchExecutor.ExecuteAsync(IEnumerable`1 commandBatches, IRelationalConnection connection, CancellationToken cancellationToken)&#xD;
+         at Microsoft.EntityFrameworkCore.Update.Internal.BatchExecutor.ExecuteAsync(IEnumerable`1 commandBatches, IRelationalConnection connection, CancellationToken cancellationToken)&#xD;
+         at Microsoft.EntityFrameworkCore.Update.Internal.BatchExecutor.ExecuteAsync(IEnumerable`1 commandBatches, IRelationalConnection connection, CancellationToken cancellationToken)&#xD;
+         at Microsoft.EntityFrameworkCore.Storage.RelationalDatabase.SaveChangesAsync(IList`1 entries, CancellationToken cancellationToken)&#xD;
+         at Microsoft.EntityFrameworkCore.ChangeTracking.Internal.StateManager.SaveChangesAsync(IList`1 entriesToSave, CancellationToken cancellationToken)&#xD;
+         at Microsoft.EntityFrameworkCore.ChangeTracking.Internal.StateManager.SaveChangesAsync(StateManager stateManager, Boolean acceptAllChangesOnSuccess, CancellationToken cancellationToken)&#xD;
+         at Microsoft.EntityFrameworkCore.DbContext.SaveChangesAsync(Boolean acceptAllChangesOnSuccess, CancellationToken cancellationToken)&#xD;
+         at Pencil2.Infrastructure.Data.Pencil2DbContext.CompleteSaveChangesAsync(Boolean acceptAllChangesOnSuccess, CancellationToken cancellationToken) in D:\Projects\dotnetschool\dotnet\src\Pencil2.Infrastructure\Data\Pencil2DbContext.cs:line 338&#xD;
+         at Pencil2.Infrastructure.Data.Pencil2DbContext.SaveChangesAsync(Boolean acceptAllChangesOnSuccess, CancellationToken cancellationToken) in D:\Projects\dotnetschool\dotnet\src\Pencil2.Infrastructure\Data\Pencil2DbContext.cs:line 326&#xD;
+         at Pencil2.Infrastructure.Audit.AuditSaveChangesInterceptor.SaveWithAuditAsync(DbContext context, List`1 plans, DateTime stampedAtUtc, CancellationToken cancellationToken) in D:\Projects\dotnetschool\dotnet\src\Pencil2.Infrastructure\Audit\AuditSaveChangesInterceptor.cs:line 227&#xD;
+         at Pencil2.Infrastructure.Audit.AuditSaveChangesInterceptor.SaveWithAuditAsync(DbContext context, List`1 plans, DateTime stampedAtUtc, CancellationToken cancellationToken) in D:\Projects\dotnetschool\dotnet\src\Pencil2.Infrastructure\Audit\AuditSaveChangesInterceptor.cs:line 246&#xD;
+         at Pencil2.Infrastructure.Audit.AuditSaveChangesInterceptor.SaveWithAuditAsync(DbContext context, List`1 plans, DateTime stampedAtUtc, CancellationToken cancellationToken) in D:\Projects\dotnetschool\dotnet\src\Pencil2.Infrastructure\Audit\AuditSaveChangesInterceptor.cs:line 254&#xD;
+         at Pencil2.Infrastructure.Audit.AuditSaveChangesInterceptor.SavingChangesAsync(DbContextEventData eventData, InterceptionResult`1 result, CancellationToken cancellationToken) in D:\Projects\dotnetschool\dotnet\src\Pencil2.Infrastructure\Audit\AuditSaveChangesInterceptor.cs:line 164&#xD;
+         at Microsoft.EntityFrameworkCore.DbContext.SaveChangesAsync(Boolean acceptAllChangesOnSuccess, CancellationToken cancellationToken)&#xD;
+         at Pencil2.Infrastructure.Data.Pencil2DbContext.CompleteSaveChangesAsync(Boolean acceptAllChangesOnSuccess, CancellationToken cancellationToken) in D:\Projects\dotnetschool\dotnet\src\Pencil2.Infrastructure\Data\Pencil2DbContext.cs:line 338&#xD;
+         at Pencil2.Infrastructure.Data.Pencil2DbContext.SaveChangesAsync(Boolean acceptAllChangesOnSuccess, CancellationToken cancellationToken) in D:\Projects\dotnetschool\dotnet\src\Pencil2.Infrastructure\Data\Pencil2DbContext.cs:line 326&#xD;
+         at Pencil2.Infrastructure.Repositories.EfStudentRepository.UpdateFieldsAsync(Int64 id, String cycleCode, IReadOnlyDictionary`2 fields, Nullable`1 expectedUpdatedAt, CancellationToken ct) in D:\Projects\dotnetschool\dotnet\src\Pencil2.Infrastructure\Repositories\EfStudentRepository.cs:line 710&#xD;
+         --- End of inner exception stack trace ---&#xD;
+         at Pencil2.Infrastructure.Repositories.EfStudentRepository.UpdateFieldsAsync(Int64 id, String cycleCode, IReadOnlyDictionary`2 fields, Nullable`1 expectedUpdatedAt, CancellationToken ct) in D:\Projects\dotnetschool\dotnet\src\Pencil2.Infrastructure\Repositories\EfStudentRepository.cs:line 715&#xD;
+         at Pencil2.Infrastructure.Repositories.EfStudentRepository.UpdateFieldsAsync(Int64 id, String cycleCode, IReadOnlyDictionary`2 fields, Nullable`1 expectedUpdatedAt, CancellationToken ct) in D:\Projects\dotnetschool\dotnet\src\Pencil2.Infrastructure\Repositories\EfStudentRepository.cs:line 715&#xD;
+         at Pencil2.Application.Students.StudentCommandService.UpdateCoreAsync(Int64 id, IReadOnlyDictionary`2 fields, Nullable`1 expectedUpdatedAt, String operation, CancellationToken ct) in D:\Projects\dotnetschool\dotnet\src\Pencil2.Application\Students\StudentCommands.cs:line 261&#xD;
+         at Pencil2.Server.Endpoints.StudentManagementEndpoints.&lt;&gt;c__DisplayClass9_0.&lt;&lt;SaveStudentAsync&gt;b__2&gt;d.MoveNext() in D:\Projects\dotnetschool\dotnet\src\Pencil2.Server\Endpoints\StudentManagementEndpoints.cs:line 367&#xD;
+      --- End of stack trace from previous location ---&#xD;
+         at Pencil2.Infrastructure.Data.EfUnitOfWork.ExecuteInTransactionAsync[T](Pencil2DbContext context, IDbContextTransaction transaction, Func`2 work, CancellationToken ct) in D:\Projects\dotnetschool\dotnet\src\Pencil2.Infrastructure\Data\EfUnitOfWork.cs:line 136&#xD;
+         at Pencil2.Infrastructure.Data.EfUnitOfWork.ExecuteInTransactionAsync[T](Pencil2DbContext context, IDbContextTransaction transaction, Func`2 work, CancellationToken ct) in D:\Projects\dotnetschool\dotnet\src\Pencil2.Infrastructure\Data\EfUnitOfWork.cs:line 152&#xD;
+         at Pencil2.Infrastructure.Data.EfUnitOfWork.ExecuteInTransactionAsync[T](Pencil2DbContext context, IDbContextTransaction transaction, Func`2 work, CancellationToken ct) in D:\Projects\dotnetschool\dotnet\src\Pencil2.Infrastructure\Data\EfUnitOfWork.cs:line 165&#xD;
+         at Pencil2.Infrastructure.Data.EfUnitOfWork.RunAsync[T](Func`2 work, CancellationToken ct) in D:\Projects\dotnetschool\dotnet\src\Pencil2.Infrastructure\Data\EfUnitOfWork.cs:line 126&#xD;
+         at Pencil2.Infrastructure.Data.EfUnitOfWork.RunAsync[T](Func`2 work, CancellationToken ct) in D:\Projects\dotnetschool\dotnet\src\Pencil2.Infrastructure\Data\EfUnitOfWork.cs:line 126&#xD;
+         at Pencil2.Infrastructure.Data.EfUnitOfWork.RunAsync[T](Func`2 work, CancellationToken ct) in D:\Projects\dotnetschool\dotnet\src\Pencil2.Infrastructure\Data\EfUnitOfWork.cs:line 126&#xD;
+         at Pencil2.Server.Endpoints.StudentManagementEndpoints.SaveStudentAsync(HttpContext httpContext, StudentRegisterSaveRequest request, ServerRequestContextAccessor accessor, IActorProvider actorProvider, IStudentRepository repository, IServerCorrectionTokenService correctionTokenService, IUnitOfWork unitOfWork, CancellationToken ct) in D:\Projects\dotnetschool\dotnet\src\Pencil2.Server\Endpoints\StudentManagementEndpoints.cs:line 323&#xD;
+         at Microsoft.AspNetCore.Http.RequestDelegateFactory.&lt;TaskOfTToValueTaskOfObject&gt;g__ExecuteAwaited|92_0[T](Task`1 task)&#xD;
+         at Pencil2.Server.Reliability.IdempotencyEndpointFilter.InvokeCoreAsync(EndpointFilterInvocationContext context, EndpointFilterDelegate next, IdempotencyMetadata metadata) in D:\Projects\dotnetschool\dotnet\src\Pencil2.Server\Reliability\IdempotencyEndpointFilter.cs:line 172&#xD;
+         at Pencil2.Server.Reliability.IdempotencyEndpointFilter.InvokeCoreAsync(EndpointFilterInvocationContext context, EndpointFilterDelegate next, IdempotencyMetadata metadata) in D:\Projects\dotnetschool\dotnet\src\Pencil2.Server\Reliability\IdempotencyEndpointFilter.cs:line 197&#xD;
+         at Microsoft.AspNetCore.Http.RequestDelegateFactory.&lt;ExecuteValueTaskOfObject&gt;g__ExecuteAwaited|130_0(ValueTask`1 valueTask, HttpContext httpContext, JsonTypeInfo`1 jsonTypeInfo)&#xD;
+         at Microsoft.AspNetCore.Http.RequestDelegateFactory.&lt;&gt;c__DisplayClass102_2.&lt;&lt;HandleRequestBodyAndCompileRequestDelegateForJson&gt;b__2&gt;d.MoveNext()&#xD;
+      --- End of stack trace from previous location ---&#xD;
+         at Pencil2.Server.Tests.StudentManagementEndpointsTests.StudentManagementTestHost.&lt;&gt;c.&lt;&lt;StartAsync&gt;b__31_7&gt;d.MoveNext() in D:\Projects\dotnetschool\dotnet\tests\Pencil2.Server.Tests\StudentManagementEndpointsTests.cs:line 722&#xD;
+      --- End of stack trace from previous location ---&#xD;
+         at Microsoft.AspNetCore.Diagnostics.ExceptionHandlerMiddlewareImpl.&lt;Invoke&gt;g__Awaited|10_0(ExceptionHandlerMiddlewareImpl middleware, HttpContext context, Task task)&#xD;
+warn: Pencil2.Server.Reliability.ApiExceptionHandler[1]&#xD;
+      Handled API exception mapped to HTTP 409 (YEAR_CLOSED) for trace 00-995eb0978be4aaef6a0cb0bbb3c5dda2-d1ad726f0f57edea-00&#xD;
+      Pencil2.Domain.Common.BusinessRuleException: ������ �駩��� ���� �� ��� �����.&#xD;
+         at Pencil2.Application.Auth.AcademicWriteGuard.Require(AcademicWriteIntent intent) in D:\Projects\dotnetschool\dotnet\src\Pencil2.Application\Auth\AcademicWriteGuard.cs:line 270&#xD;
+         at Pencil2.Application.Students.StudentCommandService.UpdateCoreAsync(Int64 id, IReadOnlyDictionary`2 fields, Nullable`1 expectedUpdatedAt, String operation, CancellationToken ct) in D:\Projects\dotnetschool\dotnet\src\Pencil2.Application\Students\StudentCommands.cs:line 245&#xD;
+         at Pencil2.Server.Endpoints.StudentManagementEndpoints.&lt;&gt;c__DisplayClass9_0.&lt;&lt;SaveStudentAsync&gt;b__2&gt;d.MoveNext() in D:\Projects\dotnetschool\dotnet\src\Pencil2.Server\Endpoints\StudentManagementEndpoints.cs:line 367&#xD;
+      --- End of stack trace from previous location ---&#xD;
+         at Pencil2.Infrastructure.Data.EfUnitOfWork.ExecuteInTransactionAsync[T](Pencil2DbContext context, IDbContextTransaction transaction, Func`2 work, CancellationToken ct) in D:\Projects\dotnetschool\dotnet\src\Pencil2.Infrastructure\Data\EfUnitOfWork.cs:line 136&#xD;
+         at Pencil2.Infrastructure.Data.EfUnitOfWork.ExecuteInTransactionAsync[T](Pencil2DbContext context, IDbContextTransaction transaction, Func`2 work, CancellationToken ct) in D:\Projects\dotnetschool\dotnet\src\Pencil2.Infrastructure\Data\EfUnitOfWork.cs:line 152&#xD;
+         at Pencil2.Infrastructure.Data.EfUnitOfWork.ExecuteInTransactionAsync[T](Pencil2DbContext context, IDbContextTransaction transaction, Func`2 work, CancellationToken ct) in D:\Projects\dotnetschool\dotnet\src\Pencil2.Infrastructure\Data\EfUnitOfWork.cs:line 165&#xD;
+         at Pencil2.Infrastructure.Data.EfUnitOfWork.RunAsync[T](Func`2 work, CancellationToken ct) in D:\Projects\dotnetschool\dotnet\src\Pencil2.Infrastructure\Data\EfUnitOfWork.cs:line 126&#xD;
+         at Pencil2.Infrastructure.Data.EfUnitOfWork.RunAsync[T](Func`2 work, CancellationToken ct) in D:\Projects\dotnetschool\dotnet\src\Pencil2.Infrastructure\Data\EfUnitOfWork.cs:line 126&#xD;
+         at Pencil2.Infrastructure.Data.EfUnitOfWork.RunAsync[T](Func`2 work, CancellationToken ct) in D:\Projects\dotnetschool\dotnet\src\Pencil2.Infrastructure\Data\EfUnitOfWork.cs:line 126&#xD;
+         at Pencil2.Server.Endpoints.StudentManagementEndpoints.SaveStudentAsync(HttpContext httpContext, StudentRegisterSaveRequest request, ServerRequestContextAccessor accessor, IActorProvider actorProvider, IStudentRepository repository, IServerCorrectionTokenService correctionTokenService, IUnitOfWork unitOfWork, CancellationToken ct) in D:\Projects\dotnetschool\dotnet\src\Pencil2.Server\Endpoints\StudentManagementEndpoints.cs:line 323&#xD;
+         at Microsoft.AspNetCore.Http.RequestDelegateFactory.&lt;TaskOfTToValueTaskOfObject&gt;g__ExecuteAwaited|92_0[T](Task`1 task)&#xD;
+         at Pencil2.Server.Reliability.IdempotencyEndpointFilter.InvokeCoreAsync(EndpointFilterInvocationContext context, EndpointFilterDelegate next, IdempotencyMetadata metadata) in D:\Projects\dotnetschool\dotnet\src\Pencil2.Server\Reliability\IdempotencyEndpointFilter.cs:line 172&#xD;
+         at Pencil2.Server.Reliability.IdempotencyEndpointFilter.InvokeCoreAsync(EndpointFilterInvocationContext context, EndpointFilterDelegate next, IdempotencyMetadata metadata) in D:\Projects\dotnetschool\dotnet\src\Pencil2.Server\Reliability\IdempotencyEndpointFilter.cs:line 197&#xD;
+         at Microsoft.AspNetCore.Http.RequestDelegateFactory.&lt;ExecuteValueTaskOfObject&gt;g__ExecuteAwaited|130_0(ValueTask`1 valueTask, HttpContext httpContext, JsonTypeInfo`1 jsonTypeInfo)&#xD;
+         at Microsoft.AspNetCore.Http.RequestDelegateFactory.&lt;&gt;c__DisplayClass102_2.&lt;&lt;HandleRequestBodyAndCompileRequestDelegateForJson&gt;b__2&gt;d.MoveNext()&#xD;
+      --- End of stack trace from previous location ---&#xD;
+         at Pencil2.Server.Tests.StudentManagementEndpointsTests.StudentManagementTestHost.&lt;&gt;c.&lt;&lt;StartAsync&gt;b__31_7&gt;d.MoveNext() in D:\Projects\dotnetschool\dotnet\tests\Pencil2.Server.Tests\StudentManagementEndpointsTests.cs:line 722&#xD;
+      --- End of stack trace from previous location ---&#xD;
+         at Microsoft.AspNetCore.Diagnostics.ExceptionHandlerMiddlewareImpl.&lt;Invoke&gt;g__Awaited|10_0(ExceptionHandlerMiddlewareImpl middleware, HttpContext context, Task task)&#xD;
+warn: Pencil2.Server.Reliability.ApiExceptionHandler[1]&#xD;
+      Handled API exception mapped to HTTP 409 (YEAR_CLOSED) for trace 00-c94a828be863bc53431c9f14c899103d-deb7daddf1c63032-00&#xD;
+      Pencil2.Domain.Common.BusinessRuleException: ������ �駩��� ���� �� ��� �����.&#xD;
+         at Pencil2.Application.Auth.AcademicWriteGuard.Require(AcademicWriteIntent intent) in D:\Projects\dotnetschool\dotnet\src\Pencil2.Application\Auth\AcademicWriteGuard.cs:line 270&#xD;
+         at Pencil2.Application.Students.StudentCommandService.DeleteAsync(Int64 id, CancellationToken ct) in D:\Projects\dotnetschool\dotnet\src\Pencil2.Application\Students\StudentCommands.cs:line 340&#xD;
+         at Pencil2.Server.Endpoints.StudentManagementEndpoints.&lt;&gt;c__DisplayClass10_0.&lt;&lt;DeleteStudentAsync&gt;b__0&gt;d.MoveNext() in D:\Projects\dotnetschool\dotnet\src\Pencil2.Server\Endpoints\StudentManagementEndpoints.cs:line 437&#xD;
+      --- End of stack trace from previous location ---&#xD;
+         at Pencil2.Infrastructure.Data.EfUnitOfWork.ExecuteInTransactionAsync[T](Pencil2DbContext context, IDbContextTransaction transaction, Func`2 work, CancellationToken ct) in D:\Projects\dotnetschool\dotnet\src\Pencil2.Infrastructure\Data\EfUnitOfWork.cs:line 136&#xD;
+         at Pencil2.Infrastructure.Data.EfUnitOfWork.ExecuteInTransactionAsync[T](Pencil2DbContext context, IDbContextTransaction transaction, Func`2 work, CancellationToken ct) in D:\Projects\dotnetschool\dotnet\src\Pencil2.Infrastructure\Data\EfUnitOfWork.cs:line 152&#xD;
+         at Pencil2.Infrastructure.Data.EfUnitOfWork.ExecuteInTransactionAsync[T](Pencil2DbContext context, IDbContextTransaction transaction, Func`2 work, CancellationToken ct) in D:\Projects\dotnetschool\dotnet\src\Pencil2.Infrastructure\Data\EfUnitOfWork.cs:line 165&#xD;
+         at Pencil2.Infrastructure.Data.EfUnitOfWork.RunAsync[T](Func`2 work, CancellationToken ct) in D:\Projects\dotnetschool\dotnet\src\Pencil2.Infrastructure\Data\EfUnitOfWork.cs:line 126&#xD;
+         at Pencil2.Infrastructure.Data.EfUnitOfWork.RunAsync[T](Func`2 work, CancellationToken ct) in D:\Projects\dotnetschool\dotnet\src\Pencil2.Infrastructure\Data\EfUnitOfWork.cs:line 126&#xD;
+         at Pencil2.Infrastructure.Data.EfUnitOfWork.RunAsync[T](Func`2 work, CancellationToken ct) in D:\Projects\dotnetschool\dotnet\src\Pencil2.Infrastructure\Data\EfUnitOfWork.cs:line 126&#xD;
+         at Pencil2.Server.Endpoints.StudentManagementEndpoints.DeleteStudentAsync(HttpContext httpContext, StudentRegisterDeleteRequest request, ServerRequestContextAccessor accessor, IActorProvider actorProvider, IStudentRepository repository, IUnitOfWork unitOfWork, CancellationToken ct) in D:\Projects\dotnetschool\dotnet\src\Pencil2.Server\Endpoints\StudentManagementEndpoints.cs:line 435&#xD;
+         at Microsoft.AspNetCore.Http.RequestDelegateFactory.&lt;TaskOfTToValueTaskOfObject&gt;g__ExecuteAwaited|92_0[T](Task`1 task)&#xD;
+         at Pencil2.Server.Reliability.IdempotencyEndpointFilter.InvokeCoreAsync(EndpointFilterInvocationContext context, EndpointFilterDelegate next, IdempotencyMetadata metadata) in D:\Projects\dotnetschool\dotnet\src\Pencil2.Server\Reliability\IdempotencyEndpointFilter.cs:line 172&#xD;
+         at Pencil2.Server.Reliability.IdempotencyEndpointFilter.InvokeCoreAsync(EndpointFilterInvocationContext context, EndpointFilterDelegate next, IdempotencyMetadata metadata) in D:\Projects\dotnetschool\dotnet\src\Pencil2.Server\Reliability\IdempotencyEndpointFilter.cs:line 197&#xD;
+         at Microsoft.AspNetCore.Http.RequestDelegateFactory.&lt;ExecuteValueTaskOfObject&gt;g__ExecuteAwaited|130_0(ValueTask`1 valueTask, HttpContext httpContext, JsonTypeInfo`1 jsonTypeInfo)&#xD;
+         at Microsoft.AspNetCore.Http.RequestDelegateFactory.&lt;&gt;c__DisplayClass102_2.&lt;&lt;HandleRequestBodyAndCompileRequestDelegateForJson&gt;b__2&gt;d.MoveNext()&#xD;
+      --- End of stack trace from previous location ---&#xD;
+         at Pencil2.Server.Tests.StudentManagementEndpointsTests.StudentManagementTestHost.&lt;&gt;c.&lt;&lt;StartAsync&gt;b__31_7&gt;d.MoveNext() in D:\Projects\dotnetschool\dotnet\tests\Pencil2.Server.Tests\StudentManagementEndpointsTests.cs:line 722&#xD;
+      --- End of stack trace from previous location ---&#xD;
+         at Microsoft.AspNetCore.Diagnostics.ExceptionHandlerMiddlewareImpl.&lt;Invoke&gt;g__Awaited|10_0(ExceptionHandlerMiddlewareImpl middleware, HttpContext context, Task task)&#xD;
+warn: Pencil2.Server.Reliability.ApiExceptionHandler[1]&#xD;
+      Handled API exception mapped to HTTP 422 (CORRECTION_TOKEN_REPLAYED) for trace 00-a8f3063adc2d7a6e25bd963dbd5baeba-b7965e02563bcac4-00&#xD;
+      Pencil2.Domain.Common.BusinessRuleException: The correction confirmation token has already been used or is no longer pending.&#xD;
+         at Pencil2.Server.Security.ServerCorrectionTokenService.ExecuteWithConfirmedCorrectionAsync[T](ConfirmedCorrectionEnvelope envelope, CorrectionOperation expectedOperation, Func`2 action, CancellationToken ct) in D:\Projects\dotnetschool\dotnet\src\Pencil2.Server\Security\ConfirmedCorrectionBridge.cs:line 149&#xD;
+         at Pencil2.Server.Endpoints.StudentManagementEndpoints.SaveStudentAsync(HttpContext httpContext, StudentRegisterSaveRequest request, ServerRequestContextAccessor accessor, IActorProvider actorProvider, IStudentRepository repository, IServerCorrectionTokenService correctionTokenService, IUnitOfWork unitOfWork, CancellationToken ct) in D:\Projects\dotnetschool\dotnet\src\Pencil2.Server\Endpoints\StudentManagementEndpoints.cs:line 275&#xD;
+         at Microsoft.AspNetCore.Http.RequestDelegateFactory.&lt;TaskOfTToValueTaskOfObject&gt;g__ExecuteAwaited|92_0[T](Task`1 task)&#xD;
+         at Pencil2.Server.Reliability.IdempotencyEndpointFilter.InvokeCoreAsync(EndpointFilterInvocationContext context, EndpointFilterDelegate next, IdempotencyMetadata metadata) in D:\Projects\dotnetschool\dotnet\src\Pencil2.Server\Reliability\IdempotencyEndpointFilter.cs:line 172&#xD;
+         at Pencil2.Server.Reliability.IdempotencyEndpointFilter.InvokeCoreAsync(EndpointFilterInvocationContext context, EndpointFilterDelegate next, IdempotencyMetadata metadata) in D:\Projects\dotnetschool\dotnet\src\Pencil2.Server\Reliability\IdempotencyEndpointFilter.cs:line 197&#xD;
+         at Microsoft.AspNetCore.Http.RequestDelegateFactory.&lt;ExecuteValueTaskOfObject&gt;g__ExecuteAwaited|130_0(ValueTask`1 valueTask, HttpContext httpContext, JsonTypeInfo`1 jsonTypeInfo)&#xD;
+         at Microsoft.AspNetCore.Http.RequestDelegateFactory.&lt;&gt;c__DisplayClass102_2.&lt;&lt;HandleRequestBodyAndCompileRequestDelegateForJson&gt;b__2&gt;d.MoveNext()&#xD;
+      --- End of stack trace from previous location ---&#xD;
+         at Pencil2.Server.Tests.StudentManagementEndpointsTests.StudentManagementTestHost.&lt;&gt;c.&lt;&lt;StartAsync&gt;b__31_7&gt;d.MoveNext() in D:\Projects\dotnetschool\dotnet\tests\Pencil2.Server.Tests\StudentManagementEndpointsTests.cs:line 722&#xD;
+      --- End of stack trace from previous location ---&#xD;
+         at Microsoft.AspNetCore.Diagnostics.ExceptionHandlerMiddlewareImpl.&lt;Invoke&gt;g__Awaited|10_0(ExceptionHandlerMiddlewareImpl middleware, HttpContext context, Task task)&#xD;
+warn: Pencil2.Server.Reliability.ApiExceptionHandler[1]&#xD;
+      Handled API exception mapped to HTTP 403 (FORBIDDEN) for trace 00-81fbd68eb8868174e541ba1d50a87ea3-730967fda6f6662e-00&#xD;
+      Pencil2.Application.Auth.AuthorizationException: Role '' is not authorized to access 'students-register'.&#xD;
+         at Pencil2.Server.Security.ServerPageAccessGuard.RequirePageAccess(String role, String pageKey) in D:\Projects\dotnetschool\dotnet\src\Pencil2.Server\Security\ServerPageAccessGuard.cs:line 46&#xD;
+         at Pencil2.Server.Security.ServerPageAccessGuard.RequireAcademicPageAsync(ServerRequestContextAccessor accessor, String schoolYear, String pageId, CancellationToken ct) in D:\Projects\dotnetschool\dotnet\src\Pencil2.Server\Security\ServerPageAccessGuard.cs:line 34&#xD;
+         at Pencil2.Server.Endpoints.StudentManagementEndpoints.GetRegisterDetailAsync(HttpContext httpContext, String schoolYear, Nullable`1 studentId, String code, ServerRequestContextAccessor accessor, IStudentRepository repository, CancellationToken ct) in D:\Projects\dotnetschool\dotnet\src\Pencil2.Server\Endpoints\StudentManagementEndpoints.cs:line 113&#xD;
+         at Microsoft.AspNetCore.Http.RequestDelegateFactory.ExecuteTaskResult[T](Task`1 task, HttpContext httpContext)&#xD;
+         at Pencil2.Server.Tests.StudentManagementEndpointsTests.StudentManagementTestHost.&lt;&gt;c.&lt;&lt;StartAsync&gt;b__31_7&gt;d.MoveNext() in D:\Projects\dotnetschool\dotnet\tests\Pencil2.Server.Tests\StudentManagementEndpointsTests.cs:line 722&#xD;
+      --- End of stack trace from previous location ---&#xD;
+         at Microsoft.AspNetCore.Diagnostics.ExceptionHandlerMiddlewareImpl.&lt;Invoke&gt;g__Awaited|10_0(ExceptionHandlerMiddlewareImpl middleware, HttpContext context, Task task)&#xD;
+warn: Pencil2.Server.Reliability.ApiExceptionHandler[1]&#xD;
+      Handled API exception mapped to HTTP 403 (FORBIDDEN) for trace 00-d8125957c0ea8ba0b95838ed47312688-09688597f026713a-00&#xD;
+      Pencil2.Application.Auth.AuthorizationException: Role '' is not authorized to access 'students-movement'.&#xD;
+         at Pencil2.Server.Security.ServerPageAccessGuard.RequirePageAccess(String role, String pageKey) in D:\Projects\dotnetschool\dotnet\src\Pencil2.Server\Security\ServerPageAccessGuard.cs:line 46&#xD;
+         at Pencil2.Server.Security.ServerPageAccessGuard.RequireAcademicPageAsync(ServerRequestContextAccessor accessor, String schoolYear, String pageId, CancellationToken ct) in D:\Projects\dotnetschool\dotnet\src\Pencil2.Server\Security\ServerPageAccessGuard.cs:line 34&#xD;
+         at Pencil2.Server.Endpoints.StudentManagementEndpoints.GetMovementsAsync(HttpContext httpContext, String schoolYear, ServerRequestContextAccessor accessor, CancellationToken ct) in D:\Projects\dotnetschool\dotnet\src\Pencil2.Server\Endpoints\StudentManagementEndpoints.cs:line 452&#xD;
+         at Microsoft.AspNetCore.Http.RequestDelegateFactory.ExecuteTaskResult[T](Task`1 task, HttpContext httpContext)&#xD;
+         at Pencil2.Server.Tests.StudentManagementEndpointsTests.StudentManagementTestHost.&lt;&gt;c.&lt;&lt;StartAsync&gt;b__31_7&gt;d.MoveNext() in D:\Projects\dotnetschool\dotnet\tests\Pencil2.Server.Tests\StudentManagementEndpointsTests.cs:line 722&#xD;
+      --- End of stack trace from previous location ---&#xD;
+         at Microsoft.AspNetCore.Diagnostics.ExceptionHandlerMiddlewareImpl.&lt;Invoke&gt;g__Awaited|10_0(ExceptionHandlerMiddlewareImpl middleware, HttpContext context, Task task)&#xD;
+warn: Pencil2.Server.Reliability.ApiExceptionHandler[1]&#xD;
+      Handled API exception mapped to HTTP 403 (FORBIDDEN) for trace 00-7f8f69f8e92f2466a462bf79ac8e8b98-299bc27df4d923fd-00&#xD;
+      Pencil2.Application.Auth.AuthorizationException: Role '' is not authorized to access 'students-status'.&#xD;
+         at Pencil2.Server.Security.ServerPageAccessGuard.RequirePageAccess(String role, String pageKey) in D:\Projects\dotnetschool\dotnet\src\Pencil2.Server\Security\ServerPageAccessGuard.cs:line 46&#xD;
+         at Pencil2.Server.Security.ServerPageAccessGuard.RequireAcademicPageAsync(ServerRequestContextAccessor accessor, String schoolYear, String pageId, CancellationToken ct) in D:\Projects\dotnetschool\dotnet\src\Pencil2.Server\Security\ServerPageAccessGuard.cs:line 34&#xD;
+         at Pencil2.Server.Endpoints.StudentManagementEndpoints.QueryStatusAsync(HttpContext httpContext, StudentStatusQueryRequest request, ServerRequestContextAccessor accessor, CancellationToken ct) in D:\Projects\dotnetschool\dotnet\src\Pencil2.Server\Endpoints\StudentManagementEndpoints.cs:line 684&#xD;
+         at Microsoft.AspNetCore.Http.RequestDelegateFactory.ExecuteTaskResult[T](Task`1 task, HttpContext httpContext)&#xD;
+         at Microsoft.AspNetCore.Http.RequestDelegateFactory.&lt;&gt;c__DisplayClass102_2.&lt;&lt;HandleRequestBodyAndCompileRequestDelegateForJson&gt;b__2&gt;d.MoveNext()&#xD;
+      --- End of stack trace from previous location ---&#xD;
+         at Pencil2.Server.Tests.StudentManagementEndpointsTests.StudentManagementTestHost.&lt;&gt;c.&lt;&lt;StartAsync&gt;b__31_7&gt;d.MoveNext() in D:\Projects\dotnetschool\dotnet\tests\Pencil2.Server.Tests\StudentManagementEndpointsTests.cs:line 722&#xD;
+      --- End of stack trace from previous location ---&#xD;
+         at Microsoft.AspNetCore.Diagnostics.ExceptionHandlerMiddlewareImpl.&lt;Invoke&gt;g__Awaited|10_0(ExceptionHandlerMiddlewareImpl middleware, HttpContext context, Task task)&#xD;
+warn: Pencil2.Server.Reliability.ApiExceptionHandler[1]&#xD;
+      Handled API exception mapped to HTTP 403 (FORBIDDEN) for trace 00-d33ce67487aa2c6eec0102ce1dbe7b85-d0512fd7a331199c-00&#xD;
+      Pencil2.Application.Auth.AuthorizationException&#xD;
+         at Pencil2.Application.Auth.AccessPolicy.Require(ActorContext actor, Capability capability) in D:\Projects\dotnetschool\dotnet\src\Pencil2.Application\Auth\AccessPolicy.cs:line 53&#xD;
+         at Pencil2.Server.Reliability.IdempotencyEndpointFilter.InvokeCoreAsync(EndpointFilterInvocationContext context, EndpointFilterDelegate next, IdempotencyMetadata metadata) in D:\Projects\dotnetschool\dotnet\src\Pencil2.Server\Reliability\IdempotencyEndpointFilter.cs:line 108&#xD;
+         at Microsoft.AspNetCore.Http.RequestDelegateFactory.&lt;ExecuteValueTaskOfObject&gt;g__ExecuteAwaited|130_0(ValueTask`1 valueTask, HttpContext httpContext, JsonTypeInfo`1 jsonTypeInfo)&#xD;
+         at Microsoft.AspNetCore.Http.RequestDelegateFactory.&lt;&gt;c__DisplayClass102_2.&lt;&lt;HandleRequestBodyAndCompileRequestDelegateForJson&gt;b__2&gt;d.MoveNext()&#xD;
+      --- End of stack trace from previous location ---&#xD;
+         at Pencil2.Server.Tests.StudentManagementEndpointsTests.StudentManagementTestHost.&lt;&gt;c.&lt;&lt;StartAsync&gt;b__31_7&gt;d.MoveNext() in D:\Projects\dotnetschool\dotnet\tests\Pencil2.Server.Tests\StudentManagementEndpointsTests.cs:line 722&#xD;
+      --- End of stack trace from previous location ---&#xD;
+         at Microsoft.AspNetCore.Diagnostics.ExceptionHandlerMiddlewareImpl.&lt;Invoke&gt;g__Awaited|10_0(ExceptionHandlerMiddlewareImpl middleware, HttpContext context, Task task)&#xD;
+warn: Pencil2.Server.Reliability.ApiExceptionHandler[1]&#xD;
+      Handled API exception mapped to HTTP 422 (SESSION_SCHOOL_YEAR_MISMATCH) for trace 00-1a61979428c3104c576e718bf5a4b74c-c5be29ce7029fc4c-00&#xD;
+      Pencil2.Domain.Common.BusinessRuleException: ��� �������� � �០� �� ��髡.&#xD;
+         at Pencil2.Server.Security.ServerPageAccessGuard.RequireAcademicPageAsync(ServerRequestContextAccessor accessor, String schoolYear, String pageId, CancellationToken ct) in D:\Projects\dotnetschool\dotnet\src\Pencil2.Server\Security\ServerPageAccessGuard.cs:line 31&#xD;
+         at Pencil2.Server.Endpoints.StudentManagementEndpoints.GetFilesAsync(HttpContext httpContext, String schoolYear, ServerRequestContextAccessor accessor, CancellationToken ct) in D:\Projects\dotnetschool\dotnet\src\Pencil2.Server\Endpoints\StudentManagementEndpoints.cs:line 776&#xD;
+         at Microsoft.AspNetCore.Http.RequestDelegateFactory.ExecuteTaskResult[T](Task`1 task, HttpContext httpContext)&#xD;
+         at Pencil2.Server.Tests.StudentManagementEndpointsTests.StudentManagementTestHost.&lt;&gt;c.&lt;&lt;StartAsync&gt;b__31_7&gt;d.MoveNext() in D:\Projects\dotnetschool\dotnet\tests\Pencil2.Server.Tests\StudentManagementEndpointsTests.cs:line 722&#xD;
+      --- End of stack trace from previous location ---&#xD;
+         at Microsoft.AspNetCore.Diagnostics.ExceptionHandlerMiddlewareImpl.&lt;Invoke&gt;g__Awaited|10_0(ExceptionHandlerMiddlewareImpl middleware, HttpContext context, Task task)&#xD;
+[xUnit.net 00:00:07.54]   Finished:    Pencil2.Server.Tests&#xD;
+</StdOut>
+    </Output>
+  </ResultSummary>
+</TestRun>

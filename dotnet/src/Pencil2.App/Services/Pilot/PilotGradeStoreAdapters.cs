@@ -667,7 +667,7 @@ internal sealed class PilotGradeStoreGateway : IDisposable
         }
         finally
         {
-            PublishConfigVersion(client);
+            PublishConfigVersion(client, sessionScope);
         }
     }
 
@@ -695,7 +695,7 @@ internal sealed class PilotGradeStoreGateway : IDisposable
         }
         finally
         {
-            PublishConfigVersion(client);
+            PublishConfigVersion(client, sessionScope);
         }
     }
 
@@ -728,7 +728,7 @@ internal sealed class PilotGradeStoreGateway : IDisposable
         }
         finally
         {
-            PublishConfigVersion(client);
+            PublishConfigVersion(client, sessionScope);
         }
     }
 
@@ -783,11 +783,11 @@ internal sealed class PilotGradeStoreGateway : IDisposable
         return scope;
     }
 
-    private void PublishConfigVersion(IGradeStoreHttpClient client)
+    private void PublishConfigVersion(IGradeStoreHttpClient client, PilotSessionState.RequestScope sessionScope)
     {
         if (client.HasObservedConfigVersion)
         {
-            _sessionState.ObserveConfigVersion(client.LastObservedConfigVersion);
+            _sessionState.ObserveConfigVersion(sessionScope, client.LastObservedConfigVersion);
         }
     }
 

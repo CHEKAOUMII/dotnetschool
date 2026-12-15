@@ -5,6 +5,8 @@
 using System.Collections.ObjectModel;
 using System.ComponentModel;
 using System.Globalization;
+using System.IO;
+using System.Text;
 using System.Windows.Input;
 using CommunityToolkit.Mvvm.Input;
 using Pencil2.App.Common.Errors;
@@ -149,7 +151,8 @@ public sealed class DashboardViewModel : PageViewModel, IPageActivation
         _clock = clock ?? TimeProvider.System;
         _refreshCommand = GuardedCommand(ct => RefreshAsync(ct), () => !IsBusy);
         RefreshCommand = _refreshCommand;
-        ExportReportCommand = GuardedSyncCommand(ExportReport, () => !IsBusy && !HasError && _lastSnapshot is not null);
+        ExportReportCommand = CreateGuardedAsyncCommand(
+            ErrorSink, ExportReportAsync, () => !IsBusy && !HasError && _lastSnapshot is not null);
 
         SetAgeGenderFilterCommand = GuardedSyncCommand<string?>(SetAgeGenderFilter);
         ToggleAgePercentagesCommand = GuardedSyncCommand(ToggleAgePercentages);
@@ -577,7 +580,7 @@ public sealed class DashboardViewModel : PageViewModel, IPageActivation
         OnPropertyChanged(nameof(LevelFilter));
     }
 
-    private void ExportReport()
+    private async Task ExportReportAsync(CancellationToken ct)
     {
         var picker = new Microsoft.Win32.SaveFileDialog
         {
@@ -587,13 +590,13 @@ public sealed class DashboardViewModel : PageViewModel, IPageActivation
         };
         if (picker.ShowDialog() == true)
         {
-            System.IO.File.WriteAllText(picker.FileName, BuildReportCsv(), new System.Text.UTF8Encoding(true));
+            await File.WriteAllTextAsync(picker.FileName, BuildReportCsv(), new UTF8Encoding(true), ct);
         }
     }
 
     internal string BuildReportCsv()
     {
-        var csv = new System.Text.StringBuilder();
+        StringBuilder csv = new();
         void Row(params object[] values) => csv.AppendLine(string.Join(",", values.Select(Quote)));
 
         Row("السنة الدراسية", "السلك", "المستوى", "المسجلون", "المتمدرسون", "الأقسام", "ذكور", "إناث");

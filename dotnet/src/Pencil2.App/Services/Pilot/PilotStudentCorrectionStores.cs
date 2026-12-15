@@ -617,7 +617,7 @@ public sealed class PilotStudentManagementGateway : IPilotStudentManagementGatew
         }
         finally
         {
-            PublishConfigVersion(client);
+            PublishConfigVersion(client, scope);
         }
     }
 
@@ -649,7 +649,7 @@ public sealed class PilotStudentManagementGateway : IPilotStudentManagementGatew
         }
         finally
         {
-            PublishConfigVersion(client);
+            PublishConfigVersion(client, scope);
         }
     }
 
@@ -683,7 +683,7 @@ public sealed class PilotStudentManagementGateway : IPilotStudentManagementGatew
         }
         finally
         {
-            PublishConfigVersion(client);
+            PublishConfigVersion(client, scope);
         }
     }
 
@@ -724,11 +724,11 @@ public sealed class PilotStudentManagementGateway : IPilotStudentManagementGatew
             Timeout = TimeSpan.FromSeconds(Math.Clamp(_sessionState.Options.RequestTimeoutSeconds, 5, 120)),
         };
 
-    private void PublishConfigVersion(IStudentManagementClient client)
+    private void PublishConfigVersion(IStudentManagementClient client, PilotSessionState.RequestScope scope)
     {
         if (client.HasObservedConfigVersion)
         {
-            _sessionState.ObserveConfigVersion(client.LastObservedConfigVersion);
+            _sessionState.ObserveConfigVersion(scope, client.LastObservedConfigVersion);
         }
     }
 

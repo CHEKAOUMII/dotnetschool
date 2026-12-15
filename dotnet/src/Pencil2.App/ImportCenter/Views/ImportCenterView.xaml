@@ -111,6 +111,41 @@
           </Border>
         </WrapPanel>
 
+        <Border Style="{StaticResource Ui.Card}"
+                Margin="0,0,0,12"
+                Padding="12"
+                Visibility="{Binding HasSchoolNameSuggestion, Converter={StaticResource Ui.BoolToVisibility}}">
+          <StackPanel>
+            <TextBlock Text="{Binding SchoolNameSuggestionSummary}"
+                       Style="{StaticResource Ui.Text.BodyStrong}"
+                       TextWrapping="Wrap"
+                       Margin="0,0,0,8" />
+            <RadioButton GroupName="ImportCenterSchoolNameDecision"
+                         IsChecked="{Binding IsKeepCurrentSchoolName}"
+                         IsEnabled="{Binding CanEditPilotQueueConfirmation}"
+                         Content="{Binding KeepCurrentSchoolNameLabel}"
+                         Margin="0,0,0,4"
+                         AutomationProperties.Name="الإبقاء على اسم المؤسسة الحالي" />
+            <RadioButton GroupName="ImportCenterSchoolNameDecision"
+                         IsChecked="{Binding IsAdoptExtractedSchoolName}"
+                         IsEnabled="{Binding CanEditPilotQueueConfirmation}"
+                         Content="{Binding AdoptExtractedSchoolNameLabel}"
+                         Margin="0,0,0,4"
+                         AutomationProperties.Name="اعتماد اسم المؤسسة المستخرج من الملف" />
+            <RadioButton GroupName="ImportCenterSchoolNameDecision"
+                         IsChecked="{Binding IsEditManualSchoolName}"
+                         IsEnabled="{Binding CanEditPilotQueueConfirmation}"
+                         Content="تعديل الاسم يدوياً الآن"
+                         Margin="0,0,0,6"
+                         AutomationProperties.Name="تعديل اسم المؤسسة يدوياً" />
+            <TextBox Text="{Binding ManualSchoolNameInput, UpdateSourceTrigger=PropertyChanged}"
+                     IsEnabled="{Binding CanEditPilotQueueConfirmation}"
+                     Visibility="{Binding IsManualSchoolNameInputVisible, Converter={StaticResource Ui.BoolToVisibility}}"
+                     Margin="20,0,0,4"
+                     AutomationProperties.Name="الاسم اليدوي للمؤسسة للوثائق" />
+          </StackPanel>
+        </Border>
+
         <CheckBox IsChecked="{Binding ChangesConfirmed, UpdateSourceTrigger=PropertyChanged}"
                   IsEnabled="{Binding CanEditPilotQueueConfirmation}"
                   AutomationProperties.Name="{Binding ConfirmationText}"

@@ -506,6 +506,11 @@ public sealed class Batch11O07CredentialRotationTests
     /// </summary>
     private static async Task AssertSourceFencedAsync(NpgsqlDataSource source)
     {
+        // Fencing completes asynchronously inside the superseded source with
+        // no observable signal, so the refused open below is the sampled
+        // condition; attempts stay bounded at 100 as before.
+        TimeSpan fencePollInterval = TimeSpan.FromMilliseconds(100);
+        using var fenceTimer = new PeriodicTimer(fencePollInterval);
         for (int attempt = 0; attempt < 100; attempt++)
         {
             try
@@ -528,7 +533,7 @@ public sealed class Batch11O07CredentialRotationTests
                 return;
             }
 
-            await Task.Delay(100);
+            await fenceTimer.WaitForNextTickAsync();
         }
 
         Assert.Fail("The superseded data source was not fenced within the polling window.");

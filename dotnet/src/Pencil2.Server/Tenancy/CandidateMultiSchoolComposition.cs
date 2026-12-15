@@ -29,6 +29,16 @@ public sealed class CandidateMultiSchoolOptions
     /// applies. A configured value must parse and must not lower that floor.
     /// </summary>
     public string? MinClientVersion { get; set; }
+
+    /// <summary>
+    /// Secret-free credential references for the entry point to build an
+    /// <see cref="EnvironmentTenantCredentialResolver"/> from: each entry
+    /// names the environment variable holding one tenant's connection
+    /// material. Absent by default; the resolver is null (and candidate
+    /// boot fails closed) until an operator configures at least one entry
+    /// in the deployment environment. Values never belong in this section.
+    /// </summary>
+    public List<TenantCredentialReferenceOptions> TenantCredentials { get; set; } = [];
 }
 
 /// <summary>
@@ -48,8 +58,9 @@ public sealed record CandidateMultiSchoolValidationIssue(string Code, string Mes
 /// <see cref="Credentials"/> is nullable by design so that a missing
 /// production <see cref="ITenantCredentialResolver"/> is reported as a
 /// validation finding instead of an unhandled null dereference deep inside
-/// routing. Registering a real production resolver (and the separate
-/// school-database verified-empty attestation provider for invitations)
+/// routing. The entry point supplies the environment-backed resolver
+/// (<see cref="EnvironmentTenantCredentialResolver"/>); the separate
+/// school-database verified-empty attestation provider for invitations
 /// remains a human <c>D08</c>/operator decision and is not done here.
 /// </summary>
 internal sealed record CandidateMultiSchoolRuntime(
@@ -70,10 +81,11 @@ internal sealed record CandidateMultiSchoolRuntime(
 ///
 /// Safety fences, all checked before anything is registered:
 /// <list type="bullet">
-/// <item>The synthetic host requires the <c>Testing</c> environment, so in
-/// wave 10 the candidate composition can only boot in a synthetic lab.
-/// Lifting that guard for production is a coordinator/operator decision
-/// (pending D08), not a configuration flip.</item>
+/// <item>The synthetic host requires the <c>Testing</c> environment, so
+/// this candidate composition can only boot in a synthetic lab. Production
+/// boot is the separate opt-in <c>ProductionMultiSchoolComposition</c>
+/// (which refuses Testing); lifting the synthetic guard itself is never
+/// done by a configuration flip.</item>
 /// <item>Registry reader connection presence, credential-resolver presence
 /// and storage-root presence are required; values are never logged.</item>
 /// <item>The minimum client version must parse and must not undercut the
@@ -91,9 +103,12 @@ internal sealed record CandidateMultiSchoolRuntime(
 /// school credentials, so one broken school cannot block platform boot and
 /// <c>/readyz</c> keeps reflecting platform readiness only.</item>
 /// </list>
-/// The coordinator wires this builder into <c>Program.cs</c> behind the
-/// disabled-by-default key; that wiring is documented in the wave-10
-/// track-2 report and is intentionally not done in this file.
+/// <c>Program.cs</c> wires this builder behind the disabled-by-default
+/// key; its credential resolver is the environment-backed
+/// <see cref="EnvironmentTenantCredentialResolver"/> built from the
+/// secret-free <see cref="CandidateMultiSchoolOptions.TenantCredentials"/>
+/// references, so a lab boot without configured references fails closed
+/// at validation instead of falling back to any school database.
 /// </summary>
 internal static class CandidateMultiSchoolComposition
 {
@@ -112,7 +127,7 @@ internal static class CandidateMultiSchoolComposition
     private const string RegistryAccessDeniedCode = "CANDIDATE_REGISTRY_ACCESS_DENIED";
     private const string CredentialRefMissingCode = "CANDIDATE_CREDENTIAL_REF_MISSING";
 
-    private static readonly string[] InlineSecretLeafTokens =
+    internal static readonly string[] InlineSecretLeafTokens =
     [
         "password", "secret", "connectionstring", "token", "apikey", "privatekey",
     ];
@@ -209,26 +224,50 @@ internal static class CandidateMultiSchoolComposition
     {
         ArgumentNullException.ThrowIfNull(runtime);
 
-        if (string.IsNullOrWhiteSpace(runtime.RegistryReaderConnection))
+        return await ValidateRegistryConnectionAsync(
+            runtime.RegistryReaderConnection,
+            RegistryConnectionMissingCode,
+            RegistryUnreachableCode,
+            RegistrySchemaMissingCode,
+            RegistryAccessDeniedCode,
+            CredentialRefMissingCode, ct).ConfigureAwait(false);
+    }
+
+    /// <summary>
+    /// Shared registry preflight behind <see cref="ValidateRegistryAsync"/>,
+    /// also used by the production multi-school composition with its own
+    /// stable codes. Reads only the registry routing view (never resolves
+    /// school credentials); an empty registry passes.
+    /// </summary>
+    internal static async Task<IReadOnlyList<CandidateMultiSchoolValidationIssue>> ValidateRegistryConnectionAsync(
+        string registryReaderConnection,
+        string connectionMissingCode,
+        string unreachableCode,
+        string schemaMissingCode,
+        string accessDeniedCode,
+        string credentialRefMissingCode,
+        CancellationToken ct)
+    {
+        if (string.IsNullOrWhiteSpace(registryReaderConnection))
         {
             return
             [
                 new CandidateMultiSchoolValidationIssue(
-                    RegistryConnectionMissingCode,
+                    connectionMissingCode,
                     "A registry reader connection must be supplied by the host."),
             ];
         }
 
         try
         {
-            await using var connection = new NpgsqlConnection(runtime.RegistryReaderConnection);
+            await using var connection = new NpgsqlConnection(registryReaderConnection);
             await connection.OpenAsync(ct).ConfigureAwait(false);
 
             await using (var probe = connection.CreateCommand())
             {
                 probe.CommandText = """
                     SELECT tenant_id, login_code_normalized, status, cluster_id, database_name,
-                           credential_ref, credential_version, revision, access_generation, tenant_kind
+                           credential_ref, credential_version, revision, access_generation, tenant_kind, school_code_normalized
                     FROM registry.routing LIMIT 0
                     """;
                 await probe.ExecuteNonQueryAsync(ct).ConfigureAwait(false);
@@ -247,7 +286,7 @@ internal static class CandidateMultiSchoolComposition
                 return
                 [
                     new CandidateMultiSchoolValidationIssue(
-                        CredentialRefMissingCode,
+                        credentialRefMissingCode,
                         string.Create(System.Globalization.CultureInfo.InvariantCulture,
                             $"Registry contains {blank} tenant row(s) without a credential reference.")),
                 ];
@@ -261,17 +300,17 @@ internal static class CandidateMultiSchoolComposition
         }
         catch (PostgresException ex) when (string.Equals(ex.SqlState, "42P01", StringComparison.Ordinal))
         {
-            return [RegistryIssue(RegistrySchemaMissingCode, "The registry schema is not applied yet (routing view missing).")];
+            return [RegistryIssue(schemaMissingCode, "The registry schema is not applied yet (routing view missing).")];
         }
         catch (PostgresException ex) when (string.Equals(ex.SqlState, "42501", StringComparison.Ordinal))
         {
-            return [RegistryIssue(RegistryAccessDeniedCode, "The registry reader identity cannot read the routing view.")];
+            return [RegistryIssue(accessDeniedCode, "The registry reader identity cannot read the routing view.")];
         }
         catch (Exception ex) when (ex is NpgsqlException or TimeoutException or InvalidOperationException or ArgumentException)
         {
             return [RegistryIssue(
-                RegistryUnreachableCode,
-                "The tenant registry could not be read during candidate preflight.")];
+                unreachableCode,
+                "The tenant registry could not be read during multi-school preflight.")];
         }
     }
 
@@ -307,12 +346,6 @@ internal static class CandidateMultiSchoolComposition
                 issues.Select(issue => issue.Code).Distinct(StringComparer.Ordinal));
             throw new InvalidOperationException(
                 "Candidate multi-school composition validation failed: " + codes);
-        }
-
-        CandidateMultiSchoolOptions options = GetOptions(builder.Configuration);
-        if (!string.IsNullOrWhiteSpace(options.MinClientVersion))
-        {
-            builder.Configuration["Server:MinClientVersion"] = options.MinClientVersion;
         }
 
         // Feature-14 surfaces (same disabled-by-default sections as the
@@ -387,7 +420,7 @@ internal static class CandidateMultiSchoolComposition
         }
     }
 
-    private static bool IsFallbackSelectionLeaf(string leaf) =>
+    internal static bool IsFallbackSelectionLeaf(string leaf) =>
         leaf.Contains("fallback", StringComparison.OrdinalIgnoreCase)
         || leaf.Contains("firstschool", StringComparison.OrdinalIgnoreCase)
         || leaf.Contains("lastschool", StringComparison.OrdinalIgnoreCase)
@@ -422,7 +455,7 @@ internal static class CandidateMultiSchoolComposition
         }
     }
 
-    private static IEnumerable<(string Path, string Leaf, string? Value, bool HasChildren)> Flatten(
+    internal static IEnumerable<(string Path, string Leaf, string? Value, bool HasChildren)> Flatten(
         IConfiguration configuration)
     {
         foreach (IConfigurationSection section in configuration.GetChildren())

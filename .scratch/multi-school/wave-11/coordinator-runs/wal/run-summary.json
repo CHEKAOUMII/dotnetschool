@@ -1,0 +1,60 @@
+{
+  "schema": "pencil2.wave9-wal-recovery-experiment.v1",
+  "generatedAtUtc": "2026-12-14T22:01:30.3573878+00:00",
+  "state": "stopped",
+  "simulationOnly": true,
+  "acceptedForOperations": false,
+  "decisionsD01D08Granted": false,
+  "batch13Opened": false,
+  "d03Judged": false,
+  "labRootDeleted": true,
+  "labPrefix": "pencil2-wave11-wal-lab-",
+  "noBuildExistingArtifacts": false,
+  "loopbackOnly": true,
+  "authMode": "scram-sha-256 (TCP loopback)",
+  "postgresVersion": "initdb (PostgreSQL) 19.0",
+  "sourcePort": 56229,
+  "testExitCode": 0,
+  "pgVerifyBackupExitCode": 0,
+  "trx": {
+    "total": 1,
+    "executed": 1,
+    "passed": 1,
+    "failed": 0,
+    "error": 0,
+    "notExecuted": 0,
+    "sha256": "5ea15cf7c1f091357820ed55a9144c622860c32208566cbcce910b2622364799"
+  },
+  "walSegments": [
+    {
+      "name": "000000010000000000000001",
+      "bytes": 16777216,
+      "sha256": "579d18aa1b142a847fd68731f3a2a19b22fe8510b72d40c7c76c10f73263fad4"
+    },
+    {
+      "name": "000000010000000000000002",
+      "bytes": 16777216,
+      "sha256": "6a9d0b6b86a272df2e4797d28e46f6c3ed74ce0f2155c67fe686dd506820887d"
+    },
+    {
+      "name": "000000010000000000000003",
+      "bytes": 16777216,
+      "sha256": "e8464f9e80589203b5cf8db7273a63674160f9c85ae152f0a63d8eed6d1a8cac"
+    },
+    {
+      "name": "000000010000000000000003.00000028.backup",
+      "bytes": 341,
+      "sha256": "4a4d0794df17d0e5673dfd9c9cc30f35323b604dcf335c5ca9562ec1af7ae5a7"
+    },
+    {
+      "name": "000000010000000000000004",
+      "bytes": 16777216,
+      "sha256": "3949a818dc3a7482d392ad08cee946e61a624a54ac078387ebdf07a12589cd5a"
+    },
+    {
+      "name": "000000010000000000000005",
+      "bytes": 16777216,
+      "sha256": "fad397058bfc841e3e083767806ffcde0cfef8f31a3f3ab8af838790b15c8467"
+    }
+  ]
+}

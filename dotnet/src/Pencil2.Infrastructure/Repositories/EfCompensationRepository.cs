@@ -4,8 +4,10 @@
 // reproduces INSERT OR IGNORE semantics on the tracked, audited path (the partial
 // unique index stays the concurrency backstop). The 60-day cap for completed rows is
 // enforced here (§5.5, legacy-faithful), not in the view.
+using System.Linq.Expressions;
 using Microsoft.EntityFrameworkCore;
 using Pencil2.Application.Staff;
+using Pencil2.Domain.Common;
 using Pencil2.Domain.Teachers;
 using Pencil2.Infrastructure.Data;
 
@@ -35,36 +37,10 @@ public sealed class EfCompensationRepository : ICompensationRepository
             return new CompensationSeedOutcome(0, 0);
         }
 
-        using DbContextLease lease = _db.Lease();
+        await using DbContextLease lease = _db.Lease();
         Pencil2DbContext context = lease.Context;
-        string schoolYear = rows[0].SchoolYear;
-        DateOnly minDate = rows.Min(r => r.AbsenceDate);
-        DateOnly maxDate = rows.Max(r => r.AbsenceDate);
-        HashSet<string> names = [.. rows.Select(r => r.TeacherName)];
-
-        // Existing live keys for the batch window (per-year key set; also covers
-        // batch-internal duplicates so the second copy counts as ignored).
-        List<CompensationSession> existing = await context.CompensationSessions
-            .Where(c => c.SchoolYear == schoolYear
-                && c.AbsenceDate >= minDate && c.AbsenceDate <= maxDate
-                && names.Contains(c.TeacherName))
-            .ToListAsync(ct).ConfigureAwait(false);
-        HashSet<(DateOnly, string, string, string, string)> keys = [..
-            existing.Select(c => (c.AbsenceDate, c.TeacherName, c.Section, StaffSessionIdentity.SlotKey(c), c.SchoolYear))];
-
-        List<CompensationSession> toInsert = [];
-        int ignored = 0;
-        foreach (CompensationSession row in rows)
-        {
-            var key = (row.AbsenceDate, row.TeacherName, row.Section, StaffSessionIdentity.SlotKey(row), row.SchoolYear);
-            if (!keys.Add(key))
-            {
-                ignored++;
-                continue;
-            }
-
-            toInsert.Add(row);
-        }
+        List<CompensationSession> toInsert = await FilterNewSessionsAsync(context, rows, excludeIds: null, ct)
+            .ConfigureAwait(false);
 
         if (toInsert.Count > 0)
         {
@@ -72,26 +48,27 @@ public sealed class EfCompensationRepository : ICompensationRepository
             await context.SaveChangesAsync(ct).ConfigureAwait(false);
         }
 
-        return new CompensationSeedOutcome(toInsert.Count, ignored);
+        return new CompensationSeedOutcome(toInsert.Count, rows.Count - toInsert.Count);
     }
 
     public async Task<IReadOnlyList<CompensationSession>> QueryAsync(
         CompensationFilter filter, CancellationToken ct = default)
     {
         ArgumentNullException.ThrowIfNull(filter);
-        using DbContextLease lease = _db.Lease();
-        DateOnly completedFloor = filter.To.AddDays(-60);
-        List<CompensationSession> rows = await QueryCoreAsync(lease.Context, filter, completedFloor, ct)
-            .ConfigureAwait(false);
-        return rows
-            .Skip((Math.Max(1, filter.Page) - 1) * Math.Max(1, filter.PageSize))
-            .Take(Math.Max(1, filter.PageSize))
-            .ToList();
+        await using DbContextLease lease = _db.Lease();
+        int page = Math.Max(1, filter.Page);
+        int pageSize = Math.Max(1, filter.PageSize);
+        return await BuildFilteredQuery(lease.Context, filter)
+            .OrderBy(c => c.Compensated).ThenByDescending(c => c.AbsenceDate).ThenBy(c => c.PeriodSlot)
+            .Skip((page - 1) * pageSize)
+            .Take(pageSize)
+            .ToListAsync(ct).ConfigureAwait(false);
     }
 
-    private static async Task<List<CompensationSession>> QueryCoreAsync(
-        Pencil2DbContext context, CompensationFilter filter, DateOnly completedFloor, CancellationToken ct)
+    private static IQueryable<CompensationSession> BuildFilteredQuery(
+        Pencil2DbContext context, CompensationFilter filter)
     {
+        DateOnly completedFloor = filter.To.AddDays(-60);
         var rows = context.CompensationSessions.AsNoTracking()
             .Where(c => c.SchoolYear == filter.SchoolYear
                 && c.AbsenceDate >= filter.From && c.AbsenceDate <= filter.To);
@@ -110,27 +87,21 @@ public sealed class EfCompensationRepository : ICompensationRepository
             rows = rows.Where(c => c.TeacherName == filter.TeacherName);
         }
 
-        List<CompensationSession> list = await rows
-            // Pending always (legacy); completed rows carry the 60-day cap.
-            .Where(c => !c.Compensated || c.CompensatedDate >= completedFloor)
-            .OrderBy(c => c.Compensated).ThenByDescending(c => c.AbsenceDate).ThenBy(c => c.PeriodSlot)
-            .ToListAsync(ct).ConfigureAwait(false);
         if (filter.Done.HasValue)
         {
-            list = list.Where(c => c.Compensated == filter.Done.Value).ToList();
+            bool done = filter.Done.Value;
+            rows = rows.Where(c => c.Compensated == done);
         }
 
-        return list;
+        // Pending always (legacy); completed rows carry the 60-day cap.
+        return rows.Where(c => !c.Compensated || c.CompensatedDate >= completedFloor);
     }
 
     public async Task<int> CountFilteredAsync(CompensationFilter filter, CancellationToken ct = default)
     {
         ArgumentNullException.ThrowIfNull(filter);
-        using DbContextLease lease = _db.Lease();
-        DateOnly completedFloor = filter.To.AddDays(-60);
-        List<CompensationSession> rows = await QueryCoreAsync(lease.Context, filter, completedFloor, ct)
-            .ConfigureAwait(false);
-        return rows.Count;
+        await using DbContextLease lease = _db.Lease();
+        return await BuildFilteredQuery(lease.Context, filter).CountAsync(ct).ConfigureAwait(false);
     }
 
     public async Task SetDoneAsync(IReadOnlyList<int> ids, bool done, DateOnly today, CancellationToken ct = default)
@@ -141,7 +112,7 @@ public sealed class EfCompensationRepository : ICompensationRepository
             return;
         }
 
-        using DbContextLease lease = _db.Lease();
+        await using DbContextLease lease = _db.Lease();
         Pencil2DbContext context = lease.Context;
         List<CompensationSession> rows = await context.CompensationSessions
             .Where(c => ids.Contains(c.Id)).ToListAsync(ct).ConfigureAwait(false);
@@ -158,32 +129,38 @@ public sealed class EfCompensationRepository : ICompensationRepository
         string schoolYear, DateOnly from, DateOnly through, CancellationToken ct = default)
     {
         ArgumentNullException.ThrowIfNull(schoolYear);
-        using DbContextLease lease = _db.Lease();
+        await using DbContextLease lease = _db.Lease();
         DateOnly completedFloor = through.AddDays(-60);
-        var rows = lease.Context.CompensationSessions.AsNoTracking()
+        var summary = await lease.Context.CompensationSessions.AsNoTracking()
             .Where(c => c.SchoolYear == schoolYear && c.AbsenceDate >= from && c.AbsenceDate <= through
-                && (!c.Compensated || c.CompensatedDate >= completedFloor));
-        int total = await rows.CountAsync(ct).ConfigureAwait(false);
-        int done = await rows.CountAsync(c => c.Compensated, ct).ConfigureAwait(false);
+                && (!c.Compensated || c.CompensatedDate >= completedFloor))
+            .GroupBy(_ => 1)
+            .Select(g => new
+            {
+                Total = g.Count(),
+                Done = g.Count(c => c.Compensated),
+            })
+            .FirstOrDefaultAsync(ct)
+            .ConfigureAwait(false);
+        int total = summary?.Total ?? 0;
+        int done = summary?.Done ?? 0;
         return new CompensationStats(total, total - done, done);
     }
 
     private async Task<IReadOnlyList<CompensationTopItem>> TopPendingAsync(
         string schoolYear, DateOnly from, DateOnly through, int count,
-        System.Linq.Expressions.Expression<Func<CompensationSession, string>> label, CancellationToken ct)
+        Expression<Func<CompensationSession, string>> label, CancellationToken ct)
     {
-        using DbContextLease lease = _db.Lease();
-        var rows = lease.Context.CompensationSessions.AsNoTracking()
+        await using DbContextLease lease = _db.Lease();
+        return await lease.Context.CompensationSessions.AsNoTracking()
             .Where(c => c.SchoolYear == schoolYear && c.AbsenceDate >= from && c.AbsenceDate <= through
                 && !c.Compensated)
             .GroupBy(label)
-            .Select(g => new { Label = g.Key, Count = g.Count() });
-        List<CompensationTopItem> items = await rows
+            .Select(g => new { Label = g.Key, Count = g.Count() })
             .OrderByDescending(x => x.Count).ThenBy(x => x.Label)
             .Take(count)
             .Select(x => new CompensationTopItem(x.Label, x.Count))
             .ToListAsync(ct).ConfigureAwait(false);
-        return items;
     }
 
     public Task<IReadOnlyList<CompensationTopItem>> TopPendingTeachersAsync(
@@ -198,10 +175,10 @@ public sealed class EfCompensationRepository : ICompensationRepository
         string schoolYear, CompensationDistinctField field, CancellationToken ct = default)
     {
         ArgumentNullException.ThrowIfNull(schoolYear);
-        using DbContextLease lease = _db.Lease();
+        await using DbContextLease lease = _db.Lease();
         var rows = lease.Context.CompensationSessions.AsNoTracking()
             .Where(c => c.SchoolYear == schoolYear);
-        System.Linq.Expressions.Expression<Func<CompensationSession, string?>> selector = field switch
+        Expression<Func<CompensationSession, string?>> selector = field switch
         {
             CompensationDistinctField.Subject => c => c.Subject,
             CompensationDistinctField.TeacherName => c => c.TeacherName,
@@ -216,20 +193,19 @@ public sealed class EfCompensationRepository : ICompensationRepository
         string schoolYear, CancellationToken ct = default)
     {
         ArgumentNullException.ThrowIfNull(schoolYear);
-        using DbContextLease lease = _db.Lease();
-        List<CompensationSession> rows = await lease.Context.CompensationSessions.AsNoTracking()
+        await using DbContextLease lease = _db.Lease();
+        return await lease.Context.CompensationSessions.AsNoTracking()
             .Where(c => c.SchoolYear == schoolYear)
             .OrderBy(c => c.AbsenceDate).ThenBy(c => c.Id)
             .ToListAsync(ct).ConfigureAwait(false);
-        return rows;
     }
 
     public async Task<IReadOnlyList<CompensationSession>> ListCompletedOnDateAsync(
         string schoolYear, DateOnly day, CancellationToken ct = default)
     {
         ArgumentException.ThrowIfNullOrWhiteSpace(schoolYear);
-        using DbContextLease lease = _db.Lease();
-        List<CompensationSession> rows = await lease.Context.CompensationSessions.AsNoTracking()
+        await using DbContextLease lease = _db.Lease();
+        return await lease.Context.CompensationSessions.AsNoTracking()
             .Where(row => row.SchoolYear == schoolYear
                 && row.Compensated
                 && (row.CompensatedDate == day || (row.CompensatedDate == null && row.AbsenceDate == day)))
@@ -237,39 +213,32 @@ public sealed class EfCompensationRepository : ICompensationRepository
             .ThenBy(row => row.Id)
             .ToListAsync(ct)
             .ConfigureAwait(false);
-        return rows;
     }
 
     public async Task<IReadOnlyList<CompensationSession>> GetSessionsForTeacherAndDateAsync(
         string schoolYear, int? teacherId, string teacherName, DateOnly targetDate, CancellationToken ct = default)
     {
         ArgumentNullException.ThrowIfNull(schoolYear);
-        using DbContextLease lease = _db.Lease();
+        await using DbContextLease lease = _db.Lease();
         var query = lease.Context.CompensationSessions.AsNoTracking()
             .Where(c => c.SchoolYear == schoolYear && c.AbsenceDate == targetDate && !c.DeletedAt.HasValue);
 
         string trimmedName = teacherName?.Trim() ?? string.Empty;
         if (teacherId is > 0)
         {
-            if (trimmedName.Length > 0)
-            {
-                query = query.Where(c => c.TeacherId == teacherId || (c.TeacherId == null && c.TeacherName == trimmedName));
-            }
-            else
-            {
-                query = query.Where(c => c.TeacherId == teacherId);
-            }
+            query = trimmedName.Length > 0
+                ? query.Where(c => c.TeacherId == teacherId || (c.TeacherId == null && c.TeacherName == trimmedName))
+                : query.Where(c => c.TeacherId == teacherId);
         }
         else
         {
             query = query.Where(c => c.TeacherId == null && c.TeacherName == trimmedName);
         }
 
-        List<CompensationSession> list = await query
+        return await query
             .OrderBy(c => c.PeriodSlot)
             .ToListAsync(ct)
             .ConfigureAwait(false);
-        return list;
     }
 
     public async Task ReconcileSessionsAsync(
@@ -282,7 +251,7 @@ public sealed class EfCompensationRepository : ICompensationRepository
             return;
         }
 
-        using DbContextLease lease = _db.Lease();
+        await using DbContextLease lease = _db.Lease();
         Pencil2DbContext context = lease.Context;
 
         await using var transaction = _db.HasActiveUnit
@@ -300,7 +269,7 @@ public sealed class EfCompensationRepository : ICompensationRepository
             {
                 if (session.Compensated)
                 {
-                    throw new Pencil2.Domain.Common.BusinessRuleException(
+                    throw new BusinessRuleException(
                         "لا يمكن تعديل أو حذف الغياب لوجود حصص تعويضية مكتملة مرتبطة به. يرجى التراجع عن إنجاز التعويض أولاً.");
                 }
                 session.DeletedAt = now;
@@ -309,31 +278,8 @@ public sealed class EfCompensationRepository : ICompensationRepository
 
         if (toAdd.Count > 0)
         {
-            string schoolYear = toAdd[0].SchoolYear;
-            DateOnly minDate = toAdd.Min(r => r.AbsenceDate);
-            DateOnly maxDate = toAdd.Max(r => r.AbsenceDate);
-            HashSet<string> names = [.. toAdd.Select(r => r.TeacherName)];
-
-            List<CompensationSession> existing = await context.CompensationSessions
-                .Where(c => c.SchoolYear == schoolYear
-                    && c.AbsenceDate >= minDate && c.AbsenceDate <= maxDate
-                    && names.Contains(c.TeacherName)
-                    && !c.DeletedAt.HasValue
-                    && !toDeleteIds.Contains(c.Id))
-                .ToListAsync(ct).ConfigureAwait(false);
-            HashSet<(DateOnly, string, string, string, string)> keys = [..
-                existing.Select(c => (c.AbsenceDate, c.TeacherName, c.Section, StaffSessionIdentity.SlotKey(c), c.SchoolYear))];
-
-            List<CompensationSession> reallyToAdd = [];
-            foreach (CompensationSession row in toAdd)
-            {
-                var key = (row.AbsenceDate, row.TeacherName, row.Section, StaffSessionIdentity.SlotKey(row), row.SchoolYear);
-                if (keys.Add(key))
-                {
-                    reallyToAdd.Add(row);
-                }
-            }
-
+            List<CompensationSession> reallyToAdd = await FilterNewSessionsAsync(context, toAdd, toDeleteIds, ct)
+                .ConfigureAwait(false);
             if (reallyToAdd.Count > 0)
             {
                 context.CompensationSessions.AddRange(reallyToAdd);
@@ -342,9 +288,68 @@ public sealed class EfCompensationRepository : ICompensationRepository
 
         await context.SaveChangesAsync(ct).ConfigureAwait(false);
 
-        if (transaction != null)
+        if (transaction is not null)
         {
             await transaction.CommitAsync(ct).ConfigureAwait(false);
         }
+    }
+
+    private static async Task<List<CompensationSession>> FilterNewSessionsAsync(
+        Pencil2DbContext context,
+        IReadOnlyList<CompensationSession> candidates,
+        IReadOnlyList<int>? excludeIds,
+        CancellationToken ct)
+    {
+        string schoolYear = candidates[0].SchoolYear;
+        DateOnly minDate = candidates.Min(r => r.AbsenceDate);
+        DateOnly maxDate = candidates.Max(r => r.AbsenceDate);
+        HashSet<string> names = [.. candidates.Select(r => r.TeacherName)];
+
+        // Existing live keys for the batch window (also covers batch-internal duplicates).
+        IQueryable<CompensationSession> query = context.CompensationSessions.AsNoTracking()
+            .Where(c => c.SchoolYear == schoolYear
+                && c.AbsenceDate >= minDate && c.AbsenceDate <= maxDate
+                && names.Contains(c.TeacherName)
+                && !c.DeletedAt.HasValue);
+        if (excludeIds is { Count: > 0 })
+        {
+            query = query.Where(c => !excludeIds.Contains(c.Id));
+        }
+
+        var existing = await query
+            .Select(c => new
+            {
+                c.AbsenceDate,
+                c.TeacherName,
+                c.Section,
+                c.PeriodSlot,
+                c.PeriodTime,
+                c.SchoolYear,
+            })
+            .ToListAsync(ct).ConfigureAwait(false);
+
+        HashSet<(DateOnly, string, string, string, string)> keys = [..
+            existing.Select(c => (
+                c.AbsenceDate,
+                c.TeacherName,
+                c.Section,
+                StaffSessionIdentity.SlotKey(new CompensationSession
+                {
+                    PeriodSlot = c.PeriodSlot,
+                    PeriodTime = c.PeriodTime,
+                }),
+                c.SchoolYear))];
+
+        List<CompensationSession> toInsert = [];
+        foreach (CompensationSession row in candidates)
+        {
+            var key = (row.AbsenceDate, row.TeacherName, row.Section, StaffSessionIdentity.SlotKey(row), row.SchoolYear);
+            if (keys.Add(key))
+            {
+                toInsert.Add(row);
+            }
+        }
+
+        return toInsert;
     }
 }

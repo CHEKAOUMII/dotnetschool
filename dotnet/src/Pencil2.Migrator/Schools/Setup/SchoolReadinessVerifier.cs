@@ -262,10 +262,13 @@ public static class SchoolReadinessVerifier
             {
                 Dictionary<string, string> expected = new(StringComparer.Ordinal)
                 {
-                    ["school_name"] = plan.SchoolName.Trim(),
                     ["school_code"] = (plan.SchoolOfficialCode ?? string.Empty).Trim(),
                     ["school_year"] = year,
                 };
+                if (!plan.DeferDocumentName)
+                {
+                    expected["school_name"] = plan.SchoolName.Trim();
+                }
                 await using NpgsqlCommand command = new(
                     "SELECT key, value FROM public.school_identity WHERE key = ANY(@keys);",
                     connection,
@@ -335,6 +338,26 @@ public static class SchoolReadinessVerifier
             Detail: directoriesExist
                 ? "Tenant file directories exist under the operator storage root."
                 : "Tenant file directories are missing under the operator storage root; step 4 has not completed on this host."));
+
+        // Backup check (spec step 7): an independent, destination-bound result
+        // of an actual trial backup. A school whose backup tooling cannot
+        // produce verified evidence for this tenant and database must never
+        // reach Active; resuming after the backup is repaired re-runs only
+        // this (and the other uncompleted) checks, never step 6.
+        string expectedSchemaHead = ExpectedMigrationIds.Count == 0
+            ? string.Empty
+            : ExpectedMigrationIds.Order(StringComparer.Ordinal).Last();
+        SchoolBackupEvidence.Result backup = await SchoolBackupEvidence.VerifyAsync(
+            plan.BackupEvidencePath,
+            plan.TenantId,
+            plan.ExpectedDatabaseName,
+            expectedSchemaHead,
+            clock.GetUtcNow(),
+            ct).ConfigureAwait(false);
+        checks.Add(new SchoolReadinessCheck(
+            SchoolReadinessCheckNames.Backup,
+            Passed: backup.Passed,
+            Detail: backup.Detail));
 
         List<string> errors = checks
             .Where(static check => !check.Passed)

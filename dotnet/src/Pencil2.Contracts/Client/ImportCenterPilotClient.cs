@@ -138,8 +138,10 @@ public sealed class ImportCenterPilotClient : IImportCenterPilotClient
             stageRequest.Content = stageContent;
             stageContent.Headers.ContentType = new MediaTypeHeaderValue("application/octet-stream");
 
+            ConfigVersionRequestIdentity stageIdentity = ConfigVersionTracker.CaptureRequestIdentity(stageRequest);
+            _configVersions.RegisterRequest(stageIdentity);
             using HttpResponseMessage stageResponse = await _httpClient.SendAsync(stageRequest, ct).ConfigureAwait(false);
-            ObserveConfigVersion(stageResponse);
+            ObserveConfigVersion(stageResponse, stageIdentity);
             if (!stageResponse.IsSuccessStatusCode)
             {
                 throw await Pencil2ClientHttp.CreateApiExceptionAsync(stageResponse, ct).ConfigureAwait(false);
@@ -174,8 +176,10 @@ public sealed class ImportCenterPilotClient : IImportCenterPilotClient
                 scope.CycleCode),
             options: Pencil2ClientHttp.JsonOptions);
 
+        ConfigVersionRequestIdentity previewIdentity = ConfigVersionTracker.CaptureRequestIdentity(previewRequest);
+        _configVersions.RegisterRequest(previewIdentity);
         using HttpResponseMessage response = await _httpClient.SendAsync(previewRequest, ct).ConfigureAwait(false);
-        ObserveConfigVersion(response);
+        ObserveConfigVersion(response, previewIdentity);
 
         if (response.IsSuccessStatusCode)
         {
@@ -293,8 +297,10 @@ public sealed class ImportCenterPilotClient : IImportCenterPilotClient
         HttpRequestMessage httpRequest,
         CancellationToken ct)
     {
+        ConfigVersionRequestIdentity identity = ConfigVersionTracker.CaptureRequestIdentity(httpRequest);
+        _configVersions.RegisterRequest(identity);
         using HttpResponseMessage response = await _httpClient.SendAsync(httpRequest, ct).ConfigureAwait(false);
-        ObserveConfigVersion(response);
+        ObserveConfigVersion(response, identity);
 
         if (response.IsSuccessStatusCode)
         {
@@ -318,8 +324,10 @@ public sealed class ImportCenterPilotClient : IImportCenterPilotClient
 
     private async Task<TResponse> SendAsync<TResponse>(HttpRequestMessage request, CancellationToken ct)
     {
+        ConfigVersionRequestIdentity identity = ConfigVersionTracker.CaptureRequestIdentity(request);
+        _configVersions.RegisterRequest(identity);
         using HttpResponseMessage response = await _httpClient.SendAsync(request, ct).ConfigureAwait(false);
-        ObserveConfigVersion(response);
+        ObserveConfigVersion(response, identity);
 
         if (!response.IsSuccessStatusCode)
         {
@@ -344,8 +352,8 @@ public sealed class ImportCenterPilotClient : IImportCenterPilotClient
             operationId,
             scope.SchoolCode);
 
-    private void ObserveConfigVersion(HttpResponseMessage response) =>
-        _configVersions.Observe(response, version => ConfigVersionChanged?.Invoke(version));
+    private void ObserveConfigVersion(HttpResponseMessage response, ConfigVersionRequestIdentity identity) =>
+        _configVersions.Observe(response, identity, version => ConfigVersionChanged?.Invoke(version));
 
     private static async Task<ImportFailure?> TryReadImportFailureAsync(
         HttpResponseMessage response,

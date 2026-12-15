@@ -75,10 +75,13 @@ public static class SchoolReferenceSeeder
         SchoolYearCalendar calendar = SchoolYearCalendar.CreateDefault(year);
         Dictionary<string, string> plannedIdentity = new(StringComparer.Ordinal)
         {
-            [SchoolIdentityKeys.SchoolName] = plan.SchoolName.Trim(),
             [SchoolIdentityKeys.SchoolCode] = (plan.SchoolOfficialCode ?? string.Empty).Trim(),
             [SchoolIdentityKeys.SchoolYear] = year,
         };
+        if (!plan.DeferDocumentName)
+        {
+            plannedIdentity[SchoolIdentityKeys.SchoolName] = plan.SchoolName.Trim();
+        }
 
         try
         {

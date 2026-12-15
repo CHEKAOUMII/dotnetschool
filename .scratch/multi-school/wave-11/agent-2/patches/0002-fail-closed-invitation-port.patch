@@ -1,0 +1,135 @@
+# Wave-11 track-2 DRAFT patch (NOT applied, NOT run). Production code.
+# Problem (G-11-2-04): AddLiveInvitationActivationPort factories call
+# GetRequiredService<ITenantCredentialResolver>() lazily. The single-school
+# composition (Program.cs) never registers one, so enabling Invitations there
+# turns the first preview/activate request into a 500 from DI construction,
+# instead of the documented fail-closed 503 (InvitationEndpoints:
+# "Until that adapter is registered the endpoints answer 503").
+# Fix: when no resolver is composed, register (a) a destination resolver that
+# resolves nothing (progress store then fails closed 503, no exception) and
+# (b) a port that throws InvitationActivationUnavailableException, caught by
+# the endpoints and mapped to the existing 503 INVITATION_UNAVAILABLE payload.
+# With a resolver composed, behaviour is byte-identical to today.
+# SERVER NOTICE (AGENTS.md): touches Pencil2.Server. After merging, rebuild
+# Pencil2.Server and redeploy https://nibras.flashhub.net/ coordinated; this
+# draft itself was never built or deployed by wave-11 track 2.
+
+diff --git a/dotnet/src/Pencil2.Server/Tenancy/Invitations/InvitationActivationServiceCollectionExtensions.cs b/dotnet/src/Pencil2.Server/Tenancy/Invitations/InvitationActivationServiceCollectionExtensions.cs
+--- a/dotnet/src/Pencil2.Server/Tenancy/Invitations/InvitationActivationServiceCollectionExtensions.cs
++++ b/dotnet/src/Pencil2.Server/Tenancy/Invitations/InvitationActivationServiceCollectionExtensions.cs
+@@
+ using Microsoft.Extensions.DependencyInjection.Extensions;
+ using Npgsql;
+ using Pencil2.Application.Auth;
++using Pencil2.Contracts.Tenancy;
+ using Pencil2.Infrastructure.Auth;
+ using Pencil2.Server.Tenancy.Routing;
+ 
+ namespace Pencil2.Server.Tenancy.Invitations;
+@@
+         services.TryAddSingleton<IPasswordHasher, PasswordHasher>();
+         services.TryAddSingleton<TimeProvider>(_ => TimeProvider.System);
+         services.AddSingleton(sp => NpgsqlDataSource.Create(registryActivationConnectionString));
+         services.AddSingleton<IInvitationTenantDestinationResolver>(sp =>
+-            new LimitedInvitationDestinationResolver(
+-                sp.GetRequiredService<NpgsqlDataSource>(),
+-                sp.GetRequiredService<ITenantCredentialResolver>(),
+-                schoolDatabaseVerifiedEmptyProvider));
++            // Wave-11 fail-closed: without a composed credential resolver the
++            // limited resolver cannot verify any school destination. Resolve
++            // "nowhere" instead of throwing on first use (which surfaced as
++            // HTTP 500); consumers already map a null destination to 503.
++            sp.GetService<ITenantCredentialResolver>() is { } credentials
++                ? new LimitedInvitationDestinationResolver(
++                    sp.GetRequiredService<NpgsqlDataSource>(),
++                    credentials,
++                    schoolDatabaseVerifiedEmptyProvider)
++                : new FailingInvitationDestinationResolver());
+         services.AddSingleton<IInvitationActivationPort>(sp =>
+-            new InvitationActivationPortAdapter(
+-                sp.GetRequiredService<IInvitationTenantDestinationResolver>(),
+-                sp.GetRequiredService<NpgsqlDataSource>(),
+-                sp.GetRequiredService<IPasswordHasher>(),
+-                sp.GetRequiredService<TimeProvider>(),
+-                actor,
+-                reason));
++            // Same gate for the activation port: absent resolver => the
++            // unavailable port (endpoints map it to documented 503), never a
++            // DI construction failure leaking as 500.
++            sp.GetService<ITenantCredentialResolver>() is null
++                ? new UnavailableInvitationActivationPort()
++                : (IInvitationActivationPort)new InvitationActivationPortAdapter(
++                    sp.GetRequiredService<IInvitationTenantDestinationResolver>(),
++                    sp.GetRequiredService<NpgsqlDataSource>(),
++                    sp.GetRequiredService<IPasswordHasher>(),
++                    sp.GetRequiredService<TimeProvider>(),
++                    actor,
++                    reason));
+         return services;
+     }
+ }
++
++/// <summary>Fail-closed marker: invitation activation was composed without a
++/// tenant credential resolver, so no school destination can be proven.</summary>
++internal sealed class InvitationActivationUnavailableException : InvalidOperationException
++{
++    public InvitationActivationUnavailableException()
++        : base("Invitation activation is not composed (no tenant credential resolver).")
++    {
++    }
++}
++
++/// <summary>Destination resolver that proves nothing; callers fail closed.</summary>
++internal sealed class FailingInvitationDestinationResolver : IInvitationTenantDestinationResolver
++{
++    public Task<InvitationTenantDestination?> ResolveAsync(
++        string normalizedLoginCode, CancellationToken ct) =>
++        Task.FromResult<InvitationTenantDestination?>(null);
++}
++
++/// <summary>Port placeholder used when no credential resolver is composed;
++/// the HTTP endpoints translate the marker exception to 503.</summary>
++internal sealed class UnavailableInvitationActivationPort : IInvitationActivationPort
++{
++    public Task<InvitationPreviewResponse?> PreviewAsync(
++        string normalizedLoginCode, string invitationToken, CancellationToken ct) =>
++        throw new InvitationActivationUnavailableException();
++
++    public Task<InvitationActivationResponse?> ActivateAsync(
++        string normalizedLoginCode, InvitationActivationRequest request, CancellationToken ct) =>
++        throw new InvitationActivationUnavailableException();
++}
+diff --git a/dotnet/src/Pencil2.Server/Tenancy/Invitations/InvitationEndpoints.cs b/dotnet/src/Pencil2.Server/Tenancy/Invitations/InvitationEndpoints.cs
+--- a/dotnet/src/Pencil2.Server/Tenancy/Invitations/InvitationEndpoints.cs
++++ b/dotnet/src/Pencil2.Server/Tenancy/Invitations/InvitationEndpoints.cs
+@@
+-        InvitationPreviewResponse? preview = await port.PreviewAsync(
+-            normalizedLoginCode, request.InvitationToken.Trim(), ct).ConfigureAwait(false);
++        InvitationPreviewResponse? preview;
++        try
++        {
++            preview = await port.PreviewAsync(
++                normalizedLoginCode, request.InvitationToken.Trim(), ct).ConfigureAwait(false);
++        }
++        catch (InvitationActivationUnavailableException)
++        {
++            // Wave-11 fail-closed composition (see patch header): documented
++            // 503, never a DI 500 and never a uniform-401 that would make an
++            // operator mistake look like an invalid invitation.
++            return Unavailable(httpContext);
++        }
+         return preview is null ? InvalidInvitation(httpContext) : Results.Ok(preview);
+@@
+-        InvitationActivationResponse? response = await port.ActivateAsync(
+-            normalizedLoginCode, trimmed, ct).ConfigureAwait(false);
++        InvitationActivationResponse? response;
++        try
++        {
++            response = await port.ActivateAsync(
++                normalizedLoginCode, trimmed, ct).ConfigureAwait(false);
++        }
++        catch (InvitationActivationUnavailableException)
++        {
++            return Unavailable(httpContext);
++        }
+         return response is null ? InvalidInvitation(httpContext) : Results.Ok(response);

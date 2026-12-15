@@ -1,0 +1,38 @@
+﻿<?xml version="1.0" encoding="utf-8"?>
+<TestRun id="186610cc-5351-4ef7-abc0-607debc6a43f" name="cheka@LEGION052025 2026-12-14 19:21:41" runUser="LEGION052025\cheka" xmlns="http://microsoft.com/schemas/VisualStudio/TeamTest/2010">
+  <Times creation="2026-12-14T19:21:41.7660665+00:00" queuing="2026-12-14T19:21:41.7660669+00:00" start="2026-12-14T19:20:22.9666403+00:00" finish="2026-12-14T19:21:41.7712900+00:00" />
+  <TestSettings name="default" id="3c414f3f-8146-4d32-96b2-c9d2e49d7b58">
+    <Deployment runDeploymentRoot="cheka_LEGION052025_2026-12-14_19_21_41" />
+  </TestSettings>
+  <Results>
+    <UnitTestResult executionId="5032a760-37d8-40fc-b389-d74c0f67fe11" testId="611c43dc-2e21-f4a5-a5e1-c6fe00beb023" testName="Pencil2.Server.Tests.MultiSchool.Wave9WalRecoveryExperimentTests.HttpLoginReadWriteAfterPhysicalWalRestoreOfSchoolBWhileSchoolAUnaffected" computerName="LEGION052025" duration="00:01:16.0177486" startTime="2026-12-14T19:20:25.6134343+00:00" endTime="2026-12-14T19:21:41.6311068+00:00" testType="13cdc9d9-ddb5-4fa4-a97d-d965ccfc6d4b" outcome="Passed" testListId="8c84fa94-04c1-424b-9868-57a2d4851a1d" relativeResultsDirectory="5032a760-37d8-40fc-b389-d74c0f67fe11">
+      <Output>
+        <StdOut>wave9-wal-experiment restoreKind=physical-pg_basebackup+WAL-replay generationB 1-&gt;2 generationA-source=1 generationA-restored=1 backupMs=28805 restoreStartMs=6106 pgVerifybackupExit=0 archivedSegments=6 preTargetPresent=true postTargetAbsentInRestored=true staleSession401=true freshLoginReadWrite=true restoredASnapshotAtTarget=true schoolA-sourceUnaffected=true simulationOnly=true acceptedForOperations=false d03Judgment=none-pending</StdOut>
+      </Output>
+    </UnitTestResult>
+  </Results>
+  <TestDefinitions>
+    <UnitTest name="Pencil2.Server.Tests.MultiSchool.Wave9WalRecoveryExperimentTests.HttpLoginReadWriteAfterPhysicalWalRestoreOfSchoolBWhileSchoolAUnaffected" storage="c:\users\cheka\appdata\local\temp\pencil2-wave9-wal-artifacts-7e128d97\bin\pencil2.server.tests\debug\pencil2.server.tests.dll" id="611c43dc-2e21-f4a5-a5e1-c6fe00beb023">
+      <Execution id="5032a760-37d8-40fc-b389-d74c0f67fe11" />
+      <TestMethod codeBase="C:\Users\cheka\AppData\Local\Temp\pencil2-wave9-wal-artifacts-7e128d97\bin\Pencil2.Server.Tests\debug\Pencil2.Server.Tests.dll" adapterTypeName="executor://xunit/VsTestRunner3/netcore/" className="Pencil2.Server.Tests.MultiSchool.Wave9WalRecoveryExperimentTests" name="HttpLoginReadWriteAfterPhysicalWalRestoreOfSchoolBWhileSchoolAUnaffected" />
+    </UnitTest>
+  </TestDefinitions>
+  <TestEntries>
+    <TestEntry testId="611c43dc-2e21-f4a5-a5e1-c6fe00beb023" executionId="5032a760-37d8-40fc-b389-d74c0f67fe11" testListId="8c84fa94-04c1-424b-9868-57a2d4851a1d" />
+  </TestEntries>
+  <TestLists>
+    <TestList name="Results Not in a List" id="8c84fa94-04c1-424b-9868-57a2d4851a1d" />
+    <TestList name="All Loaded Results" id="19431567-8539-422a-85d7-44ee4e166bda" />
+  </TestLists>
+  <ResultSummary outcome="Completed">
+    <Counters total="1" executed="1" passed="1" failed="0" error="0" timeout="0" aborted="0" inconclusive="0" passedButRunAborted="0" notRunnable="0" notExecuted="0" disconnected="0" warning="0" completed="0" inProgress="0" pending="0" />
+    <Output>
+      <StdOut>[xUnit.net 00:00:00.00] xUnit.net VSTest Adapter v4.0.0+05679a7ab5 (64-bit .NET 10.0.16)&#xD;
+[xUnit.net 00:00:01.27]   Discovering: Pencil2.Server.Tests&#xD;
+[xUnit.net 00:00:01.55]   Discovered:  Pencil2.Server.Tests&#xD;
+[xUnit.net 00:00:01.58]   Starting:    Pencil2.Server.Tests&#xD;
+[xUnit.net 00:01:17.66]   Finished:    Pencil2.Server.Tests&#xD;
+</StdOut>
+    </Output>
+  </ResultSummary>
+</TestRun>

@@ -30,8 +30,11 @@ public sealed class SchoolIdentityViewModel : PageViewModel, IPageActivation
     private readonly IActorProvider _actor;
     private readonly IUserPrompts _prompts;
     private readonly TimeProvider _clock;
+    private readonly INavigationService? _navigation;
 
     private readonly IAsyncRelayCommand _saveCommand;
+    private readonly IAsyncRelayCommand _openImportCenterCommand;
+    private readonly ICommand _focusManualSchoolNameCommand;
     private readonly IdentityImageSlotViewModel _ministryLogoSlot;
     private readonly IdentityImageSlotViewModel _sealSlot;
     private readonly IdentityImageSlotViewModel _institutionLogoSlot;
@@ -48,7 +51,8 @@ public sealed class SchoolIdentityViewModel : PageViewModel, IPageActivation
         ISchoolIdentityService? identityService = null,
         ISchoolIdentityImagePicker? imagePicker = null,
         ISchoolIdentityImageNormalizer? imageNormalizer = null,
-        TimeProvider? clock = null)
+        TimeProvider? clock = null,
+        INavigationService? navigation = null)
         : base(errors)
     {
         ArgumentNullException.ThrowIfNull(store);
@@ -59,10 +63,17 @@ public sealed class SchoolIdentityViewModel : PageViewModel, IPageActivation
         _identityService = identityService ?? new SchoolIdentityService(store, _actor, normalizer);
         ISchoolIdentityImagePicker picker = imagePicker ?? new WpfSchoolIdentityImagePicker();
         _clock = clock ?? TimeProvider.System;
+        _navigation = navigation;
 
         CanWrite = IsWriteAllowed(_actor);
         LoadCommand = GuardedCommand(ct => LoadAsync(ct));
         _saveCommand = GuardedCommand(ct => SaveAsync(ct), () => IsLoaded && CanWrite);
+        _openImportCenterCommand = GuardedCommand(
+            ct => _navigation is null ? Task.CompletedTask : _navigation.NavigateAsync("settings-imports", ct),
+            () => _navigation is not null && CanWrite);
+        _focusManualSchoolNameCommand = GuardedSyncCommand(
+            () => FocusSchoolNameRequested?.Invoke(this, EventArgs.Empty),
+            () => CanWrite);
 
         Func<bool> canEdit = () => IsLoaded && CanWrite;
         _ministryLogoSlot = new IdentityImageSlotViewModel(
@@ -161,10 +172,105 @@ public sealed class SchoolIdentityViewModel : PageViewModel, IPageActivation
     public string Directorate { get => _directorate; set => SetTracked(ref _directorate, value); }
 
     private string _schoolName = string.Empty;
-    public string SchoolName { get => _schoolName; set => SetTracked(ref _schoolName, value); }
+    public string SchoolName
+    {
+        get => _schoolName;
+        set
+        {
+            if (SetProperty(ref _schoolName, value))
+            {
+                OnPropertyChanged(nameof(IsSchoolNameUnset));
+                OnPropertyChanged(nameof(SchoolNameDisplayLabel));
+                MarkDirty();
+                RefreshPreview();
+            }
+        }
+    }
+
+    private bool _isSchoolNameProvisional;
+
+    /// <summary>True when the descriptive school name is saved as provisional until verified against an official file.</summary>
+    public bool IsSchoolNameProvisional
+    {
+        get => _isSchoolNameProvisional;
+        set => SetTracked(ref _isSchoolNameProvisional, value);
+    }
+
+    /// <summary>True when the optional document school name is unset (blank or UI placeholder).</summary>
+    public bool IsSchoolNameUnset => string.IsNullOrEmpty(SchoolIdentity.NormalizeDocumentSchoolName(SchoolName));
+
+    /// <summary>UI display label when school name is unset; never saved to DB or printed on documents.</summary>
+    public string SchoolNameDisplayLabel => IsSchoolNameUnset ? SchoolIdentity.UnsetDisplayLabel : SchoolName.Trim();
+
+    private string? _administrativeName;
+
+    /// <summary>Optional administrative/reference label separated from the document name and official code.</summary>
+    public string? AdministrativeName
+    {
+        get => _administrativeName;
+        private set
+        {
+            if (SetProperty(ref _administrativeName, value))
+            {
+                OnPropertyChanged(nameof(HasAdministrativeName));
+            }
+        }
+    }
+
+    public bool HasAdministrativeName => !string.IsNullOrWhiteSpace(AdministrativeName);
+
+    public bool CanOpenImportCenter => _navigation is not null && CanWrite;
+
+    public ICommand OpenImportCenterCommand => _openImportCenterCommand;
+
+    public ICommand FocusManualSchoolNameCommand => _focusManualSchoolNameCommand;
+
+    public event EventHandler? FocusSchoolNameRequested;
 
     private string _schoolCode = string.Empty;
-    public string SchoolCode { get => _schoolCode; set => SetTracked(ref _schoolCode, value); }
+    public string SchoolCode
+    {
+        get => _schoolCode;
+        set
+        {
+            // A registry-locked code cannot be edited even programmatically;
+            // LoadAsync writes the field directly, so loading stays intact.
+            if (IsSchoolCodeReadOnly && !string.Equals(value, _schoolCode, StringComparison.Ordinal))
+            {
+                return;
+            }
+
+            SetTracked(ref _schoolCode, value);
+        }
+    }
+
+    private bool _isSchoolCodeReadOnly;
+
+    /// <summary>
+    /// True when the server reported the official school code as registered in
+    /// the central tenant registry. The code field is then read-only and the
+    /// generic save refuses changes; corrections go through the registry.
+    /// </summary>
+    public bool IsSchoolCodeReadOnly
+    {
+        get => _isSchoolCodeReadOnly;
+        private set
+        {
+            if (SetProperty(ref _isSchoolCodeReadOnly, value))
+            {
+                OnPropertyChanged(nameof(IsSchoolCodeFieldReadOnly));
+                OnPropertyChanged(nameof(SchoolCodeHint));
+            }
+        }
+    }
+
+    /// <summary>Read-only state for the code text box: role read-only or registry-locked.</summary>
+    public bool IsSchoolCodeFieldReadOnly => IsReadOnly || IsSchoolCodeReadOnly;
+
+    /// <summary>Hint under the code field, explaining the lock when registered.</summary>
+    public string SchoolCodeHint => IsSchoolCodeReadOnly
+        ? "رمز رسمي مسجّل في سجل المنصة — للتصحيح راجع مشغّل المنصة"
+        : "مثال: 123456";
 
     private string _directorName = string.Empty;
     public string DirectorName { get => _directorName; set => SetTracked(ref _directorName, value); }
@@ -263,12 +369,14 @@ public sealed class SchoolIdentityViewModel : PageViewModel, IPageActivation
         try
         {
             SchoolIdentity identity = await _identityService.GetAsync(ct);
+            RefreshSchoolCodeLock();
+            RefreshIdentityMetadata(identity);
 
             _country = identity.Country;
             _ministry = identity.Ministry;
             _academy = identity.Academy;
             _directorate = identity.Directorate;
-            _schoolName = identity.SchoolName;
+            _schoolName = SchoolIdentity.NormalizeDocumentSchoolName(identity.SchoolName);
             _schoolCode = identity.SchoolCode;
             _directorName = identity.DirectorName;
             _directorTitle = identity.DirectorTitle;
@@ -307,7 +415,8 @@ public sealed class SchoolIdentityViewModel : PageViewModel, IPageActivation
                 Ministry = Ministry,
                 Academy = Academy,
                 Directorate = Directorate,
-                SchoolName = SchoolName,
+                SchoolName = SchoolIdentity.NormalizeDocumentSchoolName(SchoolName),
+                IsSchoolNameProvisional = IsSchoolNameProvisional,
                 SchoolCode = SchoolCode,
                 DirectorName = DirectorName,
                 DirectorTitle = DirectorTitle,
@@ -323,6 +432,12 @@ public sealed class SchoolIdentityViewModel : PageViewModel, IPageActivation
             };
 
             SchoolIdentity saved = await _identityService.SaveAsync(command, ct);
+            RefreshSchoolCodeLock();
+            RefreshIdentityMetadata(saved);
+            _schoolName = SchoolIdentity.NormalizeDocumentSchoolName(saved.SchoolName);
+            OnPropertyChanged(nameof(SchoolName));
+            OnPropertyChanged(nameof(IsSchoolNameUnset));
+            OnPropertyChanged(nameof(SchoolNameDisplayLabel));
             _ministryLogoSlot.ApplySaved(saved.MinistryLogoBase64, saved.MinistryLogoScale);
             _sealSlot.ApplySaved(saved.SealBase64, saved.SealScale);
             _institutionLogoSlot.ApplySaved(saved.LogoBase64, saved.LogoScale);
@@ -344,6 +459,22 @@ public sealed class SchoolIdentityViewModel : PageViewModel, IPageActivation
         {
             ReportError(ex);
         }
+    }
+
+    private void RefreshSchoolCodeLock()
+    {
+        IsSchoolCodeReadOnly =
+            (_identityService as ISchoolIdentitySchoolCodeLock)?.IsSchoolCodeReadOnly ?? false;
+    }
+
+    private void RefreshIdentityMetadata(SchoolIdentity identity)
+    {
+        ISchoolIdentityMetadata? meta = _identityService as ISchoolIdentityMetadata;
+        _isSchoolNameProvisional = identity.IsSchoolNameProvisional || (meta?.IsSchoolNameProvisional ?? false);
+        OnPropertyChanged(nameof(IsSchoolNameProvisional));
+        AdministrativeName = string.IsNullOrWhiteSpace(meta?.AdministrativeName)
+            ? null
+            : meta!.AdministrativeName!.Trim();
     }
 
     internal bool ApplyPickedImageBytes(SchoolIdentityImageSlot slot, byte[] rawBytes) =>
@@ -373,7 +504,8 @@ public sealed class SchoolIdentityViewModel : PageViewModel, IPageActivation
     private void RefreshPreview()
     {
         SchoolIdentity draft = new(
-            Country, Ministry, Academy, Directorate, SchoolName, SchoolCode,
+            Country, Ministry, Academy, Directorate,
+            SchoolIdentity.NormalizeDocumentSchoolName(SchoolName), SchoolCode,
             DirectorName, DirectorTitle, City, Commune, SchoolYear,
             LogoScale, SealScale, _signatureScale, FooterText)
         {
@@ -382,6 +514,7 @@ public sealed class SchoolIdentityViewModel : PageViewModel, IPageActivation
             LogoBase64 = LogoBase64,
             SealBase64 = SealBase64,
             SignatureBase64 = _signatureBase64,
+            IsSchoolNameProvisional = IsSchoolNameProvisional,
         };
 
         DocumentBrandingSnapshot snapshot = DocumentBrandingSnapshot.FromIdentity(
@@ -417,6 +550,11 @@ public sealed class SchoolIdentityViewModel : PageViewModel, IPageActivation
         OnPropertyChanged(nameof(Academy));
         OnPropertyChanged(nameof(Directorate));
         OnPropertyChanged(nameof(SchoolName));
+        OnPropertyChanged(nameof(IsSchoolNameUnset));
+        OnPropertyChanged(nameof(SchoolNameDisplayLabel));
+        OnPropertyChanged(nameof(IsSchoolNameProvisional));
+        OnPropertyChanged(nameof(AdministrativeName));
+        OnPropertyChanged(nameof(HasAdministrativeName));
         OnPropertyChanged(nameof(SchoolCode));
         OnPropertyChanged(nameof(DirectorName));
         OnPropertyChanged(nameof(DirectorTitle));

@@ -73,6 +73,54 @@ public static class InvitationActivationServiceCollectionExtensions
                     reason));
         return services;
     }
+
+    /// <summary>
+    /// Registers the live invitation port wired with a host-scoped
+    /// <see cref="InvitationEmptinessProofAuthority"/> and
+    /// <see cref="LiveSchoolDatabaseEmptinessProofProvider"/>. Used by the
+    /// production multi-school host when <c>Invitations:Enabled</c> is
+    /// explicitly true so first-director creation verifies emptiness inside
+    /// the transaction with a tenant-bound cryptographic proof and refuses
+    /// any non-empty or unattested destination.
+    /// </summary>
+    public static IServiceCollection AddLiveInvitationActivationPortWithVerifiedEmptiness(
+        this IServiceCollection services,
+        string registryActivationConnectionString,
+        string? actor = null,
+        string? reason = null)
+    {
+        ArgumentNullException.ThrowIfNull(services);
+        ArgumentException.ThrowIfNullOrWhiteSpace(registryActivationConnectionString);
+
+        services.TryAddSingleton<IPasswordHasher, PasswordHasher>();
+        services.TryAddSingleton<TimeProvider>(_ => TimeProvider.System);
+        services.TryAddSingleton(sp => new InvitationEmptinessProofAuthority(
+            sp.GetService<TimeProvider>() ?? TimeProvider.System));
+        services.TryAddSingleton<ISchoolDatabaseEmptinessProofProvider>(sp =>
+            new LiveSchoolDatabaseEmptinessProofProvider(
+                sp.GetRequiredService<InvitationEmptinessProofAuthority>(),
+                sp.GetService<TimeProvider>() ?? TimeProvider.System));
+        services.AddSingleton(sp => NpgsqlDataSource.Create(registryActivationConnectionString));
+        services.AddSingleton<IInvitationTenantDestinationResolver>(sp =>
+            sp.GetService<ITenantCredentialResolver>() is { } credentials
+                ? new LimitedInvitationDestinationResolver(
+                    sp.GetRequiredService<NpgsqlDataSource>(),
+                    credentials,
+                    sp.GetRequiredService<ISchoolDatabaseEmptinessProofProvider>())
+                : new FailingInvitationDestinationResolver());
+        services.AddSingleton<IInvitationActivationPort>(sp =>
+            sp.GetService<ITenantCredentialResolver>() is null
+                ? new UnavailableInvitationActivationPort()
+                : (IInvitationActivationPort)new InvitationActivationPortAdapter(
+                    sp.GetRequiredService<IInvitationTenantDestinationResolver>(),
+                    sp.GetRequiredService<NpgsqlDataSource>(),
+                    sp.GetRequiredService<IPasswordHasher>(),
+                    sp.GetRequiredService<TimeProvider>(),
+                    actor,
+                    reason,
+                    sp.GetRequiredService<InvitationEmptinessProofAuthority>()));
+        return services;
+    }
 }
 
 /// <summary>Fail-closed marker: invitation activation was composed without a

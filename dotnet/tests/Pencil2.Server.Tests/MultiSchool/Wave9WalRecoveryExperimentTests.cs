@@ -623,10 +623,15 @@ public sealed class Wave9WalRecoveryExperimentTests(ITestOutputHelper output)
             "SELECT pg_walfile_name(pg_current_wal_lsn())");
         await ExecuteAsync(adminConnectionString, "SELECT pg_switch_wal()");
         string path = Path.Combine(archiveDir, segment);
+        // The archive copy is performed by the server-side archive_command;
+        // the archived file's appearance is the observed condition, sampled
+        // on a timer (attempts stay bounded at 60 as before).
+        TimeSpan archivePollInterval = TimeSpan.FromSeconds(1);
+        using var archiveTimer = new PeriodicTimer(archivePollInterval);
         for (int attempt = 0; attempt < 60; attempt++)
         {
             if (File.Exists(path)) { return; }
-            await Task.Delay(1000);
+            await archiveTimer.WaitForNextTickAsync();
         }
         throw new InvalidOperationException(
             $"WAL segment was not archived into the lab archive directory within 60 seconds (segment name withheld).");
@@ -634,6 +639,10 @@ public sealed class Wave9WalRecoveryExperimentTests(ITestOutputHelper output)
 
     private static async Task WaitPromotedAsync(string adminConnectionString)
     {
+        // Promotion has no client-visible notification, so pg_is_in_recovery
+        // is the sampled condition (attempts stay bounded at 90 as before).
+        TimeSpan promotionPollInterval = TimeSpan.FromSeconds(2);
+        using var promotionTimer = new PeriodicTimer(promotionPollInterval);
         for (int attempt = 0; attempt < 90; attempt++)
         {
             try
@@ -646,7 +655,7 @@ public sealed class Wave9WalRecoveryExperimentTests(ITestOutputHelper output)
             {
                 // Cluster still starting/replaying; keep waiting.
             }
-            await Task.Delay(2000);
+            await promotionTimer.WaitForNextTickAsync();
         }
         throw new InvalidOperationException("Restored cluster did not promote within 180 seconds.");
     }

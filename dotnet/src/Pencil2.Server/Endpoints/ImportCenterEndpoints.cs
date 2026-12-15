@@ -171,7 +171,8 @@ public static class ImportCenterEndpoints
                 request.ChangesConfirmed,
                 request.ConfirmedCorrection,
                 request.SchoolYear,
-                request.CycleCode);
+                request.CycleCode,
+                request.SchoolNameDecision);
 
         ImportCenterCaller caller = CreateCaller(requestContext, resolvedYear);
         return await ExecuteCommitAsync(httpContext, requestContext, caller, commitRequest, importService, ct).ConfigureAwait(false);
@@ -270,6 +271,11 @@ public static class ImportCenterEndpoints
                         "ImportCommit",
                         GetTraceId(httpContext)),
                     statusCode: StatusCodes.Status422UnprocessableEntity);
+            }
+
+            if (work.Commit.UpdatedSchoolName is not null)
+            {
+                httpContext.RequestServices.GetService<IConfigVersionService>()?.Bump();
             }
 
             return Results.Ok(work.Commit);

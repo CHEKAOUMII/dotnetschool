@@ -41,6 +41,11 @@ internal static class ReaderProvenance
             values["__sheet_school"] = metadata.SchoolName;
         }
 
+        if (!string.IsNullOrWhiteSpace(metadata.SchoolCode))
+        {
+            values["__sheet_school_code"] = metadata.SchoolCode.Trim();
+        }
+
         if (fallbacks.SectionFromSheetName)
         {
             values["__section_from_sheet_name"] = "true";

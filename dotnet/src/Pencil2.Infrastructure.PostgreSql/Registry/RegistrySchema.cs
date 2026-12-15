@@ -343,7 +343,8 @@ public static class RegistrySchema
             credential_version,
             revision,
             access_generation,
-            tenant_kind
+            tenant_kind,
+            school_code_normalized
         FROM registry.tenants;
 
         REVOKE ALL ON registry.tenants FROM PUBLIC;

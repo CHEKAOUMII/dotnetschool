@@ -72,6 +72,10 @@
     "Pencil2.Server.Tests.MultiSchool.TenantStagedUploadStoreTests.T13TenantQuotaExhaustedInADoesNotBlockB"
   ],
   "T14": [
+    "Pencil2.App.Tests.InputProtection.SchoolAdoptionDraftTests.PreAdoptionDraftRestoresAfterAdoptionWhenInstitutionIdIsPreservedAsTenantId",
+    "Pencil2.App.Tests.InputProtection.SchoolAdoptionDraftTests.PreAdoptionDraftDoesNotOpenUnderAnotherSchoolOrRemintedInstitution",
+    "Pencil2.App.Tests.InputProtection.SchoolAdoptionDraftTests.ClientRestoresPreAdoptionDraftWhenServerInstitutionMatchesPinnedTenant",
+    "Pencil2.App.Tests.InputProtection.SchoolAdoptionDraftTests.ClientRejectsDraftAccessMintedForAnotherSchool",
     "Pencil2.App.Tests.Pilot.MultiSchoolSessionTests.T14DraftFileFromAnotherTenantDoesNotMatch",
     "Pencil2.App.Tests.Pilot.MultiSchoolSessionTests.T14RememberedLoginRoundTripsSchoolCodeAndLegacyFileStaysLoadable",
     "Pencil2.Server.Tests.MultiSchool.HostTests.Batch08DesktopToStorage",
@@ -79,6 +83,11 @@
     "Pencil2.Server.Tests.MultiSchool.TenantDraftAccessTests.T14DraftKeyAndReceiptAreBoundToMintingTenant"
   ],
   "T15": [
+    "Pencil2.App.Tests.Pilot.MultiSchoolSessionTests.T15CompletedPasswordChangeIgnoresPreviousSchoolHeaderBeforeFirstRequest",
+    "Pencil2.App.Tests.Pilot.MultiSchoolSessionTests.T15LateAccountResponseFromPreviousSchoolCannotMutateNewSchoolConfigVersion",
+    "Pencil2.App.Tests.Pilot.MultiSchoolSessionTests.T15ScopedConfigObservationFromPreviousSchoolIsDropped",
+    "Pencil2.App.Tests.Pilot.MultiSchoolSessionTests.T15LateTimetableSliceResponseFromPreviousSchoolCannotMutateNewSchoolConfigVersion",
+    "Pencil2.App.Tests.Pilot.MultiSchoolSessionTests.T15SpecializedClientIgnoresLateResponseFromPreviousSchoolScope",
     "Pencil2.App.Tests.Common.Documents.TenantDocumentIsolationTests.T15PreparationStampsCapturingSchoolPinAndMark",
     "Pencil2.App.Tests.Common.Documents.TenantDocumentIsolationTests.T15PreviewAdmissionRefusesCaptureFromOtherSchool",
     "Pencil2.App.Tests.Common.Documents.TenantDocumentIsolationTests.T15PrintPreviewRefusedWhenSchoolSwitchesDuringIdentityFetch",
@@ -114,6 +123,8 @@
     "Pencil2.Server.Tests.MultiSchool.TenantOfficeWatchTests.T19SilentRegistryCancelsPinnedLookupAndEndsWatchWithinFiveSeconds"
   ],
   "T20": [
+    "Pencil2.Server.Tests.MultiSchool.HostTests.RaisedMinimumRejectsLoginAndInvitationBeforeSchoolResolution",
+    "Pencil2.App.Tests.Pilot.ClientVersionHonestyReview5Tests.TenantRoutingStillDeclaresTheAssemblyVersion",
     "Pencil2.App.Tests.Pilot.MultiSchoolSessionTests.T20InvalidSchoolCodeIsRejectedBeforeAnyNetworkCall(schoolCode: \"\")",
     "Pencil2.App.Tests.Pilot.MultiSchoolSessionTests.T20InvalidSchoolCodeIsRejectedBeforeAnyNetworkCall(schoolCode: \"DEMO--A\")",
     "Pencil2.App.Tests.Pilot.MultiSchoolSessionTests.T20InvalidSchoolCodeIsRejectedBeforeAnyNetworkCall(schoolCode: \"bad code!\")",
@@ -204,6 +215,7 @@
     "Pencil2.Server.Tests.MultiSchool.LoginCodeTests.NormalizeInvalidInputDoesNotEchoTheSuppliedCodeInTheExceptionMessage"
   ],
   "T26": [
+    "Pencil2.Server.Tests.MultiSchool.HostTests.RegisteredSchoolCodeDriftIsRefusedAndConfirmedForeignImportIsBlocked",
     "Pencil2.App.Tests.ImportCenter.ImportCenterPilotModeTests.PilotMassarRosterPreviewRequiresConfirmationOnInstitutionMismatchWarning(tenant: True, mismatch: False)",
     "Pencil2.App.Tests.ImportCenter.ImportCenterPilotModeTests.PilotMassarRosterPreviewRequiresConfirmationOnInstitutionMismatchWarning(tenant: True, mismatch: True)",
     "Pencil2.Server.Tests.MultiSchool.HostTests.W4ResourcesT26ForeignFileBlockedAndUnknownFileRequiresConfirmation",
@@ -222,6 +234,10 @@
     "Pencil2.Server.Tests.MultiSchool.TenantStagedUploadStoreTests.T27StorageFailureDuringStageLeavesNoPartialFileOrRowAndReadsContinue"
   ],
   "T28": [
+    "Pencil2.App.Tests.Students.StudentAccessCodesTests.ExportsIncludeNonProductionTenantMarkInEveryFormat(mark: \"تدريب\")",
+    "Pencil2.App.Tests.Students.StudentAccessCodesTests.ExportsIncludeNonProductionTenantMarkInEveryFormat(mark: \"تجربة\")",
+    "Pencil2.App.Tests.Students.StudentAccessCodesTests.ExportsIncludeNonProductionTenantMarkInEveryFormat(mark: \"عرض توضيحي\")",
+    "Pencil2.App.Tests.Students.StudentAccessCodesTests.ProductionExportHasNoTenantMarkInAnyFormat",
     "Pencil2.App.Tests.Common.Documents.TenantDocumentIsolationTests.T28NonProductionMarkAppearsInLetterheadAndSurvivesSealToggle",
     "Pencil2.App.Tests.Pilot.MultiSchoolSessionTests.T28TrainingMarkAndSchoolReachTheDocumentFromTheSession",
     "Pencil2.Server.Tests.MultiSchool.HostTests.W4RecoveryT28TrainingAndProductionOnSameHostStayIndependent"

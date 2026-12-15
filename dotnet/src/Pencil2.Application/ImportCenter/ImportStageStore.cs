@@ -325,6 +325,36 @@ public sealed class ImportStageStore
         }
     }
 
+    /// <summary>
+    /// Reads an active pending stage for the current tenant without claiming or
+    /// mutating it (used during preview to run read-only destination checks).
+    /// </summary>
+    public ImportStage? Peek(ImportStageToken token)
+    {
+        ArgumentNullException.ThrowIfNull(token);
+        Guid? tenantId = CurrentTenantId();
+        lock (_gate)
+        {
+            DateTimeOffset now = _clock.GetUtcNow();
+            if (!_activeStages.TryGetValue(token.Id, out StagedEntry? entry))
+            {
+                return null;
+            }
+
+            if (!TenantMatchesLocked(entry.Stage.TenantId, tenantId))
+            {
+                return null;
+            }
+
+            if (entry.Stage.ContextRevision != CurrentRevisionLocked(entry.Stage.TenantId) || entry.Stage.ExpiresAtUtc <= now)
+            {
+                return null;
+            }
+
+            return entry.Stage;
+        }
+    }
+
     /// <summary>Discards a stage unless a commit is in progress.</summary>
     public void Discard(ImportStageToken? token)
     {

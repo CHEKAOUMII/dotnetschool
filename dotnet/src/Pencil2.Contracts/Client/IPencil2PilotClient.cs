@@ -6,6 +6,7 @@ using Pencil2.Application.SettingsMin;
 using Pencil2.Application.StageRules;
 using Pencil2.Application.Students;
 using Pencil2.Application.Teachers;
+using Pencil2.Contracts.Tenancy;
 using Pencil2.Domain.Absences;
 using Pencil2.Domain.Lookups;
 using Pencil2.Domain.Students;
@@ -80,6 +81,17 @@ public interface IPencil2PilotClient
     /// existing implementation (including test fakes) compiling unchanged.
     /// </summary>
     string? SchoolCode
+    {
+        get => null;
+        set { }
+    }
+
+    /// <summary>
+    /// Bound workstation credential (<c>X-Office-Binding</c>) for the active session.
+    /// Null in single-school or unbound legacy modes; default interface member keeps
+    /// every existing implementation compiling unchanged.
+    /// </summary>
+    string? OfficeBinding
     {
         get => null;
         set { }
@@ -265,6 +277,17 @@ public interface IPencil2PilotClient
 
     Task<RevokeUserSessionsResponse> RevokeUserSessionsAsync(
         long userId, string operationId, CancellationToken ct = default) =>
+        throw new NotSupportedException();
+
+    Task<OfficeBindingDirectoryResponse> GetOfficeBindingsAsync(CancellationToken ct = default) =>
+        throw new NotSupportedException();
+
+    Task<CreateOfficeEnrollmentResponse> CreateOfficeEnrollmentAsync(
+        CreateOfficeEnrollmentRequest request, CancellationToken ct = default) =>
+        throw new NotSupportedException();
+
+    Task<RevokeOfficeBindingResponse> RevokeOfficeBindingAsync(
+        Guid bindingId, string operationId, CancellationToken ct = default) =>
         throw new NotSupportedException();
 
     Task<SettingKeyValueDto> GetSettingValueAsync(string key, CancellationToken ct = default) =>

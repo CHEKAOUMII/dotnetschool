@@ -1,4 +1,5 @@
 using Microsoft.Extensions.DependencyInjection.Extensions;
+using Microsoft.Extensions.Options;
 using Microsoft.Extensions.Primitives;
 using Pencil2.Application.Auth;
 using Pencil2.Application.SettingsMin;
@@ -75,7 +76,18 @@ internal static class TenantAuthentication
 
         // Per-request/accessor singletons carry no school state: the request context
         // itself is AsyncLocal-scoped by ServerContextMiddleware.
-        services.Configure<ServerOptions>(options => options.MinClientVersion = Pencil2HttpHeaders.SyntheticTenantVersion);
+        // Effective tenant minimum (review #5): a post-configure raises the
+        // configured ServerOptions.MinClientVersion to at least the
+        // multi-school floor, after every Configure/bind registration in any
+        // host, so a higher operator-configured minimum is honoured and a
+        // lower one can never undercut the floor. Registering the old
+        // unconditional Configure here overwrote a higher configured value.
+        services.AddTransient<IPostConfigureOptions<ServerOptions>, TenantMinimumClientVersionPostConfigure>();
+        // Read-only calendar settlement (review #9): the tenant calendar asks
+        // this optional policy before persisting an expired-reopen settlement
+        // discovered while refreshing. Absent gate = today's behaviour.
+        services.TryAddSingleton<ITenantCalendarSettlementPolicy>(sp =>
+            new SubscriptionCalendarSettlementPolicy(sp.GetService<SubscriptionWriteGate>()));
         services.TryAddSingleton<TenantLoginLimits>();
         services.TryAddSingleton<ServerRequestContextAccessor>();
         services.TryAddSingleton<ServerActorProvider>();
@@ -97,6 +109,7 @@ internal static class TenantAuthentication
         services.TryAddTransient<IUserAdminOperations>(sp => sp.GetRequiredService<UserAdminService>());
         services.TryAddTransient<IAuditReader, AuditReader>();
         services.TryAddTransient<IUserAccountHistoryReader, EfUserAccountHistoryReader>();
+        services.AddOfficeBindingServices();
         return services;
     }
 
@@ -108,6 +121,9 @@ internal static class TenantAuthentication
         // before any registry or school connection is considered.
         AuthEndpointProtection.Use(app);
 
+        string tenantMinimumText = app.Services.GetRequiredService<IOptions<ServerOptions>>().Value.MinClientVersion;
+        Version tenantMinimum = Version.Parse(tenantMinimumText);
+
         app.Use(async (context, next) =>
         {
             if (IsBypassedPath(context.Request.Path))
@@ -116,13 +132,26 @@ internal static class TenantAuthentication
                 return;
             }
 
-            // Version guard (D04): missing, invalid or pre-0.3.0 clients are rejected
-            // with update instructions before registry/school data is read — this
-            // covers the credential routes ServerContextMiddleware exempts (T20).
-            if (!TryValidateTenantVersion(context.Request.Headers, out string versionCode, out string versionMessage))
+            // Advertise the enforced minimum on every remaining response,
+            // including 426 refusals and the pre-session invitation routes.
+            context.Response.Headers[Pencil2HttpHeaders.AppMinVersion] = tenantMinimumText;
+
+            // Version guard (D04): missing, invalid or below-minimum clients are
+            // rejected with update instructions before registry/school data is
+            // read — this covers the credential routes ServerContextMiddleware
+            // exempts (T20) and, since review #5, the invitation/first-setup
+            // routes that bypass tenant routing (they still resolve a tenant
+            // and write, so the client floor applies before any of that).
+            if (!TryValidateTenantVersion(context.Request.Headers, tenantMinimum, out string versionCode, out string versionMessage))
             {
                 await WriteErrorAsync(context, StatusCodes.Status426UpgradeRequired, versionCode, versionMessage, "ClientVersion")
                     .ConfigureAwait(false);
+                return;
+            }
+
+            if (IsInvitationPath(context.Request.Path))
+            {
+                await next(context).ConfigureAwait(false);
                 return;
             }
 
@@ -134,24 +163,57 @@ internal static class TenantAuthentication
                 return;
             }
 
-            if (IsCredentialPath(context.Request.Path))
+            OfficeBindingHeaderParseResult bindingHeader = OfficeBindingRequestGuard.ParseHeader(context.Request.Headers);
+            if (!bindingHeader.IsValid)
             {
+                await WriteErrorAsync(context, StatusCodes.Status400BadRequest, bindingHeader.ErrorCode, bindingHeader.ErrorMessage, "Validation")
+                    .ConfigureAwait(false);
+                return;
+            }
+
+            TenantOperations operations = context.RequestServices.GetRequiredService<TenantOperations>();
+            TenantOperationScope scope = context.RequestServices.GetRequiredService<TenantOperationScope>();
+
+            if (await OfficeBindingRequestGuard.HandlePreSessionEnrollmentAsync(
+                    context, next, normalized, operations, scope, PadCredentialTiming, WriteErrorAsync)
+                    .ConfigureAwait(false))
+            {
+                return;
+            }
+
+            bool isCredentialPath = IsCredentialPath(context.Request.Path);
+            bool isCurrentBindingPath = OfficeBindingRequestGuard.IsCurrentPath(context.Request.Path);
+
+            if (isCredentialPath)
+            {
+                if (!bindingHeader.HasToken && OfficeBindingRequestGuard.IsBindingRequired(context))
+                {
+                    await WriteErrorAsync(
+                        context,
+                        StatusCodes.Status401Unauthorized,
+                        OfficeBindingErrorCodes.OfficeBindingRequired,
+                        OfficeBindingRequestGuard.RequiredBindingMessage,
+                        "Authentication").ConfigureAwait(false);
+                    return;
+                }
+
                 // Equal hashing work alone leaves the cost of opening a fresh verified
                 // school source visible. Delay only credential refusals, after the
                 // transaction has completed and before any headers leave the host.
-                long started = System.Diagnostics.Stopwatch.GetTimestamp();
-                context.Response.OnStarting(() =>
+                OfficeBindingRequestGuard.AttachUniformTimingFloorOn401(context);
+            }
+            else if (isCurrentBindingPath)
+            {
+                if (!bindingHeader.HasToken)
                 {
-                    if (context.Response.StatusCode != StatusCodes.Status401Unauthorized)
-                    {
-                        return Task.CompletedTask;
-                    }
-                    var remaining = TimeSpan.FromMilliseconds(400)
-                        - System.Diagnostics.Stopwatch.GetElapsedTime(started);
-                    return remaining > TimeSpan.Zero
-                        ? Task.Delay(remaining, context.RequestAborted)
-                        : Task.CompletedTask;
-                });
+                    await WriteErrorAsync(
+                        context,
+                        StatusCodes.Status401Unauthorized,
+                        OfficeBindingErrorCodes.OfficeBindingRequired,
+                        OfficeBindingRequestGuard.RequiredBindingMessage,
+                        "Authentication").ConfigureAwait(false);
+                    return;
+                }
             }
             else
             {
@@ -169,13 +231,23 @@ internal static class TenantAuthentication
                 await next(context);
                 return;
             }
-            TenantOperations operations = context.RequestServices.GetRequiredService<TenantOperations>();
-            TenantOperationScope scope = context.RequestServices.GetRequiredService<TenantOperationScope>();
             async Task<bool> RunInScope(CancellationToken ct)
             {
                 TenantDestination destination = scope.RequireCurrent();
                 context.SetTenantBinding(new TenantRequestBinding(destination.TenantId, normalized,
                     destination.AccessGeneration, destination.TenantKind));
+                if (!await OfficeBindingRequestGuard.TryAuthorizeInTenantScopeAsync(
+                        context, destination, bindingHeader, isCredentialPath, PadCredentialTiming, WriteErrorAsync)
+                        .ConfigureAwait(false))
+                {
+                    return false;
+                }
+
+                OfficeBindingValidationResult? bindingValidation = context.GetOfficeBindingResult();
+                using IDisposable? bindingScope = bindingValidation is { Status: OfficeBindingValidationStatus.Active }
+                    ? OfficeBindingRequestContext.Enter(new OfficeBindingRequestContext(
+                        bindingValidation.BindingId, destination.TenantId, bindingValidation.OfficeLabel))
+                    : null;
                 await next(context).ConfigureAwait(false);
                 return true;
             }
@@ -186,18 +258,40 @@ internal static class TenantAuthentication
                 // credential path (login work holds its connection across
                 // PBKDF2 verification; shared-pool bursts starve and time out).
                 // All other paths use the shared cached destination.
-                await (IsCredentialPath(context.Request.Path)
+                await (isCredentialPath
                     ? operations.RunForCredentialAsync(normalized, RunInScope, context.RequestAborted)
                     : operations.RunAsync(normalized, RunInScope, context.RequestAborted)).ConfigureAwait(false);
             }
             catch (TenantNotFoundException)
             {
-                if (IsCredentialPath(context.Request.Path))
+                if (isCredentialPath)
                 {
                     // Unknown school must be indistinguishable from an unknown account
-                    // or a wrong password, including hashing time (T02).
+                    // or a wrong password, including hashing time (T02). When an office
+                    // binding header was sent, match the invalid-binding response too.
                     PadCredentialTiming(context);
-                    await WriteInvalidCredentialsAsync(context).ConfigureAwait(false);
+                    if (bindingHeader.HasToken)
+                    {
+                        await WriteErrorAsync(
+                            context,
+                            StatusCodes.Status401Unauthorized,
+                            OfficeBindingErrorCodes.OfficeBindingInvalid,
+                            OfficeBindingRequestGuard.InvalidBindingMessage,
+                            "Authentication").ConfigureAwait(false);
+                    }
+                    else
+                    {
+                        await WriteInvalidCredentialsAsync(context).ConfigureAwait(false);
+                    }
+                }
+                else if (isCurrentBindingPath)
+                {
+                    await WriteErrorAsync(
+                        context,
+                        StatusCodes.Status401Unauthorized,
+                        OfficeBindingErrorCodes.OfficeBindingInvalid,
+                        OfficeBindingRequestGuard.InvalidBindingMessage,
+                        "Authentication").ConfigureAwait(false);
                 }
                 else
                 {
@@ -207,10 +301,31 @@ internal static class TenantAuthentication
             }
             catch (TenantNotActiveException)
             {
-                if (IsCredentialPath(context.Request.Path))
+                if (isCredentialPath)
                 {
                     PadCredentialTiming(context);
-                    await WriteInvalidCredentialsAsync(context).ConfigureAwait(false);
+                    if (bindingHeader.HasToken)
+                    {
+                        await WriteErrorAsync(
+                            context,
+                            StatusCodes.Status401Unauthorized,
+                            OfficeBindingErrorCodes.OfficeBindingInvalid,
+                            OfficeBindingRequestGuard.InvalidBindingMessage,
+                            "Authentication").ConfigureAwait(false);
+                    }
+                    else
+                    {
+                        await WriteInvalidCredentialsAsync(context).ConfigureAwait(false);
+                    }
+                }
+                else if (isCurrentBindingPath)
+                {
+                    await WriteErrorAsync(
+                        context,
+                        StatusCodes.Status401Unauthorized,
+                        OfficeBindingErrorCodes.OfficeBindingInvalid,
+                        OfficeBindingRequestGuard.InvalidBindingMessage,
+                        "Authentication").ConfigureAwait(false);
                 }
                 else
                 {
@@ -235,16 +350,19 @@ internal static class TenantAuthentication
             }
         });
 
-        app.UseWhen(ctx => ctx.GetTenantBinding() is not null,
+        app.UseWhen(ctx => ctx.GetTenantBinding() is not null
+                && !OfficeBindingRequestGuard.IsPreSessionOfficeBindingPath(ctx.Request.Path),
             branch => branch.UseMiddleware<ServerContextMiddleware>());
         // Wave-9 subscription write policy (coordinator): central gate over
         // every school write verb, bound to the same
         // Tenancy:SubscriptionEnforcementEnabled key as the router gate.
         // Disabled by default = pure pass-through, zero store queries.
         // Runs only where a tenant binding was proven above.
-        app.UseWhen(ctx => ctx.GetTenantBinding() is not null,
+        app.UseWhen(ctx => ctx.GetTenantBinding() is not null
+                && !OfficeBindingRequestGuard.IsPreSessionOfficeBindingPath(ctx.Request.Path),
             branch => branch.UseMiddleware<SubscriptionWritePolicyMiddleware>());
         app.MapAuthEndpoints();
+        app.MapOfficeBindingEndpoints();
         return app;
     }
 
@@ -252,10 +370,19 @@ internal static class TenantAuthentication
         IsHealthRoute(path)
         || path.StartsWithSegments("/monitor")
         // Wave-8: the platform panel (operator MFA session, mapped default-off)
-        // and invitation activation (no school session by design) must not be
-        // rejected by tenant routing; each carries its own auth/limiting.
-        || path.StartsWithSegments("/api/v1/platform")
-        || path.StartsWithSegments("/api/v1/auth/invitations");
+        // must not be rejected by tenant routing; it carries its own
+        // auth/limiting and is not a desktop-client surface, so the desktop
+        // client-version floor deliberately does not apply to it.
+        || path.StartsWithSegments("/api/v1/platform");
+
+    /// <summary>
+    /// Invitation activation and first-setup progress routes. They bypass
+    /// tenant routing (no school session exists yet) but not the client
+    /// version guard above: they resolve a tenant in the registry and, for
+    /// first-setup progress, persist school state.
+    /// </summary>
+    internal static bool IsInvitationPath(PathString path) =>
+        path.StartsWithSegments("/api/v1/auth/invitations");
 
     private static bool IsHealthRoute(PathString path) =>
         path.Equals("/healthz", StringComparison.OrdinalIgnoreCase)
@@ -265,31 +392,35 @@ internal static class TenantAuthentication
         path.Equals("/api/v1/auth/login", StringComparison.OrdinalIgnoreCase)
         || path.Equals("/api/v1/auth/change-password", StringComparison.OrdinalIgnoreCase);
 
-    private static bool TryValidateTenantVersion(IHeaderDictionary headers, out string code, out string message)
+    internal static bool TryValidateTenantVersion(
+        IHeaderDictionary headers, Version minimum, out string code, out string message)
     {
+        ArgumentNullException.ThrowIfNull(headers);
+        ArgumentNullException.ThrowIfNull(minimum);
+        string minimumText = ServerOptions.FormatMinimumClientVersion(minimum);
+
         List<string> versions = ReadHeaderValues(headers, Pencil2HttpHeaders.AppVersion);
         if (versions.Count != 1 || headers[Pencil2HttpHeaders.AppVersion].Count != 1
             || headers[Pencil2HttpHeaders.AppVersion].ToString().Contains(','))
         {
             code = "APP_VERSION_REQUIRED";
-            message = $"Header '{Pencil2HttpHeaders.AppVersion}' is required. Update the application to version {Pencil2HttpHeaders.SyntheticTenantVersion} or newer and sign in again.";
+            message = $"Header '{Pencil2HttpHeaders.AppVersion}' is required. Update the application to version {minimumText} or newer and sign in again.";
             return false;
         }
 
-        Version minimum = Version.Parse(Pencil2HttpHeaders.SyntheticTenantVersion);
         foreach (string raw in versions)
         {
-            if (!Version.TryParse(raw, out Version? clientVersion))
+            if (!Version.TryParse(raw, out Version? clientVersion) || clientVersion is null)
             {
                 code = "APP_VERSION_INVALID";
-                message = $"Header '{Pencil2HttpHeaders.AppVersion}' value '{raw}' is not a valid version. Update the application to version {Pencil2HttpHeaders.SyntheticTenantVersion} or newer and sign in again.";
+                message = $"Header '{Pencil2HttpHeaders.AppVersion}' value '{raw}' is not a valid version. Update the application to version {minimumText} or newer and sign in again.";
                 return false;
             }
 
             if (clientVersion < minimum)
             {
                 code = "APP_VERSION_OUTDATED";
-                message = $"Client version '{clientVersion}' is below the minimum supported version '{Pencil2HttpHeaders.SyntheticTenantVersion}'. Update the application and sign in again.";
+                message = $"Client version '{clientVersion}' is below the minimum supported version '{minimumText}'. Update the application and sign in again.";
                 return false;
             }
         }
@@ -375,5 +506,69 @@ internal static class TenantAuthentication
         await context.Response
             .WriteAsJsonAsync(error, cancellationToken: context.RequestAborted)
             .ConfigureAwait(false);
+    }
+}
+
+/// <summary>
+/// Raises the bound <see cref="ServerOptions.MinClientVersion"/> to the
+/// effective tenant minimum after all configure/bind actions, whatever order
+/// a host registered them in. A post-configure runs after every
+/// <see cref="IConfigureOptions{T}"/> for the options type, so binding the
+/// <c>Server</c> section afterwards cannot undo the floor or a higher
+/// configured minimum.
+/// </summary>
+internal sealed class TenantMinimumClientVersionPostConfigure(IConfiguration? configuration = null)
+    : IPostConfigureOptions<ServerOptions>
+{
+    public void PostConfigure(string? name, ServerOptions options)
+    {
+        ArgumentNullException.ThrowIfNull(options);
+        string? compositionMinimum = null;
+        if (configuration is not null)
+        {
+            if (ProductionMultiSchoolComposition.IsEnabled(configuration))
+            {
+                compositionMinimum = configuration[ProductionMultiSchoolOptions.SectionName + ":MinClientVersion"];
+            }
+            else if (CandidateMultiSchoolComposition.IsEnabled(configuration))
+            {
+                compositionMinimum = configuration[CandidateMultiSchoolOptions.SectionName + ":MinClientVersion"];
+            }
+        }
+        options.MinClientVersion = ServerOptions.FormatMinimumClientVersion(
+            ServerOptions.ResolveTenantMinimumClientVersion(
+                configuration?[ServerOptions.SectionName + ":MinClientVersion"], options.MinClientVersion, compositionMinimum));
+    }
+}
+
+/// <summary>
+/// Server-side adapter for the Infrastructure calendar seam (review #9):
+/// persisting an expired-reopen settlement is a school-database write, so it
+/// is allowed exactly when the subscription write gate would allow this
+/// tenant a write. Gate off (or no gate registered) allows, preserving
+/// today's settlement; a denied gate (read-only/expired/unknown contract)
+/// returns false and the calendar computes the settled snapshot in memory
+/// instead of writing. The tenant binding already proved the tenant
+/// operationally Active for this request, so Active is passed here.
+/// </summary>
+internal sealed class SubscriptionCalendarSettlementPolicy(SubscriptionWriteGate? gate) : ITenantCalendarSettlementPolicy
+{
+    public async Task<bool> MayPersistExpiredYearSettlementAsync(Guid tenantId, CancellationToken ct)
+    {
+        if (gate is null)
+        {
+            return true;
+        }
+
+        try
+        {
+            await gate.RequireAllowedAsync(tenantId, TenantOperationalState.Active, isWrite: true, ct)
+                .ConfigureAwait(false);
+            return true;
+        }
+        catch (SubscriptionWriteDeniedException)
+        {
+            return false;
+        }
     }
 }

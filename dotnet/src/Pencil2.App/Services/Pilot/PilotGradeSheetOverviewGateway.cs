@@ -99,7 +99,7 @@ public sealed class PilotGradeSheetOverviewGateway : IGradeSheetOverviewClient, 
                 return (response, requestClient);
             },
             ct).ConfigureAwait(false);
-        PublishConfigVersion(client);
+        PublishConfigVersion(client, destination);
         return result;
     }
 
@@ -140,11 +140,11 @@ public sealed class PilotGradeSheetOverviewGateway : IGradeSheetOverviewClient, 
         };
     }
 
-    private void PublishConfigVersion(GradeSheetOverviewHttpClient client)
+    private void PublishConfigVersion(GradeSheetOverviewHttpClient client, PilotSessionState.RequestScope scope)
     {
         if (client.HasObservedConfigVersion)
         {
-            _session.ObserveConfigVersion(client.LastObservedConfigVersion);
+            _session.ObserveConfigVersion(scope, client.LastObservedConfigVersion);
         }
     }
 }

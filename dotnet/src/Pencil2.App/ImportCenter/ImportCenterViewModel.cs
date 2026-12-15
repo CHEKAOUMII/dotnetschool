@@ -106,6 +106,11 @@ public sealed partial class ImportCenterViewModel : PageViewModel, IPageActivati
     private string _filePath = string.Empty;
     private ImportReviewReport? _review;
     private string? _destinationConfirmation;
+    private string? _pilotDestinationStatus;
+    private bool _pilotDestinationSchoolNameProvisional;
+    private SchoolNameSuggestionDto? _schoolNameSuggestion;
+    private SchoolNameUpdateAction _selectedSchoolNameAction = SchoolNameUpdateAction.KeepCurrent;
+    private string _manualSchoolNameInput = string.Empty;
     private ImportStageToken? _stageToken;
     private long _singlePreviewRevision;
 
@@ -577,6 +582,7 @@ public sealed partial class ImportCenterViewModel : PageViewModel, IPageActivati
         _pilotStageToken = null;
         _pilotUploadId = null;
         _pilotPreviewSourceSha256 = null;
+        ClearSchoolNameSuggestion();
         _pilotCommitCoordinator.ClearPending();
         IsCommitOutcomeUncertain = false;
         _committedImportResult = null;
@@ -604,23 +610,30 @@ public sealed partial class ImportCenterViewModel : PageViewModel, IPageActivati
         set
         {
             bool hadDestination = HasImportDestination;
+            bool sameDestinationIdentity = string.Equals(_context.SchoolYear, value.SchoolYear, StringComparison.Ordinal)
+                && string.Equals(_context.InstitutionCode, value.InstitutionCode, StringComparison.Ordinal)
+                && string.Equals(_context.CycleCode, value.CycleCode, StringComparison.Ordinal)
+                && _context.ActorUserId == value.ActorUserId;
             if (SetProperty(ref _context, value))
             {
-                // A queue bound to another year/cycle/account/session is
-                // cancelled and cleared so no late result can land on it.
-                if (HasPilotQueue)
+                if (!(_committingSingle && sameDestinationIdentity))
                 {
-                    ClearPilotQueue();
-                    ClearActivePilotPreview();
-                }
+                    // A queue bound to another year/cycle/account/session is
+                    // cancelled and cleared so no late result can land on it.
+                    if (HasPilotQueue)
+                    {
+                        ClearPilotQueue();
+                        ClearActivePilotPreview();
+                    }
 
-                if (hadDestination)
-                {
-                    InvalidatePendingPreview();
-                }
-                else
-                {
-                    DiscardSingleStage();
+                    if (hadDestination)
+                    {
+                        InvalidatePendingPreview();
+                    }
+                    else
+                    {
+                        DiscardSingleStage();
+                    }
                 }
                 _recentImportsRevision++;
                 RecentImports.Clear();
@@ -811,8 +824,183 @@ public sealed partial class ImportCenterViewModel : PageViewModel, IPageActivati
                                   (IsPilotMode ? !string.IsNullOrWhiteSpace(_pilotStageToken) : _stageToken is not null) &&
                                   CanWrite &&
                                   Review?.CanCommit == true &&
+                                  (!HasSchoolNameSuggestion || SelectedSchoolNameAction != SchoolNameUpdateAction.EditManually
+                                      || !string.IsNullOrEmpty(SchoolIdentity.NormalizeDocumentSchoolName(ManualSchoolNameInput))) &&
                                   (!RequiresChangeConfirmation || ChangesConfirmed) &&
                                   (!IsStaleFileWarningVisible || AcknowledgeStaleFile);
+
+    public SchoolNameSuggestionDto? SchoolNameSuggestion => _schoolNameSuggestion;
+
+    public bool HasSchoolNameSuggestion => _schoolNameSuggestion is not null;
+
+    public SchoolNameUpdateAction SelectedSchoolNameAction
+    {
+        get => _selectedSchoolNameAction;
+        set
+        {
+            if (SetProperty(ref _selectedSchoolNameAction, value))
+            {
+                _pilotCommitCoordinator.ClearPending();
+                IsCommitOutcomeUncertain = false;
+                NotifySchoolNameChoiceChanged();
+            }
+        }
+    }
+
+    public bool IsKeepCurrentSchoolName
+    {
+        get => SelectedSchoolNameAction == SchoolNameUpdateAction.KeepCurrent;
+        set
+        {
+            if (value)
+            {
+                SelectedSchoolNameAction = SchoolNameUpdateAction.KeepCurrent;
+            }
+        }
+    }
+
+    public bool IsAdoptExtractedSchoolName
+    {
+        get => SelectedSchoolNameAction == SchoolNameUpdateAction.AdoptExtracted;
+        set
+        {
+            if (value)
+            {
+                SelectedSchoolNameAction = SchoolNameUpdateAction.AdoptExtracted;
+            }
+        }
+    }
+
+    public bool IsEditManualSchoolName
+    {
+        get => SelectedSchoolNameAction == SchoolNameUpdateAction.EditManually;
+        set
+        {
+            if (value)
+            {
+                SelectedSchoolNameAction = SchoolNameUpdateAction.EditManually;
+            }
+        }
+    }
+
+    public bool IsManualSchoolNameInputVisible =>
+        HasSchoolNameSuggestion && SelectedSchoolNameAction == SchoolNameUpdateAction.EditManually;
+
+    public string ManualSchoolNameInput
+    {
+        get => _manualSchoolNameInput;
+        set
+        {
+            if (SetProperty(ref _manualSchoolNameInput, value))
+            {
+                _pilotCommitCoordinator.ClearPending();
+                IsCommitOutcomeUncertain = false;
+                OnPropertyChanged(nameof(CanCommit));
+                _commitCommand.NotifyCanExecuteChanged();
+            }
+        }
+    }
+
+    public string SchoolNameSuggestionSummary
+    {
+        get
+        {
+            if (_schoolNameSuggestion is not { } suggestion)
+            {
+                return string.Empty;
+            }
+
+            if (string.IsNullOrWhiteSpace(suggestion.CurrentSchoolName) || _pilotDestinationSchoolNameProvisional)
+            {
+                return $"يحتوي هذا الملف ذو الرمز الرسمي المطابق على اسم مؤسسة متّسق: «{suggestion.ExtractedSchoolName}». اختر إجراء الاسم للوثائق قبل الاعتماد:";
+            }
+
+            return $"اسم المؤسسة الحالي للوثائق «{suggestion.CurrentSchoolName}» يختلف عن الاسم المستخرج من الملف المطابق «{suggestion.ExtractedSchoolName}». اختر الإجراء قبل الاعتماد:";
+        }
+    }
+
+    public string KeepCurrentSchoolNameLabel
+    {
+        get
+        {
+            if (_schoolNameSuggestion is not { } suggestion || string.IsNullOrWhiteSpace(suggestion.CurrentSchoolName))
+            {
+                return "الإبقاء على الاسم الحالي (غير محدد)";
+            }
+
+            return _pilotDestinationSchoolNameProvisional
+                ? $"الإبقاء على الاسم الحالي المؤقت ({suggestion.CurrentSchoolName})"
+                : $"الإبقاء على الاسم الحالي ({suggestion.CurrentSchoolName})";
+        }
+    }
+
+    public string AdoptExtractedSchoolNameLabel =>
+        _schoolNameSuggestion is { } suggestion
+            ? $"اعتماد الاسم المستخرج من الملف ({suggestion.ExtractedSchoolName})"
+            : "اعتماد الاسم المستخرج من الملف";
+
+    private void SetSchoolNameSuggestion(SchoolNameSuggestionDto? suggestion, bool isProvisional = false)
+    {
+        _schoolNameSuggestion = suggestion;
+        _pilotDestinationSchoolNameProvisional = isProvisional;
+        _selectedSchoolNameAction = SchoolNameUpdateAction.KeepCurrent;
+        _manualSchoolNameInput = string.Empty;
+        NotifySchoolNameSuggestionChanged();
+    }
+
+    private void ClearSchoolNameSuggestion()
+    {
+        _pilotDestinationStatus = null;
+        _pilotDestinationSchoolNameProvisional = false;
+        if (_schoolNameSuggestion is not null
+            || _selectedSchoolNameAction != SchoolNameUpdateAction.KeepCurrent
+            || _manualSchoolNameInput.Length > 0)
+        {
+            _schoolNameSuggestion = null;
+            _selectedSchoolNameAction = SchoolNameUpdateAction.KeepCurrent;
+            _manualSchoolNameInput = string.Empty;
+            NotifySchoolNameSuggestionChanged();
+        }
+    }
+
+    private void NotifySchoolNameSuggestionChanged()
+    {
+        OnPropertyChanged(nameof(SchoolNameSuggestion));
+        OnPropertyChanged(nameof(HasSchoolNameSuggestion));
+        OnPropertyChanged(nameof(SchoolNameSuggestionSummary));
+        OnPropertyChanged(nameof(KeepCurrentSchoolNameLabel));
+        OnPropertyChanged(nameof(AdoptExtractedSchoolNameLabel));
+        OnPropertyChanged(nameof(ManualSchoolNameInput));
+        NotifySchoolNameChoiceChanged();
+    }
+
+    private void NotifySchoolNameChoiceChanged()
+    {
+        OnPropertyChanged(nameof(SelectedSchoolNameAction));
+        OnPropertyChanged(nameof(IsKeepCurrentSchoolName));
+        OnPropertyChanged(nameof(IsAdoptExtractedSchoolName));
+        OnPropertyChanged(nameof(IsEditManualSchoolName));
+        OnPropertyChanged(nameof(IsManualSchoolNameInputVisible));
+        OnPropertyChanged(nameof(CanCommit));
+        _commitCommand.NotifyCanExecuteChanged();
+    }
+
+    private SchoolNameUpdateDecisionDto? BuildSchoolNameDecision()
+    {
+        if (!HasSchoolNameSuggestion)
+        {
+            return null;
+        }
+
+        return SelectedSchoolNameAction switch
+        {
+            SchoolNameUpdateAction.AdoptExtracted => new SchoolNameUpdateDecisionDto(SchoolNameUpdateAction.AdoptExtracted),
+            SchoolNameUpdateAction.EditManually => new SchoolNameUpdateDecisionDto(
+                SchoolNameUpdateAction.EditManually,
+                SchoolIdentity.NormalizeDocumentSchoolName(ManualSchoolNameInput)),
+            _ => new SchoolNameUpdateDecisionDto(SchoolNameUpdateAction.KeepCurrent),
+        };
+    }
 
     public ICommand PreviewCommand { get; }
     public IRelayCommand OpenImportCommand { get; }
@@ -2125,16 +2313,23 @@ public sealed partial class ImportCenterViewModel : PageViewModel, IPageActivati
                 _pilotStageToken = review.CanCommit ? preview.StageToken : null;
                 _pilotUploadId = review.CanCommit ? preview.UploadId : null;
                 _pilotPreviewSourceSha256 = preview.SourceSha256;
+                _pilotDestinationStatus = preview.DestinationStatus;
+                bool isServerPermitted = string.Equals(preview.DestinationStatus, "Allowed", StringComparison.OrdinalIgnoreCase)
+                    || string.Equals(preview.DestinationStatus, "ConfirmationRequired", StringComparison.OrdinalIgnoreCase);
                 _destinationConfirmation = preview.DestinationSchoolCode is not null || preview.DestinationSchoolName is not null
                     ? _localizer.GetString("Import_ConfirmDestination",
                         preview.DestinationSchoolName ?? "—", preview.DestinationSchoolCode ?? "—")
                     : null;
-                if (_destinationConfirmation is not null &&
-                    review.Warnings.Any(w => w.Code == ImportErrorCodes.InstitutionCodeMismatch))
+                if (_destinationConfirmation is not null
+                    && !isServerPermitted
+                    && review.Warnings.Any(w => w.Code == ImportErrorCodes.InstitutionCodeMismatch))
                 {
                     review = review with { CanCommit = false };
                     _pilotStageToken = null;
                 }
+                SetSchoolNameSuggestion(
+                    review.CanCommit ? preview.SchoolNameSuggestion : null,
+                    preview.IsDestinationSchoolNameProvisional == true);
                 _pilotCommitCoordinator.ClearPending();
                 IsCommitOutcomeUncertain = false;
                 Review = review;
@@ -2169,6 +2364,7 @@ public sealed partial class ImportCenterViewModel : PageViewModel, IPageActivati
                 _pilotStageToken = null;
                 _pilotUploadId = null;
                 _pilotPreviewSourceSha256 = null;
+                ClearSchoolNameSuggestion();
                 _pilotCommitCoordinator.ClearPending();
                 IsCommitOutcomeUncertain = false;
                 Review = null;
@@ -2262,7 +2458,10 @@ public sealed partial class ImportCenterViewModel : PageViewModel, IPageActivati
         revision == _singlePreviewRevision
         && SelectedCard?.Kind == kind
         && string.Equals(FilePath, filePath, StringComparison.Ordinal)
-        && Context == context
+        && string.Equals(Context.SchoolYear, context.SchoolYear, StringComparison.Ordinal)
+        && string.Equals(Context.InstitutionCode, context.InstitutionCode, StringComparison.Ordinal)
+        && string.Equals(Context.CycleCode, context.CycleCode, StringComparison.Ordinal)
+        && Context.ActorUserId == context.ActorUserId
         && (!HasPilotQueue || IsCurrentPilotQueue());
 
     public async Task CommitAsync(CancellationToken ct)
@@ -2433,12 +2632,15 @@ public sealed partial class ImportCenterViewModel : PageViewModel, IPageActivati
             // No session yet: the remaining parts still scope the identity.
         }
 
+        SchoolNameUpdateDecisionDto? schoolNameDecision = BuildSchoolNameDecision();
         return PilotImportCommitCoordinator.Fingerprint(
             stageToken,
             uploadId,
             kind.ToString(),
             changesConfirmed ? "1" : "0",
             acknowledgeStaleFile ? "1" : "0",
+            schoolNameDecision?.Action.ToString() ?? "none",
+            schoolNameDecision?.ManualSchoolName ?? string.Empty,
             context.SchoolYear,
             context.CycleCode,
             context.InstitutionCode,
@@ -2473,6 +2675,7 @@ public sealed partial class ImportCenterViewModel : PageViewModel, IPageActivati
         _committingSingle = true;
         OnPropertyChanged(nameof(CanEditPilotQueueConfirmation));
         using IDisposable busy = BeginBusy();
+        SchoolNameUpdateDecisionDto? schoolNameDecision = BuildSchoolNameDecision();
         string operationId = _pilotCommitCoordinator.GetOrCreateOperationId(
             BuildPilotCommitFingerprint(stageToken, uploadId, committedKind, ChangesConfirmed, AcknowledgeStaleFile, committedContext));
         PilotQueueCommitResult commitResult = PilotQueueCommitResult.NotStartedOrStale;
@@ -2485,7 +2688,8 @@ public sealed partial class ImportCenterViewModel : PageViewModel, IPageActivati
                     uploadId,
                     ChangesConfirmed,
                     SchoolYear: committedContext.SchoolYear,
-                    CycleCode: committedContext.CycleCode),
+                    CycleCode: committedContext.CycleCode,
+                    SchoolNameDecision: schoolNameDecision),
                 operationId,
                 ct).ConfigureAwait(true);
 
@@ -2502,6 +2706,7 @@ public sealed partial class ImportCenterViewModel : PageViewModel, IPageActivati
                 IsCommitOutcomeUncertain = false;
                 _pilotStageToken = null;
                 _pilotUploadId = null;
+                ClearSchoolNameSuggestion();
                 if (Review is not null)
                 {
                     Review = Review with { CanCommit = false };

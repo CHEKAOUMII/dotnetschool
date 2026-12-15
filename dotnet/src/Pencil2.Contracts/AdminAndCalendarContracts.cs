@@ -62,9 +62,28 @@ public sealed record SettingsBootstrapResponse(
     /// <summary>Arabic label of each stored role, keyed by canonical role slug.</summary>
     public IReadOnlyDictionary<string, string> RoleLabels { get; init; } =
         new Dictionary<string, string>(StringComparer.Ordinal);
+
+    /// <summary>True when the optional document school name is currently marked provisional/temporary.</summary>
+    public bool IsSchoolNameProvisional { get; init; }
+
+    /// <summary>Administrative label supplied during platform onboarding, separate from the optional document name and official code.</summary>
+    public string? AdministrativeName { get; init; }
 }
 
-public sealed record SchoolIdentityResponse(SchoolIdentity Identity, string Revision);
+public sealed record SchoolIdentityResponse(SchoolIdentity Identity, string Revision)
+{
+    /// <summary>True when the official school code is registered in the central tenant registry and must not be changed through identity settings.</summary>
+    public bool IsSchoolCodeReadOnly { get; init; }
+
+    /// <summary>The registered official school code, when the server reported one.</summary>
+    public string? RegisteredSchoolCode { get; init; }
+
+    /// <summary>True when the optional document school name is currently marked provisional/temporary.</summary>
+    public bool IsSchoolNameProvisional { get; init; }
+
+    /// <summary>Administrative label supplied during platform onboarding, separate from the optional document name and official code.</summary>
+    public string? AdministrativeName { get; init; }
+}
 
 public sealed record SchoolIdentityUpdateRequest(string ExpectedRevision, SchoolIdentitySaveCommand Change);
 

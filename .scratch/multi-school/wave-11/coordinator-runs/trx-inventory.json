@@ -1,0 +1,529 @@
+[
+ {
+  "file": "app-wave11.trx",
+  "path": ".scratch\\multi-school\\wave-11\\coordinator-runs\\app-wave11.trx",
+  "sha256": "E39C6CF29543E1B858E2809D6F2AA1AFBB7BE088D601A1EC6F726D422A8BB4D1",
+  "counters": {
+   "total": "109",
+   "executed": "109",
+   "passed": "109",
+   "failed": "0",
+   "error": "0",
+   "timeout": "0",
+   "aborted": "0",
+   "inconclusive": "0",
+   "passedButRunAborted": "0",
+   "notRunnable": "0",
+   "notExecuted": "0",
+   "disconnected": "0",
+   "warning": "0",
+   "completed": "0",
+   "inProgress": "0",
+   "pending": "0"
+  },
+  "results": 109
+ },
+ {
+  "file": "copies-pitr.trx",
+  "path": ".scratch\\multi-school\\wave-11\\coordinator-runs\\copies-pitr.trx",
+  "sha256": "D3D8D386EB78FD27FE69F308A1E8F9375E46A0E68A02517224FD839D0130E7CD",
+  "counters": {
+   "total": "38",
+   "executed": "38",
+   "passed": "38",
+   "failed": "0",
+   "error": "0",
+   "timeout": "0",
+   "aborted": "0",
+   "inconclusive": "0",
+   "passedButRunAborted": "0",
+   "notRunnable": "0",
+   "notExecuted": "0",
+   "disconnected": "0",
+   "warning": "0",
+   "completed": "0",
+   "inProgress": "0",
+   "pending": "0"
+  },
+  "results": 38
+ },
+ {
+  "file": "e2e-attempt1.trx",
+  "path": ".scratch\\multi-school\\wave-11\\coordinator-runs\\e2e-attempt1.trx",
+  "sha256": "9DD53DDB35EEB358EAED8284DE38E97CCBC0C6343B9703BE233F3C3417147876",
+  "counters": {
+   "total": "5",
+   "executed": "5",
+   "passed": "4",
+   "failed": "1",
+   "error": "0",
+   "timeout": "0",
+   "aborted": "0",
+   "inconclusive": "0",
+   "passedButRunAborted": "0",
+   "notRunnable": "0",
+   "notExecuted": "0",
+   "disconnected": "0",
+   "warning": "0",
+   "completed": "0",
+   "inProgress": "0",
+   "pending": "0"
+  },
+  "results": 5
+ },
+ {
+  "file": "e2e-attempt2.trx",
+  "path": ".scratch\\multi-school\\wave-11\\coordinator-runs\\e2e-attempt2.trx",
+  "sha256": "34B13F52E6233FA6A3FDD37C0B7FF45B467D150B4BED516825EFAA14DF64D6F7",
+  "counters": {
+   "total": "5",
+   "executed": "5",
+   "passed": "4",
+   "failed": "1",
+   "error": "0",
+   "timeout": "0",
+   "aborted": "0",
+   "inconclusive": "0",
+   "passedButRunAborted": "0",
+   "notRunnable": "0",
+   "notExecuted": "0",
+   "disconnected": "0",
+   "warning": "0",
+   "completed": "0",
+   "inProgress": "0",
+   "pending": "0"
+  },
+  "results": 5
+ },
+ {
+  "file": "e2e.trx",
+  "path": ".scratch\\multi-school\\wave-11\\coordinator-runs\\e2e.trx",
+  "sha256": "27BC06E255A79A30C73747D86671BDFFAF8CFBEF631A3456B537E3B5375ABD43",
+  "counters": {
+   "total": "5",
+   "executed": "5",
+   "passed": "5",
+   "failed": "0",
+   "error": "0",
+   "timeout": "0",
+   "aborted": "0",
+   "inconclusive": "0",
+   "passedButRunAborted": "0",
+   "notRunnable": "0",
+   "notExecuted": "0",
+   "disconnected": "0",
+   "warning": "0",
+   "completed": "0",
+   "inProgress": "0",
+   "pending": "0"
+  },
+  "results": 5
+ },
+ {
+  "file": "g1.trx",
+  "path": ".scratch\\multi-school\\wave-11\\coordinator-runs\\g1.trx",
+  "sha256": "1089C148636ED34081CECD6CED95439EEB1B1B9F6D807AB85E9F484B8C78DA39",
+  "counters": {
+   "total": "227",
+   "executed": "227",
+   "passed": "227",
+   "failed": "0",
+   "error": "0",
+   "timeout": "0",
+   "aborted": "0",
+   "inconclusive": "0",
+   "passedButRunAborted": "0",
+   "notRunnable": "0",
+   "notExecuted": "0",
+   "disconnected": "0",
+   "warning": "0",
+   "completed": "0",
+   "inProgress": "0",
+   "pending": "0"
+  },
+  "results": 227
+ },
+ {
+  "file": "g2.trx",
+  "path": ".scratch\\multi-school\\wave-11\\coordinator-runs\\g2.trx",
+  "sha256": "BAB2BF88B163486D5BA8D542826C35AC74FDDF02AE9A3D16F8484CC3AF0D0FA1",
+  "counters": {
+   "total": "143",
+   "executed": "143",
+   "passed": "143",
+   "failed": "0",
+   "error": "0",
+   "timeout": "0",
+   "aborted": "0",
+   "inconclusive": "0",
+   "passedButRunAborted": "0",
+   "notRunnable": "0",
+   "notExecuted": "0",
+   "disconnected": "0",
+   "warning": "0",
+   "completed": "0",
+   "inProgress": "0",
+   "pending": "0"
+  },
+  "results": 143
+ },
+ {
+  "file": "migrator-fake-wave11.trx",
+  "path": ".scratch\\multi-school\\wave-11\\coordinator-runs\\migrator-fake-wave11.trx",
+  "sha256": "78C84FB56A7051CEE217632D471C28C222113BEFBBCC2789316340062FC09D42",
+  "counters": {
+   "total": "9",
+   "executed": "9",
+   "passed": "9",
+   "failed": "0",
+   "error": "0",
+   "timeout": "0",
+   "aborted": "0",
+   "inconclusive": "0",
+   "passedButRunAborted": "0",
+   "notRunnable": "0",
+   "notExecuted": "0",
+   "disconnected": "0",
+   "warning": "0",
+   "completed": "0",
+   "inProgress": "0",
+   "pending": "0"
+  },
+  "results": 9
+ },
+ {
+  "file": "migrator-live.trx",
+  "path": ".scratch\\multi-school\\wave-11\\coordinator-runs\\migrator-live.trx",
+  "sha256": "8EB59F89F886F510364E808A0EE244D4C9C4F176403223E8F59CD82028B7A8D8",
+  "counters": {
+   "total": "17",
+   "executed": "17",
+   "passed": "17",
+   "failed": "0",
+   "error": "0",
+   "timeout": "0",
+   "aborted": "0",
+   "inconclusive": "0",
+   "passedButRunAborted": "0",
+   "notRunnable": "0",
+   "notExecuted": "0",
+   "disconnected": "0",
+   "warning": "0",
+   "completed": "0",
+   "inProgress": "0",
+   "pending": "0"
+  },
+  "results": 17
+ },
+ {
+  "file": "o06-run1-o06.trx",
+  "path": ".scratch\\multi-school\\wave-11\\coordinator-runs\\o06-run1-o06.trx",
+  "sha256": "D4A1F0C7C3A02213357E6060B43DC9F96F70C569DAAB2469FB936ADB46102BAD",
+  "counters": {
+   "total": "8",
+   "executed": "8",
+   "passed": "7",
+   "failed": "1",
+   "error": "0",
+   "timeout": "0",
+   "aborted": "0",
+   "inconclusive": "0",
+   "passedButRunAborted": "0",
+   "notRunnable": "0",
+   "notExecuted": "0",
+   "disconnected": "0",
+   "warning": "0",
+   "completed": "0",
+   "inProgress": "0",
+   "pending": "0"
+  },
+  "results": [
+   {
+    "testName": "Pencil2.Server.Tests.MultiSchool.Batch11O06ConnectionBudgetTests.O06SchoolBConnectRevokedSchoolAContinuesAndBRecovers",
+    "outcome": "Passed",
+    "duration": "00:00:56.0720744",
+    "stdoutHead": "C:\\Users\\cheka\\AppData\\Local\\Temp\\pencil2-o06-reports-lulhoyof.onh\\pencil2-o06-revoke-connect-b.json\r\n{\r\n  \"Phase\": \"revoke-connect-b\",\r\n  \"LabOnly\": \"CONNECT revocation on synthetic B only; A evidence is the during-window sample set.\",\r\n  \"AttemptsAgainstRevokedB\": 5,\r\n  \"FailuresAgainstRevokedB\": 5,\r\n  \"AWritesDuringWindow\": 60,\r\n  \"ASuccessRateDuringWindow\": 1,\r\n  \"Schools\": [\r\n    {\r\n      \"School\": \"A\",\r\n      \"Attempts\": 60,\r\n      \"SuccessRate\": 1,\r\n      \"P50Ms\": 911.2,\r\n      \"P95Ms\": 2100.1,\r\n      \"MaxMs\": 7025.8,\r\n      \"ByOperation\": [\r\n        {\r\n          \"Operation\": \"ImportPreview\",\r\n          \"Attempts\": 12,\r\n          \"Failures\": 0,\r\n          \"P95Ms\": 7025.8,\r\n          \"ErrorKinds\": []\r\n        },\r\n        {\r\n          \"Operation\": \"ListStudents\",\r\n          \"Attempts\": 12,\r\n          \"Failures\": 0,\r\n          \"P95Ms\": 1158.5,\r\n          \"ErrorKinds\": []\r\n        },\r\n        {\r\n          \"Operation\": \"Me\",\r\n          \"Attempts\": 12,\r\n          \"Failures\": 0,\r\n          \"P95Ms\": 942.4,\r\n          \"ErrorKinds\": []\r\n        },\r\n        {\r\n          \"Operation\": \"SaveAbsence\",\r\n          \"Attempts\": 12,\r\n          \"Failures\": 0,\r\n          \"P95Ms\": 1612.7,\r\n          \"ErrorKinds\": []\r\n        },\r\n        {\r\n          \"Operation\": \"SaveGrade\",\r\n          \"Attempts\": 12,\r\n          \"Failures\": 0,\r\n          \"P95Ms\": 1067.6,\r\n          \"ErrorKinds\": []\r\n        }\r\n      ]\r\n    }\r\n  ]\r\n}"
+   },
+   {
+    "testName": "Pencil2.Server.Tests.MultiSchool.Batch11O06ConnectionBudgetTests.O06PgDumpOfSchoolBWhileBothSchoolsWorkHealthySchoolUnaffected",
+    "outcome": "Failed",
+    "duration": "00:01:11.2574173",
+    "stdoutHead": ""
+   },
+   {
+    "testName": "Pencil2.Server.Tests.MultiSchool.Batch11O06ConnectionBudgetTests.O06SharedSourceBetweenContextsPoolWaitReleaseAndCredentialRotation",
+    "outcome": "Passed",
+    "duration": "00:00:17.6095046",
+    "stdoutHead": "C:\\Users\\cheka\\AppData\\Local\\Temp\\pencil2-o06-reports-rfkor2qb.3xi\\pencil2-o06-shared-source.json\r\n{\r\n  \"Phase\": \"shared-source-rotation\",\r\n  \"LabOnly\": \"Synthetic role password rotation on the lab cluster only.\",\r\n  \"PoolWaitForSixthBorrowMs\": 614.2,\r\n  \"PoolCeilingTested\": 5,\r\n  \"RouterPoolCapNote\": \"TenantRouter caps each fingerprint-shared source at MaxPoolSize=clamp(1,8) and RESPECTS the credential string\\u0027s pooling flag (wave-8 O06 fix; coordinator stopped forcing pooling after solo O06 evidence of shared-pool starvation/peak inflation, credential attempts use fresh sources); the direct-source wait above uses the spec budget of 5 to measure borrow behaviour at the ceiling.\"\r\n}"
+   },
+   {
+    "testName": "Pencil2.Server.Tests.MultiSchool.Batch11O06ConnectionBudgetTests.O06PercentileIsNearestRankAndPermutationInvariant",
+    "outcome": "Passed",
+    "duration": "00:00:00.0111657",
+    "stdoutHead": ""
+   },
+   {
+    "testName": "Pencil2.Server.Tests.MultiSchool.Batch11O06ConnectionBudgetTests.O06Budget8ConcurrentLoginAndLoadRespectsLabBudget",
+    "outcome": "Passed",
+    "duration": "00:02:03.5609788",
+    "stdoutHead": "login sample school=A success=True kind= ms=4056\r\nlogin sample school=A success=True kind= ms=3945\r\nlogin sample school=A success=True kind= ms=2180\r\nlogin sample school=A success=True kind= ms=2478\r\nlogin sample school=A success=True kind= ms=2856\r\nlogin sample school=A success=True kind= ms=3730\r\nlogin sample school=A success=True kind= ms=3108\r\nlogin sample school=A success=True kind= ms=3348\r\nlogin sample school=B success=True kind= ms=4007\r\nlogin sample school=B success=True kind= ms=2621\r\nlogin sample school=B success=True kind= ms=4129\r\nlogin sample school=B success=True kind= ms=3333\r\nlogin sample school=B success=True kind= ms=2267\r\nlogin sample school=B success=True kind= ms=3633\r\nlogin sample school=B success=True kind= ms=3928\r\nlogin sample school=B success=True kind= ms=3001\r\nC:\\Users\\cheka\\AppData\\Local\\Temp\\pencil2-o06-reports-2423xlwc.1qw\\pencil2-o06-budget8.json\r\n{\r\n  \"Phase\": \"budget8\",\r\n  \"LabOnly\": \"D03 targets are proposed, not approved; thresholds are clause-3.4 starting budgets for review.\",\r\n  \"WorkersPerSchool\": 8,\r\n  \"CyclesPerWorker\": 8,\r\n  \"ClusterMaxConnections\": 100,\r\n  \"RoleConnectionLimitA\": -1,\r\n  \"RoleConnectionLimitB\": -1,\r\n  \"PeakA\": 8,\r\n  \"PeakB\": 8,\r\n  \"PeakRegistry\": 2,\r\n  \"PeakTotal\": 18,\r\n  \"ClusterCeiling\": 88,\r\n  \"LoginP95Ms\": 4128.9,\r\n  \"Schools\": [\r\n    {\r\n      \"School\": \"A\",\r\n      \"Attempts\": 320,\r\n      \"SuccessRate\": 1,\r\n      \"P50Ms\": 2238.7,\r\n      \"P95Ms\": 4968.5,\r\n      \"MaxMs\": 5953.3,\r\n      \"ByOperation\": [\r\n        {\r\n          \"Operation\": \"ImportPreview\",\r\n          \"Attempts\": 64,\r\n          \"Failures\": 0,\r\n          \"P95Ms\": 5610,\r\n          \"ErrorKinds\": []\r\n        },\r\n        {\r\n          \"Operation\": \"ListStudents\",\r\n          \"Attempts\": 64,\r\n          \"Failures\": 0,\r\n          \"P95Ms\": 2394.7,\r\n          \"ErrorKinds\": []\r\n        },\r\n        {\r\n          \"Operation\": \"Me\",\r\n          \"Attempts\": 64,\r\n          \"Failures\": 0,\r\n          \"P95Ms\": 2386.2,\r\n          \"ErrorKinds\": []\r\n        },\r\n      "
+   },
+   {
+    "testName": "Pencil2.Server.Tests.MultiSchool.Batch11O06ConnectionBudgetTests.O06LabBudgetsKeepSpecStartingValues",
+    "outcome": "Passed",
+    "duration": "00:00:00.0002027",
+    "stdoutHead": ""
+   },
+   {
+    "testName": "Pencil2.Server.Tests.MultiSchool.Batch11O06ConnectionBudgetTests.O06SuccessRateIsExactAndSampleOrderInvariant",
+    "outcome": "Passed",
+    "duration": "00:00:00.0014160",
+    "stdoutHead": ""
+   },
+   {
+    "testName": "Pencil2.Server.Tests.MultiSchool.Batch11O06ConnectionBudgetTests.O06Budget5ConcurrentLoginAndLoadRespectsLabBudget",
+    "outcome": "Passed",
+    "duration": "00:01:48.0208187",
+    "stdoutHead": "login sample school=A success=True kind= ms=2710\r\nlogin sample school=A success=True kind= ms=2551\r\nlogin sample school=A success=True kind= ms=2367\r\nlogin sample school=A success=True kind= ms=1945\r\nlogin sample school=A success=True kind= ms=2197\r\nlogin sample school=B success=True kind= ms=2174\r\nlogin sample school=B success=True kind= ms=1956\r\nlogin sample school=B success=True kind= ms=2399\r\nlogin sample school=B success=True kind= ms=2583\r\nlogin sample school=B success=True kind= ms=2727\r\nC:\\Users\\cheka\\AppData\\Local\\Temp\\pencil2-o06-reports-tybumd3q.wzs\\pencil2-o06-budget5.json\r\n{\r\n  \"Phase\": \"budget5\",\r\n  \"LabOnly\": \"D03 targets are proposed, not approved; thresholds are clause-3.4 starting budgets for review.\",\r\n  \"WorkersPerSchool\": 5,\r\n  \"CyclesPerWorker\": 10,\r\n  \"ClusterMaxConnections\": 100,\r\n  \"RoleConnectionLimitA\": -1,\r\n  \"RoleConnectionLimitB\": -1,\r\n  \"PeakA\": 5,\r\n  \"PeakB\": 5,\r\n  \"PeakRegistry\": 2,\r\n  \"PeakTotal\": 12,\r\n  \"ClusterCeiling\": 88,\r\n  \"LoginP95Ms\": 2726.6,\r\n  \"Schools\": [\r\n    {\r\n      \"School\": \"A\",\r\n      \"Attempts\": 250,\r\n      \"SuccessRate\": 1,\r\n      \"P50Ms\": 1503.9,\r\n      \"P95Ms\": 3901.6,\r\n      \"MaxMs\": 4251.1,\r\n      \"ByOperation\": [\r\n        {\r\n          \"Operation\": \"ImportPreview\",\r\n          \"Attempts\": 50,\r\n          \"Failures\": 0,\r\n          \"P95Ms\": 4123.5,\r\n          \"ErrorKinds\": []\r\n        },\r\n        {\r\n          \"Operation\": \"ListStudents\",\r\n          \"Attempts\": 50,\r\n          \"Failures\": 0,\r\n          \"P95Ms\": 2013.1,\r\n          \"ErrorKinds\": []\r\n        },\r\n        {\r\n          \"Operation\": \"Me\",\r\n          \"Attempts\": 50,\r\n          \"Failures\": 0,\r\n          \"P95Ms\": 1572.4,\r\n          \"ErrorKinds\": []\r\n        },\r\n        {\r\n          \"Operation\": \"SaveAbsence\",\r\n          \"Attempts\": 50,\r\n          \"Failures\": 0,\r\n          \"P95Ms\": 1897.2,\r\n          \"ErrorKinds\": []\r\n        },\r\n        {\r\n          \"Operation\": \"SaveGrade\",\r\n          \"Attempts\": 50,\r\n          \"Failures\": 0,\r\n          \"P95Ms\": 2411.3,\r\n   "
+   }
+  ]
+ },
+ {
+  "file": "o06-run2-o06.trx",
+  "path": ".scratch\\multi-school\\wave-11\\coordinator-runs\\o06-run2-o06.trx",
+  "sha256": "8E3CDF2F10DB3502E33E88449699E4E7B271FB0ED316EEB5EA7DA6A194904585",
+  "counters": {
+   "total": "8",
+   "executed": "8",
+   "passed": "8",
+   "failed": "0",
+   "error": "0",
+   "timeout": "0",
+   "aborted": "0",
+   "inconclusive": "0",
+   "passedButRunAborted": "0",
+   "notRunnable": "0",
+   "notExecuted": "0",
+   "disconnected": "0",
+   "warning": "0",
+   "completed": "0",
+   "inProgress": "0",
+   "pending": "0"
+  },
+  "results": [
+   {
+    "testName": "Pencil2.Server.Tests.MultiSchool.Batch11O06ConnectionBudgetTests.O06PgDumpOfSchoolBWhileBothSchoolsWorkHealthySchoolUnaffected",
+    "outcome": "Passed",
+    "duration": "00:00:59.7326292",
+    "stdoutHead": "C:\\Users\\cheka\\AppData\\Local\\Temp\\pencil2-o06-reports-352rxkpf.ad1\\pencil2-o06-backup-b.json\r\n{\r\n  \"Phase\": \"backup-b\",\r\n  \"LabOnly\": \"Synthetic pg_dump overlap only; not a restore proof (O05/D03).\",\r\n  \"DumpCount\": 70,\r\n  \"DumpDurationsMs\": [\r\n    592.3,\r\n    601.6,\r\n    591.5,\r\n    622.5,\r\n    666.6,\r\n    578.3,\r\n    561,\r\n    587.4,\r\n    585.7,\r\n    596.7,\r\n    663.2,\r\n    576.6,\r\n    580.6,\r\n    581.7,\r\n    569.6,\r\n    588.9,\r\n    644.3,\r\n    539.9,\r\n    543.6,\r\n    563.5,\r\n    563.9,\r\n    615.5,\r\n    672.2,\r\n    596.2,\r\n    573.3,\r\n    585.2,\r\n    596.6,\r\n    603.9,\r\n    628.1,\r\n    596.5,\r\n    575.3,\r\n    586.3,\r\n    558.7,\r\n    569.9,\r\n    637.5,\r\n    562.3,\r\n    604.6,\r\n    583.8,\r\n    571.8,\r\n    587.5,\r\n    598.6,\r\n    587.7,\r\n    585,\r\n    569.9,\r\n    556.9,\r\n    623.1,\r\n    641,\r\n    620,\r\n    642.4,\r\n    603.1,\r\n    624.5,\r\n    626.7,\r\n    639.8,\r\n    562.8,\r\n    585.6,\r\n    559.9,\r\n    581.9,\r\n    617.1,\r\n    592,\r\n    591.4,\r\n    570.8,\r\n    592.6,\r\n    569.1,\r\n    602.6,\r\n    583.7,\r\n    615.1,\r\n    569,\r\n    578.1,\r\n    544.9,\r\n    451.3\r\n  ],\r\n  \"DumpBytes\": 204664,\r\n  \"PeakA\": 3,\r\n  \"PeakB\": 4,\r\n  \"PeakRegistry\": 1,\r\n  \"PeakTotal\": 8,\r\n  \"ClusterMaxConnections\": 100,\r\n  \"ClusterCeiling\": 88,\r\n  \"Schools\": [\r\n    {\r\n      \"School\": \"A\",\r\n      \"Attempts\": 90,\r\n      \"SuccessRate\": 1,\r\n      \"P50Ms\": 1154.9,\r\n      \"P95Ms\": 2421.7,\r\n      \"MaxMs\": 2502.2,\r\n      \"ByOperation\": [\r\n        {\r\n          \"Operation\": \"ImportPreview\",\r\n          \"Attempts\": 18,\r\n          \"Failures\": 0,\r\n          \"P95Ms\": 2502.2,\r\n          \"ErrorKinds\": []\r\n        },\r\n        {\r\n          \"Operation\": \"ListStudents\",\r\n          \"Attempts\": 18,\r\n          \"Failures\": 0,\r\n          \"P95Ms\": 1172.1,\r\n          \"ErrorKinds\": []\r\n        },\r\n        {\r\n          \"Operation\": \"Me\",\r\n          \"Attempts\": 18,\r\n          \"Failures\": 0,\r\n          \"P95Ms\": 1122.6,\r\n          \"ErrorKinds\": []\r\n        },\r\n        {\r\n          \"Operation\": \"SaveAbsence\",\r\n          \"Attempts\": 1"
+   },
+   {
+    "testName": "Pencil2.Server.Tests.MultiSchool.Batch11O06ConnectionBudgetTests.O06PercentileIsNearestRankAndPermutationInvariant",
+    "outcome": "Passed",
+    "duration": "00:00:00.0167763",
+    "stdoutHead": ""
+   },
+   {
+    "testName": "Pencil2.Server.Tests.MultiSchool.Batch11O06ConnectionBudgetTests.O06Budget5ConcurrentLoginAndLoadRespectsLabBudget",
+    "outcome": "Passed",
+    "duration": "00:01:37.8129769",
+    "stdoutHead": "login sample school=A success=True kind= ms=2519\r\nlogin sample school=A success=True kind= ms=2961\r\nlogin sample school=A success=True kind= ms=3214\r\nlogin sample school=A success=True kind= ms=2779\r\nlogin sample school=A success=True kind= ms=2261\r\nlogin sample school=B success=True kind= ms=2451\r\nlogin sample school=B success=True kind= ms=3109\r\nlogin sample school=B success=True kind= ms=2170\r\nlogin sample school=B success=True kind= ms=2722\r\nlogin sample school=B success=True kind= ms=2906\r\nC:\\Users\\cheka\\AppData\\Local\\Temp\\pencil2-o06-reports-k3xneam1.czw\\pencil2-o06-budget5.json\r\n{\r\n  \"Phase\": \"budget5\",\r\n  \"LabOnly\": \"D03 targets are proposed, not approved; thresholds are clause-3.4 starting budgets for review.\",\r\n  \"WorkersPerSchool\": 5,\r\n  \"CyclesPerWorker\": 10,\r\n  \"ClusterMaxConnections\": 100,\r\n  \"RoleConnectionLimitA\": -1,\r\n  \"RoleConnectionLimitB\": -1,\r\n  \"PeakA\": 6,\r\n  \"PeakB\": 5,\r\n  \"PeakRegistry\": 2,\r\n  \"PeakTotal\": 13,\r\n  \"ClusterCeiling\": 88,\r\n  \"LoginP95Ms\": 3213.7,\r\n  \"Schools\": [\r\n    {\r\n      \"School\": \"A\",\r\n      \"Attempts\": 250,\r\n      \"SuccessRate\": 1,\r\n      \"P50Ms\": 1419,\r\n      \"P95Ms\": 3151.2,\r\n      \"MaxMs\": 3584,\r\n      \"ByOperation\": [\r\n        {\r\n          \"Operation\": \"ImportPreview\",\r\n          \"Attempts\": 50,\r\n          \"Failures\": 0,\r\n          \"P95Ms\": 3519.1,\r\n          \"ErrorKinds\": []\r\n        },\r\n        {\r\n          \"Operation\": \"ListStudents\",\r\n          \"Attempts\": 50,\r\n          \"Failures\": 0,\r\n          \"P95Ms\": 1515,\r\n          \"ErrorKinds\": []\r\n        },\r\n        {\r\n          \"Operation\": \"Me\",\r\n          \"Attempts\": 50,\r\n          \"Failures\": 0,\r\n          \"P95Ms\": 1413.5,\r\n          \"ErrorKinds\": []\r\n        },\r\n        {\r\n          \"Operation\": \"SaveAbsence\",\r\n          \"Attempts\": 50,\r\n          \"Failures\": 0,\r\n          \"P95Ms\": 1923.8,\r\n          \"ErrorKinds\": []\r\n        },\r\n        {\r\n          \"Operation\": \"SaveGrade\",\r\n          \"Attempts\": 50,\r\n          \"Failures\": 0,\r\n          \"P95Ms\": 1621,\r\n          \""
+   },
+   {
+    "testName": "Pencil2.Server.Tests.MultiSchool.Batch11O06ConnectionBudgetTests.O06SchoolBConnectRevokedSchoolAContinuesAndBRecovers",
+    "outcome": "Passed",
+    "duration": "00:00:48.3044404",
+    "stdoutHead": "C:\\Users\\cheka\\AppData\\Local\\Temp\\pencil2-o06-reports-nwkotntn.g4g\\pencil2-o06-revoke-connect-b.json\r\n{\r\n  \"Phase\": \"revoke-connect-b\",\r\n  \"LabOnly\": \"CONNECT revocation on synthetic B only; A evidence is the during-window sample set.\",\r\n  \"AttemptsAgainstRevokedB\": 5,\r\n  \"FailuresAgainstRevokedB\": 5,\r\n  \"AWritesDuringWindow\": 60,\r\n  \"ASuccessRateDuringWindow\": 1,\r\n  \"Schools\": [\r\n    {\r\n      \"School\": \"A\",\r\n      \"Attempts\": 60,\r\n      \"SuccessRate\": 1,\r\n      \"P50Ms\": 828.4,\r\n      \"P95Ms\": 1741.6,\r\n      \"MaxMs\": 2762.7,\r\n      \"ByOperation\": [\r\n        {\r\n          \"Operation\": \"ImportPreview\",\r\n          \"Attempts\": 12,\r\n          \"Failures\": 0,\r\n          \"P95Ms\": 2762.7,\r\n          \"ErrorKinds\": []\r\n        },\r\n        {\r\n          \"Operation\": \"ListStudents\",\r\n          \"Attempts\": 12,\r\n          \"Failures\": 0,\r\n          \"P95Ms\": 922.9,\r\n          \"ErrorKinds\": []\r\n        },\r\n        {\r\n          \"Operation\": \"Me\",\r\n          \"Attempts\": 12,\r\n          \"Failures\": 0,\r\n          \"P95Ms\": 808.4,\r\n          \"ErrorKinds\": []\r\n        },\r\n        {\r\n          \"Operation\": \"SaveAbsence\",\r\n          \"Attempts\": 12,\r\n          \"Failures\": 0,\r\n          \"P95Ms\": 1450.4,\r\n          \"ErrorKinds\": []\r\n        },\r\n        {\r\n          \"Operation\": \"SaveGrade\",\r\n          \"Attempts\": 12,\r\n          \"Failures\": 0,\r\n          \"P95Ms\": 980.6,\r\n          \"ErrorKinds\": []\r\n        }\r\n      ]\r\n    }\r\n  ]\r\n}"
+   },
+   {
+    "testName": "Pencil2.Server.Tests.MultiSchool.Batch11O06ConnectionBudgetTests.O06SharedSourceBetweenContextsPoolWaitReleaseAndCredentialRotation",
+    "outcome": "Passed",
+    "duration": "00:00:17.5595179",
+    "stdoutHead": "C:\\Users\\cheka\\AppData\\Local\\Temp\\pencil2-o06-reports-ewo4jci3.3h0\\pencil2-o06-shared-source.json\r\n{\r\n  \"Phase\": \"shared-source-rotation\",\r\n  \"LabOnly\": \"Synthetic role password rotation on the lab cluster only.\",\r\n  \"PoolWaitForSixthBorrowMs\": 610.5,\r\n  \"PoolCeilingTested\": 5,\r\n  \"RouterPoolCapNote\": \"TenantRouter caps each fingerprint-shared source at MaxPoolSize=clamp(1,8) and RESPECTS the credential string\\u0027s pooling flag (wave-8 O06 fix; coordinator stopped forcing pooling after solo O06 evidence of shared-pool starvation/peak inflation, credential attempts use fresh sources); the direct-source wait above uses the spec budget of 5 to measure borrow behaviour at the ceiling.\"\r\n}"
+   },
+   {
+    "testName": "Pencil2.Server.Tests.MultiSchool.Batch11O06ConnectionBudgetTests.O06SuccessRateIsExactAndSampleOrderInvariant",
+    "outcome": "Passed",
+    "duration": "00:00:00.0034632",
+    "stdoutHead": ""
+   },
+   {
+    "testName": "Pencil2.Server.Tests.MultiSchool.Batch11O06ConnectionBudgetTests.O06Budget8ConcurrentLoginAndLoadRespectsLabBudget",
+    "outcome": "Passed",
+    "duration": "00:01:53.6675713",
+    "stdoutHead": "login sample school=A success=True kind= ms=3137\r\nlogin sample school=A success=True kind= ms=2696\r\nlogin sample school=A success=True kind= ms=2171\r\nlogin sample school=A success=True kind= ms=3423\r\nlogin sample school=A success=True kind= ms=1889\r\nlogin sample school=A success=True kind= ms=3283\r\nlogin sample school=A success=True kind= ms=2441\r\nlogin sample school=A success=True kind= ms=2968\r\nlogin sample school=B success=True kind= ms=3190\r\nlogin sample school=B success=True kind= ms=2987\r\nlogin sample school=B success=True kind= ms=3336\r\nlogin sample school=B success=True kind= ms=2734\r\nlogin sample school=B success=True kind= ms=2203\r\nlogin sample school=B success=True kind= ms=1966\r\nlogin sample school=B success=True kind= ms=2516\r\nlogin sample school=B success=True kind= ms=3452\r\nC:\\Users\\cheka\\AppData\\Local\\Temp\\pencil2-o06-reports-farydxrk.yrz\\pencil2-o06-budget8.json\r\n{\r\n  \"Phase\": \"budget8\",\r\n  \"LabOnly\": \"D03 targets are proposed, not approved; thresholds are clause-3.4 starting budgets for review.\",\r\n  \"WorkersPerSchool\": 8,\r\n  \"CyclesPerWorker\": 8,\r\n  \"ClusterMaxConnections\": 100,\r\n  \"RoleConnectionLimitA\": -1,\r\n  \"RoleConnectionLimitB\": -1,\r\n  \"PeakA\": 8,\r\n  \"PeakB\": 8,\r\n  \"PeakRegistry\": 1,\r\n  \"PeakTotal\": 17,\r\n  \"ClusterCeiling\": 88,\r\n  \"LoginP95Ms\": 3451.6,\r\n  \"Schools\": [\r\n    {\r\n      \"School\": \"A\",\r\n      \"Attempts\": 320,\r\n      \"SuccessRate\": 1,\r\n      \"P50Ms\": 2079.9,\r\n      \"P95Ms\": 4454.1,\r\n      \"MaxMs\": 5178.5,\r\n      \"ByOperation\": [\r\n        {\r\n          \"Operation\": \"ImportPreview\",\r\n          \"Attempts\": 64,\r\n          \"Failures\": 0,\r\n          \"P95Ms\": 5042.3,\r\n          \"ErrorKinds\": []\r\n        },\r\n        {\r\n          \"Operation\": \"ListStudents\",\r\n          \"Attempts\": 64,\r\n          \"Failures\": 0,\r\n          \"P95Ms\": 2253,\r\n          \"ErrorKinds\": []\r\n        },\r\n        {\r\n          \"Operation\": \"Me\",\r\n          \"Attempts\": 64,\r\n          \"Failures\": 0,\r\n          \"P95Ms\": 1965.8,\r\n          \"ErrorKinds\": []\r\n        },\r\n      "
+   },
+   {
+    "testName": "Pencil2.Server.Tests.MultiSchool.Batch11O06ConnectionBudgetTests.O06LabBudgetsKeepSpecStartingValues",
+    "outcome": "Passed",
+    "duration": "00:00:00.0002454",
+    "stdoutHead": ""
+   }
+  ]
+ },
+ {
+  "file": "pure-server.trx",
+  "path": ".scratch\\multi-school\\wave-11\\coordinator-runs\\pure-server.trx",
+  "sha256": "0D5A6A600F327F174B6EF1DEC14A10CEA456393303847FDAA1F45CBD88DA796C",
+  "counters": {
+   "total": "11",
+   "executed": "11",
+   "passed": "11",
+   "failed": "0",
+   "error": "0",
+   "timeout": "0",
+   "aborted": "0",
+   "inconclusive": "0",
+   "passedButRunAborted": "0",
+   "notRunnable": "0",
+   "notExecuted": "0",
+   "disconnected": "0",
+   "warning": "0",
+   "completed": "0",
+   "inProgress": "0",
+   "pending": "0"
+  },
+  "results": 11
+ },
+ {
+  "file": "t02-attempt1.trx",
+  "path": ".scratch\\multi-school\\wave-11\\coordinator-runs\\t02-attempt1.trx",
+  "sha256": "AD3EA20E51BB427068A131EF905C20344904526112087E953CE77546D49D9B6F",
+  "counters": {
+   "total": "1",
+   "executed": "1",
+   "passed": "0",
+   "failed": "1",
+   "error": "0",
+   "timeout": "0",
+   "aborted": "0",
+   "inconclusive": "0",
+   "passedButRunAborted": "0",
+   "notRunnable": "0",
+   "notExecuted": "0",
+   "disconnected": "0",
+   "warning": "0",
+   "completed": "0",
+   "inProgress": "0",
+   "pending": "0"
+  },
+  "results": [
+   {
+    "testName": "Pencil2.Server.Tests.MultiSchool.TenantAuthTests.T02LoginFailureTimingIsUniformAcrossRounds",
+    "outcome": "Failed",
+    "duration": "00:04:47.3373491",
+    "stdoutHead": "round 1 median_ms 409.22 409.97 406.42 p95_ms 413.11 466.93 460.49\r\nround 2 median_ms 402.91 405.81 402.80 p95_ms 411.72 464.29 515.55"
+   }
+  ]
+ },
+ {
+  "file": "t02-attempt2.trx",
+  "path": ".scratch\\multi-school\\wave-11\\coordinator-runs\\t02-attempt2.trx",
+  "sha256": "491793B06C5F99A1D53321B1B5B75E19D5416390B55F2CEE98AC6165C1643D3F",
+  "counters": {
+   "total": "1",
+   "executed": "1",
+   "passed": "1",
+   "failed": "0",
+   "error": "0",
+   "timeout": "0",
+   "aborted": "0",
+   "inconclusive": "0",
+   "passedButRunAborted": "0",
+   "notRunnable": "0",
+   "notExecuted": "0",
+   "disconnected": "0",
+   "warning": "0",
+   "completed": "0",
+   "inProgress": "0",
+   "pending": "0"
+  },
+  "results": [
+   {
+    "testName": "Pencil2.Server.Tests.MultiSchool.TenantAuthTests.T02LoginFailureTimingIsUniformAcrossRounds",
+    "outcome": "Passed",
+    "duration": "00:06:48.5718473",
+    "stdoutHead": "round 1 median_ms 409.07 409.25 404.73 p95_ms 412.30 412.98 413.98\r\nround 2 median_ms 408.74 410.39 404.53 p95_ms 412.81 413.22 414.55\r\nround 3 median_ms 410.34 410.04 405.47 p95_ms 413.38 412.75 414.17"
+   }
+  ]
+ },
+ {
+  "file": "t02.trx",
+  "path": ".scratch\\multi-school\\wave-11\\coordinator-runs\\t02.trx",
+  "sha256": "491793B06C5F99A1D53321B1B5B75E19D5416390B55F2CEE98AC6165C1643D3F",
+  "counters": {
+   "total": "1",
+   "executed": "1",
+   "passed": "1",
+   "failed": "0",
+   "error": "0",
+   "timeout": "0",
+   "aborted": "0",
+   "inconclusive": "0",
+   "passedButRunAborted": "0",
+   "notRunnable": "0",
+   "notExecuted": "0",
+   "disconnected": "0",
+   "warning": "0",
+   "completed": "0",
+   "inProgress": "0",
+   "pending": "0"
+  },
+  "results": [
+   {
+    "testName": "Pencil2.Server.Tests.MultiSchool.TenantAuthTests.T02LoginFailureTimingIsUniformAcrossRounds",
+    "outcome": "Passed",
+    "duration": "00:06:48.5718473",
+    "stdoutHead": "round 1 median_ms 409.07 409.25 404.73 p95_ms 412.30 412.98 413.98\r\nround 2 median_ms 408.74 410.39 404.53 p95_ms 412.81 413.22 414.55\r\nround 3 median_ms 410.34 410.04 405.47 p95_ms 413.38 412.75 414.17"
+   }
+  ]
+ },
+ {
+  "file": "dotnet-test.trx",
+  "path": ".scratch\\multi-school\\wave-11\\coordinator-runs\\wal\\dotnet-test.trx",
+  "sha256": "5EA15CF7C1F091357820ED55A9144C622860C32208566CBCCE910B2622364799",
+  "counters": {
+   "total": "1",
+   "executed": "1",
+   "passed": "1",
+   "failed": "0",
+   "error": "0",
+   "timeout": "0",
+   "aborted": "0",
+   "inconclusive": "0",
+   "passedButRunAborted": "0",
+   "notRunnable": "0",
+   "notExecuted": "0",
+   "disconnected": "0",
+   "warning": "0",
+   "completed": "0",
+   "inProgress": "0",
+   "pending": "0"
+  },
+  "results": 1
+ },
+ {
+  "file": "weak-pins.trx",
+  "path": ".scratch\\multi-school\\wave-11\\coordinator-runs\\weak-pins.trx",
+  "sha256": "C86241A36BA42A574FA315C90B4E22B60DC1CEE280D5630FA3E0FE22D6762326",
+  "counters": {
+   "total": "5",
+   "executed": "5",
+   "passed": "5",
+   "failed": "0",
+   "error": "0",
+   "timeout": "0",
+   "aborted": "0",
+   "inconclusive": "0",
+   "passedButRunAborted": "0",
+   "notRunnable": "0",
+   "notExecuted": "0",
+   "disconnected": "0",
+   "warning": "0",
+   "completed": "0",
+   "inProgress": "0",
+   "pending": "0"
+  },
+  "results": 5
+ }
+]

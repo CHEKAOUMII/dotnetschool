@@ -57,6 +57,16 @@ public sealed record TenantDestination
     public Guid TenantId { get; init; }
     public string? TenantKind { get; init; }
 
+    /// <summary>
+    /// The official school code recorded in the central registry
+    /// (<c>registry.tenants.school_code_normalized</c>) when this destination was
+    /// resolved, or <c>null</c> when the registry carries none (synthetic tenants,
+    /// manually built destinations). This is the only code tenant-mode checks may
+    /// trust; the editable school-identity row inside the tenant database is
+    /// user-controlled data and never overrides it.
+    /// </summary>
+    public string? RegisteredSchoolCode { get; init; }
+
     public string ClusterId { get; init; }
 
     public string DatabaseName { get; init; }

@@ -39,9 +39,10 @@ public static partial class MassarAbsenceLayout
     [GeneratedRegex(@"([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12})")]
     private static partial Regex GetGuidRegex();
 
-    public static readonly Regex MonthFileNameRegex = new(
-        @"_mois_(\d+)",
-        RegexOptions.Compiled | RegexOptions.IgnoreCase);
+    public static readonly Regex MonthFileNameRegex = GetMonthFileNameRegex();
+
+    [GeneratedRegex(@"_mois_(\d+)", RegexOptions.IgnoreCase)]
+    private static partial Regex GetMonthFileNameRegex();
 
     public static class MetadataKeys
     {

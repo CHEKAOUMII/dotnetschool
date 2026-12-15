@@ -29,6 +29,9 @@ ENV ASPNETCORE_URLS=http://+:8080 \
     DOTNET_EnableDiagnostics=0
 
 COPY --from=build /app/publish ./
+RUN mkdir -p /var/lib/pencil2/multischool \
+    && chown app:app /var/lib/pencil2/multischool \
+    && chmod 0700 /var/lib/pencil2/multischool
 
 USER app
 

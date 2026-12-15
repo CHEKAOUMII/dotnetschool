@@ -1,4 +1,7 @@
+using System.IO;
 using System.Windows;
+using System.Windows.Media.Imaging;
+using Pencil2.App.Common;
 using Pencil2.App.Common.Mvvm;
 using Pencil2.App.Services;
 using Pencil2.App.Services.Pilot;
@@ -45,15 +48,38 @@ public partial class LoginWindow : Window, IDisposable
         _viewModel.LoginFailed += OnLoginFailed;
         _viewModel.PasswordChangeRequired += OnPasswordChangeRequired;
         _viewModel.PasswordChangeFailed += OnPasswordChangeFailed;
+        _viewModel.BindingStateChanged += OnBindingStateChanged;
+        _viewModel.BindingFailed += OnBindingFailed;
         ServerUrlBox.Text = _viewModel.ServerUrl;
+        BindServerUrlBox.Text = _viewModel.ServerUrl;
         SchoolCodeBox.Text = _viewModel.SchoolCode;
         // Locked production builds: the authorized origin cannot be edited in the field.
         ServerUrlBox.IsReadOnly = _viewModel.IsServerUrlLocked;
+        BindServerUrlBox.IsReadOnly = _viewModel.IsServerUrlLocked;
         UserBox.Text = _viewModel.Username;
         RememberCheck.IsChecked = _viewModel.RememberMe;
+        UpdateBoundSchoolLogo();
         Loaded += (_, _) =>
         {
-            if (_viewModel.IsPilotMode && string.IsNullOrWhiteSpace(ServerUrlBox.Text))
+            if (_viewModel.IsBindOfficePanelVisible)
+            {
+                if (string.IsNullOrWhiteSpace(BindServerUrlBox.Text))
+                {
+                    BindServerUrlBox.Focus();
+                    return;
+                }
+
+                if (string.IsNullOrWhiteSpace(BindSchoolCodeBox.Text))
+                {
+                    BindSchoolCodeBox.Focus();
+                    return;
+                }
+
+                BindOfficeLabelBox.Focus();
+                return;
+            }
+
+            if (_viewModel.IsLoginServerUrlVisible && string.IsNullOrWhiteSpace(ServerUrlBox.Text))
             {
                 ServerUrlBox.Focus();
                 return;
@@ -84,6 +110,8 @@ public partial class LoginWindow : Window, IDisposable
 
         _disposed = true;
         PasswordBox?.Clear();
+        EnrollmentTokenBox?.Clear();
+        BindDirecteurPasswordBox?.Clear();
         CurrentPasswordBox?.Clear();
         NewPasswordBox?.Clear();
         ConfirmPasswordBox?.Clear();
@@ -110,6 +138,47 @@ public partial class LoginWindow : Window, IDisposable
             PasswordBox.Clear();
             LoginButton.IsEnabled = true;
         }
+    }
+
+    private void BindOffice_Click(object sender, RoutedEventArgs e) =>
+        BindOfficeAsync().LogFault(nameof(BindOffice_Click));
+
+    private async Task BindOfficeAsync()
+    {
+        _viewModel.ServerUrl = BindServerUrlBox.Text;
+        _viewModel.SchoolCode = BindSchoolCodeBox.Text;
+        _viewModel.OfficeLabel = BindOfficeLabelBox.Text;
+        _viewModel.DirecteurUsername = BindDirecteurUserBox.Text;
+        BindOfficeButton.IsEnabled = false;
+        string enrollmentToken = EnrollmentTokenBox.Password;
+        string directeurPassword = BindDirecteurPasswordBox.Password;
+        EnrollmentTokenBox.Clear();
+        BindDirecteurPasswordBox.Clear();
+        try
+        {
+            if (_viewModel.UseDirecteurBinding)
+            {
+                await _viewModel.BindWithDirecteurCommand.ExecuteAsync(
+                    new DirecteurBindRequest(directeurPassword));
+            }
+            else
+            {
+                await _viewModel.BindWithEnrollmentCommand.ExecuteAsync(
+                    new EnrollmentBindRequest(enrollmentToken));
+            }
+        }
+        finally
+        {
+            EnrollmentTokenBox.Clear();
+            BindDirecteurPasswordBox.Clear();
+            BindOfficeButton.IsEnabled = true;
+        }
+    }
+
+    private void ChangeSchool_Click(object sender, RoutedEventArgs e)
+    {
+        PasswordBox.Clear();
+        _viewModel.ChangeSchoolCommand.ExecuteAsync(null).LogFault(nameof(ChangeSchool_Click));
     }
 
     /// <summary>
@@ -164,15 +233,17 @@ public partial class LoginWindow : Window, IDisposable
     /// login session, else the current pilot snapshot, else the typed code.</summary>
     private void FirstSetup_Click(object sender, RoutedEventArgs e)
     {
-        _viewModel.ServerUrl = ServerUrlBox.Text;
-        _viewModel.SchoolCode = SchoolCodeBox.Text;
+        string rawServerUrl = _viewModel.IsBindOfficePanelVisible ? BindServerUrlBox.Text : ServerUrlBox.Text;
+        string rawSchoolCode = _viewModel.IsBindOfficePanelVisible ? BindSchoolCodeBox.Text : SchoolCodeBox.Text;
+        _viewModel.ServerUrl = rawServerUrl;
+        _viewModel.SchoolCode = rawSchoolCode;
         if (_pilotSession is null || !_viewModel.IsFirstSetupVisible)
         {
             return;
         }
 
         ServerPilotOptions options = _pilotSession.Options;
-        if (!ServerPilotOptions.TryValidateAuthorizedBaseUrl(ServerUrlBox.Text, options, out Uri? serverUri, out string errorKey))
+        if (!ServerPilotOptions.TryValidateAuthorizedBaseUrl(rawServerUrl, options, out Uri? serverUri, out string errorKey))
         {
             ErrorText.Text = _localizer.GetString(errorKey);
             ErrorText.Visibility = Visibility.Visible;
@@ -188,7 +259,7 @@ public partial class LoginWindow : Window, IDisposable
                 ? (school.TenantId, school.LoginCode)
                 : null;
         (Guid? resumeTenantId, string? resumeLoginCode) =
-            ResolveFirstSetupResumeIdentity(SchoolCodeBox.Text, capturedPin, snapshot);
+            ResolveFirstSetupResumeIdentity(rawSchoolCode, capturedPin, snapshot);
 
         using var gateway = new PilotFirstSetupGateway(options, serverUri!);
         using var progressStore = new FirstSetupProgressHttpStore(options, serverUri!,
@@ -222,7 +293,7 @@ public partial class LoginWindow : Window, IDisposable
         viewModel.WizardCompleted += CapturePin;
         try
         {
-            var wizard = new FirstSetupWizardWindow(viewModel, resumeTenantId, resumeLoginCode)
+            var wizard = new FirstSetupWizardWindow(viewModel, resumeTenantId, resumeLoginCode, _errors)
             {
                 Owner = this,
             };
@@ -231,18 +302,41 @@ public partial class LoginWindow : Window, IDisposable
             if (completed == true
                 && _firstSetupLoginCode is not null)
             {
-                // Invitation -> completion -> first sign-in: prefill the
-                // ordinary login form with the pinned school and the chosen
-                // directeur user name; the password is never retained.
+                // Invitation -> completion -> first sign-in / first-device binding:
+                // prefill with the pinned school and chosen directeur user name;
+                // the password is never retained.
                 _viewModel.SchoolCode = _firstSetupLoginCode;
-                SchoolCodeBox.Text = _firstSetupLoginCode;
-                if (!string.IsNullOrWhiteSpace(_firstSetupDirecteurUserName))
+                if (_viewModel.IsOfficeBindingMode && !_viewModel.HasActiveOfficeBinding)
                 {
-                    _viewModel.Username = _firstSetupDirecteurUserName;
-                    UserBox.Text = _firstSetupDirecteurUserName;
-                }
+                    BindSchoolCodeBox.Text = _firstSetupLoginCode;
+                    _viewModel.UseDirecteurBinding = true;
+                    BindDirecteurModeRadio.IsChecked = true;
+                    if (!string.IsNullOrWhiteSpace(_firstSetupDirecteurUserName))
+                    {
+                        _viewModel.DirecteurUsername = _firstSetupDirecteurUserName;
+                        BindDirecteurUserBox.Text = _firstSetupDirecteurUserName;
+                    }
 
-                PasswordBox.Focus();
+                    if (string.IsNullOrWhiteSpace(BindOfficeLabelBox.Text))
+                    {
+                        BindOfficeLabelBox.Focus();
+                    }
+                    else
+                    {
+                        BindDirecteurPasswordBox.Focus();
+                    }
+                }
+                else
+                {
+                    SchoolCodeBox.Text = _firstSetupLoginCode;
+                    if (!string.IsNullOrWhiteSpace(_firstSetupDirecteurUserName))
+                    {
+                        _viewModel.Username = _firstSetupDirecteurUserName;
+                        UserBox.Text = _firstSetupDirecteurUserName;
+                    }
+
+                    PasswordBox.Focus();
+                }
             }
         }
         finally
@@ -286,9 +380,8 @@ public partial class LoginWindow : Window, IDisposable
     private void OnPasswordChangeRequired()
     {
         PasswordBox.Clear();
-        HeadingText.Text = _localizer.GetString("Pilot.ChangePasswordHeading");
-        LoginPanel.Visibility = Visibility.Collapsed;
-        ChangePanel.Visibility = Visibility.Visible;
+        EnrollmentTokenBox.Clear();
+        BindDirecteurPasswordBox.Clear();
         ErrorText.Visibility = Visibility.Collapsed;
         CurrentPasswordBox.Focus();
     }
@@ -298,5 +391,86 @@ public partial class LoginWindow : Window, IDisposable
         ErrorText.Text = _viewModel.ErrorMessage;
         ErrorText.Visibility = Visibility.Visible;
         CurrentPasswordBox.Clear();
+    }
+
+    private void OnBindingStateChanged()
+    {
+        ServerUrlBox.Text = _viewModel.ServerUrl;
+        BindServerUrlBox.Text = _viewModel.ServerUrl;
+        BindSchoolCodeBox.Text = _viewModel.SchoolCode;
+        BindOfficeLabelBox.Text = _viewModel.OfficeLabel;
+        BindDirecteurUserBox.Text = _viewModel.DirecteurUsername;
+        BindDirecteurModeRadio.IsChecked = _viewModel.UseDirecteurBinding;
+        BindEnrollmentModeRadio.IsChecked = !_viewModel.UseDirecteurBinding;
+        UserBox.Text = _viewModel.Username;
+        PasswordBox.Clear();
+        EnrollmentTokenBox.Clear();
+        BindDirecteurPasswordBox.Clear();
+        UpdateBoundSchoolLogo();
+
+        if (!string.IsNullOrWhiteSpace(_viewModel.ErrorMessage))
+        {
+            ErrorText.Text = _viewModel.ErrorMessage;
+            ErrorText.Visibility = Visibility.Visible;
+        }
+        else
+        {
+            ErrorText.Text = string.Empty;
+            ErrorText.Visibility = Visibility.Collapsed;
+        }
+
+        if (_viewModel.IsBindOfficePanelVisible)
+        {
+            BindSchoolCodeBox.Focus();
+        }
+        else if (_viewModel.IsLoginPanelVisible)
+        {
+            if (string.IsNullOrWhiteSpace(UserBox.Text))
+            {
+                UserBox.Focus();
+            }
+            else
+            {
+                PasswordBox.Focus();
+            }
+        }
+    }
+
+    private void OnBindingFailed()
+    {
+        ErrorText.Text = _viewModel.ErrorMessage;
+        ErrorText.Visibility = Visibility.Visible;
+        EnrollmentTokenBox.Clear();
+        BindDirecteurPasswordBox.Clear();
+    }
+
+    private void UpdateBoundSchoolLogo()
+    {
+        string? rawBase64 = _viewModel.BoundSchoolLogoBase64;
+        if (string.IsNullOrWhiteSpace(rawBase64))
+        {
+            BoundSchoolLogoImage.Source = null;
+            BoundSchoolLogoImage.Visibility = Visibility.Collapsed;
+            return;
+        }
+
+        try
+        {
+            byte[] bytes = Convert.FromBase64String(rawBase64);
+            using var stream = new MemoryStream(bytes);
+            var bitmap = new BitmapImage();
+            bitmap.BeginInit();
+            bitmap.CacheOption = BitmapCacheOption.OnLoad;
+            bitmap.StreamSource = stream;
+            bitmap.EndInit();
+            bitmap.Freeze();
+            BoundSchoolLogoImage.Source = bitmap;
+            BoundSchoolLogoImage.Visibility = Visibility.Visible;
+        }
+        catch (Exception)
+        {
+            BoundSchoolLogoImage.Source = null;
+            BoundSchoolLogoImage.Visibility = Visibility.Collapsed;
+        }
     }
 }

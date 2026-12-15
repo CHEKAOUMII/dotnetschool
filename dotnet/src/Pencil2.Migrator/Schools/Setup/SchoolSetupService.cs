@@ -109,8 +109,11 @@ public sealed class SchoolSetupService
     /// <summary>
     /// Step 7: independent read-only readiness checks (runtime connection,
     /// schema head, tenant identity, first directeur, calendar, references,
-    /// rule set, document identity, config row, file roots). Call only after
+    /// rule set, document identity, config row, file roots, and a verified
+    /// trial backup of this tenant and destination). Call only after
     /// step 6 created the first directeur; failures name the resume step.
+    /// The backup check fails closed when no matching evidence is configured,
+    /// so activation is impossible until a real backup of this tenant succeeds.
     /// </summary>
     public Task<SchoolReadinessReport> VerifyReadinessStepAsync(
         SchoolSetupPlan plan,

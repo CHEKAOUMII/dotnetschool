@@ -80,6 +80,7 @@ public static class PageRegistrations
         new("settings-school", typeof(Settings.SchoolIdentityViewModel), typeof(Settings.Views.SchoolIdentityView)),
         new("settings-imports", typeof(ImportCenter.ImportCenterViewModel), typeof(ImportCenter.Views.ImportCenterView)),
         new("settings-users", typeof(Settings.UsersAdminViewModel), typeof(Settings.Views.UsersAdminView)),
+        new(Settings.OfficeDirectoryViewModel.PageId, typeof(Settings.OfficeDirectoryViewModel), typeof(Settings.Views.OfficeDirectoryView)),
         new("settings-defaults", typeof(StageRules.StageRulesViewModel), typeof(StageRules.Views.StageRulesView)),
         new("setup", typeof(Settings.SetupViewModel), typeof(Settings.Views.SetupView)),
     ];

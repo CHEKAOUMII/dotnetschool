@@ -42,6 +42,10 @@ public sealed class ServerContextMiddleware(RequestDelegate next)
         bool hideConfigVersion = IsHealthRoute(context.Request.Path)
             && context.RequestServices.GetRequiredService<IHostEnvironment>().IsProduction();
         TenantRequestBinding? tenantBinding = context.GetTenantBinding();
+
+        string effectiveMinText = serverOptions.MinClientVersion;
+        Version? effectiveMinVersion = Version.TryParse(effectiveMinText, out Version? parsed) ? parsed : null;
+
         if (tenantBinding is null)
         {
             TryStampVersionHeaders(context.Response, serverOptions, configVersion, isExempt, hideConfigVersion);
@@ -54,7 +58,7 @@ public sealed class ServerContextMiddleware(RequestDelegate next)
         }
         else
         {
-            context.Response.Headers[Pencil2HttpHeaders.AppMinVersion] = serverOptions.MinClientVersion;
+            context.Response.Headers[Pencil2HttpHeaders.AppMinVersion] = effectiveMinText;
         }
 
         List<string> appVersions = ReadHeaderValues(context.Request.Headers, Pencil2HttpHeaders.AppVersion);
@@ -71,15 +75,14 @@ public sealed class ServerContextMiddleware(RequestDelegate next)
                 return;
             }
 
-            if (Version.TryParse(serverOptions.MinClientVersion, out Version? minVersion)
-                && clientVersion < minVersion)
+            if (effectiveMinVersion is not null && clientVersion < effectiveMinVersion)
             {
                 context.RequestServices.GetService<Monitoring.OfficeMetrics>()?.RejectVersion();
                 await WriteErrorAsync(
                     context,
                     StatusCodes.Status426UpgradeRequired,
                     "APP_VERSION_OUTDATED",
-                    $"Client version '{clientVersion}' is below the minimum supported version '{serverOptions.MinClientVersion}'.")
+                    $"Client version '{clientVersion}' is below the minimum supported version '{effectiveMinText}'.")
                     .ConfigureAwait(false);
                 return;
             }
@@ -87,6 +90,8 @@ public sealed class ServerContextMiddleware(RequestDelegate next)
 
         if (isExempt)
         {
+            // TenantAuthentication enforces the mandatory tenant client version
+            // before school resolution. Preserve legacy single-school sign-in.
             await _next(context).ConfigureAwait(false);
             return;
         }

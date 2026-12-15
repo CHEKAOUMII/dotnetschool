@@ -24,14 +24,17 @@ namespace Pencil2.Server.Tenancy.Invitations;
 /// <summary>
 /// Wave-8 restricted destination for the invitation flow: the tenant the
 /// normalized login code resolved to, its verified school-database factory,
-/// and the operator attestation that the school database holds no school
-/// records yet (supplied by provisioning composition, never by the client).
+/// and the tenant-bound emptiness proof verifying that the school database
+/// holds no accounts or school records yet (never supplied by the client).
 /// </summary>
 public sealed record InvitationTenantDestination(
     Guid TenantId,
     string LoginCodeNormalized,
     IDbContextFactory<Pencil2DbContext> SchoolFactory,
-    bool SchoolDatabaseVerifiedEmpty);
+    bool SchoolDatabaseVerifiedEmpty)
+{
+    public InvitationEmptinessProof? EmptinessProof { get; init; }
+}
 
 /// <summary>
 /// Resolves a normalized login code for invitation preview/activation only.
@@ -59,14 +62,35 @@ public interface IInvitationTenantDestinationResolver
 /// wave-8 report grant list). A registry or credential failure resolves to
 /// <c>null</c> (uniform invalid, fail closed) rather than leaking an oracle.
 /// </summary>
-public sealed class LimitedInvitationDestinationResolver(
-    NpgsqlDataSource registryRoutingSource,
-    ITenantCredentialResolver credentials,
-    Func<Guid, CancellationToken, Task<bool>>? schoolDatabaseVerifiedEmptyProvider = null)
-    : IInvitationTenantDestinationResolver
+public sealed class LimitedInvitationDestinationResolver : IInvitationTenantDestinationResolver
 {
     private static readonly FrozenSet<string> ExpectedPostgreSqlMigrationIds =
         LoadExpectedPostgreSqlMigrationIds().ToFrozenSet(StringComparer.Ordinal);
+
+    private readonly NpgsqlDataSource _registryRoutingSource;
+    private readonly ITenantCredentialResolver _credentials;
+    private readonly Func<Guid, CancellationToken, Task<bool>>? _schoolDatabaseVerifiedEmptyProvider;
+    private readonly ISchoolDatabaseEmptinessProofProvider? _emptinessProofProvider;
+
+    public LimitedInvitationDestinationResolver(
+        NpgsqlDataSource registryRoutingSource,
+        ITenantCredentialResolver credentials,
+        Func<Guid, CancellationToken, Task<bool>>? schoolDatabaseVerifiedEmptyProvider = null)
+    {
+        _registryRoutingSource = registryRoutingSource ?? throw new ArgumentNullException(nameof(registryRoutingSource));
+        _credentials = credentials ?? throw new ArgumentNullException(nameof(credentials));
+        _schoolDatabaseVerifiedEmptyProvider = schoolDatabaseVerifiedEmptyProvider;
+    }
+
+    public LimitedInvitationDestinationResolver(
+        NpgsqlDataSource registryRoutingSource,
+        ITenantCredentialResolver credentials,
+        ISchoolDatabaseEmptinessProofProvider emptinessProofProvider)
+    {
+        _registryRoutingSource = registryRoutingSource ?? throw new ArgumentNullException(nameof(registryRoutingSource));
+        _credentials = credentials ?? throw new ArgumentNullException(nameof(credentials));
+        _emptinessProofProvider = emptinessProofProvider ?? throw new ArgumentNullException(nameof(emptinessProofProvider));
+    }
 
     public async Task<InvitationTenantDestination?> ResolveAsync(
         string normalizedLoginCode, CancellationToken ct)
@@ -85,7 +109,7 @@ public sealed class LimitedInvitationDestinationResolver(
         try
         {
             await using NpgsqlConnection connection =
-                await registryRoutingSource.OpenConnectionAsync(ct).ConfigureAwait(false);
+                await _registryRoutingSource.OpenConnectionAsync(ct).ConfigureAwait(false);
             await using var command = new NpgsqlCommand("""
                 SELECT tenant_id, login_code_normalized, status, cluster_id, database_name,
                        credential_ref, credential_version, tenant_kind
@@ -134,7 +158,7 @@ public sealed class LimitedInvitationDestinationResolver(
         string connectionString;
         try
         {
-            connectionString = await credentials.ResolveAsync(
+            connectionString = await _credentials.ResolveAsync(
                 row.ClusterId, row.CredentialRef, row.CredentialVersion, ct).ConfigureAwait(false);
         }
         catch (OperationCanceledException) when (ct.IsCancellationRequested)
@@ -157,25 +181,55 @@ public sealed class LimitedInvitationDestinationResolver(
             return null;
         }
 
-        bool verifiedEmpty = false;
-        if (schoolDatabaseVerifiedEmptyProvider is not null)
+        IDbContextFactory<Pencil2DbContext> schoolFactory =
+            Pencil2DbContextFactory.CreatePostgreSql(connectionString);
+        InvitationEmptinessProof? emptinessProof = null;
+        if (_emptinessProofProvider is not null)
         {
             try
             {
-                verifiedEmpty = await schoolDatabaseVerifiedEmptyProvider(row.TenantId, ct)
+                emptinessProof = await _emptinessProofProvider.VerifyEmptyAsync(
+                    new InvitationEmptinessVerificationContext(
+                        row.TenantId, row.LoginCodeNormalized, row.Status, row.DatabaseName, schoolFactory),
+                    ct).ConfigureAwait(false);
+            }
+            catch (Exception ex) when (ex is not OperationCanceledException)
+            {
+                emptinessProof = null;
+            }
+        }
+        else if (_schoolDatabaseVerifiedEmptyProvider is not null)
+        {
+            bool attested = false;
+            try
+            {
+                attested = await _schoolDatabaseVerifiedEmptyProvider(row.TenantId, ct)
                     .ConfigureAwait(false);
             }
             catch (Exception ex) when (ex is not OperationCanceledException)
             {
-                verifiedEmpty = false;
+                attested = false;
+            }
+
+            if (attested)
+            {
+                var verifier = new LiveSchoolDatabaseEmptinessProofProvider(
+                    InvitationEmptinessProofAuthority.ProcessDefault);
+                emptinessProof = await verifier.VerifyEmptyAsync(
+                    new InvitationEmptinessVerificationContext(
+                        row.TenantId, row.LoginCodeNormalized, row.Status, row.DatabaseName, schoolFactory),
+                    ct).ConfigureAwait(false);
             }
         }
 
         return new InvitationTenantDestination(
             row.TenantId,
             row.LoginCodeNormalized,
-            Pencil2DbContextFactory.CreatePostgreSql(connectionString),
-            verifiedEmpty);
+            schoolFactory,
+            emptinessProof is not null)
+        {
+            EmptinessProof = emptinessProof,
+        };
     }
 
     private static async Task<bool> VerifyDestinationAsync(
@@ -282,6 +336,7 @@ public sealed class InvitationActivationPortAdapter : IInvitationActivationPort
     private readonly NpgsqlDataSource _registryActivation;
     private readonly IPasswordHasher _hasher;
     private readonly TimeProvider _clock;
+    private readonly InvitationEmptinessProofAuthority _proofAuthority;
     private readonly string _actor;
     private readonly string _reason;
 
@@ -291,13 +346,15 @@ public sealed class InvitationActivationPortAdapter : IInvitationActivationPort
         IPasswordHasher hasher,
         TimeProvider clock,
         string? actor = null,
-        string? reason = null)
+        string? reason = null,
+        InvitationEmptinessProofAuthority? proofAuthority = null)
     {
         _resolver = resolver ?? throw new ArgumentNullException(nameof(resolver));
         _registryActivation = registryActivationSource
             ?? throw new ArgumentNullException(nameof(registryActivationSource));
         _hasher = hasher ?? throw new ArgumentNullException(nameof(hasher));
         _clock = clock ?? throw new ArgumentNullException(nameof(clock));
+        _proofAuthority = proofAuthority ?? InvitationEmptinessProofAuthority.ProcessDefault;
         _actor = RequireReference(actor ?? DefaultActor, nameof(actor), MaxReferenceLength);
         _reason = RequireReference(reason ?? DefaultReason, nameof(reason), MaxReasonLength);
     }
@@ -344,6 +401,7 @@ public sealed class InvitationActivationPortAdapter : IInvitationActivationPort
                 request.UserName, nameof(request.UserName), AccountIdentifier.MaxLength);
             string fullName = NormalizeFullName(request.FullName, userName);
             string? email = NormalizeEmail(request.Email);
+            string? documentSchoolName = NormalizeOptionalDocumentSchoolName(request.DocumentSchoolName);
             if (string.IsNullOrWhiteSpace(request.InvitationToken)
                 || request.NewPassword is null
                 || request.NewPassword.Length < MinPasswordLength)
@@ -380,7 +438,8 @@ public sealed class InvitationActivationPortAdapter : IInvitationActivationPort
             }
 
             SchoolEffect effect = await ApplySchoolEffectAsync(
-                destination, request.NewPassword, operationId, userName, fullName, email, trace, ct)
+                destination, request.NewPassword, operationId, userName, fullName, email,
+                documentSchoolName, trace, ct)
                 .ConfigureAwait(false);
             if (!effect.Matches)
             {
@@ -807,7 +866,8 @@ public sealed class InvitationActivationPortAdapter : IInvitationActivationPort
 
     private async Task<SchoolEffect> ApplySchoolEffectAsync(
         InvitationTenantDestination destination, string newPassword, string operationId,
-        string userName, string fullName, string? email, string trace, CancellationToken ct)
+        string userName, string fullName, string? email, string? documentSchoolName, string trace,
+        CancellationToken ct)
     {
         await using Pencil2DbContext db =
             await destination.SchoolFactory.CreateDbContextAsync(ct).ConfigureAwait(false);
@@ -822,7 +882,15 @@ public sealed class InvitationActivationPortAdapter : IInvitationActivationPort
             SchoolEffect result;
             if (users.Count == 0)
             {
-                if (!destination.SchoolDatabaseVerifiedEmpty)
+                bool verifiedInTx = destination.SchoolDatabaseVerifiedEmpty
+                    && await SchoolDatabaseEmptinessInTxVerifier.VerifyProofAndEmptinessInTransactionAsync(
+                        db,
+                        destination.TenantId,
+                        destination.LoginCodeNormalized,
+                        destination.EmptinessProof,
+                        _proofAuthority,
+                        ct).ConfigureAwait(false);
+                if (!verifiedInTx)
                 {
                     await RollbackQuietlyAsync(transaction).ConfigureAwait(false);
                     return new SchoolEffect(false, false, 0);
@@ -850,6 +918,14 @@ public sealed class InvitationActivationPortAdapter : IInvitationActivationPort
                     .ConfigureAwait(false);
                 await UpsertSettingAsync(db, InvitationTraceSettingKey(user.Id), trace, ct)
                     .ConfigureAwait(false);
+                if (documentSchoolName is not null)
+                {
+                    await UpsertSchoolIdentityAsync(db, SchoolIdentityKeys.SchoolName, documentSchoolName, ct)
+                        .ConfigureAwait(false);
+                    await UpsertSchoolIdentityAsync(db, SchoolIdentityKeys.SchoolNameProvisional, "true", ct)
+                        .ConfigureAwait(false);
+                }
+
                 using (AuditSaveChangesInterceptor.WithReason(DefaultReason))
                 {
                     await db.SaveChangesAsync(ct).ConfigureAwait(false);
@@ -969,6 +1045,21 @@ public sealed class InvitationActivationPortAdapter : IInvitationActivationPort
         {
             throw new InvalidOperationException(
                 "The school database tenant identity does not match the registry tenant; activation is refused.");
+        }
+    }
+
+    private static async Task UpsertSchoolIdentityAsync(
+        Pencil2DbContext db, string key, string value, CancellationToken ct)
+    {
+        SchoolIdentityRow? row = await db.SchoolIdentity.FirstOrDefaultAsync(s => s.Key == key, ct)
+            .ConfigureAwait(false);
+        if (row is null)
+        {
+            db.SchoolIdentity.Add(new SchoolIdentityRow { Key = key, Value = value });
+        }
+        else
+        {
+            row.Value = value;
         }
     }
 
@@ -1134,6 +1225,22 @@ public sealed class InvitationActivationPortAdapter : IInvitationActivationPort
         if (normalized.Length > 512 || normalized.Any(char.IsControl))
         {
             throw new ArgumentException("The email exceeds the allowed length.", nameof(value));
+        }
+
+        return normalized;
+    }
+
+    private static string? NormalizeOptionalDocumentSchoolName(string? value)
+    {
+        string? normalized = InvitationConstants.NormalizeOptionalDocumentSchoolName(value);
+        if (normalized is null)
+        {
+            return null;
+        }
+
+        if (normalized.Length > 512 || normalized.Any(char.IsControl))
+        {
+            throw new ArgumentException("The document school name exceeds the allowed length.", nameof(value));
         }
 
         return normalized;

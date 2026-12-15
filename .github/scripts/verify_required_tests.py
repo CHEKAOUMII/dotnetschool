@@ -131,11 +131,30 @@ DEFAULT_REQUIRED_TESTS = (
     f"{SCHOOL}.Wave8RecoveryStaticTests.BackupScriptStreamsAgeEncryptionInsideMoroccoWithRetention",
     f"{SCHOOL}.Wave8RecoveryStaticTests.WalChainCheckerIsReadOnlyEvidenceValidation",
     f"{SCHOOL}.Wave8RecoveryStaticTests.Batch11LabHelpersFailExplicitlyWhenAgeOrPgToolsAreMissing",
-    f"{SCHOOL}.Wave8RecoveryStaticTests.CiExcludesAgeAndPgToolDependentLabsByName",
+    f"{SCHOOL}.Wave8RecoveryStaticTests.CiExcludesOnlyLabHostRecoveryTestsByName",
+    f"{SCHOOL}.Wave8RecoveryStaticTests.CiRunsLogicalRecoveryTestsWithProvisionedTools",
     # Wave-8 migrator invitation-schema contracts (pure; provisioning TRX).
     "Pencil2.Migrator.Tests.Wave8InvitationContractTests.MigrationStoresOnlyFingerprintsWithLifetimeAndUniquenessGuards",
     "Pencil2.Migrator.Tests.Wave8InvitationContractTests.MigrationHeaderKeepsFeatureDisabledAndLifetimeUnapproved",
     "Pencil2.Migrator.Tests.Wave8InvitationContractTests.StoreEmbeddedSchemaMatchesMigrationContract",
+    # Review #7: logical backup/restore recovery is executable CI. The hosted
+    # postgres19 job provisions age + PostgreSQL 19 client tools and runs
+    # these; the gate fails when any is missing/skipped/failed in the TRX of
+    # this same (commit-matched) run. The solo Batch11O06 load measurement,
+    # the physical-WAL driver lab and the Windows-pwsh runbook guards stay
+    # lab-host mandatory (pinned by CiExcludesOnlyLabHostRecoveryTestsByName).
+    f"{SCHOOL}.Batch11LocalCompletionTests.AgeRoundTripRestoresNonEmptySchoolDatabaseAndPermanentFilesIntoSeparateEmptyDatabase",
+    f"{SCHOOL}.Batch11LocalCompletionTests.PointInTimeRestoreInvalidatesPreRestoreSessionByAccessGenerationWhileHealthySchoolKeepsWorking",
+    f"{SCHOOL}.Batch11LocalCompletionTests.RestoreMeasurementLargerSyntheticDatasetAgeRoundTripTimingRecordedWithoutAcceptance",
+    f"{SCHOOL}.Batch11LocalCompletionTests.RepresentativeSchoolVolumeAgeRoundTripTimingRecordedWithoutAcceptance",
+    f"{SCHOOL}.Batch11HttpAfterWalRestoreTests.HttpLoginReadWriteAfterPointInTimeRestoreOfSchoolBWhileSchoolAUnaffected",
+    f"{SCHOOL}.Batch11O04EncryptedBackupTests.O04OneFailingTargetIsIsolatedAndHealthyTargetsStayRecoverable",
+    # Review #6: activation without matching backup evidence is blocked, and
+    # resume after repair does not replace the first directeur.
+    "Pencil2.Migrator.Tests.SchoolOperatorTests.MissingBackupEvidenceBlocksActivationThenResumeAfterRepairDoesNotReplaceDirector",
+    f"{SCHOOL}.ProductionMultiSchoolCompositionTests.ProductionHostServesTwoIsolatedSchoolsWithFullRouteSurface",
+    f"{SCHOOL}.HostTests.ReadOnlyCalendarGetDoesNotSettleExpiredReopeningInStorage",
+    f"{SCHOOL}.TenantMinimumVersionReview5Tests.ActiveCompositionCannotLowerServerMinimum",
     # Wave-9/10 integration cycles (wave-11; names verified verbatim in the
     # test sources and against the wave-11 coordinator TRX runs). These pin
     # the live cycle + default-off methods so their deletion/rename cannot

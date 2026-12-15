@@ -1,0 +1,152 @@
+# Wave-11 track-2 DRAFT patch (NOT applied, NOT run).
+# Strengthens the remaining weak loser assertions W-3..W-6 (see wave-10 agent-8
+# report). Expected (status, code) pairs are derived from production code:
+#  - disable race loser: 401 ACCOUNT_DISABLED (ServerContextMiddleware live
+#    check after the winner disabled the loser account) or 403 FORBIDDEN
+#    (EfUserAdminStore.RequireActiveDirecteurAsync re-read under the account
+#    lock). ApiExceptionHandler maps LAST_DIRECTEUR/SELF_DISABLE to 422.
+#  - self-disable retry: SELF_DISABLE (EfUserAdminStore.SetDisabledAsync
+#    self check inside Apply, before the last-directeur guard).
+#  - concurrent change-password loser: 400 PASSWORD_CHANGE_REFERENCE_INVALID
+#    (consume lost) or 401 INVALID_CREDENTIALS (auth tier after the winner
+#    already changed the password). Sequential replay: 401 INVALID_CREDENTIALS.
+#  - losing new password at login: 401 exactly.
+# Apply only after wave 10 settles; re-check context lines (tree is moving),
+# then run the touched classes on a fresh PG19 lab before counting green.
+# Ownership: test files only; no production behaviour change.
+
+diff --git a/dotnet/tests/Pencil2.Server.Tests/MultiSchool/TenantAuthTests.cs b/dotnet/tests/Pencil2.Server.Tests/MultiSchool/TenantAuthTests.cs
+--- a/dotnet/tests/Pencil2.Server.Tests/MultiSchool/TenantAuthTests.cs
++++ b/dotnet/tests/Pencil2.Server.Tests/MultiSchool/TenantAuthTests.cs
+@@
+         HttpResponseMessage[] attempts = await Task.WhenAll(attempt1, attempt2);
+         Assert.Single(attempts, response => response.StatusCode == HttpStatusCode.OK);
+-        Assert.All(attempts.Where(response => response.StatusCode != HttpStatusCode.OK),
+-            response => Assert.True(
+-                response.StatusCode is HttpStatusCode.BadRequest or HttpStatusCode.Unauthorized or HttpStatusCode.Conflict,
+-                $"Losing attempt returned {response.StatusCode}."));
++        // Wave-11 strengthening (was W-6): pin the exact loser contract. The
++        // loser either loses the one-use reference consume
++        // (400 PASSWORD_CHANGE_REFERENCE_INVALID) or authenticates after the
++        // winner already changed the password (401 INVALID_CREDENTIALS).
++        HttpResponseMessage loser = Assert.Single(attempts, response => response.StatusCode != HttpStatusCode.OK);
++        Assert.Contains(
++            (loser.StatusCode, (await ReadErrorAsync(loser)).Code),
++            new[]
++            {
++                (HttpStatusCode.BadRequest, "PASSWORD_CHANGE_REFERENCE_INVALID"),
++                (HttpStatusCode.Unauthorized, "INVALID_CREDENTIALS"),
++            });
+         foreach (HttpResponseMessage attempt in attempts)
+         {
+             attempt.Dispose();
+@@
+         (HttpStatusCode winnerOne, _, _) = await LoginAsync(http, CodeA, "temp-second", "WinnerOne#2026");
+         (HttpStatusCode winnerTwo, _, _) = await LoginAsync(http, CodeA, "temp-second", "WinnerTwo#2026");
+-        Assert.True(
+-            (winnerOne == HttpStatusCode.OK) ^ (winnerTwo == HttpStatusCode.OK),
+-            $"Exactly one new password must work (one={winnerOne}, two={winnerTwo}).");
++        // Wave-11 strengthening (was W-5): the loser is exactly 401, never a
++        // 500/404 counted as "the other password lost".
++        Assert.Equal(1, new[] { winnerOne, winnerTwo }.Count(status => status == HttpStatusCode.OK));
++        Assert.Equal(1, new[] { winnerOne, winnerTwo }.Count(status => status == HttpStatusCode.Unauthorized));
+@@
+         Assert.Single(responses, response => response.StatusCode == HttpStatusCode.OK);
+-        Assert.All(responses.Where(response => response.StatusCode != HttpStatusCode.OK),
+-            response => Assert.True(
+-                response.StatusCode is HttpStatusCode.Unauthorized or HttpStatusCode.Forbidden or HttpStatusCode.UnprocessableEntity,
+-                $"Losing attempt returned {response.StatusCode}."));
++        // Wave-11 strengthening (was W-6): the losing directeur's account was
++        // disabled by the winner, so the loser is refused exactly as
++        // 401 ACCOUNT_DISABLED (session live check) or 403 FORBIDDEN
++        // (endpoint actor re-read). LAST_DIRECTEUR cannot be the race loser.
++        HttpResponseMessage disableLoser = Assert.Single(responses, response => response.StatusCode != HttpStatusCode.OK);
++        Assert.Contains(
++            (disableLoser.StatusCode, (await ReadErrorAsync(disableLoser)).Code),
++            new[]
++            {
++                (HttpStatusCode.Unauthorized, "ACCOUNT_DISABLED"),
++                (HttpStatusCode.Forbidden, "FORBIDDEN"),
++            });
+         foreach (HttpResponseMessage response in responses)
+         {
+             response.Dispose();
+diff --git a/dotnet/tests/Pencil2.Server.Tests/MultiSchool/HostTests.Wave3.cs b/dotnet/tests/Pencil2.Server.Tests/MultiSchool/HostTests.Wave3.cs
+--- a/dotnet/tests/Pencil2.Server.Tests/MultiSchool/HostTests.Wave3.cs
++++ b/dotnet/tests/Pencil2.Server.Tests/MultiSchool/HostTests.Wave3.cs
+@@
+         var disabled = Assert.Single(outcomes, x => x.Value is not null).Value!;
+-        Assert.Single(outcomes, x => x.Error is not null);
++        // Wave-11 strengthening (was W-4): pin the loser reason. Its actor
++        // account was disabled by the winner (revision 0 here never reaches
++        // the revision check), so exactly 401 ACCOUNT_DISABLED or
++        // 403 FORBIDDEN — never LAST_DIRECTEUR/REVISION_CONFLICT.
++        Pencil2ApiException raceLoser = Assert.Single(outcomes, x => x.Error is not null).Error!;
++        Assert.Contains(
++            (raceLoser.StatusCode, raceLoser.ErrorCode),
++            new[]
++            {
++                (HttpStatusCode.Unauthorized, "ACCOUNT_DISABLED"),
++                (HttpStatusCode.Forbidden, "FORBIDDEN"),
++            });
+         var removed = disabled.Id == 1 ? first : other;
+diff --git a/dotnet/tests/Pencil2.Server.Tests/MultiSchool/HostTests.Wave4Auth.cs b/dotnet/tests/Pencil2.Server.Tests/MultiSchool/HostTests.Wave4Auth.cs
+--- a/dotnet/tests/Pencil2.Server.Tests/MultiSchool/HostTests.Wave4Auth.cs
++++ b/dotnet/tests/Pencil2.Server.Tests/MultiSchool/HostTests.Wave4Auth.cs
+@@
+         using HttpResponseMessage replay = await W4AuthChangePasswordRawAsync(http, W4AuthCodeA, legitimate);
+-        Assert.True(
+-            replay.StatusCode is HttpStatusCode.BadRequest or HttpStatusCode.Unauthorized or HttpStatusCode.Conflict,
+-            $"Replayed reference returned {replay.StatusCode}.");
++        // Wave-11 strengthening (was W-6): sequential replay after a completed
++        // change fails authentication with the old password first — exactly
++        // 401 INVALID_CREDENTIALS (the reference is never reached).
++        Assert.Equal(HttpStatusCode.Unauthorized, replay.StatusCode);
++        Assert.Equal("INVALID_CREDENTIALS", (await W4AuthReadErrorAsync(replay)).Code);
+@@
+         HttpResponseMessage[] attempts = await Task.WhenAll(attempt1, attempt2);
+         Assert.Single(attempts, response => response.StatusCode == HttpStatusCode.OK);
+-        Assert.All(attempts.Where(response => response.StatusCode != HttpStatusCode.OK),
+-            response => Assert.True(
+-                response.StatusCode is HttpStatusCode.BadRequest or HttpStatusCode.Unauthorized or HttpStatusCode.Conflict,
+-                $"Losing concurrent change returned {response.StatusCode}."));
++        // Wave-11 strengthening (was W-6): exact loser contract, see
++        // TenantAuthTests twin (400 reference-invalid or 401 invalid-credentials).
++        HttpResponseMessage changeLoser = Assert.Single(attempts, response => response.StatusCode != HttpStatusCode.OK);
++        Assert.Contains(
++            (changeLoser.StatusCode, (await W4AuthReadErrorAsync(changeLoser)).Code),
++            new[]
++            {
++                (HttpStatusCode.BadRequest, "PASSWORD_CHANGE_REFERENCE_INVALID"),
++                (HttpStatusCode.Unauthorized, "INVALID_CREDENTIALS"),
++            });
+@@
+-        bool oneWorks = winnerOne.StatusCode == HttpStatusCode.OK;
+-        bool twoWorks = winnerTwo.StatusCode == HttpStatusCode.OK;
+-        Assert.True(oneWorks ^ twoWorks, $"Exactly one new password must work (one={winnerOne.StatusCode}, two={winnerTwo.StatusCode}).");
++        // Wave-11 strengthening (was W-5): loser is exactly 401.
++        Assert.Equal(1, new[] { winnerOne.StatusCode, winnerTwo.StatusCode }.Count(status => status == HttpStatusCode.OK));
++        Assert.Equal(1, new[] { winnerOne.StatusCode, winnerTwo.StatusCode }.Count(status => status == HttpStatusCode.Unauthorized));
+@@
+         Pencil2ApiException loser = Assert.Single(outcomes, outcome => outcome.Error is not null).Error!;
+-        Assert.NotEqual(HttpStatusCode.InternalServerError, loser.StatusCode);
++        // Wave-11 strengthening (was W-3): exact loser contract (see
++        // HostTests.Wave3 twin). "Not 500" accepted any refusal reason.
++        Assert.Contains(
++            (loser.StatusCode, loser.ErrorCode),
++            new[]
++            {
++                (HttpStatusCode.Unauthorized, "ACCOUNT_DISABLED"),
++                (HttpStatusCode.Forbidden, "FORBIDDEN"),
++            });
+@@
+         long survivorRevision = (await survivor.GetUserByIdAsync(survivorId))!.Revision;
+-        await Assert.ThrowsAsync<Pencil2ApiException>(() =>
++        // Wave-11 strengthening: the sequential self-disable retry is refused
++        // by the store self-disable check (422 SELF_DISABLE) before the
++        // last-directeur guard — pin it instead of any-exception.
++        Pencil2ApiException selfDisable = await Assert.ThrowsAsync<Pencil2ApiException>(() =>
+             survivor.SetUserDisabledAsync(survivorId, new SetUserDisabledRequest(true, survivorRevision), "w4auth-disable-self"));
++        Assert.Equal(HttpStatusCode.UnprocessableEntity, selfDisable.StatusCode);
++        Assert.Equal(UserAdminException.SelfDisableCode, selfDisable.ErrorCode);
+         Assert.Equal(1L, await W4AuthActiveDirectorsAsync(db.AdminA));

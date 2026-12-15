@@ -77,6 +77,11 @@ public sealed class CsvReader : IImportReader
                 values["schoolYear"] = metadata.SchoolYear;
             }
 
+            if (!string.IsNullOrWhiteSpace(metadata.SchoolCode))
+            {
+                values["__sheet_school_code"] = metadata.SchoolCode.Trim();
+            }
+
             MapCanonicalKeys(values);
             if (kind == ImportKind.MassarStudents)
             {

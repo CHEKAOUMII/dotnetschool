@@ -143,7 +143,9 @@ public sealed partial class ImportCenterViewModel
 
     public bool RequiresChangeConfirmation =>
         (HasBatch ? BatchChangedCount : Review?.PprSummary?.Changed ?? Review?.Diff?.Changed ?? 0) > 0
-        || (!HasBatch && (_destinationConfirmation is not null || Review?.Warnings.Any(IsExplicitReviewAcknowledgement) == true));
+        || (!HasBatch && (_destinationConfirmation is not null
+            || string.Equals(_pilotDestinationStatus, "ConfirmationRequired", StringComparison.OrdinalIgnoreCase)
+            || Review?.Warnings.Any(IsExplicitReviewAcknowledgement) == true));
 
     public string ConfirmationText
     {

@@ -277,6 +277,7 @@ public sealed class Wave10CandidateCompositionTests
                 Content = JsonContent.Create(new InvitationPreviewRequest("synthetic-token"), options: JsonOptions),
             };
             preview.Headers.TryAddWithoutValidation(Pencil2HttpHeaders.SchoolCode, CodeA);
+            preview.Headers.TryAddWithoutValidation(Pencil2HttpHeaders.AppVersion, Pencil2HttpHeaders.SyntheticTenantVersion);
             using HttpResponseMessage previewResponse = await http.SendAsync(preview);
             Assert.Equal(HttpStatusCode.ServiceUnavailable, previewResponse.StatusCode);
             Assert.Equal("INVITATION_UNAVAILABLE", (await ReadErrorAsync(previewResponse)).Code);

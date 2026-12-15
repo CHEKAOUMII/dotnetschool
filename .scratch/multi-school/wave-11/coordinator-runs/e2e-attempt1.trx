@@ -1,0 +1,105 @@
+﻿<?xml version="1.0" encoding="utf-8"?>
+<TestRun id="963142fb-f05e-405b-ac1b-468854efd527" name="cheka@LEGION052025 2026-12-14 21:27:58" runUser="LEGION052025\cheka" xmlns="http://microsoft.com/schemas/VisualStudio/TeamTest/2010">
+  <Times creation="2026-12-14T21:27:58.0134166+00:00" queuing="2026-12-14T21:27:58.0134170+00:00" start="2026-12-14T21:27:34.5692019+00:00" finish="2026-12-14T21:28:58.0821240+00:00" />
+  <TestSettings name="default" id="43ad5ac9-3365-46ab-831c-cda21b8675a8">
+    <Deployment runDeploymentRoot="cheka_LEGION052025_2026-12-14_21_27_58" />
+  </TestSettings>
+  <Results>
+    <UnitTestResult executionId="98888c2a-3c49-4a8a-a46e-8a4366426536" testId="289021db-e9a3-56ed-298a-f36bd9a143d1" testName="Pencil2.Server.Tests.MultiSchool.HostTests.Wave11TwoSchoolE2E04MixedSchemasBothServeHttp" computerName="LEGION052025" duration="00:00:22.2187881" startTime="2026-12-14T21:27:35.7331136+00:00" endTime="2026-12-14T21:27:57.9649145+00:00" testType="13cdc9d9-ddb5-4fa4-a97d-d965ccfc6d4b" outcome="Passed" testListId="8c84fa94-04c1-424b-9868-57a2d4851a1d" relativeResultsDirectory="98888c2a-3c49-4a8a-a46e-8a4366426536" />
+    <UnitTestResult executionId="a7acb017-f476-4d5d-a698-bf5887d3afb7" testId="3a57f5bf-b5cb-6740-98e4-ac1775da14dc" testName="Pencil2.Server.Tests.MultiSchool.HostTests.Wave11TwoSchoolE2E05HostRestartKeepsDataReversedOrder" computerName="LEGION052025" duration="00:00:12.8538082" startTime="2026-12-14T21:27:57.9888928+00:00" endTime="2026-12-14T21:28:10.8409695+00:00" testType="13cdc9d9-ddb5-4fa4-a97d-d965ccfc6d4b" outcome="Failed" testListId="8c84fa94-04c1-424b-9868-57a2d4851a1d" relativeResultsDirectory="a7acb017-f476-4d5d-a698-bf5887d3afb7">
+      <Output>
+        <ErrorInfo>
+          <Message>Npgsql.PostgresException : 23505: duplicate key value violates unique constraint "pk_tenants"&#xD;
+&#xD;
+DETAIL: Detail redacted as it may contain sensitive data. Specify 'Include Error Detail' in the connection string to include this information.</Message>
+          <StackTrace>   at Npgsql.Internal.NpgsqlConnector.ReadMessageLong(Boolean async, DataRowLoadingMode dataRowLoadingMode, Boolean readingNotifications, Boolean isReadingPrependedMessage)&#xD;
+   at System.Runtime.CompilerServices.PoolingAsyncValueTaskMethodBuilder`1.StateMachineBox`1.System.Threading.Tasks.Sources.IValueTaskSource&lt;TResult&gt;.GetResult(Int16 token)&#xD;
+   at Npgsql.NpgsqlDataReader.NextResult(Boolean async, Boolean isConsuming, CancellationToken cancellationToken)&#xD;
+   at Npgsql.NpgsqlDataReader.NextResult(Boolean async, Boolean isConsuming, CancellationToken cancellationToken)&#xD;
+   at Npgsql.NpgsqlCommand.ExecuteReader(Boolean async, CommandBehavior behavior, CancellationToken cancellationToken)&#xD;
+   at Npgsql.NpgsqlCommand.ExecuteReader(Boolean async, CommandBehavior behavior, CancellationToken cancellationToken)&#xD;
+   at Npgsql.NpgsqlCommand.ExecuteNonQuery(Boolean async, CancellationToken cancellationToken)&#xD;
+   at Pencil2.Server.Tests.MultiSchool.HostTests.RegisterAsync(String admin, Guid id, String code, String school, String reference) in D:\Projects\dotnetschool\dotnet\tests\Pencil2.Server.Tests\MultiSchool\HostTests.cs:line 334&#xD;
+   at Pencil2.Server.Tests.MultiSchool.HostTests.RegisterAsync(String admin, Guid id, String code, String school, String reference) in D:\Projects\dotnetschool\dotnet\tests\Pencil2.Server.Tests\MultiSchool\HostTests.cs:line 334&#xD;
+   at Pencil2.Server.Tests.MultiSchool.HostTests.RegisterAsync(String admin, Guid id, String code, String school, String reference) in D:\Projects\dotnetschool\dotnet\tests\Pencil2.Server.Tests\MultiSchool\HostTests.cs:line 334&#xD;
+   at Pencil2.Server.Tests.MultiSchool.HostTests.OpenSchoolHostAsync(MultiSchoolFixture db, TestCredentials credentials, String storageRoot) in D:\Projects\dotnetschool\dotnet\tests\Pencil2.Server.Tests\MultiSchool\HostTests.Wave3.cs:line 59&#xD;
+   at Pencil2.Server.Tests.MultiSchool.HostTests.OpenSchoolHostAsync(MultiSchoolFixture db, TestCredentials credentials, String storageRoot) in D:\Projects\dotnetschool\dotnet\tests\Pencil2.Server.Tests\MultiSchool\HostTests.Wave3.cs:line 69&#xD;
+   at Pencil2.Server.Tests.MultiSchool.HostTests.Wave11TwoSchoolE2E05HostRestartKeepsDataReversedOrder() in D:\Projects\dotnetschool\dotnet\tests\Pencil2.Server.Tests\MultiSchool\HostTests.Wave11E2E.cs:line 312&#xD;
+   at Pencil2.Server.Tests.MultiSchool.HostTests.Wave11TwoSchoolE2E05HostRestartKeepsDataReversedOrder() in D:\Projects\dotnetschool\dotnet\tests\Pencil2.Server.Tests\MultiSchool\HostTests.Wave11E2E.cs:line 339&#xD;
+--- End of stack trace from previous location ---</StackTrace>
+        </ErrorInfo>
+      </Output>
+    </UnitTestResult>
+    <UnitTestResult executionId="291e4518-d995-4048-89a2-d9435a2679fa" testId="cddf57d0-2fe0-d7a0-258e-8752e3307c90" testName="Pencil2.Server.Tests.MultiSchool.HostTests.Wave11TwoSchoolE2E02CrossSessionRejectedExactlyNoWrites" computerName="LEGION052025" duration="00:00:13.8628720" startTime="2026-12-14T21:28:10.8511726+00:00" endTime="2026-12-14T21:28:24.7035367+00:00" testType="13cdc9d9-ddb5-4fa4-a97d-d965ccfc6d4b" outcome="Passed" testListId="8c84fa94-04c1-424b-9868-57a2d4851a1d" relativeResultsDirectory="291e4518-d995-4048-89a2-d9435a2679fa" />
+    <UnitTestResult executionId="33840782-780c-427b-bcd4-ecff0a0e43d8" testId="ad8b23b4-e845-0c35-2d8c-139499f55c94" testName="Pencil2.Server.Tests.MultiSchool.HostTests.Wave11TwoSchoolE2E03SameOperationIdOneEffectPerSchool" computerName="LEGION052025" duration="00:00:15.8373439" startTime="2026-12-14T21:28:42.1293473+00:00" endTime="2026-12-14T21:28:57.9671070+00:00" testType="13cdc9d9-ddb5-4fa4-a97d-d965ccfc6d4b" outcome="Passed" testListId="8c84fa94-04c1-424b-9868-57a2d4851a1d" relativeResultsDirectory="33840782-780c-427b-bcd4-ecff0a0e43d8" />
+    <UnitTestResult executionId="5a665607-92d7-4752-9c87-520e4a792b29" testId="b58bc2a3-e4d5-7ae0-cb64-f111b84ac812" testName="Pencil2.Server.Tests.MultiSchool.HostTests.Wave11TwoSchoolE2E01RealOpsPersistReadBackAndIsolate" computerName="LEGION052025" duration="00:00:17.4240825" startTime="2026-12-14T21:28:24.7045676+00:00" endTime="2026-12-14T21:28:42.1286269+00:00" testType="13cdc9d9-ddb5-4fa4-a97d-d965ccfc6d4b" outcome="Passed" testListId="8c84fa94-04c1-424b-9868-57a2d4851a1d" relativeResultsDirectory="5a665607-92d7-4752-9c87-520e4a792b29" />
+  </Results>
+  <TestDefinitions>
+    <UnitTest name="Pencil2.Server.Tests.MultiSchool.HostTests.Wave11TwoSchoolE2E05HostRestartKeepsDataReversedOrder" storage="d:\projects\dotnetschool\dotnet\tests\pencil2.server.tests\bin\debug\net10.0\pencil2.server.tests.dll" id="3a57f5bf-b5cb-6740-98e4-ac1775da14dc">
+      <Execution id="a7acb017-f476-4d5d-a698-bf5887d3afb7" />
+      <TestMethod codeBase="D:\Projects\dotnetschool\dotnet\tests\Pencil2.Server.Tests\bin\Debug\net10.0\Pencil2.Server.Tests.dll" adapterTypeName="executor://xunit/VsTestRunner3/netcore/" className="Pencil2.Server.Tests.MultiSchool.HostTests" name="Wave11TwoSchoolE2E05HostRestartKeepsDataReversedOrder" />
+    </UnitTest>
+    <UnitTest name="Pencil2.Server.Tests.MultiSchool.HostTests.Wave11TwoSchoolE2E02CrossSessionRejectedExactlyNoWrites" storage="d:\projects\dotnetschool\dotnet\tests\pencil2.server.tests\bin\debug\net10.0\pencil2.server.tests.dll" id="cddf57d0-2fe0-d7a0-258e-8752e3307c90">
+      <Execution id="291e4518-d995-4048-89a2-d9435a2679fa" />
+      <TestMethod codeBase="D:\Projects\dotnetschool\dotnet\tests\Pencil2.Server.Tests\bin\Debug\net10.0\Pencil2.Server.Tests.dll" adapterTypeName="executor://xunit/VsTestRunner3/netcore/" className="Pencil2.Server.Tests.MultiSchool.HostTests" name="Wave11TwoSchoolE2E02CrossSessionRejectedExactlyNoWrites" />
+    </UnitTest>
+    <UnitTest name="Pencil2.Server.Tests.MultiSchool.HostTests.Wave11TwoSchoolE2E04MixedSchemasBothServeHttp" storage="d:\projects\dotnetschool\dotnet\tests\pencil2.server.tests\bin\debug\net10.0\pencil2.server.tests.dll" id="289021db-e9a3-56ed-298a-f36bd9a143d1">
+      <Execution id="98888c2a-3c49-4a8a-a46e-8a4366426536" />
+      <TestMethod codeBase="D:\Projects\dotnetschool\dotnet\tests\Pencil2.Server.Tests\bin\Debug\net10.0\Pencil2.Server.Tests.dll" adapterTypeName="executor://xunit/VsTestRunner3/netcore/" className="Pencil2.Server.Tests.MultiSchool.HostTests" name="Wave11TwoSchoolE2E04MixedSchemasBothServeHttp" />
+    </UnitTest>
+    <UnitTest name="Pencil2.Server.Tests.MultiSchool.HostTests.Wave11TwoSchoolE2E03SameOperationIdOneEffectPerSchool" storage="d:\projects\dotnetschool\dotnet\tests\pencil2.server.tests\bin\debug\net10.0\pencil2.server.tests.dll" id="ad8b23b4-e845-0c35-2d8c-139499f55c94">
+      <Execution id="33840782-780c-427b-bcd4-ecff0a0e43d8" />
+      <TestMethod codeBase="D:\Projects\dotnetschool\dotnet\tests\Pencil2.Server.Tests\bin\Debug\net10.0\Pencil2.Server.Tests.dll" adapterTypeName="executor://xunit/VsTestRunner3/netcore/" className="Pencil2.Server.Tests.MultiSchool.HostTests" name="Wave11TwoSchoolE2E03SameOperationIdOneEffectPerSchool" />
+    </UnitTest>
+    <UnitTest name="Pencil2.Server.Tests.MultiSchool.HostTests.Wave11TwoSchoolE2E01RealOpsPersistReadBackAndIsolate" storage="d:\projects\dotnetschool\dotnet\tests\pencil2.server.tests\bin\debug\net10.0\pencil2.server.tests.dll" id="b58bc2a3-e4d5-7ae0-cb64-f111b84ac812">
+      <Execution id="5a665607-92d7-4752-9c87-520e4a792b29" />
+      <TestMethod codeBase="D:\Projects\dotnetschool\dotnet\tests\Pencil2.Server.Tests\bin\Debug\net10.0\Pencil2.Server.Tests.dll" adapterTypeName="executor://xunit/VsTestRunner3/netcore/" className="Pencil2.Server.Tests.MultiSchool.HostTests" name="Wave11TwoSchoolE2E01RealOpsPersistReadBackAndIsolate" />
+    </UnitTest>
+  </TestDefinitions>
+  <TestEntries>
+    <TestEntry testId="289021db-e9a3-56ed-298a-f36bd9a143d1" executionId="98888c2a-3c49-4a8a-a46e-8a4366426536" testListId="8c84fa94-04c1-424b-9868-57a2d4851a1d" />
+    <TestEntry testId="3a57f5bf-b5cb-6740-98e4-ac1775da14dc" executionId="a7acb017-f476-4d5d-a698-bf5887d3afb7" testListId="8c84fa94-04c1-424b-9868-57a2d4851a1d" />
+    <TestEntry testId="cddf57d0-2fe0-d7a0-258e-8752e3307c90" executionId="291e4518-d995-4048-89a2-d9435a2679fa" testListId="8c84fa94-04c1-424b-9868-57a2d4851a1d" />
+    <TestEntry testId="ad8b23b4-e845-0c35-2d8c-139499f55c94" executionId="33840782-780c-427b-bcd4-ecff0a0e43d8" testListId="8c84fa94-04c1-424b-9868-57a2d4851a1d" />
+    <TestEntry testId="b58bc2a3-e4d5-7ae0-cb64-f111b84ac812" executionId="5a665607-92d7-4752-9c87-520e4a792b29" testListId="8c84fa94-04c1-424b-9868-57a2d4851a1d" />
+  </TestEntries>
+  <TestLists>
+    <TestList name="Results Not in a List" id="8c84fa94-04c1-424b-9868-57a2d4851a1d" />
+    <TestList name="All Loaded Results" id="19431567-8539-422a-85d7-44ee4e166bda" />
+  </TestLists>
+  <ResultSummary outcome="Failed">
+    <Counters total="5" executed="5" passed="4" failed="1" error="0" timeout="0" aborted="0" inconclusive="0" passedButRunAborted="0" notRunnable="0" notExecuted="0" disconnected="0" warning="0" completed="0" inProgress="0" pending="0" />
+    <Output>
+      <StdOut>[xUnit.net 00:00:00.00] xUnit.net VSTest Adapter v4.0.0+05679a7ab5 (64-bit .NET 10.0.16)&#xD;
+[xUnit.net 00:00:00.27]   Discovering: Pencil2.Server.Tests&#xD;
+[xUnit.net 00:00:00.56]   Discovered:  Pencil2.Server.Tests&#xD;
+[xUnit.net 00:00:00.60]   Starting:    Pencil2.Server.Tests&#xD;
+[xUnit.net 00:00:35.74]       Npgsql.PostgresException : 23505: duplicate key value violates unique constraint "pk_tenants"&#xD;
+[xUnit.net 00:00:35.74]       &#xD;
+[xUnit.net 00:00:35.74]       DETAIL: Detail redacted as it may contain sensitive data. Specify 'Include Error Detail' in the connection string to include this information.&#xD;
+[xUnit.net 00:00:35.74]       Stack Trace:&#xD;
+[xUnit.net 00:00:35.74]            at Npgsql.Internal.NpgsqlConnector.ReadMessageLong(Boolean async, DataRowLoadingMode dataRowLoadingMode, Boolean readingNotifications, Boolean isReadingPrependedMessage)&#xD;
+[xUnit.net 00:00:35.74]            at System.Runtime.CompilerServices.PoolingAsyncValueTaskMethodBuilder`1.StateMachineBox`1.System.Threading.Tasks.Sources.IValueTaskSource&lt;TResult&gt;.GetResult(Int16 token)&#xD;
+[xUnit.net 00:00:35.74]            at Npgsql.NpgsqlDataReader.NextResult(Boolean async, Boolean isConsuming, CancellationToken cancellationToken)&#xD;
+[xUnit.net 00:00:35.74]            at Npgsql.NpgsqlDataReader.NextResult(Boolean async, Boolean isConsuming, CancellationToken cancellationToken)&#xD;
+[xUnit.net 00:00:35.74]            at Npgsql.NpgsqlCommand.ExecuteReader(Boolean async, CommandBehavior behavior, CancellationToken cancellationToken)&#xD;
+[xUnit.net 00:00:35.74]            at Npgsql.NpgsqlCommand.ExecuteReader(Boolean async, CommandBehavior behavior, CancellationToken cancellationToken)&#xD;
+[xUnit.net 00:00:35.74]            at Npgsql.NpgsqlCommand.ExecuteNonQuery(Boolean async, CancellationToken cancellationToken)&#xD;
+[xUnit.net 00:00:35.74]         D:\Projects\dotnetschool\dotnet\tests\Pencil2.Server.Tests\MultiSchool\HostTests.cs(334,0): at Pencil2.Server.Tests.MultiSchool.HostTests.RegisterAsync(String admin, Guid id, String code, String school, String reference)&#xD;
+[xUnit.net 00:00:35.74]         D:\Projects\dotnetschool\dotnet\tests\Pencil2.Server.Tests\MultiSchool\HostTests.cs(334,0): at Pencil2.Server.Tests.MultiSchool.HostTests.RegisterAsync(String admin, Guid id, String code, String school, String reference)&#xD;
+[xUnit.net 00:00:35.74]         D:\Projects\dotnetschool\dotnet\tests\Pencil2.Server.Tests\MultiSchool\HostTests.cs(334,0): at Pencil2.Server.Tests.MultiSchool.HostTests.RegisterAsync(String admin, Guid id, String code, String school, String reference)&#xD;
+[xUnit.net 00:00:35.74]         D:\Projects\dotnetschool\dotnet\tests\Pencil2.Server.Tests\MultiSchool\HostTests.Wave3.cs(59,0): at Pencil2.Server.Tests.MultiSchool.HostTests.OpenSchoolHostAsync(MultiSchoolFixture db, TestCredentials credentials, String storageRoot)&#xD;
+[xUnit.net 00:00:35.74]         D:\Projects\dotnetschool\dotnet\tests\Pencil2.Server.Tests\MultiSchool\HostTests.Wave3.cs(69,0): at Pencil2.Server.Tests.MultiSchool.HostTests.OpenSchoolHostAsync(MultiSchoolFixture db, TestCredentials credentials, String storageRoot)&#xD;
+[xUnit.net 00:00:35.74]         D:\Projects\dotnetschool\dotnet\tests\Pencil2.Server.Tests\MultiSchool\HostTests.Wave11E2E.cs(312,0): at Pencil2.Server.Tests.MultiSchool.HostTests.Wave11TwoSchoolE2E05HostRestartKeepsDataReversedOrder()&#xD;
+[xUnit.net 00:00:35.74]         D:\Projects\dotnetschool\dotnet\tests\Pencil2.Server.Tests\MultiSchool\HostTests.Wave11E2E.cs(339,0): at Pencil2.Server.Tests.MultiSchool.HostTests.Wave11TwoSchoolE2E05HostRestartKeepsDataReversedOrder()&#xD;
+[xUnit.net 00:00:35.74]         --- End of stack trace from previous location ---&#xD;
+[xUnit.net 00:01:22.87]   Finished:    Pencil2.Server.Tests&#xD;
+</StdOut>
+    </Output>
+    <RunInfos>
+      <RunInfo computerName="LEGION052025" outcome="Error" timestamp="2026-12-14T21:28:10.8451203+00:00">
+        <Text>[xUnit.net 00:00:35.73]     Pencil2.Server.Tests.MultiSchool.HostTests.Wave11TwoSchoolE2E05HostRestartKeepsDataReversedOrder [FAIL]</Text>
+      </RunInfo>
+    </RunInfos>
+  </ResultSummary>
+</TestRun>

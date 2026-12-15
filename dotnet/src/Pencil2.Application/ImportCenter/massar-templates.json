@@ -8,6 +8,7 @@
       "sheetPatterns": ["لائحة التلاميذ", ".*"],
       "maxHeaderScanRows": 60,
       "metadata": {
+        "schoolCode": ["رمز المؤسسة", "رمز المؤسسه", "الرمز المؤسسي", "code établissement", "code etablissement", "code_etab", "cd_etab", "school code", "schoolcode", "gresa", "رمز جريزا", "رمز كيزا", "رمز كيرزا"],
         "schoolName": ["المؤسسة", "اسم المؤسسة", "school", "school name", "institution", "établissement", "etablissement", "nom établissement"],
         "level": ["المستوى", "المستوى الدراسي", "level", "school level", "schoollevel", "niveau"],
         "section": ["القسم", "الفصل", "section", "class", "classe", "group"],
@@ -34,6 +35,7 @@
       "sheetPatterns": [".*"],
       "maxHeaderScanRows": 60,
       "metadata": {
+        "schoolCode": ["رمز المؤسسة", "رمز المؤسسه", "الرمز المؤسسي", "code établissement", "code etablissement", "code_etab", "cd_etab", "school code", "schoolcode", "gresa", "رمز جريزا", "رمز كيزا", "رمز كيرزا"],
         "schoolName": ["المؤسسة", "اسم المؤسسة", "school", "school name", "institution", "établissement", "etablissement", "nom établissement"],
         "level": ["المستوى", "المستوى الدراسي", "level", "school level", "schoollevel", "niveau"],
         "section": ["القسم", "الفصل", "section", "class", "classe", "group"],

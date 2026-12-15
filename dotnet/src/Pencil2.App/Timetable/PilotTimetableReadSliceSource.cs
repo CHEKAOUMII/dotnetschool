@@ -104,12 +104,14 @@ public sealed class PilotTimetableReadSliceSource : ITimetableReadSliceSource, I
             SchoolCode = pilotClient.SchoolCode,
         };
 
+        PilotSessionState.RequestScope sessionScope = _sessionState.CaptureScope();
         ITimetableReadSliceClient sliceClient = GetOrCreateSliceClient();
 
         TimetableReadScreenResponse response;
         try
         {
             response = await _sessionState.ExecuteAsync(
+                sessionScope,
                 (_, token) => sliceClient.GetScreenAsync(
                     trimmedYear,
                     normalizedView,
@@ -123,6 +125,11 @@ public sealed class PilotTimetableReadSliceSource : ITimetableReadSliceSource, I
         {
             _sessionState.NotifyUnauthorized(sessionToken);
             throw;
+        }
+
+        if (sliceClient is TimetableReadSliceHttpClient httpSliceClient && httpSliceClient.HasObservedConfigVersion)
+        {
+            _sessionState.ObserveConfigVersion(sessionScope, httpSliceClient.LastObservedConfigVersion);
         }
 
         if (!string.Equals(response.CycleCode, trimmedCycle, StringComparison.Ordinal)
@@ -157,11 +164,6 @@ public sealed class PilotTimetableReadSliceSource : ITimetableReadSliceSource, I
 
         foreach (ITimetableReadSliceClient client in sliceClients)
         {
-            if (client is TimetableReadSliceHttpClient httpSliceClient)
-            {
-                httpSliceClient.ConfigVersionChanged -= _sessionState.ObserveConfigVersion;
-            }
-
             if (client is IDisposable disposable)
             {
                 disposable.Dispose();
@@ -253,11 +255,6 @@ public sealed class PilotTimetableReadSliceSource : ITimetableReadSliceSource, I
             if (!_clients.TryGetValue(cacheKey, out ITimetableReadSliceClient? existing))
             {
                 existing = _clientFactory(baseUri);
-                if (existing is TimetableReadSliceHttpClient httpSliceClient)
-                {
-                    httpSliceClient.ConfigVersionChanged += _sessionState.ObserveConfigVersion;
-                }
-
                 _clients[cacheKey] = existing;
             }
 

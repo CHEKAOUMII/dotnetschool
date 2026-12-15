@@ -237,8 +237,16 @@ docker run --rm -i --pull never --read-only --tmpfs /tmp:rw,nosuid,nodev,size=32
     schema = report("apply-schema --dry-run")
     require(schema["succeeded"] and schema["wasDryRun"], "Schema preflight failed")
     pending = schema["pendingMigrationIds"]
-    require(not pending, "Pending migrations: " + ", ".join(pending) +
-            ". Rehearse recovery and perform the schema upgrade separately. No activation.")
+    if pending:
+        require(isinstance(pending, list) and all(
+            isinstance(m, str) and re.fullmatch(r"[A-Za-z0-9_]+", m) for m in pending),
+            "Invalid migration identifiers")
+        # PuTTY may truncate the final stderr diagnostic. Send a distinct
+        # non-success response over the same channel as release tickets.
+        print("NIBRAS_PENDING " + ",".join(pending), flush=True)
+        raise RuntimeError("Pending migrations: " + ", ".join(pending) +
+                           ". Rehearse recovery and perform the schema upgrade separately. No activation.")
+    require(pending == [], "Invalid pending migration list")
     info("Database schema matches. No migrations needed.")
 
 

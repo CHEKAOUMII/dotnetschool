@@ -1,0 +1,295 @@
+﻿<?xml version="1.0" encoding="utf-8"?>
+<TestRun id="cc603009-c5be-45cd-9ff5-6f307dbffd82" name="cheka@LEGION052025 2026-12-15 01:35:44" runUser="LEGION052025\cheka" xmlns="http://microsoft.com/schemas/VisualStudio/TeamTest/2010">
+  <Times creation="2026-12-15T01:35:44.7860122+00:00" queuing="2026-12-15T01:35:44.7860127+00:00" start="2026-12-15T01:35:42.6176519+00:00" finish="2026-12-15T01:37:08.4830937+00:00" />
+  <TestSettings name="default" id="51a969ad-256b-42fa-9baa-c0dd320cdc0d">
+    <Deployment runDeploymentRoot="cheka_LEGION052025_2026-12-15_01_35_44" />
+  </TestSettings>
+  <Results>
+    <UnitTestResult executionId="e133fb49-97c2-4529-9f46-80f043118cf1" testId="37d42e9f-64b3-1092-9b07-8556c583d4a6" testName="Pencil2.Migrator.Tests.SchoolProductionAdoptionTests.PreWriteRollbackDisablesRegistryDestinationWithoutDeletingAccountsOrIdentity" computerName="LEGION052025" duration="00:00:21.4765010" startTime="2026-12-15T01:36:09.0190933+00:00" endTime="2026-12-15T01:36:30.5002741+00:00" testType="13cdc9d9-ddb5-4fa4-a97d-d965ccfc6d4b" outcome="Failed" testListId="8c84fa94-04c1-424b-9868-57a2d4851a1d" relativeResultsDirectory="e133fb49-97c2-4529-9f46-80f043118cf1">
+      <Output>
+        <ErrorInfo>
+          <Message>Npgsql.PostgresException : 25001: DROP DATABASE cannot run inside a transaction block</Message>
+          <StackTrace>   at Npgsql.Internal.NpgsqlConnector.ReadMessageLong(Boolean async, DataRowLoadingMode dataRowLoadingMode, Boolean readingNotifications, Boolean isReadingPrependedMessage)&#xD;
+   at System.Runtime.CompilerServices.PoolingAsyncValueTaskMethodBuilder`1.StateMachineBox`1.System.Threading.Tasks.Sources.IValueTaskSource&lt;TResult&gt;.GetResult(Int16 token)&#xD;
+   at Npgsql.NpgsqlDataReader.NextResult(Boolean async, Boolean isConsuming, CancellationToken cancellationToken)&#xD;
+   at Npgsql.NpgsqlDataReader.NextResult(Boolean async, Boolean isConsuming, CancellationToken cancellationToken)&#xD;
+   at Npgsql.NpgsqlCommand.ExecuteNonQuery(Boolean async, CancellationToken cancellationToken)&#xD;
+   at Npgsql.NpgsqlCommand.ExecuteNonQuery(Boolean async, CancellationToken cancellationToken)&#xD;
+   at Pencil2.Migrator.Tests.MigratorPostgresSql.ExecuteAsync(String connectionString, String sql)&#xD;
+   at Pencil2.Migrator.Tests.MigratorPostgresSql.ExecuteAsync(String connectionString, String sql)&#xD;
+   at Pencil2.Migrator.Tests.MigratorPostgresSql.ExecuteAsync(String connectionString, String sql)&#xD;
+   at Pencil2.Migrator.Tests.SchoolProductionAdoptionTests.ProdLabEnvironment.DisposeAsync()&#xD;
+   at Pencil2.Migrator.Tests.SchoolProductionAdoptionTests.PreWriteRollbackDisablesRegistryDestinationWithoutDeletingAccountsOrIdentity()&#xD;
+--- End of stack trace from previous location ---</StackTrace>
+        </ErrorInfo>
+      </Output>
+    </UnitTestResult>
+    <UnitTestResult executionId="795c6214-d801-41d4-9559-ab764a46bed9" testId="c4e3e864-e079-d7cb-410e-9bf5ff6ccda4" testName="Pencil2.Migrator.Tests.SchoolProductionAdoptionTests.ProductionEnvironmentRejectsTestRegistryAndSharedRolesBeforeConnections" computerName="LEGION052025" duration="00:00:00.1236814" startTime="2026-12-15T01:35:43.7616855+00:00" endTime="2026-12-15T01:35:43.9449701+00:00" testType="13cdc9d9-ddb5-4fa4-a97d-d965ccfc6d4b" outcome="Passed" testListId="8c84fa94-04c1-424b-9868-57a2d4851a1d" relativeResultsDirectory="795c6214-d801-41d4-9559-ab764a46bed9" />
+    <UnitTestResult executionId="b07303b7-0b38-4e61-a604-af73d4007850" testId="f0211a25-7632-148d-2fcc-10b2c2fd6e93" testName="Pencil2.Migrator.Tests.SchoolProductionAdoptionTests.ProductionPathRefusesNonAdoptionActionsExplicitly(forbiddenAction: &quot;reissue&quot;)" computerName="LEGION052025" duration="00:00:00.0035996" startTime="2026-12-15T01:35:43.9802298+00:00" endTime="2026-12-15T01:35:43.9840287+00:00" testType="13cdc9d9-ddb5-4fa4-a97d-d965ccfc6d4b" outcome="Passed" testListId="8c84fa94-04c1-424b-9868-57a2d4851a1d" relativeResultsDirectory="b07303b7-0b38-4e61-a604-af73d4007850" />
+    <UnitTestResult executionId="b1658f99-7166-4d12-ac41-d7675f0944b9" testId="4cda598f-0a51-f781-9498-9680cd316943" testName="Pencil2.Migrator.Tests.SchoolProductionAdoptionTests.ProductionPathIsClosedByDefaultAndRefusesSyntheticMode" computerName="LEGION052025" duration="00:00:00.1807919" startTime="2026-12-15T01:36:08.7349520+00:00" endTime="2026-12-15T01:36:09.0187821+00:00" testType="13cdc9d9-ddb5-4fa4-a97d-d965ccfc6d4b" outcome="Passed" testListId="8c84fa94-04c1-424b-9868-57a2d4851a1d" relativeResultsDirectory="b1658f99-7166-4d12-ac41-d7675f0944b9" />
+    <UnitTestResult executionId="a98f9cce-ff94-407c-9838-3543f0a70299" testId="611ceef3-6593-0ed7-7634-56759bd785b5" testName="Pencil2.Migrator.Tests.SchoolProductionAdoptionTests.ProductionPathRefusesNonAdoptionActionsExplicitly(forbiddenAction: &quot;fleet-plan&quot;)" computerName="LEGION052025" duration="00:00:00.0044656" startTime="2026-12-15T01:35:43.9692006+00:00" endTime="2026-12-15T01:35:43.9716508+00:00" testType="13cdc9d9-ddb5-4fa4-a97d-d965ccfc6d4b" outcome="Passed" testListId="8c84fa94-04c1-424b-9868-57a2d4851a1d" relativeResultsDirectory="a98f9cce-ff94-407c-9838-3543f0a70299" />
+    <UnitTestResult executionId="5f05eec5-1c67-41de-a2cb-17980f13dc2f" testId="6e62ab67-7589-077d-a0ef-f037662818d0" testName="Pencil2.Migrator.Tests.SchoolProductionAdoptionTests.DraftInstitutionIdMissingOrMismatchedIsRefusedBeforeAnyConnection" computerName="LEGION052025" duration="00:00:00.0021618" startTime="2026-12-15T01:36:08.6611820+00:00" endTime="2026-12-15T01:36:08.6613763+00:00" testType="13cdc9d9-ddb5-4fa4-a97d-d965ccfc6d4b" outcome="Passed" testListId="8c84fa94-04c1-424b-9868-57a2d4851a1d" relativeResultsDirectory="5f05eec5-1c67-41de-a2cb-17980f13dc2f" />
+    <UnitTestResult executionId="72bfe81c-8462-400c-9c4a-a6f45f2fbf3c" testId="ab53ecb0-223e-bb43-e649-db71a6869ba9" testName="Pencil2.Migrator.Tests.SchoolProductionAdoptionTests.SafeResumeAfterInterruptionWithApprovedPreviewAndOlderSchemaPreservesAccounts" computerName="LEGION052025" duration="00:00:10.5089468" startTime="2026-12-15T01:36:42.9902960+00:00" endTime="2026-12-15T01:36:53.5050665+00:00" testType="13cdc9d9-ddb5-4fa4-a97d-d965ccfc6d4b" outcome="Failed" testListId="8c84fa94-04c1-424b-9868-57a2d4851a1d" relativeResultsDirectory="72bfe81c-8462-400c-9c4a-a6f45f2fbf3c">
+      <Output>
+        <ErrorInfo>
+          <Message>Npgsql.PostgresException : 25001: DROP DATABASE cannot run inside a transaction block</Message>
+          <StackTrace>   at Npgsql.Internal.NpgsqlConnector.ReadMessageLong(Boolean async, DataRowLoadingMode dataRowLoadingMode, Boolean readingNotifications, Boolean isReadingPrependedMessage)&#xD;
+   at System.Runtime.CompilerServices.PoolingAsyncValueTaskMethodBuilder`1.StateMachineBox`1.System.Threading.Tasks.Sources.IValueTaskSource&lt;TResult&gt;.GetResult(Int16 token)&#xD;
+   at Npgsql.NpgsqlDataReader.NextResult(Boolean async, Boolean isConsuming, CancellationToken cancellationToken)&#xD;
+   at Npgsql.NpgsqlDataReader.NextResult(Boolean async, Boolean isConsuming, CancellationToken cancellationToken)&#xD;
+   at Npgsql.NpgsqlCommand.ExecuteNonQuery(Boolean async, CancellationToken cancellationToken)&#xD;
+   at Npgsql.NpgsqlCommand.ExecuteNonQuery(Boolean async, CancellationToken cancellationToken)&#xD;
+   at Pencil2.Migrator.Tests.MigratorPostgresSql.ExecuteAsync(String connectionString, String sql)&#xD;
+   at Pencil2.Migrator.Tests.MigratorPostgresSql.ExecuteAsync(String connectionString, String sql)&#xD;
+   at Pencil2.Migrator.Tests.MigratorPostgresSql.ExecuteAsync(String connectionString, String sql)&#xD;
+   at Pencil2.Migrator.Tests.SchoolProductionAdoptionTests.ProdLabEnvironment.DisposeAsync()&#xD;
+   at Pencil2.Migrator.Tests.SchoolProductionAdoptionTests.SafeResumeAfterInterruptionWithApprovedPreviewAndOlderSchemaPreservesAccounts()&#xD;
+--- End of stack trace from previous location ---</StackTrace>
+        </ErrorInfo>
+      </Output>
+    </UnitTestResult>
+    <UnitTestResult executionId="e21a95f2-2fe9-4f3c-b240-faabb61b34ba" testId="e567a920-bc2f-5e78-6d8b-b16940678d15" testName="Pencil2.Migrator.Tests.SchoolProductionAdoptionTests.AdoptedActivationRefusesNonAdoptedProvisioningTenantAndPreReserveRollbackIsSafe" computerName="LEGION052025" duration="00:00:12.4870663" startTime="2026-12-15T01:36:30.5042925+00:00" endTime="2026-12-15T01:36:42.9880139+00:00" testType="13cdc9d9-ddb5-4fa4-a97d-d965ccfc6d4b" outcome="Failed" testListId="8c84fa94-04c1-424b-9868-57a2d4851a1d" relativeResultsDirectory="e21a95f2-2fe9-4f3c-b240-faabb61b34ba">
+      <Output>
+        <ErrorInfo>
+          <Message>Npgsql.PostgresException : 25001: DROP DATABASE cannot run inside a transaction block</Message>
+          <StackTrace>   at Npgsql.Internal.NpgsqlConnector.ReadMessageLong(Boolean async, DataRowLoadingMode dataRowLoadingMode, Boolean readingNotifications, Boolean isReadingPrependedMessage)&#xD;
+   at System.Runtime.CompilerServices.PoolingAsyncValueTaskMethodBuilder`1.StateMachineBox`1.System.Threading.Tasks.Sources.IValueTaskSource&lt;TResult&gt;.GetResult(Int16 token)&#xD;
+   at Npgsql.NpgsqlDataReader.NextResult(Boolean async, Boolean isConsuming, CancellationToken cancellationToken)&#xD;
+   at Npgsql.NpgsqlDataReader.NextResult(Boolean async, Boolean isConsuming, CancellationToken cancellationToken)&#xD;
+   at Npgsql.NpgsqlCommand.ExecuteNonQuery(Boolean async, CancellationToken cancellationToken)&#xD;
+   at Npgsql.NpgsqlCommand.ExecuteNonQuery(Boolean async, CancellationToken cancellationToken)&#xD;
+   at Pencil2.Migrator.Tests.MigratorPostgresSql.ExecuteAsync(String connectionString, String sql)&#xD;
+   at Pencil2.Migrator.Tests.MigratorPostgresSql.ExecuteAsync(String connectionString, String sql)&#xD;
+   at Pencil2.Migrator.Tests.MigratorPostgresSql.ExecuteAsync(String connectionString, String sql)&#xD;
+   at Pencil2.Migrator.Tests.SchoolProductionAdoptionTests.ProdLabEnvironment.DisposeAsync()&#xD;
+   at Pencil2.Migrator.Tests.SchoolProductionAdoptionTests.AdoptedActivationRefusesNonAdoptedProvisioningTenantAndPreReserveRollbackIsSafe()&#xD;
+--- End of stack trace from previous location ---</StackTrace>
+        </ErrorInfo>
+      </Output>
+    </UnitTestResult>
+    <UnitTestResult executionId="92676950-8938-4a4c-a104-a8b5361b544a" testId="bc5fa0d9-c957-0d4d-b771-a285fde80cce" testName="Pencil2.Migrator.Tests.SchoolProductionAdoptionTests.ProductionPathRefusesNonAdoptionActionsExplicitly(forbiddenAction: &quot;plan&quot;)" computerName="LEGION052025" duration="00:00:00.0038511" startTime="2026-12-15T01:35:43.9718239+00:00" endTime="2026-12-15T01:35:43.9759416+00:00" testType="13cdc9d9-ddb5-4fa4-a97d-d965ccfc6d4b" outcome="Passed" testListId="8c84fa94-04c1-424b-9868-57a2d4851a1d" relativeResultsDirectory="92676950-8938-4a4c-a104-a8b5361b544a" />
+    <UnitTestResult executionId="c0092968-fd26-4deb-9a7d-95402ae9a0fc" testId="5aab4050-9631-fb9f-1f98-c17056ea5d92" testName="Pencil2.Migrator.Tests.SchoolProductionAdoptionTests.ProductionPathRefusesNonAdoptionActionsExplicitly(forbiddenAction: &quot;provision&quot;)" computerName="LEGION052025" duration="00:00:00.0076901" startTime="2026-12-15T01:35:43.9678192+00:00" endTime="2026-12-15T01:35:43.9680022+00:00" testType="13cdc9d9-ddb5-4fa4-a97d-d965ccfc6d4b" outcome="Passed" testListId="8c84fa94-04c1-424b-9868-57a2d4851a1d" relativeResultsDirectory="c0092968-fd26-4deb-9a7d-95402ae9a0fc" />
+    <UnitTestResult executionId="931a28ff-0a63-4660-af33-83f384529c2a" testId="0756524b-ab03-6db8-99a7-94b10cdde262" testName="Pencil2.Migrator.Tests.SchoolProductionAdoptionTests.ProductionManifestRejectsSyntheticKindsInlineSecretsAndLocalCluster" computerName="LEGION052025" duration="00:00:00.0183060" startTime="2026-12-15T01:36:08.7135369+00:00" endTime="2026-12-15T01:36:08.7315413+00:00" testType="13cdc9d9-ddb5-4fa4-a97d-d965ccfc6d4b" outcome="Passed" testListId="8c84fa94-04c1-424b-9868-57a2d4851a1d" relativeResultsDirectory="931a28ff-0a63-4660-af33-83f384529c2a" />
+    <UnitTestResult executionId="d579877d-9a46-4216-9a16-46de70d3d737" testId="4d56c172-6c6d-dae8-0385-0349b05e211b" testName="Pencil2.Migrator.Tests.SchoolProductionAdoptionTests.AdoptRequiresApprovedPreviewReportAndRefusesTamperedPreview" computerName="LEGION052025" duration="00:00:00.0516585" startTime="2026-12-15T01:36:08.6617309+00:00" endTime="2026-12-15T01:36:08.7130647+00:00" testType="13cdc9d9-ddb5-4fa4-a97d-d965ccfc6d4b" outcome="Passed" testListId="8c84fa94-04c1-424b-9868-57a2d4851a1d" relativeResultsDirectory="d579877d-9a46-4216-9a16-46de70d3d737" />
+    <UnitTestResult executionId="6068b196-e8f9-439e-9187-dd03c5aa0ec0" testId="73305a40-600c-e8a7-eb2c-31777e56a159" testName="Pencil2.Migrator.Tests.SchoolProductionAdoptionTests.NegativeVerifyCasesRejectConflictingSchoolCodeOverBroadGrantsAndMissingDirector" computerName="LEGION052025" duration="00:00:24.6335669" startTime="2026-12-15T01:35:43.9842564+00:00" endTime="2026-12-15T01:36:08.6481913+00:00" testType="13cdc9d9-ddb5-4fa4-a97d-d965ccfc6d4b" outcome="Failed" testListId="8c84fa94-04c1-424b-9868-57a2d4851a1d" relativeResultsDirectory="6068b196-e8f9-439e-9187-dd03c5aa0ec0">
+      <Output>
+        <ErrorInfo>
+          <Message>Npgsql.PostgresException : 25001: DROP DATABASE cannot run inside a transaction block</Message>
+          <StackTrace>   at Npgsql.Internal.NpgsqlConnector.ReadMessageLong(Boolean async, DataRowLoadingMode dataRowLoadingMode, Boolean readingNotifications, Boolean isReadingPrependedMessage)&#xD;
+   at System.Runtime.CompilerServices.PoolingAsyncValueTaskMethodBuilder`1.StateMachineBox`1.System.Threading.Tasks.Sources.IValueTaskSource&lt;TResult&gt;.GetResult(Int16 token)&#xD;
+   at Npgsql.NpgsqlDataReader.NextResult(Boolean async, Boolean isConsuming, CancellationToken cancellationToken)&#xD;
+   at Npgsql.NpgsqlDataReader.NextResult(Boolean async, Boolean isConsuming, CancellationToken cancellationToken)&#xD;
+   at Npgsql.NpgsqlCommand.ExecuteNonQuery(Boolean async, CancellationToken cancellationToken)&#xD;
+   at Npgsql.NpgsqlCommand.ExecuteNonQuery(Boolean async, CancellationToken cancellationToken)&#xD;
+   at Pencil2.Migrator.Tests.MigratorPostgresSql.ExecuteAsync(String connectionString, String sql)&#xD;
+   at Pencil2.Migrator.Tests.MigratorPostgresSql.ExecuteAsync(String connectionString, String sql)&#xD;
+   at Pencil2.Migrator.Tests.MigratorPostgresSql.ExecuteAsync(String connectionString, String sql)&#xD;
+   at Pencil2.Migrator.Tests.SchoolProductionAdoptionTests.ProdLabEnvironment.DisposeAsync()&#xD;
+   at Pencil2.Migrator.Tests.SchoolProductionAdoptionTests.NegativeVerifyCasesRejectConflictingSchoolCodeOverBroadGrantsAndMissingDirector()&#xD;
+--- End of stack trace from previous location ---</StackTrace>
+        </ErrorInfo>
+      </Output>
+    </UnitTestResult>
+    <UnitTestResult executionId="58d2fc9e-3d30-4daa-b1b9-8c3687a154ad" testId="884cd1a5-1e22-7ab5-3a96-a1470578296e" testName="Pencil2.Migrator.Tests.SchoolProductionAdoptionTests.FullProductionAdoptionLifecycleVerifyActivateSuspendReactivateRotateWithoutModifyingAccounts" computerName="LEGION052025" duration="00:00:14.8457957" startTime="2026-12-15T01:36:53.5071555+00:00" endTime="2026-12-15T01:37:08.3530730+00:00" testType="13cdc9d9-ddb5-4fa4-a97d-d965ccfc6d4b" outcome="Failed" testListId="8c84fa94-04c1-424b-9868-57a2d4851a1d" relativeResultsDirectory="58d2fc9e-3d30-4daa-b1b9-8c3687a154ad">
+      <Output>
+        <ErrorInfo>
+          <Message>Npgsql.PostgresException : 25001: DROP DATABASE cannot run inside a transaction block</Message>
+          <StackTrace>   at Npgsql.Internal.NpgsqlConnector.ReadMessageLong(Boolean async, DataRowLoadingMode dataRowLoadingMode, Boolean readingNotifications, Boolean isReadingPrependedMessage)&#xD;
+   at System.Runtime.CompilerServices.PoolingAsyncValueTaskMethodBuilder`1.StateMachineBox`1.System.Threading.Tasks.Sources.IValueTaskSource&lt;TResult&gt;.GetResult(Int16 token)&#xD;
+   at Npgsql.NpgsqlDataReader.NextResult(Boolean async, Boolean isConsuming, CancellationToken cancellationToken)&#xD;
+   at Npgsql.NpgsqlDataReader.NextResult(Boolean async, Boolean isConsuming, CancellationToken cancellationToken)&#xD;
+   at Npgsql.NpgsqlCommand.ExecuteNonQuery(Boolean async, CancellationToken cancellationToken)&#xD;
+   at Npgsql.NpgsqlCommand.ExecuteNonQuery(Boolean async, CancellationToken cancellationToken)&#xD;
+   at Pencil2.Migrator.Tests.MigratorPostgresSql.ExecuteAsync(String connectionString, String sql)&#xD;
+   at Pencil2.Migrator.Tests.MigratorPostgresSql.ExecuteAsync(String connectionString, String sql)&#xD;
+   at Pencil2.Migrator.Tests.MigratorPostgresSql.ExecuteAsync(String connectionString, String sql)&#xD;
+   at Pencil2.Migrator.Tests.SchoolProductionAdoptionTests.ProdLabEnvironment.DisposeAsync()&#xD;
+   at Pencil2.Migrator.Tests.SchoolProductionAdoptionTests.FullProductionAdoptionLifecycleVerifyActivateSuspendReactivateRotateWithoutModifyingAccounts()&#xD;
+--- End of stack trace from previous location ---</StackTrace>
+        </ErrorInfo>
+      </Output>
+    </UnitTestResult>
+    <UnitTestResult executionId="872bc116-7205-4845-a304-cf36e07faa52" testId="eadf3254-ae34-75fa-d09c-ee5a05750d08" testName="Pencil2.Migrator.Tests.SchoolProductionAdoptionTests.ProductionPathRefusesNonAdoptionActionsExplicitly(forbiddenAction: &quot;invite&quot;)" computerName="LEGION052025" duration="00:00:00.0036118" startTime="2026-12-15T01:35:43.9760886+00:00" endTime="2026-12-15T01:35:43.9799825+00:00" testType="13cdc9d9-ddb5-4fa4-a97d-d965ccfc6d4b" outcome="Passed" testListId="8c84fa94-04c1-424b-9868-57a2d4851a1d" relativeResultsDirectory="872bc116-7205-4845-a304-cf36e07faa52" />
+  </Results>
+  <TestDefinitions>
+    <UnitTest name="Pencil2.Migrator.Tests.SchoolProductionAdoptionTests.ProductionEnvironmentRejectsTestRegistryAndSharedRolesBeforeConnections" storage="d:\projects\dotnetschool\dotnet\tests\pencil2.migrator.tests\bin\debug\net10.0\pencil2.migrator.tests.dll" id="c4e3e864-e079-d7cb-410e-9bf5ff6ccda4">
+      <Execution id="795c6214-d801-41d4-9559-ab764a46bed9" />
+      <TestMethod codeBase="D:\Projects\dotnetschool\dotnet\tests\Pencil2.Migrator.Tests\bin\Debug\net10.0\Pencil2.Migrator.Tests.dll" adapterTypeName="executor://xunit/VsTestRunner3/netcore/" className="Pencil2.Migrator.Tests.SchoolProductionAdoptionTests" name="ProductionEnvironmentRejectsTestRegistryAndSharedRolesBeforeConnections" />
+    </UnitTest>
+    <UnitTest name="Pencil2.Migrator.Tests.SchoolProductionAdoptionTests.AdoptedActivationRefusesNonAdoptedProvisioningTenantAndPreReserveRollbackIsSafe" storage="d:\projects\dotnetschool\dotnet\tests\pencil2.migrator.tests\bin\debug\net10.0\pencil2.migrator.tests.dll" id="e567a920-bc2f-5e78-6d8b-b16940678d15">
+      <Execution id="e21a95f2-2fe9-4f3c-b240-faabb61b34ba" />
+      <TestMethod codeBase="D:\Projects\dotnetschool\dotnet\tests\Pencil2.Migrator.Tests\bin\Debug\net10.0\Pencil2.Migrator.Tests.dll" adapterTypeName="executor://xunit/VsTestRunner3/netcore/" className="Pencil2.Migrator.Tests.SchoolProductionAdoptionTests" name="AdoptedActivationRefusesNonAdoptedProvisioningTenantAndPreReserveRollbackIsSafe" />
+    </UnitTest>
+    <UnitTest name="Pencil2.Migrator.Tests.SchoolProductionAdoptionTests.NegativeVerifyCasesRejectConflictingSchoolCodeOverBroadGrantsAndMissingDirector" storage="d:\projects\dotnetschool\dotnet\tests\pencil2.migrator.tests\bin\debug\net10.0\pencil2.migrator.tests.dll" id="73305a40-600c-e8a7-eb2c-31777e56a159">
+      <Execution id="6068b196-e8f9-439e-9187-dd03c5aa0ec0" />
+      <TestMethod codeBase="D:\Projects\dotnetschool\dotnet\tests\Pencil2.Migrator.Tests\bin\Debug\net10.0\Pencil2.Migrator.Tests.dll" adapterTypeName="executor://xunit/VsTestRunner3/netcore/" className="Pencil2.Migrator.Tests.SchoolProductionAdoptionTests" name="NegativeVerifyCasesRejectConflictingSchoolCodeOverBroadGrantsAndMissingDirector" />
+    </UnitTest>
+    <UnitTest name="Pencil2.Migrator.Tests.SchoolProductionAdoptionTests.ProductionPathRefusesNonAdoptionActionsExplicitly(forbiddenAction: &quot;fleet-plan&quot;)" storage="d:\projects\dotnetschool\dotnet\tests\pencil2.migrator.tests\bin\debug\net10.0\pencil2.migrator.tests.dll" id="611ceef3-6593-0ed7-7634-56759bd785b5">
+      <Execution id="a98f9cce-ff94-407c-9838-3543f0a70299" />
+      <TestMethod codeBase="D:\Projects\dotnetschool\dotnet\tests\Pencil2.Migrator.Tests\bin\Debug\net10.0\Pencil2.Migrator.Tests.dll" adapterTypeName="executor://xunit/VsTestRunner3/netcore/" className="Pencil2.Migrator.Tests.SchoolProductionAdoptionTests" name="ProductionPathRefusesNonAdoptionActionsExplicitly" />
+    </UnitTest>
+    <UnitTest name="Pencil2.Migrator.Tests.SchoolProductionAdoptionTests.ProductionManifestRejectsSyntheticKindsInlineSecretsAndLocalCluster" storage="d:\projects\dotnetschool\dotnet\tests\pencil2.migrator.tests\bin\debug\net10.0\pencil2.migrator.tests.dll" id="0756524b-ab03-6db8-99a7-94b10cdde262">
+      <Execution id="931a28ff-0a63-4660-af33-83f384529c2a" />
+      <TestMethod codeBase="D:\Projects\dotnetschool\dotnet\tests\Pencil2.Migrator.Tests\bin\Debug\net10.0\Pencil2.Migrator.Tests.dll" adapterTypeName="executor://xunit/VsTestRunner3/netcore/" className="Pencil2.Migrator.Tests.SchoolProductionAdoptionTests" name="ProductionManifestRejectsSyntheticKindsInlineSecretsAndLocalCluster" />
+    </UnitTest>
+    <UnitTest name="Pencil2.Migrator.Tests.SchoolProductionAdoptionTests.AdoptRequiresApprovedPreviewReportAndRefusesTamperedPreview" storage="d:\projects\dotnetschool\dotnet\tests\pencil2.migrator.tests\bin\debug\net10.0\pencil2.migrator.tests.dll" id="4d56c172-6c6d-dae8-0385-0349b05e211b">
+      <Execution id="d579877d-9a46-4216-9a16-46de70d3d737" />
+      <TestMethod codeBase="D:\Projects\dotnetschool\dotnet\tests\Pencil2.Migrator.Tests\bin\Debug\net10.0\Pencil2.Migrator.Tests.dll" adapterTypeName="executor://xunit/VsTestRunner3/netcore/" className="Pencil2.Migrator.Tests.SchoolProductionAdoptionTests" name="AdoptRequiresApprovedPreviewReportAndRefusesTamperedPreview" />
+    </UnitTest>
+    <UnitTest name="Pencil2.Migrator.Tests.SchoolProductionAdoptionTests.ProductionPathRefusesNonAdoptionActionsExplicitly(forbiddenAction: &quot;plan&quot;)" storage="d:\projects\dotnetschool\dotnet\tests\pencil2.migrator.tests\bin\debug\net10.0\pencil2.migrator.tests.dll" id="bc5fa0d9-c957-0d4d-b771-a285fde80cce">
+      <Execution id="92676950-8938-4a4c-a104-a8b5361b544a" />
+      <TestMethod codeBase="D:\Projects\dotnetschool\dotnet\tests\Pencil2.Migrator.Tests\bin\Debug\net10.0\Pencil2.Migrator.Tests.dll" adapterTypeName="executor://xunit/VsTestRunner3/netcore/" className="Pencil2.Migrator.Tests.SchoolProductionAdoptionTests" name="ProductionPathRefusesNonAdoptionActionsExplicitly" />
+    </UnitTest>
+    <UnitTest name="Pencil2.Migrator.Tests.SchoolProductionAdoptionTests.FullProductionAdoptionLifecycleVerifyActivateSuspendReactivateRotateWithoutModifyingAccounts" storage="d:\projects\dotnetschool\dotnet\tests\pencil2.migrator.tests\bin\debug\net10.0\pencil2.migrator.tests.dll" id="884cd1a5-1e22-7ab5-3a96-a1470578296e">
+      <Execution id="58d2fc9e-3d30-4daa-b1b9-8c3687a154ad" />
+      <TestMethod codeBase="D:\Projects\dotnetschool\dotnet\tests\Pencil2.Migrator.Tests\bin\Debug\net10.0\Pencil2.Migrator.Tests.dll" adapterTypeName="executor://xunit/VsTestRunner3/netcore/" className="Pencil2.Migrator.Tests.SchoolProductionAdoptionTests" name="FullProductionAdoptionLifecycleVerifyActivateSuspendReactivateRotateWithoutModifyingAccounts" />
+    </UnitTest>
+    <UnitTest name="Pencil2.Migrator.Tests.SchoolProductionAdoptionTests.DraftInstitutionIdMissingOrMismatchedIsRefusedBeforeAnyConnection" storage="d:\projects\dotnetschool\dotnet\tests\pencil2.migrator.tests\bin\debug\net10.0\pencil2.migrator.tests.dll" id="6e62ab67-7589-077d-a0ef-f037662818d0">
+      <Execution id="5f05eec5-1c67-41de-a2cb-17980f13dc2f" />
+      <TestMethod codeBase="D:\Projects\dotnetschool\dotnet\tests\Pencil2.Migrator.Tests\bin\Debug\net10.0\Pencil2.Migrator.Tests.dll" adapterTypeName="executor://xunit/VsTestRunner3/netcore/" className="Pencil2.Migrator.Tests.SchoolProductionAdoptionTests" name="DraftInstitutionIdMissingOrMismatchedIsRefusedBeforeAnyConnection" />
+    </UnitTest>
+    <UnitTest name="Pencil2.Migrator.Tests.SchoolProductionAdoptionTests.ProductionPathRefusesNonAdoptionActionsExplicitly(forbiddenAction: &quot;provision&quot;)" storage="d:\projects\dotnetschool\dotnet\tests\pencil2.migrator.tests\bin\debug\net10.0\pencil2.migrator.tests.dll" id="5aab4050-9631-fb9f-1f98-c17056ea5d92">
+      <Execution id="c0092968-fd26-4deb-9a7d-95402ae9a0fc" />
+      <TestMethod codeBase="D:\Projects\dotnetschool\dotnet\tests\Pencil2.Migrator.Tests\bin\Debug\net10.0\Pencil2.Migrator.Tests.dll" adapterTypeName="executor://xunit/VsTestRunner3/netcore/" className="Pencil2.Migrator.Tests.SchoolProductionAdoptionTests" name="ProductionPathRefusesNonAdoptionActionsExplicitly" />
+    </UnitTest>
+    <UnitTest name="Pencil2.Migrator.Tests.SchoolProductionAdoptionTests.ProductionPathRefusesNonAdoptionActionsExplicitly(forbiddenAction: &quot;reissue&quot;)" storage="d:\projects\dotnetschool\dotnet\tests\pencil2.migrator.tests\bin\debug\net10.0\pencil2.migrator.tests.dll" id="f0211a25-7632-148d-2fcc-10b2c2fd6e93">
+      <Execution id="b07303b7-0b38-4e61-a604-af73d4007850" />
+      <TestMethod codeBase="D:\Projects\dotnetschool\dotnet\tests\Pencil2.Migrator.Tests\bin\Debug\net10.0\Pencil2.Migrator.Tests.dll" adapterTypeName="executor://xunit/VsTestRunner3/netcore/" className="Pencil2.Migrator.Tests.SchoolProductionAdoptionTests" name="ProductionPathRefusesNonAdoptionActionsExplicitly" />
+    </UnitTest>
+    <UnitTest name="Pencil2.Migrator.Tests.SchoolProductionAdoptionTests.PreWriteRollbackDisablesRegistryDestinationWithoutDeletingAccountsOrIdentity" storage="d:\projects\dotnetschool\dotnet\tests\pencil2.migrator.tests\bin\debug\net10.0\pencil2.migrator.tests.dll" id="37d42e9f-64b3-1092-9b07-8556c583d4a6">
+      <Execution id="e133fb49-97c2-4529-9f46-80f043118cf1" />
+      <TestMethod codeBase="D:\Projects\dotnetschool\dotnet\tests\Pencil2.Migrator.Tests\bin\Debug\net10.0\Pencil2.Migrator.Tests.dll" adapterTypeName="executor://xunit/VsTestRunner3/netcore/" className="Pencil2.Migrator.Tests.SchoolProductionAdoptionTests" name="PreWriteRollbackDisablesRegistryDestinationWithoutDeletingAccountsOrIdentity" />
+    </UnitTest>
+    <UnitTest name="Pencil2.Migrator.Tests.SchoolProductionAdoptionTests.SafeResumeAfterInterruptionWithApprovedPreviewAndOlderSchemaPreservesAccounts" storage="d:\projects\dotnetschool\dotnet\tests\pencil2.migrator.tests\bin\debug\net10.0\pencil2.migrator.tests.dll" id="ab53ecb0-223e-bb43-e649-db71a6869ba9">
+      <Execution id="72bfe81c-8462-400c-9c4a-a6f45f2fbf3c" />
+      <TestMethod codeBase="D:\Projects\dotnetschool\dotnet\tests\Pencil2.Migrator.Tests\bin\Debug\net10.0\Pencil2.Migrator.Tests.dll" adapterTypeName="executor://xunit/VsTestRunner3/netcore/" className="Pencil2.Migrator.Tests.SchoolProductionAdoptionTests" name="SafeResumeAfterInterruptionWithApprovedPreviewAndOlderSchemaPreservesAccounts" />
+    </UnitTest>
+    <UnitTest name="Pencil2.Migrator.Tests.SchoolProductionAdoptionTests.ProductionPathRefusesNonAdoptionActionsExplicitly(forbiddenAction: &quot;invite&quot;)" storage="d:\projects\dotnetschool\dotnet\tests\pencil2.migrator.tests\bin\debug\net10.0\pencil2.migrator.tests.dll" id="eadf3254-ae34-75fa-d09c-ee5a05750d08">
+      <Execution id="872bc116-7205-4845-a304-cf36e07faa52" />
+      <TestMethod codeBase="D:\Projects\dotnetschool\dotnet\tests\Pencil2.Migrator.Tests\bin\Debug\net10.0\Pencil2.Migrator.Tests.dll" adapterTypeName="executor://xunit/VsTestRunner3/netcore/" className="Pencil2.Migrator.Tests.SchoolProductionAdoptionTests" name="ProductionPathRefusesNonAdoptionActionsExplicitly" />
+    </UnitTest>
+    <UnitTest name="Pencil2.Migrator.Tests.SchoolProductionAdoptionTests.ProductionPathIsClosedByDefaultAndRefusesSyntheticMode" storage="d:\projects\dotnetschool\dotnet\tests\pencil2.migrator.tests\bin\debug\net10.0\pencil2.migrator.tests.dll" id="4cda598f-0a51-f781-9498-9680cd316943">
+      <Execution id="b1658f99-7166-4d12-ac41-d7675f0944b9" />
+      <TestMethod codeBase="D:\Projects\dotnetschool\dotnet\tests\Pencil2.Migrator.Tests\bin\Debug\net10.0\Pencil2.Migrator.Tests.dll" adapterTypeName="executor://xunit/VsTestRunner3/netcore/" className="Pencil2.Migrator.Tests.SchoolProductionAdoptionTests" name="ProductionPathIsClosedByDefaultAndRefusesSyntheticMode" />
+    </UnitTest>
+  </TestDefinitions>
+  <TestEntries>
+    <TestEntry testId="37d42e9f-64b3-1092-9b07-8556c583d4a6" executionId="e133fb49-97c2-4529-9f46-80f043118cf1" testListId="8c84fa94-04c1-424b-9868-57a2d4851a1d" />
+    <TestEntry testId="c4e3e864-e079-d7cb-410e-9bf5ff6ccda4" executionId="795c6214-d801-41d4-9559-ab764a46bed9" testListId="8c84fa94-04c1-424b-9868-57a2d4851a1d" />
+    <TestEntry testId="f0211a25-7632-148d-2fcc-10b2c2fd6e93" executionId="b07303b7-0b38-4e61-a604-af73d4007850" testListId="8c84fa94-04c1-424b-9868-57a2d4851a1d" />
+    <TestEntry testId="4cda598f-0a51-f781-9498-9680cd316943" executionId="b1658f99-7166-4d12-ac41-d7675f0944b9" testListId="8c84fa94-04c1-424b-9868-57a2d4851a1d" />
+    <TestEntry testId="611ceef3-6593-0ed7-7634-56759bd785b5" executionId="a98f9cce-ff94-407c-9838-3543f0a70299" testListId="8c84fa94-04c1-424b-9868-57a2d4851a1d" />
+    <TestEntry testId="6e62ab67-7589-077d-a0ef-f037662818d0" executionId="5f05eec5-1c67-41de-a2cb-17980f13dc2f" testListId="8c84fa94-04c1-424b-9868-57a2d4851a1d" />
+    <TestEntry testId="ab53ecb0-223e-bb43-e649-db71a6869ba9" executionId="72bfe81c-8462-400c-9c4a-a6f45f2fbf3c" testListId="8c84fa94-04c1-424b-9868-57a2d4851a1d" />
+    <TestEntry testId="e567a920-bc2f-5e78-6d8b-b16940678d15" executionId="e21a95f2-2fe9-4f3c-b240-faabb61b34ba" testListId="8c84fa94-04c1-424b-9868-57a2d4851a1d" />
+    <TestEntry testId="bc5fa0d9-c957-0d4d-b771-a285fde80cce" executionId="92676950-8938-4a4c-a104-a8b5361b544a" testListId="8c84fa94-04c1-424b-9868-57a2d4851a1d" />
+    <TestEntry testId="5aab4050-9631-fb9f-1f98-c17056ea5d92" executionId="c0092968-fd26-4deb-9a7d-95402ae9a0fc" testListId="8c84fa94-04c1-424b-9868-57a2d4851a1d" />
+    <TestEntry testId="0756524b-ab03-6db8-99a7-94b10cdde262" executionId="931a28ff-0a63-4660-af33-83f384529c2a" testListId="8c84fa94-04c1-424b-9868-57a2d4851a1d" />
+    <TestEntry testId="4d56c172-6c6d-dae8-0385-0349b05e211b" executionId="d579877d-9a46-4216-9a16-46de70d3d737" testListId="8c84fa94-04c1-424b-9868-57a2d4851a1d" />
+    <TestEntry testId="73305a40-600c-e8a7-eb2c-31777e56a159" executionId="6068b196-e8f9-439e-9187-dd03c5aa0ec0" testListId="8c84fa94-04c1-424b-9868-57a2d4851a1d" />
+    <TestEntry testId="884cd1a5-1e22-7ab5-3a96-a1470578296e" executionId="58d2fc9e-3d30-4daa-b1b9-8c3687a154ad" testListId="8c84fa94-04c1-424b-9868-57a2d4851a1d" />
+    <TestEntry testId="eadf3254-ae34-75fa-d09c-ee5a05750d08" executionId="872bc116-7205-4845-a304-cf36e07faa52" testListId="8c84fa94-04c1-424b-9868-57a2d4851a1d" />
+  </TestEntries>
+  <TestLists>
+    <TestList name="Results Not in a List" id="8c84fa94-04c1-424b-9868-57a2d4851a1d" />
+    <TestList name="All Loaded Results" id="19431567-8539-422a-85d7-44ee4e166bda" />
+  </TestLists>
+  <ResultSummary outcome="Failed">
+    <Counters total="15" executed="15" passed="10" failed="5" error="0" timeout="0" aborted="0" inconclusive="0" passedButRunAborted="0" notRunnable="0" notExecuted="0" disconnected="0" warning="0" completed="0" inProgress="0" pending="0" />
+    <Output>
+      <StdOut>[xUnit.net 00:00:00.00] xUnit.net VSTest Adapter v4.0.0+05679a7ab5 (64-bit .NET 10.0.16)&#xD;
+[xUnit.net 00:00:00.21]   Discovering: Pencil2.Migrator.Tests&#xD;
+[xUnit.net 00:00:00.35]   Discovered:  Pencil2.Migrator.Tests&#xD;
+[xUnit.net 00:00:00.39]   Starting:    Pencil2.Migrator.Tests&#xD;
+[xUnit.net 00:00:25.32]       Npgsql.PostgresException : 25001: DROP DATABASE cannot run inside a transaction block&#xD;
+[xUnit.net 00:00:25.32]       Stack Trace:&#xD;
+[xUnit.net 00:00:25.32]            at Npgsql.Internal.NpgsqlConnector.ReadMessageLong(Boolean async, DataRowLoadingMode dataRowLoadingMode, Boolean readingNotifications, Boolean isReadingPrependedMessage)&#xD;
+[xUnit.net 00:00:25.32]            at System.Runtime.CompilerServices.PoolingAsyncValueTaskMethodBuilder`1.StateMachineBox`1.System.Threading.Tasks.Sources.IValueTaskSource&lt;TResult&gt;.GetResult(Int16 token)&#xD;
+[xUnit.net 00:00:25.32]            at Npgsql.NpgsqlDataReader.NextResult(Boolean async, Boolean isConsuming, CancellationToken cancellationToken)&#xD;
+[xUnit.net 00:00:25.32]            at Npgsql.NpgsqlDataReader.NextResult(Boolean async, Boolean isConsuming, CancellationToken cancellationToken)&#xD;
+[xUnit.net 00:00:25.32]            at Npgsql.NpgsqlCommand.ExecuteNonQuery(Boolean async, CancellationToken cancellationToken)&#xD;
+[xUnit.net 00:00:25.32]            at Npgsql.NpgsqlCommand.ExecuteNonQuery(Boolean async, CancellationToken cancellationToken)&#xD;
+[xUnit.net 00:00:25.32]            at Pencil2.Migrator.Tests.MigratorPostgresSql.ExecuteAsync(String connectionString, String sql)&#xD;
+[xUnit.net 00:00:25.32]            at Pencil2.Migrator.Tests.MigratorPostgresSql.ExecuteAsync(String connectionString, String sql)&#xD;
+[xUnit.net 00:00:25.32]            at Pencil2.Migrator.Tests.MigratorPostgresSql.ExecuteAsync(String connectionString, String sql)&#xD;
+[xUnit.net 00:00:25.32]            at Pencil2.Migrator.Tests.SchoolProductionAdoptionTests.ProdLabEnvironment.DisposeAsync()&#xD;
+[xUnit.net 00:00:25.32]            at Pencil2.Migrator.Tests.SchoolProductionAdoptionTests.NegativeVerifyCasesRejectConflictingSchoolCodeOverBroadGrantsAndMissingDirector()&#xD;
+[xUnit.net 00:00:25.32]         --- End of stack trace from previous location ---&#xD;
+[xUnit.net 00:00:47.16]       Npgsql.PostgresException : 25001: DROP DATABASE cannot run inside a transaction block&#xD;
+[xUnit.net 00:00:47.16]       Stack Trace:&#xD;
+[xUnit.net 00:00:47.16]            at Npgsql.Internal.NpgsqlConnector.ReadMessageLong(Boolean async, DataRowLoadingMode dataRowLoadingMode, Boolean readingNotifications, Boolean isReadingPrependedMessage)&#xD;
+[xUnit.net 00:00:47.16]            at System.Runtime.CompilerServices.PoolingAsyncValueTaskMethodBuilder`1.StateMachineBox`1.System.Threading.Tasks.Sources.IValueTaskSource&lt;TResult&gt;.GetResult(Int16 token)&#xD;
+[xUnit.net 00:00:47.16]            at Npgsql.NpgsqlDataReader.NextResult(Boolean async, Boolean isConsuming, CancellationToken cancellationToken)&#xD;
+[xUnit.net 00:00:47.16]            at Npgsql.NpgsqlDataReader.NextResult(Boolean async, Boolean isConsuming, CancellationToken cancellationToken)&#xD;
+[xUnit.net 00:00:47.16]            at Npgsql.NpgsqlCommand.ExecuteNonQuery(Boolean async, CancellationToken cancellationToken)&#xD;
+[xUnit.net 00:00:47.16]            at Npgsql.NpgsqlCommand.ExecuteNonQuery(Boolean async, CancellationToken cancellationToken)&#xD;
+[xUnit.net 00:00:47.16]            at Pencil2.Migrator.Tests.MigratorPostgresSql.ExecuteAsync(String connectionString, String sql)&#xD;
+[xUnit.net 00:00:47.17]            at Pencil2.Migrator.Tests.MigratorPostgresSql.ExecuteAsync(String connectionString, String sql)&#xD;
+[xUnit.net 00:00:47.17]            at Pencil2.Migrator.Tests.MigratorPostgresSql.ExecuteAsync(String connectionString, String sql)&#xD;
+[xUnit.net 00:00:47.17]            at Pencil2.Migrator.Tests.SchoolProductionAdoptionTests.ProdLabEnvironment.DisposeAsync()&#xD;
+[xUnit.net 00:00:47.17]            at Pencil2.Migrator.Tests.SchoolProductionAdoptionTests.PreWriteRollbackDisablesRegistryDestinationWithoutDeletingAccountsOrIdentity()&#xD;
+[xUnit.net 00:00:47.17]         --- End of stack trace from previous location ---&#xD;
+[xUnit.net 00:00:59.65]       Npgsql.PostgresException : 25001: DROP DATABASE cannot run inside a transaction block&#xD;
+[xUnit.net 00:00:59.65]       Stack Trace:&#xD;
+[xUnit.net 00:00:59.65]            at Npgsql.Internal.NpgsqlConnector.ReadMessageLong(Boolean async, DataRowLoadingMode dataRowLoadingMode, Boolean readingNotifications, Boolean isReadingPrependedMessage)&#xD;
+[xUnit.net 00:00:59.65]            at System.Runtime.CompilerServices.PoolingAsyncValueTaskMethodBuilder`1.StateMachineBox`1.System.Threading.Tasks.Sources.IValueTaskSource&lt;TResult&gt;.GetResult(Int16 token)&#xD;
+[xUnit.net 00:00:59.65]            at Npgsql.NpgsqlDataReader.NextResult(Boolean async, Boolean isConsuming, CancellationToken cancellationToken)&#xD;
+[xUnit.net 00:00:59.65]            at Npgsql.NpgsqlDataReader.NextResult(Boolean async, Boolean isConsuming, CancellationToken cancellationToken)&#xD;
+[xUnit.net 00:00:59.65]            at Npgsql.NpgsqlCommand.ExecuteNonQuery(Boolean async, CancellationToken cancellationToken)&#xD;
+[xUnit.net 00:00:59.65]            at Npgsql.NpgsqlCommand.ExecuteNonQuery(Boolean async, CancellationToken cancellationToken)&#xD;
+[xUnit.net 00:00:59.65]            at Pencil2.Migrator.Tests.MigratorPostgresSql.ExecuteAsync(String connectionString, String sql)&#xD;
+[xUnit.net 00:00:59.65]            at Pencil2.Migrator.Tests.MigratorPostgresSql.ExecuteAsync(String connectionString, String sql)&#xD;
+[xUnit.net 00:00:59.65]            at Pencil2.Migrator.Tests.MigratorPostgresSql.ExecuteAsync(String connectionString, String sql)&#xD;
+[xUnit.net 00:00:59.65]            at Pencil2.Migrator.Tests.SchoolProductionAdoptionTests.ProdLabEnvironment.DisposeAsync()&#xD;
+[xUnit.net 00:00:59.65]            at Pencil2.Migrator.Tests.SchoolProductionAdoptionTests.AdoptedActivationRefusesNonAdoptedProvisioningTenantAndPreReserveRollbackIsSafe()&#xD;
+[xUnit.net 00:00:59.65]         --- End of stack trace from previous location ---&#xD;
+[xUnit.net 00:01:10.17]       Npgsql.PostgresException : 25001: DROP DATABASE cannot run inside a transaction block&#xD;
+[xUnit.net 00:01:10.17]       Stack Trace:&#xD;
+[xUnit.net 00:01:10.17]            at Npgsql.Internal.NpgsqlConnector.ReadMessageLong(Boolean async, DataRowLoadingMode dataRowLoadingMode, Boolean readingNotifications, Boolean isReadingPrependedMessage)&#xD;
+[xUnit.net 00:01:10.17]            at System.Runtime.CompilerServices.PoolingAsyncValueTaskMethodBuilder`1.StateMachineBox`1.System.Threading.Tasks.Sources.IValueTaskSource&lt;TResult&gt;.GetResult(Int16 token)&#xD;
+[xUnit.net 00:01:10.17]            at Npgsql.NpgsqlDataReader.NextResult(Boolean async, Boolean isConsuming, CancellationToken cancellationToken)&#xD;
+[xUnit.net 00:01:10.17]            at Npgsql.NpgsqlDataReader.NextResult(Boolean async, Boolean isConsuming, CancellationToken cancellationToken)&#xD;
+[xUnit.net 00:01:10.17]            at Npgsql.NpgsqlCommand.ExecuteNonQuery(Boolean async, CancellationToken cancellationToken)&#xD;
+[xUnit.net 00:01:10.17]            at Npgsql.NpgsqlCommand.ExecuteNonQuery(Boolean async, CancellationToken cancellationToken)&#xD;
+[xUnit.net 00:01:10.17]            at Pencil2.Migrator.Tests.MigratorPostgresSql.ExecuteAsync(String connectionString, String sql)&#xD;
+[xUnit.net 00:01:10.17]            at Pencil2.Migrator.Tests.MigratorPostgresSql.ExecuteAsync(String connectionString, String sql)&#xD;
+[xUnit.net 00:01:10.17]            at Pencil2.Migrator.Tests.MigratorPostgresSql.ExecuteAsync(String connectionString, String sql)&#xD;
+[xUnit.net 00:01:10.17]            at Pencil2.Migrator.Tests.SchoolProductionAdoptionTests.ProdLabEnvironment.DisposeAsync()&#xD;
+[xUnit.net 00:01:10.17]            at Pencil2.Migrator.Tests.SchoolProductionAdoptionTests.SafeResumeAfterInterruptionWithApprovedPreviewAndOlderSchemaPreservesAccounts()&#xD;
+[xUnit.net 00:01:10.17]         --- End of stack trace from previous location ---&#xD;
+[xUnit.net 00:01:25.02]       Npgsql.PostgresException : 25001: DROP DATABASE cannot run inside a transaction block&#xD;
+[xUnit.net 00:01:25.02]       Stack Trace:&#xD;
+[xUnit.net 00:01:25.02]            at Npgsql.Internal.NpgsqlConnector.ReadMessageLong(Boolean async, DataRowLoadingMode dataRowLoadingMode, Boolean readingNotifications, Boolean isReadingPrependedMessage)&#xD;
+[xUnit.net 00:01:25.02]            at System.Runtime.CompilerServices.PoolingAsyncValueTaskMethodBuilder`1.StateMachineBox`1.System.Threading.Tasks.Sources.IValueTaskSource&lt;TResult&gt;.GetResult(Int16 token)&#xD;
+[xUnit.net 00:01:25.02]            at Npgsql.NpgsqlDataReader.NextResult(Boolean async, Boolean isConsuming, CancellationToken cancellationToken)&#xD;
+[xUnit.net 00:01:25.02]            at Npgsql.NpgsqlDataReader.NextResult(Boolean async, Boolean isConsuming, CancellationToken cancellationToken)&#xD;
+[xUnit.net 00:01:25.02]            at Npgsql.NpgsqlCommand.ExecuteNonQuery(Boolean async, CancellationToken cancellationToken)&#xD;
+[xUnit.net 00:01:25.02]            at Npgsql.NpgsqlCommand.ExecuteNonQuery(Boolean async, CancellationToken cancellationToken)&#xD;
+[xUnit.net 00:01:25.02]            at Pencil2.Migrator.Tests.MigratorPostgresSql.ExecuteAsync(String connectionString, String sql)&#xD;
+[xUnit.net 00:01:25.02]            at Pencil2.Migrator.Tests.MigratorPostgresSql.ExecuteAsync(String connectionString, String sql)&#xD;
+[xUnit.net 00:01:25.02]            at Pencil2.Migrator.Tests.MigratorPostgresSql.ExecuteAsync(String connectionString, String sql)&#xD;
+[xUnit.net 00:01:25.02]            at Pencil2.Migrator.Tests.SchoolProductionAdoptionTests.ProdLabEnvironment.DisposeAsync()&#xD;
+[xUnit.net 00:01:25.02]            at Pencil2.Migrator.Tests.SchoolProductionAdoptionTests.FullProductionAdoptionLifecycleVerifyActivateSuspendReactivateRotateWithoutModifyingAccounts()&#xD;
+[xUnit.net 00:01:25.02]         --- End of stack trace from previous location ---&#xD;
+[xUnit.net 00:01:25.03]   Finished:    Pencil2.Migrator.Tests&#xD;
+</StdOut>
+    </Output>
+    <RunInfos>
+      <RunInfo computerName="LEGION052025" outcome="Error" timestamp="2026-12-15T01:36:08.6524103+00:00">
+        <Text>[xUnit.net 00:00:25.31]     Pencil2.Migrator.Tests.SchoolProductionAdoptionTests.NegativeVerifyCasesRejectConflictingSchoolCodeOverBroadGrantsAndMissingDirector [FAIL]</Text>
+      </RunInfo>
+      <RunInfo computerName="LEGION052025" outcome="Error" timestamp="2026-12-15T01:36:30.5016815+00:00">
+        <Text>[xUnit.net 00:00:47.16]     Pencil2.Migrator.Tests.SchoolProductionAdoptionTests.PreWriteRollbackDisablesRegistryDestinationWithoutDeletingAccountsOrIdentity [FAIL]</Text>
+      </RunInfo>
+      <RunInfo computerName="LEGION052025" outcome="Error" timestamp="2026-12-15T01:36:42.9884689+00:00">
+        <Text>[xUnit.net 00:00:59.65]     Pencil2.Migrator.Tests.SchoolProductionAdoptionTests.AdoptedActivationRefusesNonAdoptedProvisioningTenantAndPreReserveRollbackIsSafe [FAIL]</Text>
+      </RunInfo>
+      <RunInfo computerName="LEGION052025" outcome="Error" timestamp="2026-12-15T01:36:53.5054943+00:00">
+        <Text>[xUnit.net 00:01:10.17]     Pencil2.Migrator.Tests.SchoolProductionAdoptionTests.SafeResumeAfterInterruptionWithApprovedPreviewAndOlderSchemaPreservesAccounts [FAIL]</Text>
+      </RunInfo>
+      <RunInfo computerName="LEGION052025" outcome="Error" timestamp="2026-12-15T01:37:08.3534804+00:00">
+        <Text>[xUnit.net 00:01:25.02]     Pencil2.Migrator.Tests.SchoolProductionAdoptionTests.FullProductionAdoptionLifecycleVerifyActivateSuspendReactivateRotateWithoutModifyingAccounts [FAIL]</Text>
+      </RunInfo>
+    </RunInfos>
+  </ResultSummary>
+</TestRun>

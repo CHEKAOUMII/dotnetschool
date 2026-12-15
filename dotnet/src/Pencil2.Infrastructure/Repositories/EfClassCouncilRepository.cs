@@ -180,37 +180,46 @@ public sealed class EfClassCouncilRepository : IClassCouncilRepository, IClassCo
         await using DbContextLease lease = _db.Lease();
         Pencil2DbContext db = lease.Context;
 
+        Dictionary<(string SchoolYear, string? CycleCode, string TermCode, string StudentCode), ClassCouncilDecision> existingByKey = new();
+        foreach (var group in decisionsToApprove.GroupBy(d => (d.SchoolYear, d.CycleCode, d.TermCode)))
+        {
+            HashSet<string> codes = group.Select(d => d.StudentCode).ToHashSet(StringComparer.Ordinal);
+            List<ClassCouncilDecision> matches = await db.Set<ClassCouncilDecision>()
+                .Where(d => d.SchoolYear == group.Key.SchoolYear
+                    && d.CycleCode == group.Key.CycleCode
+                    && d.TermCode == group.Key.TermCode
+                    && codes.Contains(d.StudentCode)
+                    && d.IsCurrent)
+                .ToListAsync(ct)
+                .ConfigureAwait(false);
+            foreach (ClassCouncilDecision match in matches)
+            {
+                existingByKey.TryAdd((match.SchoolYear, match.CycleCode, match.TermCode, match.StudentCode), match);
+            }
+        }
+
         foreach (ClassCouncilDecision item in decisionsToApprove)
         {
-            ClassCouncilDecision? existing = await db.Set<ClassCouncilDecision>()
-                .FirstOrDefaultAsync(
-                    d => d.SchoolYear == item.SchoolYear
-                         && d.CycleCode == item.CycleCode
-                         && d.TermCode == item.TermCode
-                         && d.StudentCode == item.StudentCode
-                         && d.IsCurrent,
-                    ct)
-                .ConfigureAwait(false);
-
-            if (existing is null)
+            if (!existingByKey.TryGetValue(
+                    (item.SchoolYear, item.CycleCode, item.TermCode, item.StudentCode),
+                    out ClassCouncilDecision? existing))
             {
                 db.Set<ClassCouncilDecision>().Add(item);
+                continue;
             }
-            else
-            {
-                if (existing.Status == ClassCouncilDecisionStatus.Approved)
-                {
-                    throw new BusinessRuleException(
-                        $"قرار التلميذ {existing.StudentName} معتمد مسبقاً.",
-                        "CLASS_COUNCIL_ALREADY_APPROVED");
-                }
 
-                CopyMutableDraftFields(existing, item);
-                existing.Status = ClassCouncilDecisionStatus.Approved;
-                existing.ApprovedByUserId = item.ApprovedByUserId;
-                existing.ApprovedByName = item.ApprovedByName;
-                existing.ApprovedAt = item.ApprovedAt;
+            if (existing.Status == ClassCouncilDecisionStatus.Approved)
+            {
+                throw new BusinessRuleException(
+                    $"قرار التلميذ {existing.StudentName} معتمد مسبقاً.",
+                    "CLASS_COUNCIL_ALREADY_APPROVED");
             }
+
+            CopyMutableDraftFields(existing, item);
+            existing.Status = ClassCouncilDecisionStatus.Approved;
+            existing.ApprovedByUserId = item.ApprovedByUserId;
+            existing.ApprovedByName = item.ApprovedByName;
+            existing.ApprovedAt = item.ApprovedAt;
         }
 
         try

@@ -3,6 +3,7 @@ using System.Net.Http.Json;
 using Microsoft.AspNetCore.Builder;
 using Microsoft.AspNetCore.Hosting;
 using Microsoft.AspNetCore.TestHost;
+using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Logging;
 using Npgsql;
@@ -42,7 +43,7 @@ public sealed partial class HostTests
     private const string Password = "Synthetic-Wave3-902!";
 
     private static async Task<WebApplication> OpenSchoolHostAsync(MultiSchoolFixture db, TestCredentials credentials,
-        string storageRoot)
+        string storageRoot, Action<ConfigurationManager>? configure = null)
     {
         var builder = WebApplication.CreateSlimBuilder(new WebApplicationOptions { EnvironmentName = "Testing" });
         builder.WebHost.UseTestServer();
@@ -51,6 +52,7 @@ public sealed partial class HostTests
             System.Security.Cryptography.RandomNumberGenerator.GetBytes(32));
         builder.Configuration["InputProtection:Enabled:students-movement"] = "true";
         builder.Logging.ClearProviders();
+        configure?.Invoke(builder.Configuration);
         builder.Services.AddSingleton<TimeProvider>(new FixedClock());
         var host = SyntheticSchoolHost.Build(builder, db.RegistryReader, credentials, storageRoot);
         try
@@ -119,14 +121,15 @@ public sealed partial class HostTests
         return pilot;
     }
 
-    private static async Task WithSchoolsAsync(Func<MultiSchoolFixture, WebApplication, TestCredentials, string, Task> check)
+    private static async Task WithSchoolsAsync(Func<MultiSchoolFixture, WebApplication, TestCredentials, string, Task> check,
+        Action<ConfigurationManager>? configure = null)
     {
         await using var db = await MultiSchoolFixture.CreateAsync();
         var credentials = new TestCredentials(db.SchoolA, db.SchoolB);
         var root = Directory.CreateTempSubdirectory("pencil2-synthetic-w3-");
         try
         {
-            await using var host = await OpenSchoolHostAsync(db, credentials, root.FullName);
+            await using var host = await OpenSchoolHostAsync(db, credentials, root.FullName, configure);
             await check(db, host, credentials, root.FullName);
         }
         finally

@@ -29,6 +29,7 @@ using Pencil2.App.Services.Pilot;
 using Pencil2.App.Settings;
 using Pencil2.Application.Auth;
 using Pencil2.Application.SettingsMin;
+using Pencil2.Contracts;
 using Pencil2.Contracts.Tenancy;
 using Pencil2.Domain.Common;
 using Pencil2.Domain.Grading;
@@ -39,7 +40,12 @@ namespace Pencil2.App.Startup;
 public sealed record FirstSetupWizardOptions(bool FirstSetupEnabled = false);
 
 /// <summary>Activation input from the window's PasswordBoxes. The window clears the boxes immediately; the view-model never retains the passwords.</summary>
-public sealed record FirstSetupActivationInput(string UserName, string Password, string ConfirmPassword, string? Email = null)
+public sealed record FirstSetupActivationInput(
+    string UserName,
+    string Password,
+    string ConfirmPassword,
+    string? Email = null,
+    string? DocumentSchoolName = null)
 {
     public override string ToString() =>
         $"FirstSetupActivationInput(UserName={UserName}, Password=<redacted>, ConfirmPassword=<redacted>)";
@@ -78,10 +84,13 @@ public sealed class FirstSetupWizardViewModel : PageViewModel
     private DateTimeOffset? _previewExpiresAtUtc;
     private string? _invitationToken;
     private string? _activationOperationId;
+    private bool _isSchoolCodeSuppliedByLink;
+    private Guid? _pendingInvitationId;
     private int _generation;
     private string? _pendingTeamOperationId;
     private string? _pendingTeamKey;
 
+    private string _optionalDocumentSchoolName = string.Empty;
     private string _documentAcademy = string.Empty;
     private string _documentDirectorate = string.Empty;
     private string _documentSchoolName = string.Empty;
@@ -198,6 +207,17 @@ public sealed class FirstSetupWizardViewModel : PageViewModel
 
     public bool HasPin => _pinnedLoginCode is not null;
 
+    /// <summary>True when the school routing code was supplied via a secret-free activation link (no manual code entry needed).</summary>
+    public bool IsSchoolCodeSuppliedByLink => _isSchoolCodeSuppliedByLink;
+
+    /// <summary>True when the user must enter the school code manually (no activation link and no pinned school yet).</summary>
+    public bool ShowManualLoginCodeInput => !_isSchoolCodeSuppliedByLink && !HasPin;
+
+    /// <summary>Display label for the school code pre-bound from an activation link.</summary>
+    public string ResolvedLinkSchoolLabel => _isSchoolCodeSuppliedByLink
+        ? (_pinnedDisplayName is null ? _loginCodeInput : $"{_pinnedDisplayName} ({_loginCodeInput})")
+        : string.Empty;
+
     /// <summary>Invitation expiry shown at preview when the server sends one; null otherwise.</summary>
     public DateTimeOffset? PreviewExpiresAtUtc => _previewExpiresAtUtc;
 
@@ -275,7 +295,61 @@ public sealed class FirstSetupWizardViewModel : PageViewModel
 
     public string DocumentAcademy { get => _documentAcademy; set => SetProperty(ref _documentAcademy, value); }
     public string DocumentDirectorate { get => _documentDirectorate; set => SetProperty(ref _documentDirectorate, value); }
-    public string DocumentSchoolName { get => _documentSchoolName; set => SetProperty(ref _documentSchoolName, value); }
+    public string DocumentSchoolName
+    {
+        get => _documentSchoolName;
+        set
+        {
+            if (SetProperty(ref _documentSchoolName, value))
+            {
+                OnPropertyChanged(nameof(IsDocumentSchoolNameUnspecified));
+                OnPropertyChanged(nameof(DocumentSchoolNameDisplayLabel));
+            }
+        }
+    }
+
+    /// <summary>Optional document school name entered during first activation (may remain blank and be completed later from import or settings).</summary>
+    public string OptionalDocumentSchoolName
+    {
+        get => _optionalDocumentSchoolName;
+        set
+        {
+            if (SetProperty(ref _optionalDocumentSchoolName, value))
+            {
+                OnPropertyChanged(nameof(IsDocumentSchoolNameUnspecified));
+                OnPropertyChanged(nameof(DocumentSchoolNameDisplayLabel));
+            }
+        }
+    }
+
+    /// <summary>True when no actual document school name has been provided yet.</summary>
+    public bool IsDocumentSchoolNameUnspecified
+    {
+        get
+        {
+            string? effective = _currentStep == FirstSetupStep.VerifyAndActivate
+                ? InvitationConstants.NormalizeOptionalDocumentSchoolName(_optionalDocumentSchoolName)
+                  ?? InvitationConstants.NormalizeOptionalDocumentSchoolName(_documentSchoolName)
+                : InvitationConstants.NormalizeOptionalDocumentSchoolName(_documentSchoolName);
+            return effective is null;
+        }
+    }
+
+    /// <summary>
+    /// UI-only display label for the document school name: shows «اسم المؤسسة غير محدد»
+    /// when blank, never persisted as an actual school name.
+    /// </summary>
+    public string DocumentSchoolNameDisplayLabel
+    {
+        get
+        {
+            string? effective = _currentStep == FirstSetupStep.VerifyAndActivate
+                ? InvitationConstants.NormalizeOptionalDocumentSchoolName(_optionalDocumentSchoolName)
+                  ?? InvitationConstants.NormalizeOptionalDocumentSchoolName(_documentSchoolName)
+                : InvitationConstants.NormalizeOptionalDocumentSchoolName(_documentSchoolName);
+            return effective ?? InvitationConstants.UnspecifiedDocumentSchoolName;
+        }
+    }
     public string DocumentCommune { get => _documentCommune; set => SetProperty(ref _documentCommune, value); }
     public string DocumentDirectorName { get => _documentDirectorName; set => SetProperty(ref _documentDirectorName, value); }
 
@@ -328,6 +402,45 @@ public sealed class FirstSetupWizardViewModel : PageViewModel
         FirstSetupStep.Completed => Label("Pilot.FirstSetup.CompletedTitle", "اكتمل الإعداد"),
         _ => step.ToString(),
     };
+
+    // ---- Secret-free activation link ----
+
+    /// <summary>
+    /// Applies a secret-free activation link (<c>pencil2://activate?school=...</c>),
+    /// binding the school code without manual entry. Any link carrying a secret
+    /// parameter or URI fragment is rejected fail-closed without echoing input.
+    /// </summary>
+    public bool ApplyActivationLink(string? rawLink)
+    {
+        if (!IsEnabled)
+        {
+            ErrorMessage = DisabledLabel();
+            return false;
+        }
+
+        if (!InvitationActivationLink.TryParse(rawLink, out ParsedInvitationActivationLink? parsed, out string? errorCode)
+            || parsed is null)
+        {
+            ErrorMessage = string.Equals(errorCode, "ACTIVATION_LINK_SECRET_FORBIDDEN", StringComparison.Ordinal)
+                ? Label("Pilot.FirstSetup.LinkSecretForbidden", "رابط التفعيل غير صالح لأنّه يتضمن بيانات سرية غير مسموح بها في الروابط.")
+                : Label("Pilot.FirstSetup.LinkInvalid", "رابط التفعيل غير صالح.");
+            return false;
+        }
+
+        if (_pinnedLoginCode is not null
+            && !string.Equals(_pinnedLoginCode, parsed.LoginCode, StringComparison.Ordinal))
+        {
+            ErrorMessage = Label("Pilot.FirstSetup.CodePinned", "رمز المؤسسة مثبت لهذه المؤسسة. أعد بدء الإعداد لتغيير المؤسسة.");
+            return false;
+        }
+
+        _isSchoolCodeSuppliedByLink = true;
+        _pendingInvitationId = parsed.InvitationId;
+        SetProperty(ref _loginCodeInput, parsed.LoginCode, nameof(LoginCodeInput));
+        ErrorMessage = null;
+        NotifyPinChanged();
+        return true;
+    }
 
     // ---- Preview / activation (no writes before a matching preview) ----
 
@@ -403,7 +516,10 @@ public sealed class FirstSetupWizardViewModel : PageViewModel
 
         if (preview is null
             || preview.TenantId == Guid.Empty
-            || !string.Equals(TryNormalize(preview.LoginCode), normalized, StringComparison.Ordinal))
+            || !string.Equals(TryNormalize(preview.LoginCode), normalized, StringComparison.Ordinal)
+            || (_pendingInvitationId is { } expectedInvitationId
+                && preview.InvitationId is { } actualInvitationId
+                && actualInvitationId != expectedInvitationId))
         {
             _invitationToken = null;
             ErrorMessage = UniformPreviewRejectedLabel();
@@ -475,6 +591,8 @@ public sealed class FirstSetupWizardViewModel : PageViewModel
         int generation = _generation;
         string pinnedCode = _pinnedLoginCode;
         string operationId = _activationOperationId;
+        string? optionalDocName = InvitationConstants.NormalizeOptionalDocumentSchoolName(
+            input.DocumentSchoolName ?? _optionalDocumentSchoolName);
         FirstSetupActivationResult result;
         try
         {
@@ -485,7 +603,9 @@ public sealed class FirstSetupWizardViewModel : PageViewModel
                     new FirstSetupCredentials(
                         userName,
                         input.Password,
-                        string.IsNullOrWhiteSpace(input.Email) ? null : input.Email.Trim()),
+                        string.IsNullOrWhiteSpace(input.Email) ? null : input.Email.Trim(),
+                        FullName: null,
+                        DocumentSchoolName: optionalDocName),
                     operationId),
                 ct).ConfigureAwait(true);
         }
@@ -532,6 +652,7 @@ public sealed class FirstSetupWizardViewModel : PageViewModel
         }
 
         // Persist the activation inside the target school before advancing locally.
+        _documentSchoolName = optionalDocName ?? string.Empty;
         FirstSetupProgress candidate = BuildProgress(
             completed: [FirstSetupStep.VerifyAndActivate],
             current: FirstSetupStep.DocumentIdentity,
@@ -1043,6 +1164,35 @@ public sealed class FirstSetupWizardViewModel : PageViewModel
         }
     }
 
+    /// <summary>Navigates back to the DocumentIdentity step so the director can complete the optional document name manually.</summary>
+    public bool EditDocumentIdentityManually()
+    {
+        if (!_completedSteps.Contains(FirstSetupStep.VerifyAndActivate)
+            || _currentStep == FirstSetupStep.Completed)
+        {
+            return false;
+        }
+
+        ErrorMessage = null;
+        CurrentStep = FirstSetupStep.DocumentIdentity;
+        return true;
+    }
+
+    /// <summary>Navigates to the Import step when already past Team so the director can complete setup via an import file.</summary>
+    public bool GoToImportStep()
+    {
+        if (!_completedSteps.Contains(FirstSetupStep.VerifyAndActivate)
+            || _currentStep is FirstSetupStep.VerifyAndActivate or FirstSetupStep.Completed
+            || (!_completedSteps.Contains(FirstSetupStep.Team) && _currentStep < FirstSetupStep.Import))
+        {
+            return false;
+        }
+
+        ErrorMessage = null;
+        CurrentStep = FirstSetupStep.Import;
+        return true;
+    }
+
     /// <summary>Explicitly clears the pin and all local wizard state (the server-side progress of the previous school is untouched). This is the only way to switch school.</summary>
     public void Reset()
     {
@@ -1053,10 +1203,13 @@ public sealed class FirstSetupWizardViewModel : PageViewModel
         _previewExpiresAtUtc = null;
         _invitationToken = null;
         _activationOperationId = null;
+        _isSchoolCodeSuppliedByLink = false;
+        _pendingInvitationId = null;
         _completedSteps = [];
         _recordedOperationIds = new HashSet<string>(StringComparer.Ordinal);
         _teamMembers = [];
         _importDeferred = false;
+        _optionalDocumentSchoolName = string.Empty;
         _documentAcademy = string.Empty;
         _documentDirectorate = string.Empty;
         _documentSchoolName = string.Empty;
@@ -1164,7 +1317,7 @@ public sealed class FirstSetupWizardViewModel : PageViewModel
         {
             DocumentAcademy = _documentAcademy.Trim(),
             DocumentDirectorate = _documentDirectorate.Trim(),
-            DocumentSchoolName = _documentSchoolName.Trim(),
+            DocumentSchoolName = InvitationConstants.NormalizeOptionalDocumentSchoolName(_documentSchoolName) ?? string.Empty,
             DocumentCommune = _documentCommune.Trim(),
             DocumentDirectorName = _documentDirectorName.Trim(),
             // Validation accepts Arabic-Indic/Persian digits via
@@ -1182,7 +1335,8 @@ public sealed class FirstSetupWizardViewModel : PageViewModel
         _importDeferred = progress.ImportDeferred;
         _documentAcademy = progress.DocumentAcademy;
         _documentDirectorate = progress.DocumentDirectorate;
-        _documentSchoolName = progress.DocumentSchoolName;
+        _documentSchoolName = InvitationConstants.NormalizeOptionalDocumentSchoolName(progress.DocumentSchoolName) ?? string.Empty;
+        _optionalDocumentSchoolName = _documentSchoolName;
         _documentCommune = progress.DocumentCommune;
         _documentDirectorName = progress.DocumentDirectorName;
         _currentSchoolYear = progress.CurrentSchoolYear;
@@ -1203,10 +1357,9 @@ public sealed class FirstSetupWizardViewModel : PageViewModel
         {
             case FirstSetupStep.DocumentIdentity:
                 if (string.IsNullOrWhiteSpace(_documentAcademy)
-                    || string.IsNullOrWhiteSpace(_documentDirectorate)
-                    || string.IsNullOrWhiteSpace(_documentSchoolName))
+                    || string.IsNullOrWhiteSpace(_documentDirectorate))
                 {
-                    ErrorMessage = Label("Pilot.FirstSetup.DocumentsRequired", "الأكاديمية والمديرية واسم المؤسسة مطلوبة لهوية الوثائق.");
+                    ErrorMessage = Label("Pilot.FirstSetup.DocumentsRequired", "الأكاديمية والمديرية مطلوبتان لهوية الوثائق.");
                     return false;
                 }
 
@@ -1300,6 +1453,8 @@ public sealed class FirstSetupWizardViewModel : PageViewModel
         OnPropertyChanged(nameof(IsFinalStep));
         OnPropertyChanged(nameof(IsCompleted));
         OnPropertyChanged(nameof(FinalSummaryLabel));
+        OnPropertyChanged(nameof(IsDocumentSchoolNameUnspecified));
+        OnPropertyChanged(nameof(DocumentSchoolNameDisplayLabel));
     }
 
     private void NotifyPinChanged()
@@ -1309,15 +1464,21 @@ public sealed class FirstSetupWizardViewModel : PageViewModel
         OnPropertyChanged(nameof(PinnedSchoolLabel));
         OnPropertyChanged(nameof(HasPreview));
         OnPropertyChanged(nameof(HasPin));
+        OnPropertyChanged(nameof(IsSchoolCodeSuppliedByLink));
+        OnPropertyChanged(nameof(ShowManualLoginCodeInput));
+        OnPropertyChanged(nameof(ResolvedLinkSchoolLabel));
         OnPropertyChanged(nameof(PreviewExpiresAtUtc));
         OnPropertyChanged(nameof(PreviewExpiresLabel));
     }
 
     private void NotifyFormChanged()
     {
+        OnPropertyChanged(nameof(OptionalDocumentSchoolName));
         OnPropertyChanged(nameof(DocumentAcademy));
         OnPropertyChanged(nameof(DocumentDirectorate));
         OnPropertyChanged(nameof(DocumentSchoolName));
+        OnPropertyChanged(nameof(IsDocumentSchoolNameUnspecified));
+        OnPropertyChanged(nameof(DocumentSchoolNameDisplayLabel));
         OnPropertyChanged(nameof(DocumentCommune));
         OnPropertyChanged(nameof(DocumentDirectorName));
         OnPropertyChanged(nameof(CurrentSchoolYear));

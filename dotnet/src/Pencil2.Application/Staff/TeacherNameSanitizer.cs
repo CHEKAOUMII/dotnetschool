@@ -29,35 +29,19 @@ public static partial class TeacherNameSanitizer
             return string.Empty;
         }
 
-        // Pure numbers ("12", "12,5") are column artifacts, not names.
-        if (IsPureNumber(raw))
-        {
-            return string.Empty;
-        }
-
-        // Class-code placeholders: TCS, 2BAC, 2BACPC-3, 1BACSM_2 …
-        if (IsClassCode(raw))
+        // Pure numbers ("12", "12,5") and class-code placeholders (TCS, 2BAC, 2BACPC-3, 1BACSM_2 …)
+        // are column artifacts, not teacher names.
+        if (IsPureNumber(raw) || IsClassCode(raw))
         {
             return string.Empty;
         }
 
         string normalized = NormalizeLoose(raw);
-        if (normalized.Length == 0)
+        if (normalized.Length == 0
+            || InvalidExact.Contains(normalized)
+            || Array.Exists(InvalidContains, token => normalized.Contains(token, StringComparison.Ordinal)))
         {
             return string.Empty;
-        }
-
-        if (InvalidExact.Contains(normalized))
-        {
-            return string.Empty;
-        }
-
-        foreach (string token in InvalidContains)
-        {
-            if (normalized.Contains(token, StringComparison.Ordinal))
-            {
-                return string.Empty;
-            }
         }
 
         return raw;
@@ -93,10 +77,7 @@ public static partial class TeacherNameSanitizer
         foreach (char ch in lowered)
         {
             bool harakat = ch is >= (char)0x064B and <= (char)0x065F;
-            bool keep = harakat
-                ? false
-                : ch is (>= 'a' and <= 'z') or (>= '0' and <= '9') or (>= (char)0x0600 and <= (char)0x06FF);
-            if (keep)
+            if (!harakat && ch is (>= 'a' and <= 'z') or (>= '0' and <= '9') or (>= (char)0x0600 and <= (char)0x06FF))
             {
                 builder.Append(ch);
             }
@@ -121,9 +102,8 @@ public static partial class TeacherNameSanitizer
 
         // ^(TCS|[12]BAC[A-Z]*)\s*[-_]?\s*\d*$ applied to the whitespace-stripped
         // text (so the inner \s* are already moot), case-insensitive like the /i flag.
-        public static readonly Regex ClassCode = new(
-            @"^(TCS|[12]BAC[A-Z]*)[-_]?\d*$",
-            RegexOptions.Compiled | RegexOptions.IgnoreCase);
+        [GeneratedRegex(@"^(TCS|[12]BAC[A-Z]*)[-_]?\d*$", RegexOptions.IgnoreCase)]
+        public static partial Regex ClassCode { get; }
 
         [GeneratedRegex(@"\s+")]
         public static partial Regex Whitespace { get; }

@@ -125,6 +125,16 @@ volume in staging. Finish or cancel in-flight imports before moving a running
 deployment to the new volume. The proxy's 51 MiB staged-upload limit includes
 1 MiB of multipart overhead above the application's 50 MiB file limit.
 
+The desktop candidate version is `0.3.0` in `dotnet/Directory.Build.props`.
+Daily `appsettings.json` stays single-school. Multi-school settings in Compose
+are opt-in and default off; staging forces them off. Distribution and rollback
+of the client, without deleting the multi-school storage volume, are described
+in [client-candidate-0.3.0.ar.md](client-candidate-0.3.0.ar.md).
+`scripts/verify-production-config.sh` keeps the single-school preflight and
+calls `scripts/verify-multischool-release-config.py` only when
+`MULTISCHOOL_ENABLED=true`. That check does not contact a database and does
+not print secrets.
+
 For a **public IP** without a DNS name, set `PENCIL2_DOMAIN` to the reserved IP with no scheme or port and set `PENCIL2_CADDY_TLS_MODE=public_ip`. Use `https://<public-ip>/` as the WPF server URL. Caddy requests and renews the IP certificate using the ACME `shortlived` profile. Preserve the Caddy data volume and allow TCP 443 from the clients and the certificate authority. Before switching clients, check the URL from outside the host with certificate verification enabled. If issuance fails, check Caddy's logs and the OCI ingress rules. [Let's Encrypt IP certificates](https://letsencrypt.org/2026/01/15/6day-and-ip-general-availability)
 
 For **HTTPS over WireGuard**, set `PENCIL2_WIREGUARD_IP` in `.env` to the server's tunnel IPv4 address. Bring up the WireGuard interface before starting Compose with both files.
