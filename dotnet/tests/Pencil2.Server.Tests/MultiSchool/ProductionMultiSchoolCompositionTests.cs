@@ -207,7 +207,7 @@ public sealed class ProductionMultiSchoolCompositionTests : IDisposable
     [Fact]
     public async Task BuildEnabledWithMissingSettingsThrowsCodesAndRegistersNothing()
     {
-        var builder = WebApplication.CreateSlimBuilder();
+        var builder = CompositionTestHost.CreateBuilder();
         builder.Logging.ClearProviders();
         builder.Environment.EnvironmentName = "Production";
         builder.Configuration["MultiSchool:Enabled"] = "true";
@@ -562,7 +562,7 @@ public sealed class ProductionMultiSchoolCompositionTests : IDisposable
         string storageRoot = NewStorageRoot();
         try
         {
-            var builder = WebApplication.CreateSlimBuilder();
+            var builder = CompositionTestHost.CreateBuilder();
             builder.WebHost.UseTestServer();
             builder.Logging.ClearProviders();
             builder.Environment.EnvironmentName = "Production";

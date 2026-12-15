@@ -182,7 +182,7 @@ public sealed class Wave10CandidateCompositionTests
     [Fact]
     public async Task BuildEnabledWithMissingResolverThrowsSecretFreeCodesAndRegistersNothing()
     {
-        var builder = WebApplication.CreateSlimBuilder();
+        var builder = CompositionTestHost.CreateBuilder();
         builder.Logging.ClearProviders();
         builder.Environment.EnvironmentName = "Testing";
         builder.Configuration["CandidateMultiSchool:Enabled"] = "true";
@@ -546,7 +546,7 @@ public sealed class Wave10CandidateCompositionTests
     private static async Task<WebApplication> CreateCandidateHostAsync(
         MultiSchoolFixture db, TestCredentials credentials, string storageRoot)
     {
-        var builder = WebApplication.CreateSlimBuilder();
+        var builder = CompositionTestHost.CreateBuilder();
         builder.WebHost.UseTestServer();
         builder.Logging.ClearProviders();
         builder.Environment.EnvironmentName = "Testing";

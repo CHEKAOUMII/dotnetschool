@@ -68,6 +68,10 @@ public sealed class ArchitectureTests
     private static readonly IReadOnlyDictionary<string, string> ApprovedConnectionCreationSites =
         new Dictionary<string, string>(StringComparer.Ordinal)
         {
+            ["dotnet/src/Pencil2.Migrator/Schools/SchoolProductionProvisionService.cs"] =
+                $"owner: provisioning; reason: offline operator tool connecting to registry, maintenance and explicitly provisioned databases; review by: {ReviewPoint}",
+            ["dotnet/src/Pencil2.Server/Tenancy/ProductionMultiSchoolComposition.cs"] =
+                $"owner: hosting; reason: startup registry reader verifies routing identities before serving requests; review by: {ReviewPoint}",
             ["dotnet/src/Pencil2.Infrastructure/Data/Pencil2DbContextFactory.cs"] =
                 $"owner: data layer; reason: single-school factory seam; review by: {ReviewPoint}",
             ["dotnet/src/Pencil2.Infrastructure/Data/TenantPencil2DbContextFactory.cs"] =
@@ -180,7 +184,15 @@ public sealed class ArchitectureTests
                 $"owner: subscriptions; reason: enum shorthand constant for the write-path inventory catalogue; review by: {ReviewPoint}",
             ["dotnet/src/Pencil2.Server/Tenancy/Subscriptions/SubscriptionWriteGate.cs:U"] =
                 $"owner: subscriptions; reason: enum shorthand constant for the write-path inventory catalogue; review by: {ReviewPoint}",
-            ["dotnet/src/Pencil2.Server/Tenancy/Subscriptions/SubscriptionWriteGate.cs:}"] =
+            ["dotnet/src/Pencil2.Server/Tenancy/Invitations/InvitationEmptinessProof.cs:MaxProofAge"] =
+                $"owner: invitations; reason: fixed proof lifetime, immutable TimeSpan; review by: {ReviewPoint}",
+            ["dotnet/src/Pencil2.Server/Tenancy/Invitations/InvitationEmptinessProof.cs:MaxClockSkew"] =
+                $"owner: invitations; reason: fixed clock tolerance, immutable TimeSpan; review by: {ReviewPoint}",
+            ["dotnet/src/Pencil2.Server/Tenancy/Invitations/InvitationEmptinessProof.cs:ProcessDefault"] =
+                $"owner: invitations; reason: process signing authority holds a random key and clock, no school records; review by: {ReviewPoint}",
+            ["dotnet/src/Pencil2.Server/Tenancy/OfficeBindingStore.cs:JsonOptions"] =
+                $"owner: office binding; reason: fixed web serializer settings, no request data; review by: {ReviewPoint}",
+            ["dotnet/src/Pencil2.Server/Tenancy/Subscriptions/SubscriptionWriteGate.cs:Entries"] =
                 $"owner: subscriptions; reason: get-only write-path inventory property (Entries), fixed catalogue built at type init and only read; review by: {ReviewPoint}",
             ["dotnet/src/Pencil2.Server/Tenancy/Subscriptions/SubscriptionWriteGate.cs:WriteGatedEntries"] =
                 $"owner: subscriptions; reason: computed get-only view over the fixed inventory, no backing state; review by: {ReviewPoint}",
@@ -196,11 +208,13 @@ public sealed class ArchitectureTests
                 $"owner: subscriptions; reason: enum shorthand constant for the write-route rule catalogue; review by: {ReviewPoint}",
             ["dotnet/src/Pencil2.Server/Tenancy/Subscriptions/SubscriptionWritePolicy.cs:U"] =
                 $"owner: subscriptions; reason: enum shorthand constant for the write-route rule catalogue; review by: {ReviewPoint}",
-            ["dotnet/src/Pencil2.Server/Tenancy/Subscriptions/SubscriptionWritePolicy.cs:}"] =
+            ["dotnet/src/Pencil2.Server/Tenancy/Subscriptions/SubscriptionWritePolicy.cs:ExplicitExclusions"] =
+                $"owner: subscriptions; reason: fixed write-route exclusion catalogue; review by: {ReviewPoint}",
+            ["dotnet/src/Pencil2.Server/Tenancy/Subscriptions/SubscriptionWritePolicy.cs:Rules"] =
                 $"owner: subscriptions; reason: get-only write-route rule property (Rules), fixed catalogue built at type init and only read; review by: {ReviewPoint}",
             ["dotnet/src/Pencil2.Server/Tenancy/Subscriptions/SubscriptionWritePolicy.cs:WriteGatedRules"] =
                 $"owner: subscriptions; reason: computed get-only view over the fixed rule catalogue, no backing state; review by: {ReviewPoint}",
-            ["dotnet/src/Pencil2.Server/Tenancy/Support/TenantRoutingFailureMasking.cs:}"] =
+            ["dotnet/src/Pencil2.Server/Tenancy/Support/TenantRoutingFailureMasking.cs:GenericUnauthenticated"] =
                 $"owner: support; reason: get-only fixed generic-unauthenticated response property, constructs a fresh value per access; review by: {ReviewPoint}",
         };
 
@@ -208,6 +222,10 @@ public sealed class ArchitectureTests
     private static readonly IReadOnlyDictionary<string, string> ScopeMechanismFields =
         new Dictionary<string, string>(StringComparer.Ordinal)
         {
+            ["dotnet/src/Pencil2.Server/Tenancy/OfficeBindingSessionPinning.cs:CurrentScope"] =
+                $"owner: office binding; reason: AsyncLocal request slot restored on scope disposal; review by: {ReviewPoint}",
+            ["dotnet/src/Pencil2.Server/Tenancy/OfficeBindingSessionPinning.cs:Current"] =
+                $"owner: office binding; reason: read-only view of the current async flow's binding; review by: {ReviewPoint}",
             ["dotnet/src/Pencil2.Infrastructure/Data/TenantOperationScope.cs:s_current"] =
                 $"owner: data layer; reason: AsyncLocal per-operation scope slot; review by: {ReviewPoint}",
             ["dotnet/src/Pencil2.Infrastructure/Data/TenantOperationScope.cs:s_contextStamps"] =
@@ -514,6 +532,12 @@ public sealed class ArchitectureTests
         }
 
         string declaration = equalsIndex >= 0 ? rest[..equalsIndex] : rest.TrimEnd(';');
+        // Match each auto-property by name so one exception cannot cover every property in a file.
+        int accessor = declaration.IndexOf('{');
+        if (accessor >= 0)
+        {
+            declaration = declaration[..accessor];
+        }
         string[] words = declaration.Split([' ', '\t'], StringSplitOptions.RemoveEmptyEntries);
         return words.Length >= 2 ? words[^1] : null;
     }

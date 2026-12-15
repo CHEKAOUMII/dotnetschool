@@ -268,7 +268,7 @@ public sealed class ProductionFirstDirectorActivationTests : IDisposable
         {
             Environment.SetEnvironmentVariable(
                 ProductionMultiSchoolComposition.InvitationActivationEnvironmentVariable, null);
-            var missingBuilder = WebApplication.CreateSlimBuilder();
+            var missingBuilder = CompositionTestHost.CreateBuilder();
             missingBuilder.Logging.ClearProviders();
             missingBuilder.Environment.EnvironmentName = "Production";
             missingBuilder.Configuration["MultiSchool:Enabled"] = "true";
@@ -284,7 +284,7 @@ public sealed class ProductionFirstDirectorActivationTests : IDisposable
             // Now set activation connection and start real ProductionMultiSchoolComposition host.
             Environment.SetEnvironmentVariable(
                 ProductionMultiSchoolComposition.InvitationActivationEnvironmentVariable, db.RegistryAdmin);
-            var builder = WebApplication.CreateSlimBuilder();
+            var builder = CompositionTestHost.CreateBuilder();
             builder.WebHost.UseTestServer();
             builder.Logging.ClearProviders();
             builder.Environment.EnvironmentName = "Production";

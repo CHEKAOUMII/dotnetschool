@@ -384,6 +384,7 @@ public sealed class OfficeBindingAuthTests
         builder.Services.AddTenantAuthentication();
         builder.Services.AddTenantResources(Path.Combine(Path.GetTempPath(), Guid.NewGuid().ToString("N")));
         builder.Services.AddSingleton<IServerCorrectionTokenService, ServerCorrectionTokenService>();
+        builder.Services.AddSingleton<CalculationPreviewTokenService>();
         builder.Services.AddProblemDetails();
 
         WebApplication app = builder.Build();

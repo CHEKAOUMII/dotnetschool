@@ -71,8 +71,7 @@ public sealed class Wave10ReadinessRegressionTests
         await RegisterTenantAsync(db.RegistryAdmin, db.IdB, CodeB, db.SchoolB, "ref-b", "AwaitingActivation");
         await ApplySqlFileAsync(db.RegistryAdmin, FindRepoFile(
             Path.Combine("src", "Pencil2.Migrator", "Schools", "Invitations", "registry-invitations-migration.sql.txt")));
-        await SeedSchoolDataAsync(db.AdminA, StudentAName, []);
-        await SeedSchoolDataAsync(db.AdminB, StudentBName, []);
+        // First-director activation requires an empty school. Seed each roster only after activation.
 
         var clock = new MutableClock(T0);
         await using WebApplication app = await CreateCombinedHostAsync(
@@ -106,6 +105,7 @@ public sealed class Wave10ReadinessRegressionTests
         HttpResponseMessage activateA = await PostInvitationAsync(http, "activate", CodeA,
             new InvitationActivationRequest(tokenA, "w10-activate-a", "directeur", "Demo Director", null, DirectorPasswordA));
         Assert.Equal(HttpStatusCode.OK, activateA.StatusCode);
+        await SeedSchoolDataAsync(db.AdminA, StudentAName, []);
         InvitationActivationResponse receiptA =
             JsonSerializer.Deserialize<InvitationActivationResponse>(await activateA.Content.ReadAsStringAsync(), JsonOptions)!;
         Assert.Equal(InvitationTenantStatuses.Active, receiptA.Status);
@@ -214,6 +214,7 @@ public sealed class Wave10ReadinessRegressionTests
         HttpResponseMessage activateB = await PostInvitationAsync(http, "activate", CodeB,
             new InvitationActivationRequest(tokenB, "w10-activate-b", "directeur", "Demo Director", null, DirectorPasswordB));
         Assert.Equal(HttpStatusCode.OK, activateB.StatusCode);
+        await SeedSchoolDataAsync(db.AdminB, StudentBName, []);
         Assert.Equal(1, await CountUsersAsync(db.AdminB));
         Assert.Equal(2, await CountUsersAsync(db.AdminA));
         Assert.Equal("Active", await TenantStatusAsync(db.RegistryAdmin, db.IdB));
@@ -536,6 +537,7 @@ public sealed class Wave10ReadinessRegressionTests
         }
 
         builder.Services.AddSingleton<IServerCorrectionTokenService, ServerCorrectionTokenService>();
+        builder.Services.AddSingleton<CalculationPreviewTokenService>();
 
         builder.Services.AddInvitationActivationServices(options => options.Enabled = invitationsEnabled);
         builder.Services.AddFirstSetupProgressServices(options => options.Enabled = progressEnabled);
@@ -625,6 +627,7 @@ public sealed class Wave10ReadinessRegressionTests
             Content = JsonContent.Create(body, options: JsonOptions),
         };
         request.Headers.TryAddWithoutValidation(Pencil2HttpHeaders.SchoolCode, code);
+        request.Headers.TryAddWithoutValidation(Pencil2HttpHeaders.AppVersion, Version);
         return await http.SendAsync(request);
     }
 
@@ -632,6 +635,7 @@ public sealed class Wave10ReadinessRegressionTests
     {
         using HttpRequestMessage request = new(HttpMethod.Get, $"{ProgressPath}?tenantId={tenantId:D}");
         request.Headers.TryAddWithoutValidation(Pencil2HttpHeaders.SchoolCode, code);
+        request.Headers.TryAddWithoutValidation(Pencil2HttpHeaders.AppVersion, Version);
         return await http.SendAsync(request);
     }
 
@@ -642,6 +646,7 @@ public sealed class Wave10ReadinessRegressionTests
             Content = JsonContent.Create(wire, options: JsonOptions),
         };
         request.Headers.TryAddWithoutValidation(Pencil2HttpHeaders.SchoolCode, code);
+        request.Headers.TryAddWithoutValidation(Pencil2HttpHeaders.AppVersion, Version);
         return await http.SendAsync(request);
     }
 

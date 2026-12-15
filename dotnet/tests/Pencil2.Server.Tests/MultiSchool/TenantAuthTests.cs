@@ -684,6 +684,7 @@ public sealed class TenantAuthTests(Xunit.Abstractions.ITestOutputHelper output)
         builder.Services.AddTenantAcademics();
         builder.Services.AddTenantAuthentication();
         builder.Services.AddSingleton<IServerCorrectionTokenService, ServerCorrectionTokenService>();
+        builder.Services.AddSingleton<CalculationPreviewTokenService>();
         builder.Services.AddProblemDetails();
 
         WebApplication app = builder.Build();
