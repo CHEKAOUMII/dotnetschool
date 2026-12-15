@@ -1,10 +1,7 @@
-using System.Windows.Input;
 using CommunityToolkit.Mvvm.Input;
-using Pencil2.App.Common;
 using Pencil2.App.Services;
 using Pencil2.Application.Auth;
 using Pencil2.Application.Students;
-using Pencil2.Domain.Calendar;
 using Pencil2.Domain.Common;
 using Pencil2.Domain.Students;
 
@@ -356,6 +353,7 @@ public sealed partial class StudentMovementsViewModel
 
     public override void Dispose()
     {
+        StopRealtime();
         if (_correctionSessionEvents is not null)
         {
             _correctionSessionEvents.ContextChanged -= OnCorrectionContextChanged;
@@ -366,6 +364,8 @@ public sealed partial class StudentMovementsViewModel
         _activeCorrectionCts?.Dispose();
         _activeCorrectionCts = null;
 
+        _movementDraft?.Dispose();
+        _studentLookupDebouncer.Dispose();
         CancelCorrection();
         base.Dispose();
     }

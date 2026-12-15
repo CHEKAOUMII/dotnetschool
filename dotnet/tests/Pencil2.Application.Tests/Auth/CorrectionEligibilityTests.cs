@@ -70,7 +70,7 @@ public sealed class CorrectionEligibilityTests
     [Fact]
     public void CanCorrectHistoricalYearReturnsTrueWhenActorHasBothCapabilitiesForPreviousYear()
     {
-        ActorContext actor = CreateActor(Roles.Admin);
+        ActorContext actor = CreateActor(Roles.Directeur);
         AcademicWriteIntent intent = AcademicWriteIntent.ForYear(Capability.StudentsWrite, PreviousYear);
 
         bool result = CorrectionEligibility.CanCorrectHistoricalYear(actor, intent, Clock);
@@ -81,8 +81,8 @@ public sealed class CorrectionEligibilityTests
     [Fact]
     public void CanCorrectHistoricalYearReturnsFalseWhenMissingYearReopen()
     {
-        // Teacher has GradesWrite but not YearReopen.
-        ActorContext actor = CreateActor(Roles.Teacher);
+        // Censeur has GradesWrite but not YearReopen.
+        ActorContext actor = CreateActor(Roles.Censeur);
         AcademicWriteIntent intent = AcademicWriteIntent.ForYear(Capability.GradesWrite, PreviousYear);
 
         bool result = CorrectionEligibility.CanCorrectHistoricalYear(actor, intent, Clock);
@@ -93,8 +93,8 @@ public sealed class CorrectionEligibilityTests
     [Fact]
     public void CanCorrectHistoricalYearReturnsFalseWhenMissingOperationCapability()
     {
-        // Principal has YearReopen and StaffWrite, but not UserAdmin.
-        ActorContext actor = CreateActor(Roles.Principal);
+        // Censeur has StaffWrite, but not UserAdmin (or YearReopen).
+        ActorContext actor = CreateActor(Roles.Censeur);
         AcademicWriteIntent intent = AcademicWriteIntent.ForYear(Capability.UserAdmin, PreviousYear);
 
         bool result = CorrectionEligibility.CanCorrectHistoricalYear(actor, intent, Clock);
@@ -103,9 +103,10 @@ public sealed class CorrectionEligibilityTests
     }
 
     [Fact]
-    public void CanCorrectHistoricalYearReturnsFalseForViewerActor()
+    public void CanCorrectHistoricalYearReturnsFalseForSpecialisteActor()
     {
-        ActorContext actor = CreateActor(Roles.Viewer);
+        // Spécialiste has StudentsWrite, but not YearReopen.
+        ActorContext actor = CreateActor(Roles.Specialiste);
         AcademicWriteIntent intent = AcademicWriteIntent.ForYear(Capability.StudentsWrite, PreviousYear);
 
         bool result = CorrectionEligibility.CanCorrectHistoricalYear(actor, intent, Clock);
@@ -116,7 +117,7 @@ public sealed class CorrectionEligibilityTests
     [Fact]
     public void CanCorrectHistoricalYearReturnsFalseForCurrentOrFutureYear()
     {
-        ActorContext actor = CreateActor(Roles.Admin);
+        ActorContext actor = CreateActor(Roles.Directeur);
         AcademicWriteIntent currentIntent = AcademicWriteIntent.ForYear(Capability.StudentsWrite, CurrentYear);
         AcademicWriteIntent futureIntent = AcademicWriteIntent.ForYear(Capability.StudentsWrite, FutureYear);
 
@@ -127,7 +128,7 @@ public sealed class CorrectionEligibilityTests
     [Fact]
     public void CanCorrectHistoricalYearReturnsFalseForMalformedYear()
     {
-        ActorContext actor = CreateActor(Roles.Admin);
+        ActorContext actor = CreateActor(Roles.Directeur);
         AcademicWriteIntent intent = AcademicWriteIntent.ForYear(Capability.StudentsWrite, MalformedYear);
 
         bool result = CorrectionEligibility.CanCorrectHistoricalYear(actor, intent, Clock);
@@ -138,7 +139,7 @@ public sealed class CorrectionEligibilityTests
     [Fact]
     public void CanCorrectHistoricalYearReturnsFalseForNullActorOrIntent()
     {
-        ActorContext actor = CreateActor(Roles.Admin);
+        ActorContext actor = CreateActor(Roles.Directeur);
         AcademicWriteIntent intent = AcademicWriteIntent.ForYear(Capability.StudentsWrite, PreviousYear);
 
         Assert.False(CorrectionEligibility.CanCorrectHistoricalYear(null, intent, Clock));

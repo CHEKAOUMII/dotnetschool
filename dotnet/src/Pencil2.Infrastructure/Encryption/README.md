@@ -7,7 +7,7 @@ SQLCipher database encryption provider, 256-bit key wrapping hierarchy (DPAPI, P
 ## Interface
 
 - `[DatabaseKeyManager.cs:KeyUnlockException]` — `public sealed class KeyUnlockException : Exception`.
-- `[DatabaseKeyManager.cs:DatabaseKeyManager]` — `public sealed class DatabaseKeyManager` (`Initialize`, `SetPasswordOwner`, `UnlockWithDpapi`, `UnlockWithPassword`, `UnlockWithRecoveryKey`, `UnlockKeyFileWithDpapi`, `UnlockKeyFileWithRecoveryKey`, `WriteDpapiOnlyKeyFile`, `WriteBackupKeyFile`, `ChangePassword`, `StagePassword`, `PromoteStagedPassword`, `StageRecoveryKey`, `ConfirmRecoveryKey`, `RotateDbKey`, `IsInitialized`, `PasswordOwnerUserId`).
+- `[DatabaseKeyManager.cs:DatabaseKeyManager]` — `public sealed class DatabaseKeyManager` (`Initialize`, `SetPasswordOwner`, `UnlockWithDpapi`, `UnlockWithPassword`, `UnlockWithRecoveryKey`, `UnlockKeyFileWithDpapi`, `UnlockKeyFileWithRecoveryKey`, `WriteBackupKeyFile`, `ChangePassword`, `StagePassword`, `PromoteStagedPassword`, `StageRecoveryKey`, `ConfirmRecoveryKey`, `RotateDbKey`, `IsInitialized`, `PasswordOwnerUserId`).
 - `[DatabaseKeySlotPasswordSync.cs:DatabaseKeySlotPasswordSync]` — `public sealed class DatabaseKeySlotPasswordSync : IDatabaseKeyPasswordSlot` (`GetOwnerUserIdAsync`, `StagePasswordAsync`, `PromoteStagedPasswordAsync`).
 - `[DatabaseKeySource.cs:DatabaseKeySource]` — `public sealed class DatabaseKeySource` (`Key`, `IsProvisioned`, `Provision`, `ProvisionFrom`, `Clear`).
 - `[EncryptionOptions.cs:EncryptionOptions]` — `public sealed class EncryptionOptions` (`SectionName = "Encryption"`, `Enabled = true`, `KeyFileName = "keys.json"`, `Pbkdf2Iterations = 600_000`).

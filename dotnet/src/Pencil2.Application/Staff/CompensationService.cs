@@ -14,7 +14,6 @@
 using Pencil2.Application.Auth;
 using Pencil2.Application.Calendar;
 using Pencil2.Application.Teachers;
-using Pencil2.Application.Timetable;
 using Pencil2.Domain.Common;
 using Pencil2.Domain.Staff;
 using Pencil2.Domain.Teachers;

@@ -1,0 +1,45 @@
+{
+  "simulationOnly": true,
+  "acceptedForOperations": false,
+  "d03Judged": false,
+  "decisionsD01D08Granted": false,
+  "batch13Opened": false,
+  "features14and15DisabledByDefault": true,
+  "postgres": "19.0",
+  "host": "127.0.0.1",
+  "age": "1.4.0 (zip SHA256 127128B0B996B289F83515CF623665C720260CBFBB3546FBF5954E5F50B7B45F matched WinGet manifest; extracted inside disposable lab only)",
+  "coordinatorLab": "created fresh for wave 7, stopped and deleted after identity/path verification; prescribed PG19 binaries untouched and verified present afterwards",
+  "coordinatorRuns": [
+    { "name": "r1-migrator", "passed": 99, "failed": 0, "skipped": 0, "filter": "SchoolAdoption + SchoolCutover + Batch14 (isolated+wired)", "trxSha256": "135D2541877360C9FABBEEAA417AD289D1163BB6E3B00D1673CFCD4DF8A20C07", "duration": "3m59s" },
+    { "name": "r2-server-targeted", "passed": 137, "failed": 0, "skipped": 0, "filter": "Batch15Wired(36) + Batch15Isolated(71) + Batch12aSecurityDefensive(12) + Batch12aO11(8) + Batch14WiredInvitationServer(10)", "trxSha256": "BFBE48DFA30D1B1BB28D832BA554632DD32C0E4BE69F471BADE3A2998C7E9DB1", "note": "includes S4 repro now passing after coordinator fix" },
+    { "name": "r3-batch11-trust-cluster", "passed": 43, "failed": 1, "skipped": 0, "filter": "Batch11LocalCompletion + Batch11HttpAfterWalRestore + O04/O05/O07/O08/O10 (O06 excluded)", "trxSha256": "13DF3B1FCFA0C310CC17632CD5DBF7F0C590F29DE8127F39DB48E2C36EB6691A", "failure": "O07CredentialRotationRejectsOldPasswordAndSession: Assert.Throws PostgresException got no exception - trust-auth lab ignores passwords; lab artifact, see r3b" },
+    { "name": "r3b-o07-scram-rerun", "passed": 4, "failed": 0, "skipped": 0, "filter": "Batch11O07CredentialRotationTests on SCRAM cluster", "trxSha256": "0A01BD011568977824F5F9583376DA0046185B09CCA91D63EB37EB7E0CC2BAD0", "note": "subset rerun overlapping r3; do not sum" },
+    { "name": "r4-server-regression", "passed": 56, "failed": 0, "skipped": 0, "filter": "RoutingTests + RegistrySchemaTests + TenantAuthTests + TenantDraftAccess + TenantOfficeWatchTests", "trxSha256": "544DA7D53ADAF98F267E2DEDA8188FDCB55FF1B06BBBB3A9EA8747DC51DC26CA", "duration": "9m7s" },
+    { "name": "r5-app", "passed": 57, "failed": 0, "skipped": 0, "filter": "ActivationWizardTests(26) + MultiSchoolSessionTests + SetupViewModelTests + UsersAdminViewModelTests" },
+    { "name": "r6-o06-solo-scram", "passed": 6, "failed": 2, "skipped": 0, "filter": "Batch11O06 (full class, solo, last)", "trxSha256": "8CA6C0251F0B538646BB87C3FD3E26A20150885FF5978053C176584E917AA972", "failures": ["O06Budget8: school A load p95 5298ms exceeds lab bound 5000ms", "O06PgDumpOfSchoolB: school A p95 3031ms exceeds lab bound 3000ms during B dump"], "passedHighlights": "Budget5 passed (all reported phase p95 under 4000ms bound; max shown 3867ms); thresholds unchanged (4000/5000/3000 in code)" }
+  ],
+  "coordinatorCorrections": [
+    "S4 security fix: stored Grace without grace end is invalid contract -> Unknown fail-closed (SubscriptionDecisionIsolated) + matching CHECK in proposed subscription migration; defensive repro test now passes",
+    "Expired semantics aligned to spec 6.2 + isolated layer: effective Expired = read-only outcome (reads allowed, writes denied) in wired enforcement; Unknown/missing still deny all",
+    "TenantRouter: optional subscription store + gate (default false); gate off = zero subscription queries, exact today's behaviour; gate on = read-shaped admission after operational Active check",
+    "Server Program: Invitations options bound (default false), AddInvitationActivationServices, MapInvitationEndpoints outside tenant pipeline (maps nothing while disabled; no port adapter bound yet - future enable without adapter fails safe 503)",
+    "App ServerPilotOptions: FirstSetupEnabled bound from ServerPilot:FirstSetupEnabled, code default false, key absent from appsettings.json"
+  ],
+  "builds": {
+    "Pencil2.Server": "succeeded 0/0 after CA1848 LoggerMessage fix",
+    "Pencil2.Migrator.Tests": "succeeded 0/0",
+    "Pencil2.Server.Tests": "succeeded 0/0",
+    "Pencil2.App (canonical)": "succeeded 0/0; canonical exe present and updated"
+  },
+  "serverNotice": "Pencil2.Server files changed (invitation registration default-off, subscription gate default-off in router). Per AGENTS.md the server at https://nibras.flashhub.net/ must be rebuilt and redeployed for backend changes to take effect. No deployment was performed.",
+  "remaining": [
+    "D03 targets unapproved; batch 11 not closable; O06 solo rerun red at Budget8 (5298>5000) and during-backup (3031>3000) bounds - recorded as measured, thresholds untouched",
+    "Physical WAL replay -> HTTP still missing (script seeds probe DBs only); external Morocco storage/retention rotation unproven locally",
+    "P12A-02 full support-session service absent (rejection halves only); P12A-03 live HTTP write enforcement absent (router admission is read-shaped only, write-path inventory remains); P12A-05 human tabletop not executed; P12A-06 template only (D07 open)",
+    "Security findings S1/S2 (P2) and S3/S5-S8 (P3) from track 3 remain open owner decisions (D08 etc.); S4 fixed by coordinator",
+    "Feature 14 HTTP->PG port adapter extraction, live least-privilege activation-role exercise, version guard on exempt routes, operator issue commands, wizard login entry + real in-school-DB progress store + resx keys remain",
+    "Feature 15: registry migration not applied anywhere, write-path enforcement inventory, platform panel/MFA, background state job, export delivery (destination undecided) remain; Expired contract semantics need owner confirmation before any gate enable",
+    "CI required job needs age + PENCIL2_TEST_PG_BIN or conscious exclusion of the three age tests",
+    "D01-D08 all open; batch 13 not executed"
+  ]
+}

@@ -1,0 +1,16 @@
+{
+  "schema": "pencil2.o05-report-evaluation.v1",
+  "generatedAtUtc": "2026-12-14T20:03:05.5408987+00:00",
+  "reportPath": "C:\\Users\\cheka\\AppData\\Local\\Temp\\pencil2-wave10-path7-pitr-lab-88c1f998\\reports\\o05-schoolb-20261214T200204.json",
+  "targetKind": "SchoolB",
+  "rpoSeconds": 2,
+  "rtoSeconds": 23,
+  "proposedTargets": {
+    "rpoMinutes": 15,
+    "rtoMinutes": 120
+  },
+  "withinProposedTargets": true,
+  "simulationOnly": true,
+  "acceptedForOperations": false,
+  "rejectionReasons": []
+}

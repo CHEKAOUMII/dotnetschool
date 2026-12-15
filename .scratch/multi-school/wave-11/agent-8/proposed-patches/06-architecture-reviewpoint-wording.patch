@@ -1,0 +1,17 @@
+--- a/dotnet/tests/Pencil2.Server.Tests/MultiSchool/ArchitectureTests.cs
++++ b/dotnet/tests/Pencil2.Server.Tests/MultiSchool/ArchitectureTests.cs
+@@ -26,7 +26,10 @@ namespace Pencil2.Server.Tests.MultiSchool;
+ /// <see cref="MultiSchoolFixture"/> stays intact. Every approved
+ /// exception records an owning role, a reason and a review point; stale
+ /// exceptions fail the test so the lists cannot silently rot.
+ /// </summary>
+ public sealed class ArchitectureTests
+ {
+-    private const string ReviewPoint = "before batch 05, no later than 2027-03-31";
++    // Wave-11 track-8 drafting note: the original "before batch 05"
++    // wording is time-expired for the wave-9/10 sites added later;
++    // keep the single hard deadline and let owners record real
++    // per-site review dates when they next touch each exception.
++    private const string ReviewPoint = "reviewed exception; re-review no later than 2027-03-31";
+ 
+     private static readonly string RepoRootPath = FindRepoRoot();

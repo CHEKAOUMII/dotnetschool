@@ -27,7 +27,7 @@ public sealed class PilotTimetableReadSliceSource : ITimetableReadSliceSource, I
     private readonly Func<Uri, ITimetableReadSliceClient> _clientFactory;
     private readonly List<HttpClient> _ownedHttpClients = [];
     private readonly Dictionary<string, ITimetableReadSliceClient> _clients = new(StringComparer.OrdinalIgnoreCase);
-    private readonly object _gate = new();
+    private readonly Lock _gate = new();
     private bool _disposed;
 
     public PilotTimetableReadSliceSource(
@@ -99,14 +99,19 @@ public sealed class PilotTimetableReadSliceSource : ITimetableReadSliceSource, I
             sessionToken,
             trimmedCycle,
             trimmedYear,
-            string.IsNullOrWhiteSpace(pilotClient.AppVersion) ? "0.1.0" : pilotClient.AppVersion);
+            string.IsNullOrWhiteSpace(pilotClient.AppVersion) ? Pencil2.App.Services.ServerPilotOptions.ResolveClientAppVersion() : pilotClient.AppVersion)
+        {
+            SchoolCode = pilotClient.SchoolCode,
+        };
 
+        PilotSessionState.RequestScope sessionScope = _sessionState.CaptureScope();
         ITimetableReadSliceClient sliceClient = GetOrCreateSliceClient();
 
         TimetableReadScreenResponse response;
         try
         {
             response = await _sessionState.ExecuteAsync(
+                sessionScope,
                 (_, token) => sliceClient.GetScreenAsync(
                     trimmedYear,
                     normalizedView,
@@ -120,6 +125,11 @@ public sealed class PilotTimetableReadSliceSource : ITimetableReadSliceSource, I
         {
             _sessionState.NotifyUnauthorized(sessionToken);
             throw;
+        }
+
+        if (sliceClient is TimetableReadSliceHttpClient httpSliceClient && httpSliceClient.HasObservedConfigVersion)
+        {
+            _sessionState.ObserveConfigVersion(sessionScope, httpSliceClient.LastObservedConfigVersion);
         }
 
         if (!string.Equals(response.CycleCode, trimmedCycle, StringComparison.Ordinal)
@@ -154,11 +164,6 @@ public sealed class PilotTimetableReadSliceSource : ITimetableReadSliceSource, I
 
         foreach (ITimetableReadSliceClient client in sliceClients)
         {
-            if (client is TimetableReadSliceHttpClient httpSliceClient)
-            {
-                httpSliceClient.ConfigVersionChanged -= _sessionState.ObserveConfigVersion;
-            }
-
             if (client is IDisposable disposable)
             {
                 disposable.Dispose();
@@ -250,11 +255,6 @@ public sealed class PilotTimetableReadSliceSource : ITimetableReadSliceSource, I
             if (!_clients.TryGetValue(cacheKey, out ITimetableReadSliceClient? existing))
             {
                 existing = _clientFactory(baseUri);
-                if (existing is TimetableReadSliceHttpClient httpSliceClient)
-                {
-                    httpSliceClient.ConfigVersionChanged += _sessionState.ObserveConfigVersion;
-                }
-
                 _clients[cacheKey] = existing;
             }
 

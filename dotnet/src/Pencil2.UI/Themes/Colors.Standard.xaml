@@ -24,4 +24,15 @@
   <SolidColorBrush x:Key="Pencil.Primary" Color="#4353B5" />
   <SolidColorBrush x:Key="Pencil.PrimaryDark" Color="#374499" />
   <SolidColorBrush x:Key="Pencil.PrimaryLight" Color="#6371C9" />
+
+  <SolidColorBrush x:Key="Pencil.Navigation.BookLeft" Color="#4F6696" />
+  <SolidColorBrush x:Key="Pencil.Navigation.BookRight" Color="#C47D38" />
+  <SolidColorBrush x:Key="Pencil.Navigation.BookDot" Color="#168672" />
+  <SolidColorBrush x:Key="Pencil.Navigation.Background" Color="#F8FAFC" />
+  <SolidColorBrush x:Key="Pencil.Navigation.Surface" Color="#FAFBFD" />
+  <SolidColorBrush x:Key="Pencil.Navigation.Text" Color="#1E293B" />
+  <SolidColorBrush x:Key="Pencil.Navigation.Muted" Color="#475569" />
+  <SolidColorBrush x:Key="Pencil.Navigation.Active" Color="#4353B5" />
+  <SolidColorBrush x:Key="Pencil.Navigation.Highlight" Color="#164353B5" />
+  <SolidColorBrush x:Key="Pencil.Navigation.Border" Color="#E2E8F0" />
 </ResourceDictionary>

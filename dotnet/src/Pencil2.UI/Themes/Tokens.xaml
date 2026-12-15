@@ -13,6 +13,7 @@
   <sys:Boolean x:Key="Pencil.ReducedMotion">False</sys:Boolean>
 
   <!-- Font sizes -->
+  <sys:Double x:Key="Pencil.FontSize.Brand">28</sys:Double>
   <sys:Double x:Key="Pencil.FontSize.Display">24</sys:Double>
   <sys:Double x:Key="Pencil.FontSize.Title">20</sys:Double>
   <sys:Double x:Key="Pencil.FontSize.Subtitle">16</sys:Double>

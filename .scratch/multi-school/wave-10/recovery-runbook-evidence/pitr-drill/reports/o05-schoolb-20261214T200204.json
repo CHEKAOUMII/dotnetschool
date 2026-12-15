@@ -1,0 +1,53 @@
+{
+  "schema": "pencil2.o05-pitr-report.v1",
+  "generatedAtUtc": "2026-12-14T20:02:33.8468279+00:00",
+  "kind": "SchoolB",
+  "targetKind": "SchoolB",
+  "targetDatabase": "pencil2_lab_school_b",
+  "otherDatabaseContinuityChecked": "pencil2_lab_school_a",
+  "simulationOnly": true,
+  "acceptedForOperations": false,
+  "disclaimer": "Simulated lab PITR exercise only (synthetic data, loopback). Within the proposed D03 targets is not operational acceptance or sign-off.",
+  "proposedTargets": {
+    "rpoMinutes": 15,
+    "rtoMinutes": 120,
+    "note": "Proposed D03 lab targets; not signed operational targets."
+  },
+  "faultAtUtc": "2026-12-14T20:02:07.0798295+00:00",
+  "lastRecoverableAtUtc": "2026-12-14T20:02:05.1820930+00:00",
+  "detectedAtUtc": "2026-12-14T20:02:10.2007319+00:00",
+  "verifiedAtUtc": "2026-12-14T20:02:33.5332339+00:00",
+  "rpoSeconds": 2,
+  "rtoSeconds": 23,
+  "withinProposedTargets": true,
+  "rejectionReasons": [],
+  "walArchiveCheckExitCode": 0,
+  "walArchiveCheckReportPath": "C:\\Users\\cheka\\AppData\\Local\\Temp\\pencil2-wave10-path7-pitr-lab-88c1f998\\reports\\o05-schoolb-20261214T200204-wal-check.json",
+  "permanentManifestPath": null,
+  "pgVerifyBackupExitCode": 0,
+  "pgVerifyBackupMs": 998,
+  "restoreUntilReadyMs": 12530,
+  "sourceSystemIdentifier": "7719252257712680104",
+  "restoredSystemIdentifier": "7719252257712680104",
+  "clusterIdentityMatch": true,
+  "extractedDatabaseDump": {
+    "path": "C:\\Users\\cheka\\AppData\\Local\\Temp\\pencil2-wave10-path7-pitr-lab-88c1f998\\extracted-schoolb-20261214T200204\\pencil2_lab_school_b-pitr_probe.sql",
+    "sha256": "77fb90ad0f0cb968da7d35c1cca1a0a83b6598383cbdb8439c65c721a0405ca4"
+  },
+  "baseBackupDir": "C:\\Users\\cheka\\AppData\\Local\\Temp\\pencil2-wave10-path7-pitr-lab-88c1f998\\base-backup",
+  "restoredDataDir": "C:\\Users\\cheka\\AppData\\Local\\Temp\\pencil2-wave10-path7-pitr-lab-88c1f998\\restored-schoolb-20261214T200204\\data",
+  "restoredClusterPort": 50420,
+  "restoredClusterStopped": true,
+  "phaseDurationsMs": {
+    "pgVerifyBackupPreRestoreMs": 998,
+    "restoreUntilReadyMs": 12530,
+    "postRestoreVerifyMs": 2183,
+    "note": "Lab phase durations in milliseconds; recorded as measured, not a D03 judgement."
+  },
+  "postRestoreOperatorContract": [
+    "Before any routing: bump the registry access_generation for the restored tenant and invalidate/delete pre-restore school sessions (see C# Batch11 O05 tests).",
+    "Verify the permanent-files manifest (presence/size/SHA-256) for the restored school; a mismatch blocks routing.",
+    "Review pending operation receipts and drafts created after the recovery target; never replay them automatically.",
+    "This lab cluster is never wired to production routing; extract the single database and discard the lab cluster after review."
+  ]
+}

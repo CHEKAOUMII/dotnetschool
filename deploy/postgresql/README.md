@@ -9,6 +9,8 @@ Deployment scaffold for **Pencil2** targeting **Ubuntu Server in Oracle Cloud In
 
 ## 1. Architecture Overview
 
+See the [Arabic technical monitoring guide](monitoring.ar.md) for the separate operator login, read-only evidence, and independent outage monitor. Monitoring is optional for school operations.
+
 | Component | Container | Network(s) | Purpose |
 | :--- | :--- | :--- | :--- |
 | PostgreSQL 19 (`postgres:19.0-alpine`) | `pencil2-postgres` | `pencil2_internal` (`internal: true`) | Primary database initialized with `--locale=C --encoding=UTF8` (`LC_COLLATE=C` for deterministic roster ordering) |
@@ -123,6 +125,16 @@ volume in staging. Finish or cancel in-flight imports before moving a running
 deployment to the new volume. The proxy's 51 MiB staged-upload limit includes
 1 MiB of multipart overhead above the application's 50 MiB file limit.
 
+The desktop candidate version is `0.3.0` in `dotnet/Directory.Build.props`.
+Daily `appsettings.json` stays single-school. Multi-school settings in Compose
+are opt-in and default off; staging forces them off. Distribution and rollback
+of the client, without deleting the multi-school storage volume, are described
+in [client-candidate-0.3.0.ar.md](client-candidate-0.3.0.ar.md).
+`scripts/verify-production-config.sh` keeps the single-school preflight and
+calls `scripts/verify-multischool-release-config.py` only when
+`MULTISCHOOL_ENABLED=true`. That check does not contact a database and does
+not print secrets.
+
 For a **public IP** without a DNS name, set `PENCIL2_DOMAIN` to the reserved IP with no scheme or port and set `PENCIL2_CADDY_TLS_MODE=public_ip`. Use `https://<public-ip>/` as the WPF server URL. Caddy requests and renews the IP certificate using the ACME `shortlived` profile. Preserve the Caddy data volume and allow TCP 443 from the clients and the certificate authority. Before switching clients, check the URL from outside the host with certificate verification enabled. If issuance fails, check Caddy's logs and the OCI ingress rules. [Let's Encrypt IP certificates](https://letsencrypt.org/2026/01/15/6day-and-ip-general-availability)
 
 For **HTTPS over WireGuard**, set `PENCIL2_WIREGUARD_IP` in `.env` to the server's tunnel IPv4 address. Bring up the WireGuard interface before starting Compose with both files.
@@ -212,6 +224,21 @@ recipient only. Run `verify-restore.sh` on an isolated host with the private
 key mounted transiently, and remove that host access/key material when the
 drill completes.
 
+For the recovery drill's local inventory, run this on the backup host from the
+deployment directory as an operator with read access to the backup directory.
+
+```bash
+sudo bash scripts/check-backup.sh --database pencil2
+```
+
+Supply the deployed database name and use `--backup-dir` if it differs from
+`/var/backups/pencil2`. The check reports timer state and next run, the service
+result, and the newest local archive's age and SHA-256 match. The default local
+age limit is 25 hours to allow for daily timer jitter. Set `--max-age-hours` to
+override it. Exit codes are `0` for a local pass, `1` for a failed check, and `2`
+for unavailable evidence or invalid usage. The check reads no deployment secrets.
+A local pass cannot prove a recent offsite copy or a successful restore.
+
 ---
 
 ## 6. RPO Trade-offs: `pg_dump` (24h) vs. WAL Archiving (Minute-Level)
@@ -226,6 +253,11 @@ When ready for minute-level RPO, add `pgBackRest` with `archive_mode=on` pushing
 ---
 
 ## 7. OCI Always Free Precautions & Outage Runbook
+
+See the [Arabic office connectivity check and standby onboarding guide](standby-onboarding.ar.md)
+for the planned second cloud host and school LAN host. Both are pending provisioning.
+The [PowerShell 7 probe](Test-NibrasAvailability.ps1) reads the existing HTTPS
+endpoints without changing routing. It cannot authorize a promotion.
 
 Oracle Cloud Always Free resources carry operational risks (idle compute reclamation policies, unexpected host reboots, or tenancy suspension). Mitigations:
 

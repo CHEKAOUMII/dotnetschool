@@ -105,7 +105,7 @@ public sealed class FetTeacherMappingServiceTests
             timetable,
             new FakeAuditSink(),
             new FakeUnitOfWork(),
-            new FakeActorProvider(Roles.Teacher));
+            new FakeActorProvider(Roles.Specialiste));
 
         AuthorizationException error = await Assert.ThrowsAsync<AuthorizationException>(
             () => service.GetUnresolvedAsync());
@@ -140,7 +140,7 @@ public sealed class FetTeacherMappingServiceTests
         await Assert.ThrowsAsync<InvalidOperationException>(() =>
             service.GetUnresolvedAsync(snapshot with { CycleCode = CycleCodes.Qualifiant }));
         FetTeacherMappingService unauthorized = CreateService(
-            teachers, timetable, new FakeAuditSink(), new FakeUnitOfWork(), new FakeActorProvider(Roles.Teacher));
+            teachers, timetable, new FakeAuditSink(), new FakeUnitOfWork(), new FakeActorProvider(Roles.Specialiste));
         await Assert.ThrowsAsync<AuthorizationException>(() => unauthorized.GetUnresolvedAsync(snapshot));
     }
 
@@ -395,6 +395,365 @@ public sealed class FetTeacherMappingServiceTests
             () => service.SaveAsync([("tafwij:FET-LAILA", 12), ("tafwij:FET-OTHER", 12)], Review(timetable)));
     }
 
+    [Fact]
+    public async Task SaveAsyncRejectsDuplicateOrBlankMappingKeysBeforeWriting()
+    {
+        FakeTeacherImportStore teachers = new()
+        {
+            Teachers = [new Teacher { Id = 12, SchoolYear = "2025/2026", FullName = "ليلى الإدريسي" }]
+        };
+        FakeTimetableStore timetable = new() { Json = UnresolvedTimetable("FET-LAILA") };
+        FakeAuditSink audit = new();
+        FakeUnitOfWork unit = new();
+        FetTeacherMappingService service = CreateService(teachers, timetable, audit, unit);
+
+        ArgumentException duplicate = await Assert.ThrowsAsync<ArgumentException>(() => service.SaveAsync(
+            [("tafwij:FET-LAILA", 12), (" tafwij:FET-LAILA ", 13)], Review(timetable)));
+        ArgumentException blank = await Assert.ThrowsAsync<ArgumentException>(() => service.SaveAsync(
+            [("   ", 12)], Review(timetable)));
+
+        Assert.Equal("mappings", duplicate.ParamName);
+        Assert.Equal("mappings", blank.ParamName);
+        Assert.Equal(0, unit.Calls);
+        Assert.Equal(0, audit.MappingEvents);
+        Assert.Equal(0, timetable.UpsertCalls);
+        Assert.Empty(teachers.Aliases);
+        Assert.Equal("unmatched", ReadMatchStatus(timetable.Json));
+    }
+
+    [Theory]
+    [InlineData("missing-meta")]
+    [InlineData("empty-source")]
+    [InlineData("duplicate-teacher-key")]
+    [InlineData("duplicate-unresolved-key")]
+    [InlineData("inconsistent-status")]
+    [InlineData("missing-timetable")]
+    [InlineData("corrupt-json")]
+    [InlineData("corrupt-root")]
+    public async Task GetUnresolvedAsyncRejectsDefectiveDocumentBeforeLoadingTeachers(string defect)
+    {
+        FakeTeacherImportStore teachers = new()
+        {
+            Teachers = [new Teacher { Id = 12, SchoolYear = "2025/2026", FullName = "ليلى الإدريسي" }]
+        };
+        FakeTimetableStore timetable = new() { Json = DefectiveTimetable(defect) };
+        FetTeacherMappingService service = CreateService(
+            teachers, timetable, new FakeAuditSink(), new FakeUnitOfWork());
+
+        await Assert.ThrowsAsync<InvalidDataException>(() => service.GetUnresolvedAsync());
+
+        Assert.Equal(0, teachers.ListCalls);
+    }
+
+    [Theory]
+    [InlineData("missing-meta")]
+    [InlineData("empty-source")]
+    [InlineData("duplicate-teacher-key")]
+    [InlineData("duplicate-unresolved-key")]
+    [InlineData("inconsistent-status")]
+    [InlineData("missing-timetable")]
+    [InlineData("corrupt-json")]
+    [InlineData("corrupt-root")]
+    public async Task SaveAsyncRejectsDefectiveDocumentWithoutAliasAuditOrReplacement(string defect)
+    {
+        FakeTeacherImportStore teachers = new()
+        {
+            Teachers = [new Teacher { Id = 12, SchoolYear = "2025/2026", FullName = "ليلى الإدريسي" }]
+        };
+        string original = DefectiveTimetable(defect);
+        FakeTimetableStore timetable = new() { Json = original };
+        FakeAuditSink audit = new();
+        FakeUnitOfWork unit = new();
+        FetTeacherMappingService service = CreateService(teachers, timetable, audit, unit);
+
+        await Assert.ThrowsAsync<InvalidDataException>(() =>
+            service.SaveAsync([("tafwij:FET-LAILA", 12)], Review(timetable)));
+
+        Assert.Equal(1, unit.Calls);
+        Assert.Equal(0, audit.MappingEvents);
+        Assert.Equal(0, timetable.UpsertCalls);
+        Assert.Empty(teachers.Aliases);
+        Assert.Equal(original, timetable.Json);
+    }
+
+    [Fact]
+    public async Task SaveAsyncPreservesUnknownFieldsWhenItPatchesAValidDocument()
+    {
+        JsonObject document = JsonNode.Parse(UnresolvedTimetable("FET_LAILA"))!.AsObject();
+        document["schoolCode"] = "14007Z";
+        document["teacherMetaByKey"]!["tafwij:FET_LAILA"]!["legacyNote"] = "ميتا";
+        document["teachers"]![0]!["arrayNote"] = "مصفوفة";
+        document["timetables"]!["tafwij:FET_LAILA"]!["الاثنين"]!["morning"]!["H1"]!["marker"] = "حصة";
+        FakeTeacherImportStore teachers = new()
+        {
+            Teachers = [new Teacher { Id = 12, SchoolYear = "2025/2026", FullName = "ليلى الإدريسي" }]
+        };
+        FakeTimetableStore timetable = new() { Json = document.ToJsonString() };
+        FakeAuditSink audit = new();
+        FetTeacherMappingService service = CreateService(teachers, timetable, audit, new FakeUnitOfWork());
+
+        await service.SaveAsync([("tafwij:FET_LAILA", 12)], Review(timetable));
+
+        Assert.DoesNotContain('\n', timetable.Json);
+        Assert.Contains("ليلى الإدريسي", timetable.Json);
+        using JsonDocument saved = JsonDocument.Parse(timetable.Json);
+        JsonElement root = saved.RootElement;
+        Assert.Equal("14007Z", root.GetProperty("schoolCode").GetString());
+        JsonElement metadata = root.GetProperty("teacherMetaByKey").GetProperty("tafwij:FET_LAILA");
+        Assert.Equal("ميتا", metadata.GetProperty("legacyNote").GetString());
+        Assert.Equal("FET LAILA", metadata.GetProperty("sourceDisplayName").GetString());
+        Assert.Equal("manual", metadata.GetProperty("matchStatus").GetString());
+        Assert.Equal(12, metadata.GetProperty("teacherId").GetInt32());
+        JsonElement teacher = Assert.Single(root.GetProperty("teachers").EnumerateArray());
+        Assert.Equal("مصفوفة", teacher.GetProperty("arrayNote").GetString());
+        Assert.Equal("FET LAILA", teacher.GetProperty("sourceDisplayName").GetString());
+        Assert.Equal(
+            "حصة",
+            root.GetProperty("timetables").GetProperty("tafwij:FET_LAILA")
+                .GetProperty("الاثنين").GetProperty("morning").GetProperty("H1")
+                .GetProperty("marker").GetString());
+        Assert.Empty(root.GetProperty("unresolvedTeacherKeys").EnumerateArray());
+        Assert.Equal(1, audit.MappingEvents);
+    }
+
+    [Fact]
+    public async Task GetUnresolvedAsyncKeepsStoredAmbiguousStatusAndListsDuplicateNames()
+    {
+        JsonObject document = JsonNode.Parse(UnresolvedTimetable("ليلى الإدريسي"))!.AsObject();
+        const string key = "tafwij:ليلى الإدريسي";
+        document["teacherMetaByKey"]![key]!["matchStatus"] = "ambiguous";
+        document["teachers"]![0]!["matchStatus"] = "ambiguous";
+        FakeTeacherImportStore teachers = new()
+        {
+            Teachers =
+            [
+                new Teacher { Id = 8, SchoolYear = "2025/2026", FullName = "ليلى الإدريسي" },
+                new Teacher { Id = 3, SchoolYear = "2025/2026", FullName = "ليلى الإدريسي" },
+            ]
+        };
+        FetTeacherMappingService service = CreateService(
+            teachers,
+            new FakeTimetableStore { Json = document.ToJsonString() },
+            new FakeAuditSink(),
+            new FakeUnitOfWork());
+
+        FetUnresolvedTeacher unresolved = Assert.Single(await service.GetUnresolvedAsync());
+
+        Assert.Equal("ambiguous", unresolved.MatchStatus);
+        Assert.Equal("ليلى الإدريسي", unresolved.SourceName);
+        Assert.Equal([3, 8], unresolved.Candidates.Select(candidate => candidate.TeacherId).ToArray());
+        Assert.All(unresolved.Candidates, candidate => Assert.Equal("automatic", candidate.Group));
+        Assert.Null(unresolved.PreselectedTeacherId);
+    }
+
+    [Fact]
+    public async Task GetUnresolvedAsyncKeepsDuplicateSourceNamesOnDistinctKeys()
+    {
+        JsonObject document = JsonNode.Parse(UnresolvedTimetable("اسم مشترك"))!.AsObject();
+        const string firstKey = "tafwij:اسم مشترك";
+        const string secondKey = "tafwij:مفتاح-آخر";
+        JsonObject secondTeacher = JsonNode.Parse(document["teachers"]![0]!.ToJsonString())!.AsObject();
+        secondTeacher["key"] = secondKey;
+        secondTeacher["name"] = secondKey;
+        document["teachers"]!.AsArray().Add(secondTeacher);
+        JsonObject secondMeta = JsonNode.Parse(document["teacherMetaByKey"]![firstKey]!.ToJsonString())!.AsObject();
+        secondMeta["key"] = secondKey;
+        secondMeta["name"] = secondKey;
+        document["teacherMetaByKey"]!.AsObject()[secondKey] = secondMeta;
+        JsonObject secondTimetable = JsonNode.Parse(document["timetables"]![firstKey]!.ToJsonString())!.AsObject();
+        secondTimetable["الاثنين"]!["morning"]!["H1"]!["students"] = "TC-2";
+        document["timetables"]!.AsObject()[secondKey] = secondTimetable;
+        document["unresolvedTeacherKeys"]!.AsArray().Add(secondKey);
+        FetTeacherMappingService service = CreateService(
+            new FakeTeacherImportStore(),
+            new FakeTimetableStore { Json = document.ToJsonString() },
+            new FakeAuditSink(),
+            new FakeUnitOfWork());
+
+        IReadOnlyList<FetUnresolvedTeacher> items = await service.GetUnresolvedAsync();
+
+        Assert.Equal(2, items.Count);
+        Assert.All(items, item => Assert.Equal("اسم مشترك", item.SourceName));
+        Assert.Contains(items, item => item.Key == firstKey && item.Classes.Single() == "TC-1");
+        Assert.Contains(items, item => item.Key == secondKey && item.Classes.Single() == "TC-2");
+    }
+
+    [Fact]
+    public async Task SaveAsyncRejectsActorWithoutImportWriteBeforeWriting()
+    {
+        FakeTeacherImportStore teachers = new()
+        {
+            Teachers = [new Teacher { Id = 12, SchoolYear = "2025/2026", FullName = "ليلى الإدريسي" }]
+        };
+        string original = UnresolvedTimetable("FET-LAILA");
+        FakeTimetableStore timetable = new() { Json = original };
+        FakeAuditSink audit = new();
+        FakeUnitOfWork unit = new();
+        FetTeacherMappingService service = CreateService(
+            teachers, timetable, audit, unit, new FakeActorProvider(Roles.Specialiste));
+
+        AuthorizationException error = await Assert.ThrowsAsync<AuthorizationException>(() =>
+            service.SaveAsync([("tafwij:FET-LAILA", 12)], Review(timetable)));
+
+        Assert.Equal(AuthorizationErrorCodes.Forbidden, error.Code);
+        Assert.Equal(0, unit.Calls);
+        Assert.Equal(0, audit.MappingEvents);
+        Assert.Equal(0, timetable.GetCalls);
+        Assert.Equal(0, timetable.UpsertCalls);
+        Assert.Empty(teachers.Aliases);
+        Assert.Equal(original, timetable.Json);
+    }
+
+    [Fact]
+    public async Task SaveAsyncRejectsReviewThatDoesNotMatchTheActiveDestination()
+    {
+        FakeTeacherImportStore teachers = new()
+        {
+            Teachers = [new Teacher { Id = 12, SchoolYear = "2025/2026", FullName = "ليلى الإدريسي" }]
+        };
+        string original = UnresolvedTimetable("FET-LAILA");
+        FakeTimetableStore timetable = new() { Json = original };
+        FakeAuditSink audit = new();
+        FakeUnitOfWork unit = new();
+        FetTeacherMappingService service = CreateService(teachers, timetable, audit, unit);
+        FetTeacherReview review = Review(timetable);
+
+        await Assert.ThrowsAsync<InvalidOperationException>(() =>
+            service.SaveAsync([("tafwij:FET-LAILA", 12)], review with { SchoolYear = "2024/2025" }));
+        await Assert.ThrowsAsync<InvalidOperationException>(() =>
+            service.SaveAsync([("tafwij:FET-LAILA", 12)], review with { CycleCode = CycleCodes.Qualifiant }));
+        await Assert.ThrowsAsync<InvalidOperationException>(() =>
+            service.SaveAsync([("tafwij:FET-LAILA", 12)], review with { ActorUserId = 99 }));
+
+        Assert.Equal(0, unit.Calls);
+        Assert.Equal(0, audit.MappingEvents);
+        Assert.Equal(0, timetable.UpsertCalls);
+        Assert.Empty(teachers.Aliases);
+        Assert.Equal(original, timetable.Json);
+    }
+
+    [Fact]
+    public async Task SaveAsyncDoesNotReplaceDocumentOrAuditWhenAliasWriteFails()
+    {
+        FakeTeacherImportStore teachers = new()
+        {
+            Teachers = [new Teacher { Id = 12, SchoolYear = "2025/2026", FullName = "ليلى الإدريسي" }],
+            AliasFailure = new InvalidOperationException("alias store failed"),
+        };
+        string original = UnresolvedTimetable("FET-LAILA");
+        FakeTimetableStore timetable = new() { Json = original };
+        FakeAuditSink audit = new();
+        FakeUnitOfWork unit = new();
+        FetTeacherMappingService service = CreateService(teachers, timetable, audit, unit);
+
+        InvalidOperationException error = await Assert.ThrowsAsync<InvalidOperationException>(() =>
+            service.SaveAsync([("tafwij:FET-LAILA", 12)], Review(timetable)));
+
+        Assert.Equal("alias store failed", error.Message);
+        Assert.Equal(1, unit.Calls);
+        Assert.Equal(0, audit.MappingEvents);
+        Assert.Equal(0, timetable.UpsertCalls);
+        Assert.Empty(teachers.Aliases);
+        Assert.Equal(original, timetable.Json);
+        Assert.Equal("unmatched", ReadMatchStatus(timetable.Json));
+    }
+
+    [Fact]
+    public async Task SaveAsyncDoesNotAuditWhenDocumentUpsertFailsInsideTheUnitOfWork()
+    {
+        FakeTeacherImportStore teachers = new()
+        {
+            Teachers = [new Teacher { Id = 12, SchoolYear = "2025/2026", FullName = "ليلى الإدريسي" }]
+        };
+        string original = UnresolvedTimetable("FET-LAILA");
+        FakeTimetableStore timetable = new()
+        {
+            Json = original,
+            UpsertFailure = new InvalidOperationException("timetable store failed"),
+        };
+        FakeAuditSink audit = new();
+        FakeUnitOfWork unit = new();
+        FetTeacherMappingService service = CreateService(teachers, timetable, audit, unit);
+
+        InvalidOperationException error = await Assert.ThrowsAsync<InvalidOperationException>(() =>
+            service.SaveAsync([("tafwij:FET-LAILA", 12)], Review(timetable)));
+
+        Assert.Equal("timetable store failed", error.Message);
+        Assert.Equal(1, unit.Calls);
+        Assert.Equal(0, audit.MappingEvents);
+        Assert.Equal(1, timetable.UpsertCalls);
+        Assert.Equal(original, timetable.Json);
+        Assert.Equal("unmatched", ReadMatchStatus(timetable.Json));
+        Assert.Single(teachers.Aliases);
+    }
+
+    [Fact]
+    public async Task SaveAsyncKeepsAuditInsideTheUnitOfWorkWhenTheAuditSinkFails()
+    {
+        FakeTeacherImportStore teachers = new()
+        {
+            Teachers = [new Teacher { Id = 12, SchoolYear = "2025/2026", FullName = "ليلى الإدريسي" }]
+        };
+        FakeTimetableStore timetable = new() { Json = UnresolvedTimetable("FET-LAILA") };
+        FakeAuditSink audit = new() { SaveFailure = new InvalidOperationException("audit store failed") };
+        FakeUnitOfWork unit = new();
+        FetTeacherMappingService service = CreateService(teachers, timetable, audit, unit);
+
+        InvalidOperationException error = await Assert.ThrowsAsync<InvalidOperationException>(() =>
+            service.SaveAsync([("tafwij:FET-LAILA", 12)], Review(timetable)));
+
+        Assert.Equal("audit store failed", error.Message);
+        Assert.Equal(1, unit.Calls);
+        Assert.Equal(0, audit.MappingEvents);
+        Assert.Equal(1, timetable.UpsertCalls);
+        Assert.Equal("manual", ReadMatchStatus(timetable.Json));
+    }
+
+    private static string DefectiveTimetable(string defect)
+    {
+        if (defect == "corrupt-json")
+        {
+            return "{";
+        }
+
+        if (defect == "corrupt-root")
+        {
+            return "[1]";
+        }
+
+        JsonObject document = JsonNode.Parse(UnresolvedTimetable("FET-LAILA"))!.AsObject();
+        const string key = "tafwij:FET-LAILA";
+        switch (defect)
+        {
+            case "missing-meta":
+                document.Remove("teacherMetaByKey");
+                break;
+            case "empty-source":
+                document["teacherMetaByKey"]![key]!["sourceName"] = "";
+                document["teacherMetaByKey"]![key]!["sourceDisplayName"] = "";
+                document["teachers"]![0]!["sourceName"] = "";
+                document["teachers"]![0]!["sourceDisplayName"] = "";
+                break;
+            case "duplicate-teacher-key":
+                document["teachers"]!.AsArray().Add(
+                    JsonNode.Parse(document["teachers"]![0]!.ToJsonString())!);
+                break;
+            case "duplicate-unresolved-key":
+                document["unresolvedTeacherKeys"]!.AsArray().Add(key);
+                break;
+            case "inconsistent-status":
+                document["teachers"]![0]!["matchStatus"] = "manual";
+                break;
+            case "missing-timetable":
+                document.Remove("timetables");
+                break;
+            default:
+                throw new ArgumentOutOfRangeException(nameof(defect), defect, "Unknown FET document defect.");
+        }
+
+        return document.ToJsonString();
+    }
+
     private static FetTeacherReview Review(FakeTimetableStore timetable) =>
         new("2025/2026", CycleCodes.Collegial, 4, timetable.Revision, timetable.GenerationId, null);
 
@@ -504,6 +863,7 @@ public sealed class FetTeacherMappingServiceTests
     {
         public IReadOnlyList<Teacher> Teachers { get; init; } = [];
         public List<TeacherAlias> Aliases { get; init; } = [];
+        public Exception? AliasFailure { get; init; }
         public int ListCalls { get; private set; }
 
         public Task<IReadOnlyList<Teacher>> ListByYearAsync(string schoolYear, CancellationToken ct = default)
@@ -530,6 +890,11 @@ public sealed class FetTeacherMappingServiceTests
             string source,
             CancellationToken ct = default)
         {
+            if (AliasFailure is not null)
+            {
+                throw AliasFailure;
+            }
+
             string normalized = TeacherNameKey.NormalizeIdentityKey(aliasName);
             TeacherAlias? existing = Aliases.FirstOrDefault(alias =>
                 alias.TeacherId == teacherId
@@ -559,6 +924,8 @@ public sealed class FetTeacherMappingServiceTests
     {
         public string Json { get; set; } = string.Empty;
         public int GetCalls { get; private set; }
+        public int UpsertCalls { get; private set; }
+        public Exception? UpsertFailure { get; init; }
         public int Revision { get; set; } = 1;
         public string GenerationId { get; set; } = Guid.NewGuid().ToString();
 
@@ -591,6 +958,12 @@ public sealed class FetTeacherMappingServiceTests
             string? policyJson = null,
             CancellationToken ct = default)
         {
+            UpsertCalls++;
+            if (UpsertFailure is not null)
+            {
+                throw UpsertFailure;
+            }
+
             Revision++;
             Json = json;
             return Task.CompletedTask;
@@ -615,7 +988,7 @@ public sealed class FetTeacherMappingServiceTests
 
     private sealed class FakeActorProvider : IActorProvider
     {
-        public FakeActorProvider(string role = Roles.Admin)
+        public FakeActorProvider(string role = Roles.Directeur)
         {
             Current = new ActorContext(
                 4,
@@ -647,6 +1020,7 @@ public sealed class FetTeacherMappingServiceTests
     private sealed class FakeAuditSink : IImportLifecycleAuditSink
     {
         public int MappingEvents { get; private set; }
+        public Exception? SaveFailure { get; init; }
 
         public Task RecordFetTeacherMappingsSavedAsync(
             int mappingCount,
@@ -655,6 +1029,11 @@ public sealed class FetTeacherMappingServiceTests
             long actorUserId,
             CancellationToken ct = default)
         {
+            if (SaveFailure is not null)
+            {
+                throw SaveFailure;
+            }
+
             MappingEvents++;
             return Task.CompletedTask;
         }

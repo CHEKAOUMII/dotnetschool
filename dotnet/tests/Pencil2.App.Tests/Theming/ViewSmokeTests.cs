@@ -27,6 +27,7 @@ using Pencil2.App.Timetable;
 using Pencil2.App.Timetable.Views;
 using Pencil2.App.UnresolvedWorklist;
 using Pencil2.Application.Auth;
+using Pencil2.Application.ImportCenter;
 using Pencil2.Application.ImportCenter.Fet;
 using Pencil2.Application.SettingsMin;
 using Pencil2.Application.Timetable;
@@ -98,7 +99,7 @@ public sealed class ViewSmokeTests
     }
 
     [Fact]
-    public void DashboardShowsTwoRiskCardsAndStacksThemWhenNarrow()
+    public void DashboardGroupsRisksWithMovementAndStacksTheCardPairsWhenNarrow()
     {
         var age = new RiskCohort(RiskLevel.Critical, "المتجاوزون للسن / الأكثر تكراراً",
             "172 منهم ضمن السن الإلزامي", 217, 25) { IsAgeRisk = true };
@@ -134,74 +135,110 @@ public sealed class ViewSmokeTests
             Assert.All(FindVisualChildren<TextBlock>(mobilityList).Where(text => text.Name == "MobilityNote"),
                 text => Assert.Equal(Visibility.Collapsed, text.Visibility));
 
-            var panel = Assert.IsType<UniformGrid>(VisualTreeHelper.GetParent(agePanel));
-            Assert.Equal(2, panel.Children.Count);
+            var subjects = Assert.IsType<Border>(view.FindName("SubjectLoadCard"));
+            var vigilance = Assert.IsType<Border>(view.FindName("VigilanceCard"));
+            var ageChart = Assert.IsType<Border>(view.FindName("AgeChartCard"));
+            var levels = Assert.IsType<Border>(view.FindName("LevelDistributionCard"));
+            Assert.True(vigilance.IsAncestorOf(agePanel));
+            Assert.True(vigilance.IsAncestorOf(mobilityList));
             Assert.DoesNotContain(FindVisualChildren<TextBlock>(view), text => text.Text == "مؤشر الخطر المركّب");
-            Assert.Equal(1, panel.Rows);
-            Assert.Equal(agePanel.ActualWidth, panel.ActualWidth / 2, precision: 0);
+            Assert.Equal(2, Grid.GetColumn(vigilance));
+            Assert.Equal(2, Grid.GetColumn(levels));
+            Assert.True(subjects.ActualWidth > vigilance.ActualWidth);
 
             Layout(view, width: 600);
 
-            Assert.Equal(1, panel.Columns);
-            Assert.Equal(agePanel.ActualWidth, panel.ActualWidth, precision: 0);
+            Assert.Equal(1, Grid.GetRow(vigilance));
+            Assert.Equal(1, Grid.GetRow(levels));
+            Assert.Equal(subjects.ActualWidth, vigilance.ActualWidth, precision: 0);
+            Assert.Equal(ageChart.ActualWidth, levels.ActualWidth, precision: 0);
             Assert.True(agePanel.TranslatePoint(new Point(0, agePanel.ActualHeight), view).Y
                 < mobilityList.TranslatePoint(new Point(), view).Y);
         });
     }
 
     [Fact]
-    public void DashboardMergesHeaderWithLevelFiltersAndOmitsVigilanceInfoBar()
+    public void DashboardFillsTheAvailableWidthAndReflowsCardsWhenResized()
+    {
+        InBothThemes(() =>
+        {
+            var view = new DashboardView { DataContext = new DashboardHeaderState() };
+            var scaffold = Assert.IsType<PageScaffold>(view.Content);
+            var cards = Assert.IsType<UniformGrid>(view.FindName("SummaryCards"));
+            var levels = Assert.IsType<Border>(view.FindName("LevelDistributionCard"));
+
+            // Logical widths after subtracting the expanded sidebar, then a collapsed sidebar.
+            foreach ((int width, int columns, int pairRow) in new[]
+            {
+                (3592, 4, 0), (1672, 4, 0), (1288, 2, 0), (1118, 2, 0),
+                (1032, 2, 1), (845, 2, 1), (600, 1, 1), (1474, 4, 0),
+            })
+            {
+                Layout(view, width);
+                Assert.Equal(width, scaffold.ActualWidth, 0);
+                Assert.Equal(new Thickness(24), scaffold.Padding);
+                Assert.Equal(columns, cards.Columns);
+                Assert.Equal(pairRow, Grid.GetRow(levels));
+                Assert.InRange(width - cards.ActualWidth, 48, 72);
+            }
+        });
+    }
+
+    [Theory]
+    [InlineData(1400, false)]
+    [InlineData(1000, true)]
+    public void DashboardAdaptsHeaderWithLevelFiltersAndOmitsVigilanceInfoBar(double width, bool isCompact)
     {
         InBothThemes(() =>
         {
             var app = global::System.Windows.Application.Current;
             var view = new DashboardView { DataContext = new DashboardHeaderState() };
-            var window = new Window
+            var host = new Grid { FlowDirection = FlowDirection.LeftToRight, Children = { view } };
+            Layout(host, width);
+
+            Assert.Empty(FindVisualChildren<InfoBar>(view));
+            Assert.DoesNotContain(FindVisualChildren<Button>(view), button => Equals(button.Content, "حسب المادة"));
+            Assert.Contains(FindVisualChildren<TextBlock>(view), text =>
+                text.ActualHeight > 0 && text.Text == "تجاوز السن القانوني: 3 تلميذ");
+
+            PageScaffold scaffold = Assert.Single(FindVisualChildren<PageScaffold>(view));
+            Assert.Null(scaffold.Filters);
+            Assert.NotNull(scaffold.InlineFilters);
+            Assert.Equal(isCompact, scaffold.IsCompact);
+
+            var title = Assert.Single(FindVisualChildren<TextBlock>(view), text => text.Text == "مسار الطالب");
+            var allLevels = Assert.IsType<ComboBox>(view.FindName("LevelSwitch"));
+            Assert.Equal("all", allLevels.SelectedValue);
+            Assert.True(scaffold.IsDashboard);
+            Assert.Empty(scaffold.Badge);
+            Assert.Empty(scaffold.Subtitle);
+            Assert.Contains(FindVisualChildren<Button>(view), button => AutomationProperties.GetName(button) == "تصدير التقرير");
+            Assert.True(allLevels.ActualWidth > 0 && allLevels.ActualHeight > 0);
+
+            Rect titleBounds = title.TransformToAncestor(host).TransformBounds(new Rect(title.RenderSize));
+            Rect filterBounds = allLevels.TransformToAncestor(host).TransformBounds(new Rect(allLevels.RenderSize));
+            if (isCompact)
             {
-                Content = view,
-                Width = 1400,
-                Height = 900,
-                ShowInTaskbar = false,
-                Style = (Style)app.FindResource("Ui.Window"),
-            };
-            try
-            {
-                window.Show();
-                window.UpdateLayout();
-
-                Assert.Empty(FindVisualChildren<InfoBar>(view));
-                Assert.DoesNotContain(FindVisualChildren<Button>(view), button => Equals(button.Content, "حسب المادة"));
-                Assert.Contains(FindVisualChildren<TextBlock>(view), text =>
-                    text.IsVisible && text.Text == "تجاوز السن القانوني: 3 تلميذ");
-
-                PageScaffold scaffold = Assert.Single(FindVisualChildren<PageScaffold>(view));
-                Assert.Null(scaffold.Filters);
-                Assert.NotNull(scaffold.InlineFilters);
-
-                var title = Assert.Single(FindVisualChildren<TextBlock>(view), text => text.Text == "مسار الطالب");
-                var allLevels = Assert.Single(FindVisualChildren<Button>(view), button => Equals(button.Content, "جميع المستويات"));
-                Assert.True(allLevels.ActualWidth > 0 && allLevels.ActualHeight > 0);
-                Point titleScreen = title.PointToScreen(new Point());
-                Point allLevelsScreen = allLevels.PointToScreen(new Point());
-                Assert.True(Math.Abs(allLevelsScreen.Y - titleScreen.Y) < 40,
-                    $"Expected inline level filters in the header row; title Y={titleScreen.Y:0.#}, all-levels Y={allLevelsScreen.Y:0.#}.");
-                Assert.True(allLevelsScreen.X < titleScreen.X,
-                    $"Expected inline level filters on the visual left of title; title X={titleScreen.X:0.#}, all-levels X={allLevelsScreen.X:0.#}.");
-
-                var crowdingChips = FindVisualChildren<Border>(view).Where(b => b.Name == "CrowdingChip").ToList();
-                Assert.Equal(2, crowdingChips.Count);
-                Assert.All(crowdingChips, chip =>
-                {
-                    Assert.Equal(new Thickness(0), chip.BorderThickness);
-                    Assert.Same(app.FindResource("Pencil.DangerSoft"), chip.Background);
-                    var crowdingText = Assert.Single(FindVisualChildren<TextBlock>(chip));
-                    Assert.Same(app.FindResource("Pencil.Danger"), crowdingText.Foreground);
-                });
+                Assert.True(filterBounds.Top >= titleBounds.Bottom,
+                    $"Expected level filters below the title at width {width}. Title: {titleBounds}, filters: {filterBounds}.");
             }
-            finally
+            else
             {
-                window.Close();
+                Assert.True(filterBounds.Top < titleBounds.Bottom && titleBounds.Top < filterBounds.Bottom,
+                    $"Expected level filters in the title row at width {width}. Title: {titleBounds}, filters: {filterBounds}.");
+                Assert.True(filterBounds.Right <= titleBounds.Left,
+                    $"Expected level filters to the visual left of the title. Title: {titleBounds}, filters: {filterBounds}.");
             }
+
+            var crowdingChips = FindVisualChildren<Border>(view).Where(b => b.Name == "CrowdingChip").ToList();
+            Assert.Equal(2, crowdingChips.Count);
+            Assert.All(crowdingChips, chip =>
+            {
+                Assert.Equal(new Thickness(0), chip.BorderThickness);
+                Assert.Same(app.FindResource("Pencil.DangerSoft"), chip.Background);
+                var crowdingText = Assert.Single(FindVisualChildren<TextBlock>(chip));
+                Assert.Same(app.FindResource("Pencil.Danger"), crowdingText.Foreground);
+            });
         });
     }
 
@@ -252,6 +289,37 @@ public sealed class ViewSmokeTests
             {
                 window.Close();
             }
+        });
+    }
+
+    [Fact]
+    public void WideArabicPageHeaderPlacesPdfBetweenImportAndTitle()
+    {
+        InBothThemes(() =>
+        {
+            var resources = global::System.Windows.Application.Current;
+            var preview = new Button { Style = (Style)resources.FindResource("Ui.Button.PreviewPdf") };
+            var import = new Button { Style = (Style)resources.FindResource("Ui.Button.ImportData") };
+            var actions = new WrapPanel { Children = { preview, import } };
+            var scaffold = new PageScaffold
+            {
+                Title = "لوائح التلاميذ",
+                FlowDirection = FlowDirection.RightToLeft,
+                Actions = actions,
+            };
+            var host = new Grid { FlowDirection = FlowDirection.LeftToRight, Children = { scaffold } };
+            Layout(host);
+
+            var title = Assert.Single(FindVisualChildren<TextBlock>(scaffold),
+                text => AutomationProperties.GetHeadingLevel(text) == AutomationHeadingLevel.Level1);
+            Rect titleBounds = title.TransformToAncestor(host).TransformBounds(new Rect(title.RenderSize));
+            Rect previewBounds = preview.TransformToAncestor(host).TransformBounds(new Rect(preview.RenderSize));
+            Rect importBounds = import.TransformToAncestor(host).TransformBounds(new Rect(import.RenderSize));
+            Assert.True(importBounds.Width > 0 && previewBounds.Width > 0 && titleBounds.Width > 0);
+            Assert.True(importBounds.Right <= previewBounds.Left + 0.1,
+                $"Import {importBounds}, preview {previewBounds}, title {titleBounds}");
+            Assert.True(previewBounds.Right < titleBounds.Left,
+                $"Preview {previewBounds}, title {titleBounds}");
         });
     }
 
@@ -314,7 +382,7 @@ public sealed class ViewSmokeTests
         {
             // Some command CanExecute checks read the signed-in actor while binding.
             host.Services.GetRequiredService<SessionContext>()
-                .SignIn(new SessionUser(1, "admin", null, WellKnownRoles.Admin));
+                .SignIn(new SessionUser(1, "admin", null, WellKnownRoles.Directeur));
             object viewModel = ActivatorUtilities.GetServiceOrCreateInstance(host.Services, entry.ViewModelType);
             FrameworkElement? view = null;
             try
@@ -335,6 +403,80 @@ public sealed class ViewSmokeTests
 
                 (viewModel as IDisposable)?.Dispose();
             }
+        });
+    }
+
+    [Fact]
+    public void TeacherImportShowsOneCenteredCommitActionAndKeepsWarningsCollapsed()
+    {
+        WpfTestApp.Run(() =>
+        {
+            using TestHost host = new();
+            host.Services.GetRequiredService<SessionContext>()
+                .SignIn(new SessionUser(1, "admin", null, WellKnownRoles.Directeur));
+            using var vm = ActivatorUtilities.GetServiceOrCreateInstance<ImportCenterViewModel>(host.Services);
+            vm.SetNavigationParameter(ImportKind.PprTeachers);
+            var view = new ImportCenterView { DataContext = vm };
+            Layout(view, 900);
+            Assert.True(Assert.IsType<Button>(view.FindName("PickImportFileButton")).ActualHeight >= 50);
+            vm.SetPreviewForTesting(new ImportReviewReport(ImportKind.PprTeachers, "PPR.xlsx", 42, 42, [], [], true)
+            {
+                Warnings = [new RowReject(-1, ImportErrorCodes.InstitutionCodeMismatch, "OTHER")]
+            });
+            view.Dispatcher.Invoke(() => { }, DispatcherPriority.ApplicationIdle);
+            Layout(view, 900);
+            var section = Assert.IsType<ContentControl>(view.FindName("ReviewSection"));
+            Button commit = Assert.Single(FindVisualChildren<Button>(section), button => button.Command == vm.CommitCommand);
+            Assert.Equal(HorizontalAlignment.Center, commit.HorizontalAlignment);
+            Assert.True(commit.ActualHeight >= 50);
+            Assert.False(commit.IsEnabled);
+            Assert.All(FindVisualChildren<Expander>(section), panel => Assert.False(panel.IsExpanded));
+        });
+    }
+
+    [Fact]
+    public void RosterReviewKeepsConfirmationVisibleAndExpandsOnlyRejectedRows()
+    {
+        WpfTestApp.Run(() =>
+        {
+            using TestHost host = new();
+            host.Services.GetRequiredService<SessionContext>()
+                .SignIn(new SessionUser(1, "admin", null, WellKnownRoles.Directeur));
+            using var vm = ActivatorUtilities.GetServiceOrCreateInstance<ImportCenterViewModel>(host.Services);
+            vm.SelectedCard = vm.Cards.Single(card => card.Kind == ImportKind.MassarStudents);
+            var review = new ImportReviewReport(ImportKind.MassarStudents, "ListEleve.xlsx", 811, 811, [], [], true)
+            {
+                StudentCoverage = new StudentRosterCoverage([], ["1AC-1", "1AC-2"]),
+                Warnings = [new RowReject(-1, ImportErrorCodes.InstitutionCodeMismatch, "OTHER")]
+            };
+            var view = new ImportCenterView { DataContext = vm };
+            vm.SelectCardCommand.Execute(vm.SelectedCard);
+
+            Assert.True(vm.IsImportDialogOpen);
+            Layout(view, 900);
+            Assert.True(Assert.IsType<Button>(view.FindName("PickImportFileButton")).ActualHeight >= 50);
+            vm.SetPreviewForTesting(review);
+            view.Dispatcher.Invoke(() => { }, DispatcherPriority.ApplicationIdle);
+            Layout(view, 900);
+            var picker = Assert.IsType<ContentControl>(view.FindName("FileDropZone"));
+            var section = Assert.IsType<ContentControl>(view.FindName("ReviewSection"));
+            Assert.True(vm.IsImportDialogOpen);
+            Assert.Equal(Visibility.Collapsed, picker.Visibility);
+            Assert.Contains(FindVisualChildren<CheckBox>(section), box => box.ActualHeight > 0);
+            Assert.All(FindVisualChildren<Expander>(section), panel => Assert.False(panel.IsExpanded));
+
+            Assert.Contains("1AC-2", vm.RosterSections);
+            vm.ResetImportCommand.Execute(null);
+            view.Dispatcher.Invoke(() => { }, DispatcherPriority.ApplicationIdle);
+            Layout(view, 900);
+            Assert.Equal(Visibility.Visible, picker.Visibility);
+            vm.SetPreviewForTesting(review with { Rejects = [new RowReject(2, "INVALID", "Invalid row")] });
+            view.Dispatcher.Invoke(() => { }, DispatcherPriority.ApplicationIdle);
+            Layout(view, 900);
+            Assert.True(vm.IsImportDialogOpen);
+            Assert.Contains(FindVisualChildren<Expander>(section), panel => panel.IsExpanded);
+            vm.CloseImportCommand.Execute(null);
+            Assert.False(vm.IsImportDialogOpen);
         });
     }
 
@@ -993,6 +1135,7 @@ public sealed class ViewSmokeTests
     {
         public string SchoolYear { get; init; } = "2026/2027";
         public string ExportStatusLabel { get; init; } = "التصدير الرسمي: متاح";
+        public bool ShowImport { get; init; } = true;
     }
 
     private sealed class DashboardHeaderState
@@ -1002,6 +1145,8 @@ public sealed class ViewSmokeTests
         public string? ErrorMessage { get; init; }
         public bool HasOverAgeStudents { get; init; } = true;
         public string OverAgeBadgeText { get; init; } = "تجاوز السن القانوني: 3 تلميذ";
+        public string? LevelFilter { get; set; } = "all";
+        public IReadOnlyList<DashboardLevelOption> LevelOptions { get; } = [new("all", "جميع المستويات")];
         public bool IsAllLevelsSelected { get; init; } = true;
         public bool HasRatioData { get; init; }
         public bool HasAgeData { get; init; }
@@ -1062,6 +1207,7 @@ public sealed class ViewSmokeTests
     private sealed class ImportSectionsState : INotifyPropertyChanged
     {
         public event PropertyChangedEventHandler? PropertyChanged;
+        public bool IsImportDialogOpen => HasReview;
         public bool HasBatch { get; private set; }
         public bool HasAbsenceBatch { get; private set; }
         public bool HasReview { get; private set; }
@@ -1084,7 +1230,7 @@ public sealed class ViewSmokeTests
     private static void AssertImportCenterHeaderUsesViewModelText(TestHost host)
     {
         host.Services.GetRequiredService<SessionContext>()
-            .SignIn(new SessionUser(1, "admin", null, WellKnownRoles.Admin));
+            .SignIn(new SessionUser(1, "admin", null, WellKnownRoles.Directeur));
         ImportCenterViewModel viewModel =
             ActivatorUtilities.GetServiceOrCreateInstance<ImportCenterViewModel>(host.Services);
         var view = new ImportCenterView { DataContext = viewModel };

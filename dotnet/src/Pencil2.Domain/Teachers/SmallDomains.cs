@@ -40,15 +40,6 @@ public sealed class Inspector : AuditableEntity
     public string? Notes { get; set; }
 }
 
-public sealed class SchoolEvent
-{
-    public int Id { get; set; }
-    public string SchoolYear { get; set; } = string.Empty;
-    public string Title { get; set; } = string.Empty;
-    public DateOnly? Date { get; set; }
-    public string? Description { get; set; }
-}
-
 /// <summary>
 /// Daily-log tag/note row (legacy <c>system_tags_v3</c>). One note = one general row
 /// (EntityType "general") plus one row per @mention (EntityType teacher/inspector/
@@ -80,15 +71,4 @@ public sealed class SystemTag : AuditableEntity
     public string? NoteGroup { get; set; }
 
     public string? NoteText { get; set; }
-}
-
-public sealed class Notification
-{
-    public int Id { get; set; }
-    public string Title { get; set; } = string.Empty;
-    public string? Body { get; set; }
-    public string? Mention { get; set; }
-    public long? ActorUserId { get; set; }
-    public bool IsRead { get; set; }
-    public DateTime CreatedAt { get; set; }
 }

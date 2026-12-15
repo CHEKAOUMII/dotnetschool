@@ -27,60 +27,59 @@ internal static class SchoolFileEndpoints
         .AddEndpointFilter<IdempotencyEndpointFilter>();
 
     private static async Task<IResult> ListAsync(string schoolYear, MovementType direction,
-        ServerRequestContextAccessor accessor, IDbContextFactory<Pencil2DbContext> factory,
-        ISchoolFileCorrespondence service, CancellationToken ct)
+        ServerRequestContextAccessor accessor, ISchoolFileCorrespondence service, CancellationToken ct)
     {
-        await ServerPageAccessGuard.RequireAcademicPageAsync(accessor, factory, schoolYear, PageId(direction), ct).ConfigureAwait(false);
+        await ServerPageAccessGuard.RequireAcademicPageAsync(accessor, schoolYear, PageId(direction), ct).ConfigureAwait(false);
         return Results.Ok(await service.ListAsync(schoolYear, direction, ct).ConfigureAwait(false));
     }
 
     private static async Task<IResult> PrepareAsync(SchoolFileLetterRequest request,
-        ServerRequestContextAccessor accessor, IDbContextFactory<Pencil2DbContext> factory, AmbientDbScope dbScope,
+        ServerRequestContextAccessor accessor, AmbientDbScope dbScope,
         ISchoolFileCorrespondence service, CancellationToken ct)
     {
-        await RequireWriteScopeAsync(request.SchoolYear, request.Direction, accessor, factory, dbScope, ct).ConfigureAwait(false);
+        await RequireWriteScopeAsync(request.SchoolYear, request.Direction, accessor, dbScope, ct).ConfigureAwait(false);
         return Results.Ok(await service.PrepareAsync(request, ct).ConfigureAwait(false));
     }
 
     private static async Task<IResult> AdoptAsync(SchoolFileAdoptionRequest request,
-        ServerRequestContextAccessor accessor, IDbContextFactory<Pencil2DbContext> factory, AmbientDbScope dbScope,
+        ServerRequestContextAccessor accessor, AmbientDbScope dbScope,
         ISchoolFileCorrespondence service, CancellationToken ct)
     {
-        await RequireWriteScopeAsync(request.SchoolYear, request.Direction, accessor, factory, dbScope, ct).ConfigureAwait(false);
+        await RequireWriteScopeAsync(request.SchoolYear, request.Direction, accessor, dbScope, ct).ConfigureAwait(false);
         return Results.Ok(await service.AdoptUnresolvedAsync(request.SchoolYear, request.Direction,
             request.LetterId, request.ExpectedUpdatedAt, ct).ConfigureAwait(false));
     }
 
     private static async Task<IResult> CorrectAsync(SchoolFileCorrectionRequest request,
-        ServerRequestContextAccessor accessor, IDbContextFactory<Pencil2DbContext> factory, AmbientDbScope dbScope,
+        ServerRequestContextAccessor accessor, AmbientDbScope dbScope,
         ISchoolFileCorrespondence service, CancellationToken ct)
     {
-        await RequireWriteScopeAsync(request.SchoolYear, request.Direction, accessor, factory, dbScope, ct).ConfigureAwait(false);
+        await RequireWriteScopeAsync(request.SchoolYear, request.Direction, accessor, dbScope, ct).ConfigureAwait(false);
         return Results.Ok(await service.CorrectAsync(request, ct).ConfigureAwait(false));
     }
 
     private static async Task<IResult> DispatchAsync(SchoolFileDispatchRequest request,
-        ServerRequestContextAccessor accessor, IDbContextFactory<Pencil2DbContext> factory, AmbientDbScope dbScope,
+        ServerRequestContextAccessor accessor, AmbientDbScope dbScope,
         ISchoolFileCorrespondence service, CancellationToken ct)
     {
-        await RequireWriteScopeAsync(request.SchoolYear, request.Direction, accessor, factory, dbScope, ct).ConfigureAwait(false);
+        await RequireWriteScopeAsync(request.SchoolYear, request.Direction, accessor, dbScope, ct).ConfigureAwait(false);
         await service.RecordDispatchAsync(request.SchoolYear, request.Direction, request.BatchId, request.Reference, request.Date, ct).ConfigureAwait(false);
         return Results.Ok(true);
     }
 
     private static async Task<IResult> ReceiveAsync(SchoolFileReceiptRequest request,
-        ServerRequestContextAccessor accessor, IDbContextFactory<Pencil2DbContext> factory, AmbientDbScope dbScope,
+        ServerRequestContextAccessor accessor, AmbientDbScope dbScope,
         ISchoolFileCorrespondence service, CancellationToken ct)
     {
-        await RequireWriteScopeAsync(request.SchoolYear, MovementType.Arrival, accessor, factory, dbScope, ct).ConfigureAwait(false);
+        await RequireWriteScopeAsync(request.SchoolYear, MovementType.Arrival, accessor, dbScope, ct).ConfigureAwait(false);
         await service.RecordReceiptAsync(request.SchoolYear, request.LetterId, request.Reference, request.Date, ct).ConfigureAwait(false);
         return Results.Ok(true);
     }
 
     private static async Task RequireWriteScopeAsync(string year, MovementType direction,
-        ServerRequestContextAccessor accessor, IDbContextFactory<Pencil2DbContext> factory, AmbientDbScope dbScope, CancellationToken ct)
+        ServerRequestContextAccessor accessor, AmbientDbScope dbScope, CancellationToken ct)
     {
-        await ServerPageAccessGuard.RequireAcademicPageAsync(accessor, factory, year, PageId(direction), ct).ConfigureAwait(false);
+        await ServerPageAccessGuard.RequireAcademicPageAsync(accessor, year, PageId(direction), ct).ConfigureAwait(false);
         await using DbContextLease lease = dbScope.Lease();
         if (lease.Context.Database.IsNpgsql())
         {

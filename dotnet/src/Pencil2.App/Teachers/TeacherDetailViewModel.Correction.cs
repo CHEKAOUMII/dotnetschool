@@ -1,10 +1,8 @@
 using CommunityToolkit.Mvvm.Input;
 using Pencil2.App.Common.Errors;
-using Pencil2.App.Common.Mvvm;
 using Pencil2.App.Services;
 using Pencil2.Application.Auth;
 using Pencil2.Application.Teachers;
-using Pencil2.Domain.Calendar;
 using Pencil2.Domain.Common;
 using Pencil2.Domain.Teachers;
 

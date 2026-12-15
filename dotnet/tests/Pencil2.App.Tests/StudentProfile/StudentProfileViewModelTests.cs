@@ -26,10 +26,11 @@ public sealed class StudentProfileViewModelTests
         public IReadOnlyList<ProfileTabRow> Rows { get; set; } = [];
         public int SaveCalls { get; private set; }
         public Task<SaveTabOutcome>? PendingSave { get; init; }
+        public Task<IReadOnlyList<ProfileTabRow>>? PendingRead { get; set; }
 
         public Task<IReadOnlyList<ProfileTabRow>> ListTabsAsync(
             string studentCode, string schoolYear, string cycleCode, CancellationToken ct = default) =>
-            Task.FromResult(Rows);
+            PendingRead ?? Task.FromResult(Rows);
 
         public Task<SaveTabOutcome> SaveTabAsync(
             string studentCode, string schoolYear, string cycleCode, string tabKey,
@@ -128,7 +129,7 @@ public sealed class StudentProfileViewModelTests
 
     private sealed class ChangingActor : IActorProvider
     {
-        public ActorContext Current { get; set; } = new(1, "secondary_qualifiant", new HashSet<string> { "admin" });
+        public ActorContext Current { get; set; } = new(1, "secondary_qualifiant", new HashSet<string> { "directeur" });
     }
 
     private sealed class CycleProfileQuery(ChangingActor actor) : IStudentProfileQuery
@@ -330,6 +331,28 @@ public sealed class StudentProfileViewModelTests
             "ReadOnlyReason",
         ], changed);
         Assert.Equal("S0001", vm.StudentCode);
+    }
+
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public async Task DraftDuringConflictReadCannotBeClearedOrSubmittedByAnEarlierAction(bool overwrite)
+    {
+        var actor = TestActorProvider.Admin();
+        var repo = new EmptyProfileRepository();
+        using var vm = new StudentProfileViewModel(CreateTabs(repo, actor), actor, new RecordingErrorSink())
+        { StudentCode = "S1", SchoolYear = "2025/2026" };
+        await vm.LoadAsync();
+        vm.Economic.EcoStatus = "poor";
+        var gate = new TaskCompletionSource<IReadOnlyList<ProfileTabRow>>(TaskCreationOptions.RunContinuationsAsynchronously);
+        repo.PendingRead = gate.Task;
+        Task operation = overwrite ? vm.OverwriteTabAsync("economic") : vm.ReloadTabAsync("economic");
+        vm.Economic.EcoStatus = "stable";
+        gate.SetResult([]);
+        await operation;
+        Assert.True(vm.IsDirty);
+        Assert.Equal("stable", vm.Economic.EcoStatus);
+        Assert.Equal(0, repo.SaveCalls);
     }
 
     [Fact]

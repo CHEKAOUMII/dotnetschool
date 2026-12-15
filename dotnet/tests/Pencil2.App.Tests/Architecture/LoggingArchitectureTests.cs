@@ -1,7 +1,7 @@
 using System.IO;
 using System.Linq;
-using System.Runtime.CompilerServices;
 using System.Text.RegularExpressions;
+using Pencil2.App.Tests.TestSupport;
 using Xunit;
 
 namespace Pencil2.App.Tests.Architecture;
@@ -19,7 +19,7 @@ public sealed class LoggingArchitectureTests
     [Fact]
     public void NoDirectDiagnosticsTraceOrDebugWriteInSourceTree()
     {
-        string solutionRoot = FindSolutionRoot();
+        string solutionRoot = SolutionPaths.Root;
         string srcRoot = Path.Combine(solutionRoot, "src");
         List<string> offenders = [];
 
@@ -55,17 +55,5 @@ public sealed class LoggingArchitectureTests
             "Direct System.Diagnostics.Trace or Debug.Write calls found in src/. "
             + "Use optional callback delegates wired to Serilog instead (Ground Rule 9, D-SF4):"
             + Environment.NewLine + string.Join(Environment.NewLine, offenders));
-    }
-
-    private static string FindSolutionRoot([CallerFilePath] string callerFile = "")
-    {
-        DirectoryInfo? directory = new(Path.GetDirectoryName(callerFile)!);
-        while (directory is not null && !File.Exists(Path.Combine(directory.FullName, "Pencil2.sln")))
-        {
-            directory = directory.Parent;
-        }
-
-        return directory?.FullName
-            ?? throw new InvalidOperationException($"Could not find Pencil2.sln above {callerFile}.");
     }
 }

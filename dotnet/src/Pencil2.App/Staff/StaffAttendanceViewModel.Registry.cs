@@ -1,6 +1,5 @@
 using Pencil2.App.Common.Errors;
 using Pencil2.App.Services;
-using Pencil2.App.Services.Pilot;
 using Pencil2.Application.Staff;
 using Pencil2.Contracts;
 using Pencil2.Domain.Calendar;

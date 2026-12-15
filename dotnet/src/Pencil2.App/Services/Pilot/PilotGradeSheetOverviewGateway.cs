@@ -15,7 +15,7 @@ public sealed class PilotGradeSheetOverviewGateway : IGradeSheetOverviewClient, 
 {
     private readonly PilotSessionState _session;
     private readonly Func<Uri, HttpClient>? _httpClientFactory;
-    private readonly object _sync = new();
+    private readonly Lock _sync = new();
     private HttpClient? _httpClient;
     private GradeSheetOverviewHttpClient? _client;
     private Uri? _baseUri;
@@ -91,12 +91,15 @@ public sealed class PilotGradeSheetOverviewGateway : IGradeSheetOverviewClient, 
                     ? ServerPilotOptions.ResolveClientAppVersion()
                     : pilot.AppVersion.Trim();
                 GradeSheetOverviewCallScope request = new(
-                    destination.Token, destination.CycleCode, destination.SchoolYear, appVersion);
+                    destination.Token, destination.CycleCode, destination.SchoolYear, appVersion)
+                {
+                    SchoolCode = destination.SchoolCode,
+                };
                 T response = await send(requestClient, request, token).ConfigureAwait(false);
                 return (response, requestClient);
             },
             ct).ConfigureAwait(false);
-        PublishConfigVersion(client);
+        PublishConfigVersion(client, destination);
         return result;
     }
 
@@ -119,10 +122,7 @@ public sealed class PilotGradeSheetOverviewGateway : IGradeSheetOverviewClient, 
             _client = null;
             previous?.Dispose();
             HttpClient httpClient = _httpClientFactory?.Invoke(baseUri) ?? CreateHttpClient(baseUri);
-            if (httpClient.BaseAddress is null)
-            {
-                httpClient.BaseAddress = baseUri;
-            }
+            httpClient.BaseAddress ??= baseUri;
 
             _httpClient = httpClient;
             _baseUri = baseUri;
@@ -140,11 +140,11 @@ public sealed class PilotGradeSheetOverviewGateway : IGradeSheetOverviewClient, 
         };
     }
 
-    private void PublishConfigVersion(GradeSheetOverviewHttpClient client)
+    private void PublishConfigVersion(GradeSheetOverviewHttpClient client, PilotSessionState.RequestScope scope)
     {
         if (client.HasObservedConfigVersion)
         {
-            _session.ObserveConfigVersion(client.LastObservedConfigVersion);
+            _session.ObserveConfigVersion(scope, client.LastObservedConfigVersion);
         }
     }
 }

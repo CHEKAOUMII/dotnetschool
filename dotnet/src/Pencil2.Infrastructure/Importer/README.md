@@ -11,7 +11,7 @@ Electron SQLite legacy database migration engine, schema version validation, bat
 - `[ElectronDbImporter.cs:ElectronDbImporter]` — `public sealed class ElectronDbImporter : IElectronDbImporter` exposing `ResolveStage` and `ImportAsync`.
 - `[ImportTables.cs:ImportTables]` — Static table ordering (`OrderedTables`), drop rules (`DropTables`, `IsDropped`), table/column overrides (`TargetTableFor`, `TargetColumnFor`), `MapLegacyCycleCode`, and `TimestampColumns` / `IsTimestampColumn`.
 - `[SqliteImportTarget.cs:SqliteImportTarget]` — `public sealed class SqliteImportTarget : IImportTarget, IAsyncDisposable` (`SkippedTables`, `NullCoercions`, `DroppedColumns`, `LookupQuarantinedRows`, `BeginTableAsync`, `WriteBatchAsync`, `BuildUpsertSql`, `WriteUnresolvedAsync`, `CompleteTableAsync`, `CommitAsync`, `RollbackAsync`, `GetColumnKindsAsync`).
-- `[TimestampNormalizer.cs:TimestampNormalizer]` — Static normalizer exposing `Format`, `DateFormat`, `Normalize`, `NormalizeDate`, and `BackfillAudits`.
+- `[TimestampNormalizer.cs:TimestampNormalizer]` — Static normalizer exposing `Format`, `DateFormat`, `Normalize`, and `NormalizeDate`.
 - Subdirectory: `./LookupResolve/README.md` — Lookup resolution engine, catalog caching, fuzzy suggestion worklist, alias migration, and unresolved reference persistence.
 
 ## Invariants

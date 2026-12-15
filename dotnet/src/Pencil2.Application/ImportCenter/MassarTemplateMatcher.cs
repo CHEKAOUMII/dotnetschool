@@ -1,6 +1,5 @@
 // Matcher and parser for Massar student exports.
 // Ported from js/import-center/students-import-parser.js and massar-templates.json.
-using System.Reflection;
 using System.Text.Json;
 using System.Text.RegularExpressions;
 
@@ -36,6 +35,9 @@ public sealed record SheetMetadata(
     string Section,
     string SchoolYear)
 {
+    /// <summary>Optional official institution code read from sheet header metadata.</summary>
+    public string SchoolCode { get; init; } = string.Empty;
+
     /// <summary>
     /// Kind-specific metadata (the NotesCC <c>massar.*</c> keys). Empty for the
     /// generic student template, so preflight can branch without a separate type.
@@ -44,14 +46,7 @@ public sealed record SheetMetadata(
         new Dictionary<string, string?>(StringComparer.OrdinalIgnoreCase);
 }
 
-public sealed record ParsedSheetResult(
-    string SheetName,
-    SheetMetadata Metadata,
-    HeaderBinding Binding,
-    IReadOnlyList<ImportRow> Rows,
-    IReadOnlyList<RowReject> Diagnostics);
-
-public static class MassarTemplateMatcher
+public static partial class MassarTemplateMatcher
 {
     private const int ExactMatchBonus = 1000;
     private const int MaxHeaderScanRowsDefault = 60;
@@ -62,6 +57,7 @@ public static class MassarTemplateMatcher
 
     private static readonly Dictionary<string, string[]> DefaultMetadataAliases = new()
     {
+        ["schoolCode"] = new[] { "رمز المؤسسة", "رمز المؤسسه", "الرمز المؤسسي", "code établissement", "code etablissement", "code_etab", "cd_etab", "school code", "schoolcode", "gresa", "رمز جريزا", "رمز كيزا", "رمز كيرزا" },
         ["schoolName"] = new[] { "المؤسسة", "اسم المؤسسة", "school", "school name", "institution", "établissement", "etablissement", "nom établissement" },
         ["level"] = new[] { "المستوى", "المستوى الدراسي", "level", "school level", "schoollevel", "niveau" },
         ["section"] = new[] { "القسم", "الفصل", "section", "class", "classe", "group" },
@@ -84,8 +80,11 @@ public static class MassarTemplateMatcher
 
     private static readonly JsonSerializerOptions CatalogJsonOptions = new() { PropertyNameCaseInsensitive = true };
     private static readonly char[] ColonChars = new[] { ':', '：' };
-    private static readonly Regex TrailingSectionNumber = new(@"[-_\s]?\d+$", RegexOptions.Compiled);
-    private static readonly Regex CompactSeparatorRegex = new(@"[\s\-_]+", RegexOptions.Compiled);
+    [GeneratedRegex(@"[-_\s]?\d+$")]
+    private static partial Regex TrailingSectionNumber { get; }
+
+    [GeneratedRegex(@"[\s\-_]+")]
+    private static partial Regex CompactSeparatorRegex { get; }
 
     private static readonly (string Code, string Name)[] NonQualifiantLevels =
     {
@@ -344,8 +343,16 @@ public static class MassarTemplateMatcher
     public static string ReadLabeledValue(
         IReadOnlyList<IReadOnlyList<string?>> rows,
         IEnumerable<string> aliases,
-        int rowLimit)
+        int rowLimit) =>
+        ReadLabeledValue(rows, aliases, rowLimit, excludeAliases: null);
+
+    public static string ReadLabeledValue(
+        IReadOnlyList<IReadOnlyList<string?>> rows,
+        IEnumerable<string> aliases,
+        int rowLimit,
+        IEnumerable<string>? excludeAliases)
     {
+        IReadOnlyList<string>? excluded = excludeAliases as IReadOnlyList<string> ?? excludeAliases?.ToArray();
         int limit = Math.Min(rows.Count, rowLimit);
         for (int r = 0; r < limit; r++)
         {
@@ -354,6 +361,11 @@ public static class MassarTemplateMatcher
             {
                 string raw = ImportNormalizer.Text(row[col]);
                 if (string.IsNullOrEmpty(raw) || !MatchesAlias(raw, aliases))
+                {
+                    continue;
+                }
+
+                if (excluded is not null && MatchesExcludedLabel(raw, excluded))
                 {
                     continue;
                 }
@@ -378,6 +390,7 @@ public static class MassarTemplateMatcher
                         string candidate = ImportNormalizer.Text(row[targetCol]);
                         if (!string.IsNullOrEmpty(candidate) &&
                             !MatchesAlias(candidate, aliases) &&
+                            (excluded is null || !MatchesExcludedLabel(candidate, excluded)) &&
                             !Regex.IsMatch(candidate, @"^[:：—\-]+$"))
                         {
                             return candidate;
@@ -396,6 +409,7 @@ public static class MassarTemplateMatcher
                             string candidate = ImportNormalizer.Text(targetRowCells[col]);
                             if (!string.IsNullOrEmpty(candidate) &&
                                 !MatchesAlias(candidate, aliases) &&
+                                (excluded is null || !MatchesExcludedLabel(candidate, excluded)) &&
                                 !Regex.IsMatch(candidate, @"^[:：—\-]+$"))
                             {
                                 return candidate;
@@ -409,6 +423,13 @@ public static class MassarTemplateMatcher
         return string.Empty;
     }
 
+    private static bool MatchesExcludedLabel(string raw, IReadOnlyList<string> excluded)
+    {
+        int colonIndex = raw.IndexOfAny(ColonChars);
+        string labelPart = colonIndex >= 0 ? raw[..colonIndex] : raw;
+        return MatchesAlias(labelPart, excluded);
+    }
+
     public static SheetMetadata ExtractMetadata(
         IReadOnlyList<IReadOnlyList<string?>> rows,
         int headerIndex,
@@ -417,12 +438,19 @@ public static class MassarTemplateMatcher
         int limit = headerIndex == -1 ? Math.Min(rows.Count, template.MaxHeaderScanRows) : headerIndex;
         var metadataAliases = template.Metadata.Count > 0 ? template.Metadata : DefaultMetadataAliases.ToDictionary(k => k.Key, v => v.Value.ToList());
 
-        string schoolName = ReadLabeledValue(rows, metadataAliases.GetValueOrDefault("schoolName", new List<string>()), limit);
+        List<string> schoolCodeAliases = metadataAliases.TryGetValue("schoolCode", out List<string>? configuredCodeAliases) && configuredCodeAliases.Count > 0
+            ? configuredCodeAliases
+            : DefaultMetadataAliases["schoolCode"].ToList();
+        string schoolCode = ReadLabeledValue(rows, schoolCodeAliases, limit);
+        string schoolName = ReadLabeledValue(rows, metadataAliases.GetValueOrDefault("schoolName", new List<string>()), limit, schoolCodeAliases);
         string level = ReadLabeledValue(rows, metadataAliases.GetValueOrDefault("level", new List<string>()), limit);
         string section = ReadLabeledValue(rows, metadataAliases.GetValueOrDefault("section", new List<string>()), limit);
         string year = ReadLabeledValue(rows, metadataAliases.GetValueOrDefault("schoolYear", new List<string>()), limit);
 
-        return new SheetMetadata(schoolName, level, section, year);
+        return new SheetMetadata(schoolName, level, section, year)
+        {
+            SchoolCode = schoolCode,
+        };
     }
 
     public static string NormalizeLevel(string? value)

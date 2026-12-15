@@ -16,10 +16,10 @@ public sealed class SchoolCalendarServiceTests
     private static readonly DateTime Now = new(2026, 10, 28, 12, 0, 0, DateTimeKind.Utc);
 
     private static ActorContext PrincipalActor() =>
-        new(7, CycleCodes.Collegial, new HashSet<string>(StringComparer.Ordinal) { Roles.Principal });
+        new(7, CycleCodes.Collegial, new HashSet<string>(StringComparer.Ordinal) { Roles.Directeur });
 
     private static ActorContext ViewerActor() =>
-        new(9, CycleCodes.Collegial, new HashSet<string>(StringComparer.Ordinal) { Roles.Viewer });
+        new(9, CycleCodes.Collegial, new HashSet<string>(StringComparer.Ordinal) { Roles.Specialiste });
 
     private sealed class FixedClock : TimeProvider
     {
@@ -155,6 +155,26 @@ public sealed class SchoolCalendarServiceTests
         var service = new SchoolCalendarService(
             repo, calendar, new StubActorProvider(actor ?? PrincipalActor()), new FixedClock());
         return (service, repo, calendar);
+    }
+
+    [Fact]
+    public async Task DeferredRefreshPreservesAuthorizationAndDoesNotChangeTheOriginalService()
+    {
+        var (viewer, deniedRepo, deniedCalendar) = CreateService(ViewerActor());
+        await Assert.ThrowsAsync<AuthorizationException>(() =>
+            viewer.WithDeferredRefresh().ReopenYearAsync(ClosedYear, "Review"));
+        Assert.Equal(0, deniedRepo.ReopenCalls);
+        Assert.Equal(0, deniedCalendar.RefreshCalls);
+
+        var (service, repo, calendar) = CreateService();
+        repo.Seed(ClosedCalendar());
+        var deferred = service.WithDeferredRefresh();
+        Assert.Equal(0, repo.ReopenCalls);
+        await deferred.ReopenYearAsync(ClosedYear, "Review");
+        Assert.Equal(1, repo.ReopenCalls);
+        Assert.Equal(0, calendar.RefreshCalls);
+        await service.CloseYearAsync(ClosedYear);
+        Assert.Equal(1, calendar.RefreshCalls);
     }
 
     [Fact]

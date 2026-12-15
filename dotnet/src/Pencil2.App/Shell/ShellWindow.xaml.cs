@@ -9,8 +9,8 @@ using Pencil2.App.Common.Mvvm;
 using Pencil2.App.Grades;
 using Pencil2.App.Navigation;
 using Pencil2.App.Services;
-#if DEBUG
 using System.Windows.Input;
+#if DEBUG
 using Pencil2.UI.Gallery;
 #endif
 
@@ -42,6 +42,7 @@ public partial class ShellWindow : Window
         DataContextChanged += OnDataContextChanged;
         InitializeComponent();
         RegisterPageTemplates();
+        KeyDown += OnShellKeyDown;
 #if DEBUG
         PreviewKeyDown += OnPreviewKeyDown;
 #endif
@@ -49,11 +50,41 @@ public partial class ShellWindow : Window
 
     private ShellViewModel? ViewModel => DataContext as ShellViewModel;
 
+    protected override void OnContentRendered(EventArgs e)
+    {
+        base.OnContentRendered(e);
+        _ = ViewModel?.MonitorPilotConnectionAsync();
+    }
+
     private void OnDataContextChanged(object sender, DependencyPropertyChangedEventArgs e)
     {
         if (e.NewValue is ShellViewModel vm)
         {
             _viewModel = vm;
+        }
+    }
+
+    private void TopBarSizeChanged(object sender, SizeChangedEventArgs e)
+    {
+        if (!e.WidthChanged)
+        {
+            return;
+        }
+        bool compact = e.NewSize.Width < 740;
+        Grid.SetRow(SessionSwitches, compact ? 1 : 0);
+        Grid.SetColumn(SessionSwitches, compact ? 0 : 2);
+        Grid.SetColumnSpan(SessionSwitches, compact ? 5 : 1);
+        SessionDivider.Visibility = compact ? Visibility.Collapsed : Visibility.Visible;
+        TopBar.Padding = new Thickness(compact ? 12 : 32, 8, compact ? 12 : 32, 8);
+    }
+
+    // Let page-specific shortcuts (e.g. the timetable picker) handle Ctrl+K first.
+    private void OnShellKeyDown(object sender, KeyEventArgs e)
+    {
+        if (e.Key == Key.K && Keyboard.Modifiers == ModifierKeys.Control && SearchButton.IsEnabled)
+        {
+            PageSearch.IsOpen = true;
+            e.Handled = true;
         }
     }
 
@@ -72,6 +103,73 @@ public partial class ShellWindow : Window
         }
     }
 #endif
+
+    private void OpenPageSearch(object sender, RoutedEventArgs e) => PageSearch.IsOpen = true;
+
+    private void FocusPageSearch(object sender, EventArgs e)
+    {
+        SearchQuery.Clear();
+        UpdateSearchResults();
+        SearchQuery.Focus();
+    }
+
+    private void FilterPages(object sender, TextChangedEventArgs e) => UpdateSearchResults();
+
+    private void UpdateSearchResults()
+    {
+        string query = SearchQuery.Text.Trim();
+        SearchResults.ItemsSource = ViewModel?.Groups
+            .SelectMany(group => group.Items.Where(item =>
+                group.Title.Contains(query, StringComparison.CurrentCultureIgnoreCase) ||
+                item.Title.Contains(query, StringComparison.CurrentCultureIgnoreCase)))
+            .ToList();
+        SearchResults.SelectedIndex = SearchResults.HasItems ? 0 : -1;
+        if (SearchResults.HasItems)
+        {
+            SearchResults.ScrollIntoView(SearchResults.SelectedItem);
+        }
+    }
+
+    private void SearchKeyDown(object sender, KeyEventArgs e)
+    {
+        switch (e.Key)
+        {
+            case Key.Escape:
+                PageSearch.IsOpen = false;
+                SearchButton.Focus();
+                break;
+            case Key.Enter:
+                NavigateToResult();
+                break;
+            case Key.Up or Key.Down when SearchResults.HasItems:
+                int delta = e.Key == Key.Up ? -1 : 1;
+                SearchResults.SelectedIndex = Math.Clamp(SearchResults.SelectedIndex + delta, 0, SearchResults.Items.Count - 1);
+                SearchResults.ScrollIntoView(SearchResults.SelectedItem);
+                break;
+            default:
+                return;
+        }
+        e.Handled = true;
+    }
+
+    private void ChooseSearchResult(object sender, MouseButtonEventArgs e)
+    {
+        if (e.OriginalSource is DependencyObject source &&
+            ItemsControl.ContainerFromElement(SearchResults, source) is ListBoxItem)
+        {
+            NavigateToResult();
+        }
+    }
+
+    private void NavigateToResult()
+    {
+        if (SearchResults.SelectedItem is SidebarItem item && ViewModel is { } vm &&
+            vm.NavigateCommand.CanExecute(item.PageId))
+        {
+            PageSearch.IsOpen = false;
+            vm.NavigateCommand.Execute(item.PageId);
+        }
+    }
 
     private async void OnClosing(object? sender, CancelEventArgs e)
     {
@@ -128,6 +226,8 @@ public partial class ShellWindow : Window
 
     internal async Task CloseEndedSessionAsync()
     {
+        // Mask the expired session before document cleanup or any network wait.
+        if (IsVisible) { Hide(); }
         try
         {
             if (_documents is not null)

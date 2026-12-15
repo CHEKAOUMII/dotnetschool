@@ -1,0 +1,188 @@
+﻿<?xml version="1.0" encoding="utf-8"?>
+<TestRun id="d1724ebd-8fac-4cf4-840d-3786cea46181" name="cheka@LEGION052025 2026-12-15 01:59:27" runUser="LEGION052025\cheka" xmlns="http://microsoft.com/schemas/VisualStudio/TeamTest/2010">
+  <Times creation="2026-12-15T01:59:27.7568124+00:00" queuing="2026-12-15T01:59:27.7568132+00:00" start="2026-12-15T01:58:58.0520958+00:00" finish="2026-12-15T01:59:47.4101944+00:00" />
+  <TestSettings name="default" id="1f0df477-2662-4139-a210-250f0cdd57e7">
+    <Deployment runDeploymentRoot="cheka_LEGION052025_2026-12-15_01_59_27" />
+  </TestSettings>
+  <Results>
+    <UnitTestResult executionId="ddfd5de0-cb93-4303-9b0d-bb1c68e1381a" testId="10505cf8-daa9-2e7f-497b-83458304b937" testName="Pencil2.Server.Tests.MultiSchool.ProductionFirstDirectorActivationTests.EmptinessProofAuthorityAndInTxVerifierEnforceTenantBindingAndRejectNonEmptyOrMissingProof" computerName="LEGION052025" duration="00:00:00.7296851" startTime="2026-12-15T01:59:27.7387985+00:00" endTime="2026-12-15T01:59:28.4483818+00:00" testType="13cdc9d9-ddb5-4fa4-a97d-d965ccfc6d4b" outcome="Passed" testListId="8c84fa94-04c1-424b-9868-57a2d4851a1d" relativeResultsDirectory="ddfd5de0-cb93-4303-9b0d-bb1c68e1381a" />
+    <UnitTestResult executionId="723a732e-f2f0-458c-b00d-7b165dd7152b" testId="8c94c117-9806-d298-2321-bb124f3fff3c" testName="Pencil2.Server.Tests.MultiSchool.OfficeBindingAuthTests.DirecteurOnlyEnrollmentAndBindDirecteurAntiOracleParityHold" computerName="LEGION052025" duration="00:00:28.4690526" startTime="2026-12-15T01:58:59.3369197+00:00" endTime="2026-12-15T01:59:27.8294939+00:00" testType="13cdc9d9-ddb5-4fa4-a97d-d965ccfc6d4b" outcome="Failed" testListId="8c84fa94-04c1-424b-9868-57a2d4851a1d" relativeResultsDirectory="723a732e-f2f0-458c-b00d-7b165dd7152b">
+      <Output>
+        <ErrorInfo>
+          <Message>Pencil2.Application.Auth.AuthorizationException : </Message>
+          <StackTrace>   at Pencil2.Application.Auth.AccessPolicy.Require(ActorContext actor, Capability capability) in D:\Projects\dotnetschool\dotnet\src\Pencil2.Application\Auth\AccessPolicy.cs:line 53&#xD;
+   at Pencil2.Server.Reliability.IdempotencyEndpointFilter.InvokeCoreAsync(EndpointFilterInvocationContext context, EndpointFilterDelegate next, IdempotencyMetadata metadata) in D:\Projects\dotnetschool\dotnet\src\Pencil2.Server\Reliability\IdempotencyEndpointFilter.cs:line 107&#xD;
+   at Pencil2.Server.Reliability.IdempotencyEndpointFilter.&lt;&gt;c__DisplayClass12_0.&lt;&lt;ExecuteAtomicAsync&gt;g__WriteAsync|0&gt;d.MoveNext() in D:\Projects\dotnetschool\dotnet\src\Pencil2.Server\Reliability\IdempotencyEndpointFilter.cs:line 69&#xD;
+--- End of stack trace from previous location ---&#xD;
+   at Pencil2.Infrastructure.Data.EfUnitOfWork.ExecuteInTransactionAsync[T](Pencil2DbContext context, IDbContextTransaction transaction, Func`2 work, CancellationToken ct) in D:\Projects\dotnetschool\dotnet\src\Pencil2.Infrastructure\Data\EfUnitOfWork.cs:line 144&#xD;
+   at Pencil2.Infrastructure.Data.EfUnitOfWork.ExecuteInTransactionAsync[T](Pencil2DbContext context, IDbContextTransaction transaction, Func`2 work, CancellationToken ct) in D:\Projects\dotnetschool\dotnet\src\Pencil2.Infrastructure\Data\EfUnitOfWork.cs:line 161&#xD;
+   at Pencil2.Infrastructure.Data.EfUnitOfWork.ExecuteInTransactionAsync[T](Pencil2DbContext context, IDbContextTransaction transaction, Func`2 work, CancellationToken ct) in D:\Projects\dotnetschool\dotnet\src\Pencil2.Infrastructure\Data\EfUnitOfWork.cs:line 174&#xD;
+   at Pencil2.Infrastructure.Data.EfUnitOfWork.RunAsync[T](Func`2 work, CancellationToken ct) in D:\Projects\dotnetschool\dotnet\src\Pencil2.Infrastructure\Data\EfUnitOfWork.cs:line 129&#xD;
+   at Pencil2.Infrastructure.Data.EfUnitOfWork.RunAsync[T](Func`2 work, CancellationToken ct) in D:\Projects\dotnetschool\dotnet\src\Pencil2.Infrastructure\Data\EfUnitOfWork.cs:line 129&#xD;
+   at Pencil2.Infrastructure.Data.EfUnitOfWork.RunAsync[T](Func`2 work, CancellationToken ct) in D:\Projects\dotnetschool\dotnet\src\Pencil2.Infrastructure\Data\EfUnitOfWork.cs:line 129&#xD;
+   at Pencil2.Server.Reliability.IdempotencyEndpointFilter.ExecuteAtomicAsync(EndpointFilterInvocationContext context, EndpointFilterDelegate next, IdempotencyMetadata metadata) in D:\Projects\dotnetschool\dotnet\src\Pencil2.Server\Reliability\IdempotencyEndpointFilter.cs:line 74&#xD;
+   at Microsoft.AspNetCore.Http.RequestDelegateFactory.&lt;ExecuteValueTaskOfObject&gt;g__ExecuteAwaited|130_0(ValueTask`1 valueTask, HttpContext httpContext, JsonTypeInfo`1 jsonTypeInfo)&#xD;
+   at Pencil2.Server.Tenancy.TenantAcademics.&lt;&gt;c.&lt;&lt;UseTenantAcademics&gt;b__1_0&gt;d.MoveNext() in D:\Projects\dotnetschool\dotnet\src\Pencil2.Server\Tenancy\TenantAcademics.cs:line 68&#xD;
+--- End of stack trace from previous location ---&#xD;
+   at Pencil2.Server.Tenancy.Subscriptions.SubscriptionWritePolicyMiddleware.InvokeAsync(HttpContext context) in D:\Projects\dotnetschool\dotnet\src\Pencil2.Server\Tenancy\Subscriptions\SubscriptionWritePolicy.cs:line 513&#xD;
+   at Pencil2.Server.Security.ServerContextMiddleware.InvokeAsync(HttpContext context, IOpaqueSessionStore sessionStore, IDbContextFactory`1 dbContextFactory, ServerRequestContextAccessor requestContextAccessor, AmbientCurrentUser ambientCurrentUser, IConfigVersionService configVersion, IOptions`1 options) in D:\Projects\dotnetschool\dotnet\src\Pencil2.Server\Security\ServerContextMiddleware.cs:line 232&#xD;
+   at Pencil2.Server.Tenancy.TenantAuthentication.&lt;&gt;c__DisplayClass3_2.&lt;&lt;UseTenantAuthentication&gt;g__RunInScope|5&gt;d.MoveNext() in D:\Projects\dotnetschool\dotnet\src\Pencil2.Server\Tenancy\TenantAuthentication.cs:line 251&#xD;
+--- End of stack trace from previous location ---&#xD;
+   at Pencil2.Server.Tenancy.TenantOperations.RunAsync[T](String loginCode, Func`2 work, CancellationToken ct) in D:\Projects\dotnetschool\dotnet\src\Pencil2.Server\Tenancy\TenantHosting.cs:line 251&#xD;
+   at Pencil2.Server.Tenancy.TenantOperations.RunAsync[T](String loginCode, Func`2 work, CancellationToken ct) in D:\Projects\dotnetschool\dotnet\src\Pencil2.Server\Tenancy\TenantHosting.cs:line 261&#xD;
+   at Pencil2.Server.Tenancy.TenantAuthentication.&lt;&gt;c__DisplayClass3_0.&lt;&lt;UseTenantAuthentication&gt;b__0&gt;d.MoveNext() in D:\Projects\dotnetschool\dotnet\src\Pencil2.Server\Tenancy\TenantAuthentication.cs:line 261&#xD;
+--- End of stack trace from previous location ---&#xD;
+   at Microsoft.AspNetCore.Authorization.AuthorizationMiddleware.Invoke(HttpContext context)&#xD;
+   at Microsoft.AspNetCore.TestHost.HttpContextBuilder.&lt;&gt;c__DisplayClass23_0.&lt;&lt;SendAsync&gt;g__RunRequestAsync|0&gt;d.MoveNext()&#xD;
+--- End of stack trace from previous location ---&#xD;
+   at Microsoft.AspNetCore.TestHost.ClientHandler.SendAsync(HttpRequestMessage request, CancellationToken cancellationToken)&#xD;
+   at System.Net.Http.HttpClient.&lt;SendAsync&gt;g__Core|83_0(HttpRequestMessage request, HttpCompletionOption completionOption, CancellationTokenSource cts, Boolean disposeCts, CancellationTokenSource pendingRequestsCts, CancellationToken originalCancellationToken)&#xD;
+   at Pencil2.Server.Tests.MultiSchool.OfficeBindingAuthTests.SendAdminAsync(HttpClient http, HttpMethod method, String path, String code, String token, Object body, String officeBinding) in D:\Projects\dotnetschool\dotnet\tests\Pencil2.Server.Tests\MultiSchool\OfficeBindingAuthTests.cs:line 422&#xD;
+   at Pencil2.Server.Tests.MultiSchool.OfficeBindingAuthTests.DirecteurOnlyEnrollmentAndBindDirecteurAntiOracleParityHold() in D:\Projects\dotnetschool\dotnet\tests\Pencil2.Server.Tests\MultiSchool\OfficeBindingAuthTests.cs:line 177&#xD;
+   at Pencil2.Server.Tests.MultiSchool.OfficeBindingAuthTests.DirecteurOnlyEnrollmentAndBindDirecteurAntiOracleParityHold() in D:\Projects\dotnetschool\dotnet\tests\Pencil2.Server.Tests\MultiSchool\OfficeBindingAuthTests.cs:line 183&#xD;
+   at Pencil2.Server.Tests.MultiSchool.OfficeBindingAuthTests.DirecteurOnlyEnrollmentAndBindDirecteurAntiOracleParityHold() in D:\Projects\dotnetschool\dotnet\tests\Pencil2.Server.Tests\MultiSchool\OfficeBindingAuthTests.cs:line 183&#xD;
+--- End of stack trace from previous location ---</StackTrace>
+        </ErrorInfo>
+      </Output>
+    </UnitTestResult>
+    <UnitTestResult executionId="bff47468-3872-4ab8-9df9-a85fd490d1dd" testId="4190fafe-a2dc-5a9f-1fba-efaa8d8564b1" testName="Pencil2.Server.Tests.MultiSchool.OfficeBindingAuthTests.EnrollmentRedemptionIsAtomicAndRevocationKillsOnlyTargetOfficeSessions" computerName="LEGION052025" duration="00:00:16.7009379" startTime="2026-12-15T01:59:30.6008157+00:00" endTime="2026-12-15T01:59:47.3030011+00:00" testType="13cdc9d9-ddb5-4fa4-a97d-d965ccfc6d4b" outcome="Failed" testListId="8c84fa94-04c1-424b-9868-57a2d4851a1d" relativeResultsDirectory="bff47468-3872-4ab8-9df9-a85fd490d1dd">
+      <Output>
+        <ErrorInfo>
+          <Message>Assert.Equal() Failure: Values differ&#xD;
+Expected: OK&#xD;
+Actual:   Unauthorized</Message>
+          <StackTrace>   at Pencil2.Server.Tests.MultiSchool.OfficeBindingAuthTests.EnrollmentRedemptionIsAtomicAndRevocationKillsOnlyTargetOfficeSessions() in D:\Projects\dotnetschool\dotnet\tests\Pencil2.Server.Tests\MultiSchool\OfficeBindingAuthTests.cs:line 266&#xD;
+   at Pencil2.Server.Tests.MultiSchool.OfficeBindingAuthTests.EnrollmentRedemptionIsAtomicAndRevocationKillsOnlyTargetOfficeSessions() in D:\Projects\dotnetschool\dotnet\tests\Pencil2.Server.Tests\MultiSchool\OfficeBindingAuthTests.cs:line 325&#xD;
+   at Pencil2.Server.Tests.MultiSchool.OfficeBindingAuthTests.EnrollmentRedemptionIsAtomicAndRevocationKillsOnlyTargetOfficeSessions() in D:\Projects\dotnetschool\dotnet\tests\Pencil2.Server.Tests\MultiSchool\OfficeBindingAuthTests.cs:line 325&#xD;
+--- End of stack trace from previous location ---</StackTrace>
+        </ErrorInfo>
+      </Output>
+    </UnitTestResult>
+    <UnitTestResult executionId="7df4800b-e2e6-46ad-8d0a-9c578425f406" testId="1678b42c-0efc-4b52-db3b-c6c1b35568d4" testName="Pencil2.Server.Tests.MultiSchool.ProductionFirstDirectorActivationTests.AddLiveInvitationActivationPortWithVerifiedEmptinessWiresProofProviderAndAuthority" computerName="LEGION052025" duration="00:00:00.0037211" startTime="2026-12-15T01:59:28.4485754+00:00" endTime="2026-12-15T01:59:28.4521225+00:00" testType="13cdc9d9-ddb5-4fa4-a97d-d965ccfc6d4b" outcome="Passed" testListId="8c84fa94-04c1-424b-9868-57a2d4851a1d" relativeResultsDirectory="7df4800b-e2e6-46ad-8d0a-9c578425f406" />
+    <UnitTestResult executionId="5ae9f3c9-3b69-4e38-8e42-4f5e2c5a68fd" testId="29363af4-926c-72ba-6e28-d9c4999873f2" testName="Pencil2.Server.Tests.MultiSchool.OfficeBindingAuthTests.OfficeBindingTokenFormatAndParseRejectMalformedValues" computerName="LEGION052025" duration="00:00:00.0002618" startTime="2026-12-15T01:59:27.8495304+00:00" endTime="2026-12-15T01:59:27.8496438+00:00" testType="13cdc9d9-ddb5-4fa4-a97d-d965ccfc6d4b" outcome="Passed" testListId="8c84fa94-04c1-424b-9868-57a2d4851a1d" relativeResultsDirectory="5ae9f3c9-3b69-4e38-8e42-4f5e2c5a68fd" />
+    <UnitTestResult executionId="e8e02f7c-dc4e-495d-ac0f-898f6596d91d" testId="15901e7b-9de2-ad78-d64d-d381e2a72199" testName="Pencil2.Server.Tests.MultiSchool.ProductionFirstDirectorActivationTests.InvitationsAndFirstSetupRemainDisabledByDefault" computerName="LEGION052025" duration="00:00:00.0009119" startTime="2026-12-15T01:59:27.7372327+00:00" endTime="2026-12-15T01:59:27.7375384+00:00" testType="13cdc9d9-ddb5-4fa4-a97d-d965ccfc6d4b" outcome="Passed" testListId="8c84fa94-04c1-424b-9868-57a2d4851a1d" relativeResultsDirectory="e8e02f7c-dc4e-495d-ac0f-898f6596d91d" />
+    <UnitTestResult executionId="6827b85e-8c50-4acf-8108-09083f04c188" testId="5e505007-76e1-bb6d-3d9f-847cb84af380" testName="Pencil2.Server.Tests.MultiSchool.ProductionFirstDirectorActivationTests.ProductionHostWithInvitationsEnabledRequiresActivationConnectionAndRejectsNonEmptyOrUnproven" computerName="LEGION052025" duration="00:00:28.3637288" startTime="2026-12-15T01:58:59.3395643+00:00" endTime="2026-12-15T01:59:27.7147761+00:00" testType="13cdc9d9-ddb5-4fa4-a97d-d965ccfc6d4b" outcome="Passed" testListId="8c84fa94-04c1-424b-9868-57a2d4851a1d" relativeResultsDirectory="6827b85e-8c50-4acf-8108-09083f04c188" />
+    <UnitTestResult executionId="0866dec0-f093-4923-8a8f-32dfac4265e7" testId="b0096b22-6dff-696e-16d7-810dbe9ea7ce" testName="Pencil2.Server.Tests.MultiSchool.OfficeBindingAuthTests.SingleSchoolModeLoginStillWorksWithOfficeBindingServicesRegistered" computerName="LEGION052025" duration="00:00:02.7706139" startTime="2026-12-15T01:59:27.8498688+00:00" endTime="2026-12-15T01:59:30.6003849+00:00" testType="13cdc9d9-ddb5-4fa4-a97d-d965ccfc6d4b" outcome="Passed" testListId="8c84fa94-04c1-424b-9868-57a2d4851a1d" relativeResultsDirectory="0866dec0-f093-4923-8a8f-32dfac4265e7" />
+    <UnitTestResult executionId="38a95f90-ff37-47fc-a5ce-ff37a239d073" testId="837d2673-6f1b-495f-88a2-1122af72db52" testName="Pencil2.Server.Tests.MultiSchool.ProductionFirstDirectorActivationTests.FirstSetupProgressWireValidatorRejectsUnspecifiedPlaceholderAsDocumentSchoolName" computerName="LEGION052025" duration="00:00:00.0065717" startTime="2026-12-15T01:59:28.4536266+00:00" endTime="2026-12-15T01:59:28.4602441+00:00" testType="13cdc9d9-ddb5-4fa4-a97d-d965ccfc6d4b" outcome="Passed" testListId="8c84fa94-04c1-424b-9868-57a2d4851a1d" relativeResultsDirectory="38a95f90-ff37-47fc-a5ce-ff37a239d073" />
+    <UnitTestResult executionId="7d4bd184-aeb9-49d8-97ca-9df7c65e790f" testId="65674050-3783-22ae-d8ac-620261d6a998" testName="Pencil2.Server.Tests.MultiSchool.ProductionFirstDirectorActivationTests.AddLiveInvitationActivationPortWithoutProofProviderResolvesFailingProofByDefault" computerName="LEGION052025" duration="00:00:00.0013005" startTime="2026-12-15T01:59:28.4522878+00:00" endTime="2026-12-15T01:59:28.4534846+00:00" testType="13cdc9d9-ddb5-4fa4-a97d-d965ccfc6d4b" outcome="Passed" testListId="8c84fa94-04c1-424b-9868-57a2d4851a1d" relativeResultsDirectory="7d4bd184-aeb9-49d8-97ca-9df7c65e790f" />
+  </Results>
+  <TestDefinitions>
+    <UnitTest name="Pencil2.Server.Tests.MultiSchool.ProductionFirstDirectorActivationTests.AddLiveInvitationActivationPortWithoutProofProviderResolvesFailingProofByDefault" storage="d:\projects\dotnetschool\dotnet\tests\pencil2.server.tests\bin\debug\net10.0\pencil2.server.tests.dll" id="65674050-3783-22ae-d8ac-620261d6a998">
+      <Execution id="7d4bd184-aeb9-49d8-97ca-9df7c65e790f" />
+      <TestMethod codeBase="D:\Projects\dotnetschool\dotnet\tests\Pencil2.Server.Tests\bin\Debug\net10.0\Pencil2.Server.Tests.dll" adapterTypeName="executor://xunit/VsTestRunner3/netcore/" className="Pencil2.Server.Tests.MultiSchool.ProductionFirstDirectorActivationTests" name="AddLiveInvitationActivationPortWithoutProofProviderResolvesFailingProofByDefault" />
+    </UnitTest>
+    <UnitTest name="Pencil2.Server.Tests.MultiSchool.ProductionFirstDirectorActivationTests.AddLiveInvitationActivationPortWithVerifiedEmptinessWiresProofProviderAndAuthority" storage="d:\projects\dotnetschool\dotnet\tests\pencil2.server.tests\bin\debug\net10.0\pencil2.server.tests.dll" id="1678b42c-0efc-4b52-db3b-c6c1b35568d4">
+      <Execution id="7df4800b-e2e6-46ad-8d0a-9c578425f406" />
+      <TestMethod codeBase="D:\Projects\dotnetschool\dotnet\tests\Pencil2.Server.Tests\bin\Debug\net10.0\Pencil2.Server.Tests.dll" adapterTypeName="executor://xunit/VsTestRunner3/netcore/" className="Pencil2.Server.Tests.MultiSchool.ProductionFirstDirectorActivationTests" name="AddLiveInvitationActivationPortWithVerifiedEmptinessWiresProofProviderAndAuthority" />
+    </UnitTest>
+    <UnitTest name="Pencil2.Server.Tests.MultiSchool.OfficeBindingAuthTests.DirecteurOnlyEnrollmentAndBindDirecteurAntiOracleParityHold" storage="d:\projects\dotnetschool\dotnet\tests\pencil2.server.tests\bin\debug\net10.0\pencil2.server.tests.dll" id="8c94c117-9806-d298-2321-bb124f3fff3c">
+      <Execution id="723a732e-f2f0-458c-b00d-7b165dd7152b" />
+      <TestMethod codeBase="D:\Projects\dotnetschool\dotnet\tests\Pencil2.Server.Tests\bin\Debug\net10.0\Pencil2.Server.Tests.dll" adapterTypeName="executor://xunit/VsTestRunner3/netcore/" className="Pencil2.Server.Tests.MultiSchool.OfficeBindingAuthTests" name="DirecteurOnlyEnrollmentAndBindDirecteurAntiOracleParityHold" />
+    </UnitTest>
+    <UnitTest name="Pencil2.Server.Tests.MultiSchool.ProductionFirstDirectorActivationTests.FirstSetupProgressWireValidatorRejectsUnspecifiedPlaceholderAsDocumentSchoolName" storage="d:\projects\dotnetschool\dotnet\tests\pencil2.server.tests\bin\debug\net10.0\pencil2.server.tests.dll" id="837d2673-6f1b-495f-88a2-1122af72db52">
+      <Execution id="38a95f90-ff37-47fc-a5ce-ff37a239d073" />
+      <TestMethod codeBase="D:\Projects\dotnetschool\dotnet\tests\Pencil2.Server.Tests\bin\Debug\net10.0\Pencil2.Server.Tests.dll" adapterTypeName="executor://xunit/VsTestRunner3/netcore/" className="Pencil2.Server.Tests.MultiSchool.ProductionFirstDirectorActivationTests" name="FirstSetupProgressWireValidatorRejectsUnspecifiedPlaceholderAsDocumentSchoolName" />
+    </UnitTest>
+    <UnitTest name="Pencil2.Server.Tests.MultiSchool.OfficeBindingAuthTests.EnrollmentRedemptionIsAtomicAndRevocationKillsOnlyTargetOfficeSessions" storage="d:\projects\dotnetschool\dotnet\tests\pencil2.server.tests\bin\debug\net10.0\pencil2.server.tests.dll" id="4190fafe-a2dc-5a9f-1fba-efaa8d8564b1">
+      <Execution id="bff47468-3872-4ab8-9df9-a85fd490d1dd" />
+      <TestMethod codeBase="D:\Projects\dotnetschool\dotnet\tests\Pencil2.Server.Tests\bin\Debug\net10.0\Pencil2.Server.Tests.dll" adapterTypeName="executor://xunit/VsTestRunner3/netcore/" className="Pencil2.Server.Tests.MultiSchool.OfficeBindingAuthTests" name="EnrollmentRedemptionIsAtomicAndRevocationKillsOnlyTargetOfficeSessions" />
+    </UnitTest>
+    <UnitTest name="Pencil2.Server.Tests.MultiSchool.OfficeBindingAuthTests.SingleSchoolModeLoginStillWorksWithOfficeBindingServicesRegistered" storage="d:\projects\dotnetschool\dotnet\tests\pencil2.server.tests\bin\debug\net10.0\pencil2.server.tests.dll" id="b0096b22-6dff-696e-16d7-810dbe9ea7ce">
+      <Execution id="0866dec0-f093-4923-8a8f-32dfac4265e7" />
+      <TestMethod codeBase="D:\Projects\dotnetschool\dotnet\tests\Pencil2.Server.Tests\bin\Debug\net10.0\Pencil2.Server.Tests.dll" adapterTypeName="executor://xunit/VsTestRunner3/netcore/" className="Pencil2.Server.Tests.MultiSchool.OfficeBindingAuthTests" name="SingleSchoolModeLoginStillWorksWithOfficeBindingServicesRegistered" />
+    </UnitTest>
+    <UnitTest name="Pencil2.Server.Tests.MultiSchool.ProductionFirstDirectorActivationTests.EmptinessProofAuthorityAndInTxVerifierEnforceTenantBindingAndRejectNonEmptyOrMissingProof" storage="d:\projects\dotnetschool\dotnet\tests\pencil2.server.tests\bin\debug\net10.0\pencil2.server.tests.dll" id="10505cf8-daa9-2e7f-497b-83458304b937">
+      <Execution id="ddfd5de0-cb93-4303-9b0d-bb1c68e1381a" />
+      <TestMethod codeBase="D:\Projects\dotnetschool\dotnet\tests\Pencil2.Server.Tests\bin\Debug\net10.0\Pencil2.Server.Tests.dll" adapterTypeName="executor://xunit/VsTestRunner3/netcore/" className="Pencil2.Server.Tests.MultiSchool.ProductionFirstDirectorActivationTests" name="EmptinessProofAuthorityAndInTxVerifierEnforceTenantBindingAndRejectNonEmptyOrMissingProof" />
+    </UnitTest>
+    <UnitTest name="Pencil2.Server.Tests.MultiSchool.ProductionFirstDirectorActivationTests.InvitationsAndFirstSetupRemainDisabledByDefault" storage="d:\projects\dotnetschool\dotnet\tests\pencil2.server.tests\bin\debug\net10.0\pencil2.server.tests.dll" id="15901e7b-9de2-ad78-d64d-d381e2a72199">
+      <Execution id="e8e02f7c-dc4e-495d-ac0f-898f6596d91d" />
+      <TestMethod codeBase="D:\Projects\dotnetschool\dotnet\tests\Pencil2.Server.Tests\bin\Debug\net10.0\Pencil2.Server.Tests.dll" adapterTypeName="executor://xunit/VsTestRunner3/netcore/" className="Pencil2.Server.Tests.MultiSchool.ProductionFirstDirectorActivationTests" name="InvitationsAndFirstSetupRemainDisabledByDefault" />
+    </UnitTest>
+    <UnitTest name="Pencil2.Server.Tests.MultiSchool.ProductionFirstDirectorActivationTests.ProductionHostWithInvitationsEnabledRequiresActivationConnectionAndRejectsNonEmptyOrUnproven" storage="d:\projects\dotnetschool\dotnet\tests\pencil2.server.tests\bin\debug\net10.0\pencil2.server.tests.dll" id="5e505007-76e1-bb6d-3d9f-847cb84af380">
+      <Execution id="6827b85e-8c50-4acf-8108-09083f04c188" />
+      <TestMethod codeBase="D:\Projects\dotnetschool\dotnet\tests\Pencil2.Server.Tests\bin\Debug\net10.0\Pencil2.Server.Tests.dll" adapterTypeName="executor://xunit/VsTestRunner3/netcore/" className="Pencil2.Server.Tests.MultiSchool.ProductionFirstDirectorActivationTests" name="ProductionHostWithInvitationsEnabledRequiresActivationConnectionAndRejectsNonEmptyOrUnproven" />
+    </UnitTest>
+    <UnitTest name="Pencil2.Server.Tests.MultiSchool.OfficeBindingAuthTests.OfficeBindingTokenFormatAndParseRejectMalformedValues" storage="d:\projects\dotnetschool\dotnet\tests\pencil2.server.tests\bin\debug\net10.0\pencil2.server.tests.dll" id="29363af4-926c-72ba-6e28-d9c4999873f2">
+      <Execution id="5ae9f3c9-3b69-4e38-8e42-4f5e2c5a68fd" />
+      <TestMethod codeBase="D:\Projects\dotnetschool\dotnet\tests\Pencil2.Server.Tests\bin\Debug\net10.0\Pencil2.Server.Tests.dll" adapterTypeName="executor://xunit/VsTestRunner3/netcore/" className="Pencil2.Server.Tests.MultiSchool.OfficeBindingAuthTests" name="OfficeBindingTokenFormatAndParseRejectMalformedValues" />
+    </UnitTest>
+  </TestDefinitions>
+  <TestEntries>
+    <TestEntry testId="10505cf8-daa9-2e7f-497b-83458304b937" executionId="ddfd5de0-cb93-4303-9b0d-bb1c68e1381a" testListId="8c84fa94-04c1-424b-9868-57a2d4851a1d" />
+    <TestEntry testId="8c94c117-9806-d298-2321-bb124f3fff3c" executionId="723a732e-f2f0-458c-b00d-7b165dd7152b" testListId="8c84fa94-04c1-424b-9868-57a2d4851a1d" />
+    <TestEntry testId="4190fafe-a2dc-5a9f-1fba-efaa8d8564b1" executionId="bff47468-3872-4ab8-9df9-a85fd490d1dd" testListId="8c84fa94-04c1-424b-9868-57a2d4851a1d" />
+    <TestEntry testId="1678b42c-0efc-4b52-db3b-c6c1b35568d4" executionId="7df4800b-e2e6-46ad-8d0a-9c578425f406" testListId="8c84fa94-04c1-424b-9868-57a2d4851a1d" />
+    <TestEntry testId="29363af4-926c-72ba-6e28-d9c4999873f2" executionId="5ae9f3c9-3b69-4e38-8e42-4f5e2c5a68fd" testListId="8c84fa94-04c1-424b-9868-57a2d4851a1d" />
+    <TestEntry testId="15901e7b-9de2-ad78-d64d-d381e2a72199" executionId="e8e02f7c-dc4e-495d-ac0f-898f6596d91d" testListId="8c84fa94-04c1-424b-9868-57a2d4851a1d" />
+    <TestEntry testId="5e505007-76e1-bb6d-3d9f-847cb84af380" executionId="6827b85e-8c50-4acf-8108-09083f04c188" testListId="8c84fa94-04c1-424b-9868-57a2d4851a1d" />
+    <TestEntry testId="b0096b22-6dff-696e-16d7-810dbe9ea7ce" executionId="0866dec0-f093-4923-8a8f-32dfac4265e7" testListId="8c84fa94-04c1-424b-9868-57a2d4851a1d" />
+    <TestEntry testId="837d2673-6f1b-495f-88a2-1122af72db52" executionId="38a95f90-ff37-47fc-a5ce-ff37a239d073" testListId="8c84fa94-04c1-424b-9868-57a2d4851a1d" />
+    <TestEntry testId="65674050-3783-22ae-d8ac-620261d6a998" executionId="7d4bd184-aeb9-49d8-97ca-9df7c65e790f" testListId="8c84fa94-04c1-424b-9868-57a2d4851a1d" />
+  </TestEntries>
+  <TestLists>
+    <TestList name="Results Not in a List" id="8c84fa94-04c1-424b-9868-57a2d4851a1d" />
+    <TestList name="All Loaded Results" id="19431567-8539-422a-85d7-44ee4e166bda" />
+  </TestLists>
+  <ResultSummary outcome="Failed">
+    <Counters total="10" executed="10" passed="8" failed="2" error="0" timeout="0" aborted="0" inconclusive="0" passedButRunAborted="0" notRunnable="0" notExecuted="0" disconnected="0" warning="0" completed="0" inProgress="0" pending="0" />
+    <Output>
+      <StdOut>[xUnit.net 00:00:00.00] xUnit.net VSTest Adapter v4.0.0+05679a7ab5 (64-bit .NET 10.0.16)&#xD;
+[xUnit.net 00:00:00.32]   Discovering: Pencil2.Server.Tests&#xD;
+[xUnit.net 00:00:00.59]   Discovered:  Pencil2.Server.Tests&#xD;
+[xUnit.net 00:00:00.62]   Starting:    Pencil2.Server.Tests&#xD;
+[xUnit.net 00:00:29.17]       Pencil2.Application.Auth.AuthorizationException : &#xD;
+[xUnit.net 00:00:29.17]       Stack Trace:&#xD;
+[xUnit.net 00:00:29.17]         D:\Projects\dotnetschool\dotnet\src\Pencil2.Application\Auth\AccessPolicy.cs(53,0): at Pencil2.Application.Auth.AccessPolicy.Require(ActorContext actor, Capability capability)&#xD;
+[xUnit.net 00:00:29.17]         D:\Projects\dotnetschool\dotnet\src\Pencil2.Server\Reliability\IdempotencyEndpointFilter.cs(107,0): at Pencil2.Server.Reliability.IdempotencyEndpointFilter.InvokeCoreAsync(EndpointFilterInvocationContext context, EndpointFilterDelegate next, IdempotencyMetadata metadata)&#xD;
+[xUnit.net 00:00:29.17]         D:\Projects\dotnetschool\dotnet\src\Pencil2.Server\Reliability\IdempotencyEndpointFilter.cs(69,0): at Pencil2.Server.Reliability.IdempotencyEndpointFilter.&lt;&gt;c__DisplayClass12_0.&lt;&lt;ExecuteAtomicAsync&gt;g__WriteAsync|0&gt;d.MoveNext()&#xD;
+[xUnit.net 00:00:29.17]         --- End of stack trace from previous location ---&#xD;
+[xUnit.net 00:00:29.17]         D:\Projects\dotnetschool\dotnet\src\Pencil2.Infrastructure\Data\EfUnitOfWork.cs(144,0): at Pencil2.Infrastructure.Data.EfUnitOfWork.ExecuteInTransactionAsync[T](Pencil2DbContext context, IDbContextTransaction transaction, Func`2 work, CancellationToken ct)&#xD;
+[xUnit.net 00:00:29.17]         D:\Projects\dotnetschool\dotnet\src\Pencil2.Infrastructure\Data\EfUnitOfWork.cs(161,0): at Pencil2.Infrastructure.Data.EfUnitOfWork.ExecuteInTransactionAsync[T](Pencil2DbContext context, IDbContextTransaction transaction, Func`2 work, CancellationToken ct)&#xD;
+[xUnit.net 00:00:29.17]         D:\Projects\dotnetschool\dotnet\src\Pencil2.Infrastructure\Data\EfUnitOfWork.cs(174,0): at Pencil2.Infrastructure.Data.EfUnitOfWork.ExecuteInTransactionAsync[T](Pencil2DbContext context, IDbContextTransaction transaction, Func`2 work, CancellationToken ct)&#xD;
+[xUnit.net 00:00:29.17]         D:\Projects\dotnetschool\dotnet\src\Pencil2.Infrastructure\Data\EfUnitOfWork.cs(129,0): at Pencil2.Infrastructure.Data.EfUnitOfWork.RunAsync[T](Func`2 work, CancellationToken ct)&#xD;
+[xUnit.net 00:00:29.17]         D:\Projects\dotnetschool\dotnet\src\Pencil2.Infrastructure\Data\EfUnitOfWork.cs(129,0): at Pencil2.Infrastructure.Data.EfUnitOfWork.RunAsync[T](Func`2 work, CancellationToken ct)&#xD;
+[xUnit.net 00:00:29.17]         D:\Projects\dotnetschool\dotnet\src\Pencil2.Infrastructure\Data\EfUnitOfWork.cs(129,0): at Pencil2.Infrastructure.Data.EfUnitOfWork.RunAsync[T](Func`2 work, CancellationToken ct)&#xD;
+[xUnit.net 00:00:29.17]         D:\Projects\dotnetschool\dotnet\src\Pencil2.Server\Reliability\IdempotencyEndpointFilter.cs(74,0): at Pencil2.Server.Reliability.IdempotencyEndpointFilter.ExecuteAtomicAsync(EndpointFilterInvocationContext context, EndpointFilterDelegate next, IdempotencyMetadata metadata)&#xD;
+[xUnit.net 00:00:29.17]            at Microsoft.AspNetCore.Http.RequestDelegateFactory.&lt;ExecuteValueTaskOfObject&gt;g__ExecuteAwaited|130_0(ValueTask`1 valueTask, HttpContext httpContext, JsonTypeInfo`1 jsonTypeInfo)&#xD;
+[xUnit.net 00:00:29.17]         D:\Projects\dotnetschool\dotnet\src\Pencil2.Server\Tenancy\TenantAcademics.cs(68,0): at Pencil2.Server.Tenancy.TenantAcademics.&lt;&gt;c.&lt;&lt;UseTenantAcademics&gt;b__1_0&gt;d.MoveNext()&#xD;
+[xUnit.net 00:00:29.17]         --- End of stack trace from previous location ---&#xD;
+[xUnit.net 00:00:29.17]         D:\Projects\dotnetschool\dotnet\src\Pencil2.Server\Tenancy\Subscriptions\SubscriptionWritePolicy.cs(513,0): at Pencil2.Server.Tenancy.Subscriptions.SubscriptionWritePolicyMiddleware.InvokeAsync(HttpContext context)&#xD;
+[xUnit.net 00:00:29.17]         D:\Projects\dotnetschool\dotnet\src\Pencil2.Server\Security\ServerContextMiddleware.cs(232,0): at Pencil2.Server.Security.ServerContextMiddleware.InvokeAsync(HttpContext context, IOpaqueSessionStore sessionStore, IDbContextFactory`1 dbContextFactory, ServerRequestContextAccessor requestContextAccessor, AmbientCurrentUser ambientCurrentUser, IConfigVersionService configVersion, IOptions`1 options)&#xD;
+[xUnit.net 00:00:29.17]         D:\Projects\dotnetschool\dotnet\src\Pencil2.Server\Tenancy\TenantAuthentication.cs(251,0): at Pencil2.Server.Tenancy.TenantAuthentication.&lt;&gt;c__DisplayClass3_2.&lt;&lt;UseTenantAuthentication&gt;g__RunInScope|5&gt;d.MoveNext()&#xD;
+[xUnit.net 00:00:29.17]         --- End of stack trace from previous location ---&#xD;
+[xUnit.net 00:00:29.17]         D:\Projects\dotnetschool\dotnet\src\Pencil2.Server\Tenancy\TenantHosting.cs(251,0): at Pencil2.Server.Tenancy.TenantOperations.RunAsync[T](String loginCode, Func`2 work, CancellationToken ct)&#xD;
+[xUnit.net 00:00:29.17]         D:\Projects\dotnetschool\dotnet\src\Pencil2.Server\Tenancy\TenantHosting.cs(261,0): at Pencil2.Server.Tenancy.TenantOperations.RunAsync[T](String loginCode, Func`2 work, CancellationToken ct)&#xD;
+[xUnit.net 00:00:29.17]         D:\Projects\dotnetschool\dotnet\src\Pencil2.Server\Tenancy\TenantAuthentication.cs(261,0): at Pencil2.Server.Tenancy.TenantAuthentication.&lt;&gt;c__DisplayClass3_0.&lt;&lt;UseTenantAuthentication&gt;b__0&gt;d.MoveNext()&#xD;
+[xUnit.net 00:00:29.17]         --- End of stack trace from previous location ---&#xD;
+[xUnit.net 00:00:29.17]            at Microsoft.AspNetCore.Authorization.AuthorizationMiddleware.Invoke(HttpContext context)&#xD;
+[xUnit.net 00:00:29.17]            at Microsoft.AspNetCore.TestHost.HttpContextBuilder.&lt;&gt;c__DisplayClass23_0.&lt;&lt;SendAsync&gt;g__RunRequestAsync|0&gt;d.MoveNext()&#xD;
+[xUnit.net 00:00:29.17]         --- End of stack trace from previous location ---&#xD;
+[xUnit.net 00:00:29.17]            at Microsoft.AspNetCore.TestHost.ClientHandler.SendAsync(HttpRequestMessage request, CancellationToken cancellationToken)&#xD;
+[xUnit.net 00:00:29.17]            at System.Net.Http.HttpClient.&lt;SendAsync&gt;g__Core|83_0(HttpRequestMessage request, HttpCompletionOption completionOption, CancellationTokenSource cts, Boolean disposeCts, CancellationTokenSource pendingRequestsCts, CancellationToken originalCancellationToken)&#xD;
+[xUnit.net 00:00:29.17]         D:\Projects\dotnetschool\dotnet\tests\Pencil2.Server.Tests\MultiSchool\OfficeBindingAuthTests.cs(422,0): at Pencil2.Server.Tests.MultiSchool.OfficeBindingAuthTests.SendAdminAsync(HttpClient http, HttpMethod method, String path, String code, String token, Object body, String officeBinding)&#xD;
+[xUnit.net 00:00:29.17]         D:\Projects\dotnetschool\dotnet\tests\Pencil2.Server.Tests\MultiSchool\OfficeBindingAuthTests.cs(177,0): at Pencil2.Server.Tests.MultiSchool.OfficeBindingAuthTests.DirecteurOnlyEnrollmentAndBindDirecteurAntiOracleParityHold()&#xD;
+[xUnit.net 00:00:29.17]         D:\Projects\dotnetschool\dotnet\tests\Pencil2.Server.Tests\MultiSchool\OfficeBindingAuthTests.cs(183,0): at Pencil2.Server.Tests.MultiSchool.OfficeBindingAuthTests.DirecteurOnlyEnrollmentAndBindDirecteurAntiOracleParityHold()&#xD;
+[xUnit.net 00:00:29.17]         D:\Projects\dotnetschool\dotnet\tests\Pencil2.Server.Tests\MultiSchool\OfficeBindingAuthTests.cs(183,0): at Pencil2.Server.Tests.MultiSchool.OfficeBindingAuthTests.DirecteurOnlyEnrollmentAndBindDirecteurAntiOracleParityHold()&#xD;
+[xUnit.net 00:00:29.17]         --- End of stack trace from previous location ---&#xD;
+[xUnit.net 00:00:48.63]       Assert.Equal() Failure: Values differ&#xD;
+[xUnit.net 00:00:48.63]       Expected: OK&#xD;
+[xUnit.net 00:00:48.63]       Actual:   Unauthorized&#xD;
+[xUnit.net 00:00:48.63]       Stack Trace:&#xD;
+[xUnit.net 00:00:48.63]         D:\Projects\dotnetschool\dotnet\tests\Pencil2.Server.Tests\MultiSchool\OfficeBindingAuthTests.cs(266,0): at Pencil2.Server.Tests.MultiSchool.OfficeBindingAuthTests.EnrollmentRedemptionIsAtomicAndRevocationKillsOnlyTargetOfficeSessions()&#xD;
+[xUnit.net 00:00:48.63]         D:\Projects\dotnetschool\dotnet\tests\Pencil2.Server.Tests\MultiSchool\OfficeBindingAuthTests.cs(325,0): at Pencil2.Server.Tests.MultiSchool.OfficeBindingAuthTests.EnrollmentRedemptionIsAtomicAndRevocationKillsOnlyTargetOfficeSessions()&#xD;
+[xUnit.net 00:00:48.63]         D:\Projects\dotnetschool\dotnet\tests\Pencil2.Server.Tests\MultiSchool\OfficeBindingAuthTests.cs(325,0): at Pencil2.Server.Tests.MultiSchool.OfficeBindingAuthTests.EnrollmentRedemptionIsAtomicAndRevocationKillsOnlyTargetOfficeSessions()&#xD;
+[xUnit.net 00:00:48.63]         --- End of stack trace from previous location ---&#xD;
+[xUnit.net 00:00:48.63]   Finished:    Pencil2.Server.Tests&#xD;
+</StdOut>
+    </Output>
+    <RunInfos>
+      <RunInfo computerName="LEGION052025" outcome="Error" timestamp="2026-12-15T01:59:27.8403713+00:00">
+        <Text>[xUnit.net 00:00:29.16]     Pencil2.Server.Tests.MultiSchool.OfficeBindingAuthTests.DirecteurOnlyEnrollmentAndBindDirecteurAntiOracleParityHold [FAIL]</Text>
+      </RunInfo>
+      <RunInfo computerName="LEGION052025" outcome="Error" timestamp="2026-12-15T01:59:47.3034911+00:00">
+        <Text>[xUnit.net 00:00:48.63]     Pencil2.Server.Tests.MultiSchool.OfficeBindingAuthTests.EnrollmentRedemptionIsAtomicAndRevocationKillsOnlyTargetOfficeSessions [FAIL]</Text>
+      </RunInfo>
+    </RunInfos>
+  </ResultSummary>
+</TestRun>

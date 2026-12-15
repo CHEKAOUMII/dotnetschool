@@ -5,11 +5,16 @@ using Xunit;
 
 namespace Pencil2.Application.Tests.Auth;
 
-/// <summary>Task 11: login hardening, must-change enforcement and password handoff.</summary>
+/// <summary>
+/// Task 11 + ADR 0004: login hardening, must-change enforcement and password
+/// handoff. Only the four stored roles may sign in; a retired slug is refused
+/// exactly like a wrong password, and an identifier matching more than one
+/// account is never resolved by picking the first match.
+/// </summary>
 public sealed class LoginServiceTests
 {
     private static readonly UserCredential Admin =
-        new(7, "admin", "admin@school.test", Roles.Admin, "stored-hash");
+        new(7, "directeur", "directeur@school.test", Roles.Directeur, "stored-hash");
 
     [Fact]
     public async Task SuccessfulLoginTouchesLastLoginThroughThePort()
@@ -17,10 +22,79 @@ public sealed class LoginServiceTests
         FakeCredentialStore store = new() { User = Admin };
         LoginService service = Create(store);
 
-        LoginResult result = await service.LoginAsync("admin", "secret");
+        LoginResult result = await service.LoginAsync("directeur", "secret");
 
         Assert.True(result.Succeeded);
         Assert.Equal([7], store.Touched);
+    }
+
+    [Theory]
+    [InlineData("admin")]
+    [InlineData("principal")]
+    [InlineData("supervisor")]
+    [InlineData("teacher")]
+    [InlineData("viewer")]
+    [InlineData("developer")]
+    public async Task RetiredRoleAccountCannotSignIn(string retiredRole)
+    {
+        FakeCredentialStore store = new()
+        {
+            User = new UserCredential(7, "old-account", null, retiredRole, "stored-hash"),
+        };
+        SessionContext session = new();
+        SpyHasher hasher = new();
+        LoginService service = new(hasher, store, session, TimeProvider.System);
+
+        LoginResult result = await service.LoginAsync("old-account", "secret");
+
+        Assert.False(result.Succeeded);
+        Assert.Equal("INVALID_CREDENTIALS", result.ErrorCode);
+        Assert.Null(session.Current);
+        Assert.Empty(store.Touched);
+        Assert.Equal(1, hasher.VerifyCount);
+    }
+
+    [Fact]
+    public async Task AmbiguousIdentifierMatchingTwoAccountsIsRefused()
+    {
+        FakeCredentialStore store = new()
+        {
+            Candidates =
+            [
+                Admin,
+                Admin with { Id = 8, Name = "autre-directeur" },
+            ],
+        };
+        SessionContext session = new();
+        LoginService service = new(new SpyHasher(), store, session, TimeProvider.System);
+
+        LoginResult result = await service.LoginAsync("directeur", "secret");
+
+        Assert.False(result.Succeeded);
+        Assert.Equal("INVALID_CREDENTIALS", result.ErrorCode);
+        Assert.Null(session.Current);
+        Assert.Empty(store.Touched);
+    }
+
+    [Theory]
+    [InlineData("directeur")]
+    [InlineData("censeur")]
+    [InlineData("surveillant")]
+    [InlineData("specialiste")]
+    public async Task EveryStoredRoleCanSignIn(string role)
+    {
+        FakeCredentialStore store = new()
+        {
+            User = new UserCredential(7, "compte", null, role, "stored-hash"),
+        };
+        SessionContext session = new();
+        LoginService service = new(new SpyHasher(), store, session, TimeProvider.System);
+
+        LoginResult result = await service.LoginAsync("compte", "secret");
+
+        Assert.True(result.Succeeded);
+        Assert.Equal(role, result.User!.Role);
+        Assert.Equal(role, session.Current!.Role);
     }
 
     [Fact]
@@ -29,7 +103,7 @@ public sealed class LoginServiceTests
         FakeCredentialStore store = new() { User = Admin };
         LoginService service = Create(store, verify: false);
 
-        LoginResult result = await service.LoginAsync("admin", "wrong");
+        LoginResult result = await service.LoginAsync("directeur", "wrong");
 
         Assert.False(result.Succeeded);
         Assert.Empty(store.Touched);
@@ -41,7 +115,7 @@ public sealed class LoginServiceTests
         FakeCredentialStore store = new() { User = Admin };
         LoginService service = Create(store, needsRehash: true);
 
-        await service.LoginAsync("admin", "secret");
+        await service.LoginAsync("directeur", "secret");
 
         Assert.Single(store.UpdatedHashes);
         Assert.Equal(["hash:secret"], store.UpdatedHashes);
@@ -73,7 +147,7 @@ public sealed class LoginServiceTests
         FakeCredentialStore store = new() { User = Admin };
         LoginService service = Create(store, verify: false);
 
-        await service.LoginAsync("admin", "wrong");
+        await service.LoginAsync("directeur", "wrong");
 
         Assert.Equal([7], store.AttemptRegistrations);
     }
@@ -85,7 +159,7 @@ public sealed class LoginServiceTests
         SessionContext session = new();
         LoginService service = new(new SpyHasher(), store, session, TimeProvider.System);
 
-        LoginResult result = await service.LoginAsync("admin", "secret");
+        LoginResult result = await service.LoginAsync("directeur", "secret");
 
         Assert.False(result.Succeeded);
         Assert.True(result.PasswordChangeRequired);
@@ -202,6 +276,25 @@ public sealed class LoginServiceTests
     }
 
     [Fact]
+    public async Task PasswordChangeIsRefusedForARetiredRoleAccount()
+    {
+        var retired = new UserCredential(7, "ancien-compte", null, "teacher", "stored-hash", true);
+        FakeCredentialStore store = new() { User = retired, ById = retired };
+        SessionContext session = new();
+        SpyHasher hasher = new();
+        LoginService service = new(hasher, store, session, TimeProvider.System);
+
+        LoginResult result = await service.CompletePasswordChangeAsync(
+            7, "Old-passw0rd!", "New-passw0rd!");
+
+        Assert.False(result.Succeeded);
+        Assert.Equal("INVALID_CREDENTIALS", result.ErrorCode);
+        Assert.Equal(0, hasher.VerifyCount);
+        Assert.Empty(store.UpdatedPasswords);
+        Assert.Null(session.Current);
+    }
+
+    [Fact]
     public async Task PasswordChangeIsRefusedWithoutMustChangeFlag()
     {
         FakeCredentialStore store = new()
@@ -314,6 +407,8 @@ public sealed class LoginServiceTests
     {
         public UserCredential? User { get; set; }
 
+        public IReadOnlyList<UserCredential>? Candidates { get; set; }
+
         public UserCredential? ById { get; set; }
 
         public List<long> Touched { get; } = [];
@@ -326,8 +421,9 @@ public sealed class LoginServiceTests
 
         public List<string> Calls { get; } = [];
 
-        public Task<UserCredential?> FindByNameAsync(string userName, CancellationToken ct = default) =>
-            Task.FromResult(User);
+        public Task<IReadOnlyList<UserCredential>> FindByNameAsync(string userName, CancellationToken ct = default) =>
+            Task.FromResult<IReadOnlyList<UserCredential>>(
+                Candidates ?? (User is null ? [] : [User]));
 
         public Task<UserCredential?> FindByIdAsync(long userId, CancellationToken ct = default) =>
             Task.FromResult(ById);

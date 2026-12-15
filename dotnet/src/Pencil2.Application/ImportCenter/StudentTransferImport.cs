@@ -1,5 +1,4 @@
 using Pencil2.Application.Auth;
-using Pencil2.Application.Calendar;
 using Pencil2.Application.Levels;
 using Pencil2.Application.Students;
 using Pencil2.Domain.Calendar;

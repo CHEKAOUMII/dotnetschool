@@ -1,5 +1,4 @@
 using System.Collections.Immutable;
-using System.Globalization;
 using System.IO;
 using System.Windows;
 using System.Windows.Controls;
@@ -96,6 +95,12 @@ public static class FlowDocumentBrandingBuilder
             VerticalAlignment = VerticalAlignment.Top,
         };
         AddTextLine(leftText, branding.SchoolName, 11.5, FontWeights.Bold, ink, TextAlignment.Left);
+        if (!string.IsNullOrWhiteSpace(branding.TenantMark))
+        {
+            // Non-production tenant mark (T28): training/demo documents must
+            // never pass as production documents.
+            AddTextLine(leftText, branding.TenantMark.Trim(), 10.5, FontWeights.Bold, ink, TextAlignment.Left);
+        }
         if (!string.IsNullOrWhiteSpace(branding.SchoolCode))
         {
             AddTextLine(leftText, $"ر.م: {branding.SchoolCode.Trim()}", 10, FontWeights.Normal, ink, TextAlignment.Left);

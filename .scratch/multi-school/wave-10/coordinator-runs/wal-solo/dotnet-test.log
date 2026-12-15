@@ -1,0 +1,35 @@
+  Determining projects to restore...
+  Restored D:\Projects\dotnetschool\dotnet\src\Pencil2.Domain\Pencil2.Domain.csproj (in 149 ms).
+  Restored D:\Projects\dotnetschool\dotnet\src\Pencil2.Contracts\Pencil2.Contracts.csproj (in 168 ms).
+  Restored D:\Projects\dotnetschool\dotnet\src\Pencil2.Application\Pencil2.Application.csproj (in 168 ms).
+  Restored D:\Projects\dotnetschool\dotnet\src\Pencil2.Server\Pencil2.Server.csproj (in 533 ms).
+  Restored D:\Projects\dotnetschool\dotnet\tests\Pencil2.Server.Tests\Pencil2.Server.Tests.csproj (in 534 ms).
+  Restored D:\Projects\dotnetschool\dotnet\src\Pencil2.Infrastructure\Pencil2.Infrastructure.csproj (in 712 ms).
+  Restored D:\Projects\dotnetschool\dotnet\src\Pencil2.Infrastructure.PostgreSql\Pencil2.Infrastructure.PostgreSql.csproj (in 713 ms).
+  Pencil2.Domain -> C:\Users\cheka\AppData\Local\Temp\pencil2-wal-artifacts-1b0dbf29\bin\Pencil2.Domain\debug\Pencil2.Domain.dll
+  Pencil2.Application -> C:\Users\cheka\AppData\Local\Temp\pencil2-wal-artifacts-1b0dbf29\bin\Pencil2.Application\debug\Pencil2.Application.dll
+  Pencil2.Contracts -> C:\Users\cheka\AppData\Local\Temp\pencil2-wal-artifacts-1b0dbf29\bin\Pencil2.Contracts\debug\Pencil2.Contracts.dll
+  Pencil2.Infrastructure -> C:\Users\cheka\AppData\Local\Temp\pencil2-wal-artifacts-1b0dbf29\bin\Pencil2.Infrastructure\debug\Pencil2.Infrastructure.dll
+  Pencil2.Infrastructure.PostgreSql -> C:\Users\cheka\AppData\Local\Temp\pencil2-wal-artifacts-1b0dbf29\bin\Pencil2.Infrastructure.PostgreSql\debug\Pencil2.Infrastructure.PostgreSql.dll
+  Pencil2.Server -> C:\Users\cheka\AppData\Local\Temp\pencil2-wal-artifacts-1b0dbf29\bin\Pencil2.Server\debug\Pencil2.Server.dll
+  Pencil2.Server.Tests -> C:\Users\cheka\AppData\Local\Temp\pencil2-wal-artifacts-1b0dbf29\bin\Pencil2.Server.Tests\debug\Pencil2.Server.Tests.dll
+Test run for C:\Users\cheka\AppData\Local\Temp\pencil2-wal-artifacts-1b0dbf29\bin\Pencil2.Server.Tests\debug\Pencil2.Server.Tests.dll (.NETCoreApp,Version=v10.0)
+A total of 1 test files matched the specified pattern.
+C:\Users\cheka\AppData\Local\Temp\pencil2-wal-artifacts-1b0dbf29\bin\Pencil2.Server.Tests\debug\Pencil2.Server.Tests.dll
+[xUnit.net 00:00:00.00] xUnit.net VSTest Adapter v4.0.0+05679a7ab5 (64-bit .NET 10.0.16)
+[xUnit.net 00:00:01.91]   Discovering: Pencil2.Server.Tests
+[xUnit.net 00:00:02.37]   Discovered:  Pencil2.Server.Tests
+[xUnit.net 00:00:02.43]   Starting:    Pencil2.Server.Tests
+[xUnit.net 00:01:44.36]   Finished:    Pencil2.Server.Tests
+  Passed Pencil2.Server.Tests.MultiSchool.Wave9WalRecoveryExperimentTests.HttpLoginReadWriteAfterPhysicalWalRestoreOfSchoolBWhileSchoolAUnaffected [1 m 41 s]
+  Standard Output Messages:
+ wave9-wal-experiment wave10-wal-runbook-experiment restoreKind=physical-pg_basebackup+WAL-replay generationB 1->2 generationA-source=1 generationA-restored=1 backupMs=40590 restoreStartMs=10971 restoreUntilReadyMs=13236 pgVerifybackupExit=0 pgVerifyBackupMs=1160 invalidateMs=1547 filesVerifyMs=13 archivedSegments=6 filesRegistryCount=1 filesRegistryBeforeSha256=7ed08eb0b8b60ac4d7bc9a9867137e22e4fb40ec6e439644994ea946f1c13863 filesSchoolBCount=1 filesSchoolBBeforeSha256=989bc737003e1052ef3cb96d3e86fd580d2af0d7e7fc1b3de1bb7b957741a51d filesSchoolABeforeSha256=1a9671f301eafc045eca435097f87bd7451c3ddbc4db9279f3d177268629aaf2 preTargetPresent=true postTargetAbsentInRestored=true staleSession401=true freshLoginReadWrite=true restoredASnapshotAtTarget=true schoolA-sourceUnaffected=true registryRestoredAtTarget=true registryFilesRestoredAtTarget=true schoolFilesRestoredAtTarget=true sourceSchoolAFilesUnaffected=true simulationOnly=true acceptedForOperations=false d03Judgment=none-pending
+
+
+Results File: D:\Projects\dotnetschool\dotnet\tests\Pencil2.Server.Tests\TestResults\.scratch\multi-school\wave-10\coordinator-runs\wal-solo\dotnet-test.trx
+
+Test Run Successful.
+Total tests: 1
+     Passed: 1
+ Total time: 1.7661 Minutes
+

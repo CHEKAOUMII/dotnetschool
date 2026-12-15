@@ -1,5 +1,6 @@
 using Pencil2.App.Services;
 using Pencil2.Application.SettingsMin;
+using Pencil2.Contracts;
 using QuestPDF.Infrastructure;
 
 namespace Pencil2.App.Common.Documents;
@@ -53,6 +54,14 @@ public sealed record PdfDocumentMetadata
     public bool IsDraft { get; init; }
     public int? RowCount { get; init; }
     public DocumentBrandingSnapshot? Branding { get; init; }
+
+    /// <summary>
+    /// School session the rows were captured under (tenant pin, wave-3 batch
+    /// 08). Null in preserved single-school mode; when present it must still
+    /// match the active session at preview admission (T15). Falls back to the
+    /// branding snapshot's own pin when unset.
+    /// </summary>
+    public SchoolSessionIdentity? School { get; init; }
     public bool ShowCaptureDate { get; init; } = true;
     public bool ShowPageNumbers { get; init; } = true;
     private readonly bool? _showSeal;

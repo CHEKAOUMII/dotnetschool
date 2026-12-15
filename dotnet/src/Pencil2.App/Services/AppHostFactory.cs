@@ -1,11 +1,10 @@
-﻿// F2: Generic Host + Serilog + global exception handlers.
+// F2: Generic Host + Serilog + global exception handlers.
 // The WPF entry point (Program.cs / App.xaml, out of this package's scope)
 // calls AppHostFactory.Create() and AttachGlobalHandlers().
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Hosting;
-using Pencil2.App.Common;
 using Pencil2.App.Common.Errors;
 using Pencil2.App.Common.Mvvm;
 using Pencil2.App.Services.Pilot;
@@ -16,7 +15,6 @@ using Pencil2.Infrastructure.Backup;
 using Pencil2.Infrastructure.Data;
 using Pencil2.Infrastructure.Encryption;
 using Serilog;
-using System.Windows;
 using System.Windows.Threading;
 #if DEBUG
 using Pencil2.App.Diagnostics;
@@ -157,12 +155,15 @@ public static class AppHostFactory
 
         services.AddSingleton(options);
         services.AddSingleton(pilotOptions);
+        services.AddSingleton<Pencil2.App.Startup.IOfficeDeviceBindingStore>(
+            new Pencil2.App.Startup.OfficeDeviceBindingStore(Path.Combine(options.DataDir, "office-binding.json")));
         services.AddSingleton<PilotIdempotentOperationRunner>();
         services.AddSingleton(sp => new PilotSessionState(
             sp.GetRequiredService<ServerPilotOptions>(),
             sp.GetRequiredService<Pencil2.Application.Auth.SessionContext>(),
             sp.GetService<Func<Uri, Pencil2.Contracts.Client.IPencil2PilotClient>>(),
-            sp.GetService<TimeProvider>() ?? TimeProvider.System));
+            sp.GetService<TimeProvider>() ?? TimeProvider.System,
+            sp.GetService<Pencil2.App.Startup.IOfficeDeviceBindingStore>()));
         services.AddSingleton<ILocalizer, ResxLocalizer>();
         services.AddSingleton<IMessageService, WpfMessageService>();
         services.AddSingleton<IShortcutService, ShortcutService>();
@@ -174,7 +175,8 @@ public static class AppHostFactory
         services.AddSingleton<Navigation.INavigationService, Navigation.NavigationService>();
         services.AddSingleton(_ => new Pencil2.UI.Theming.ThemeManager(
             Path.Combine(options.DataDir, "settings.json"),
-            static (message, error) => Log.Warning(error, "{ThemeSettingsFailure}", message)));
+            static (message, error) => Log.Warning(error, "{ThemeSettingsFailure}", message),
+            initialPalette: Pencil2.UI.Theming.AppPalette.Atlas));
         services.AddSingleton<Students.IStudentListFilterStore>(
             _ => new Students.JsonStudentListFilterStore(Path.Combine(options.DataDir, "students-list-filters.json")));
         // Key provisioning: login/first-run unlocks via DatabaseKeyManager

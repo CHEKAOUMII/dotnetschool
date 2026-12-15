@@ -10,8 +10,9 @@ namespace Pencil2.Application.Absences;
 /// Correspondence application service. Ports <c>saveCorrespondence</c> /
 /// <c>markCorrespondencePrinted</c> owner-resolution semantics: student_code
 /// first, student_id fallback; unknown or foreign-cycle students throw in Arabic.
-/// The cycle comes from the session actor and writes are viewer-forbidden
-/// (Electron <c>handleWrite</c> parity).
+/// The cycle comes from the session actor, and every write (single, batch and
+/// print status) needs <see cref="Capability.AbsenceLettersWrite"/>. School-file
+/// correspondence is a separate feature on <see cref="Capability.CorrespondenceWrite"/>.
 /// </summary>
 public sealed class CorrespondenceService
 {
@@ -64,7 +65,7 @@ public sealed class CorrespondenceService
     {
         ArgumentNullException.ThrowIfNull(letter);
         string year = RequireSchoolYear(letter.SchoolYear);
-        string cycle = _guard.Require(AcademicWriteIntent.ForYear(Capability.CorrespondenceWrite, year));
+        string cycle = _guard.Require(AcademicWriteIntent.ForYear(Capability.AbsenceLettersWrite, year));
         return await _unit.ExecuteAsync(async unitCt =>
         {
             AbsenceStudentOwner owner =
@@ -113,7 +114,7 @@ public sealed class CorrespondenceService
         }
 
         string cycle = _guard.Require(AcademicWriteIntent.ForYear(
-            Capability.CorrespondenceWrite, year));
+            Capability.AbsenceLettersWrite, year));
 
         return await _unit.ExecuteAsync(
             unitCt => SaveBatchInTransactionAsync(letters, year, cycle, unitCt),
@@ -134,7 +135,7 @@ public sealed class CorrespondenceService
 
         string year = RequireSchoolYear(schoolYear);
         string cycle = _guard.Require(AcademicWriteIntent.ForYear(
-            Capability.CorrespondenceWrite, year));
+            Capability.AbsenceLettersWrite, year));
         await _unit.ExecuteAsync(async unitCt =>
         {
             await RequireSelectedYearAsync(validIds, year, cycle, unitCt).ConfigureAwait(false);
@@ -155,7 +156,7 @@ public sealed class CorrespondenceService
 
         string year = RequireSchoolYear(schoolYear);
         string cycle = _guard.Require(AcademicWriteIntent.ForYear(
-            Capability.CorrespondenceWrite, year));
+            Capability.AbsenceLettersWrite, year));
         await _unit.ExecuteAsync(async unitCt =>
         {
             await RequireSelectedYearAsync([id], year, cycle, unitCt).ConfigureAwait(false);

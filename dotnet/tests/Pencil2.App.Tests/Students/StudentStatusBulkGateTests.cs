@@ -80,7 +80,7 @@ public sealed class StudentStatusBulkGateTests
     private static StudentCommandService Service(YearRepository repo, IUnitOfWork unit)
     {
         ActorStub actor = new(new ActorContext(
-            1, "C", new HashSet<string>(StringComparer.Ordinal) { Roles.Principal }));
+            1, "C", new HashSet<string>(StringComparer.Ordinal) { Roles.Directeur }));
         return new StudentCommandService(
             repo, actor, unit, new AcademicWriteGuard(actor, new ClosedSnapshot(), Clock()), Clock());
     }

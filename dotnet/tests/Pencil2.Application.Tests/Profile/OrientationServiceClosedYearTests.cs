@@ -55,7 +55,7 @@ public sealed class OrientationServiceClosedYearTests
         }
     }
 
-    private static ActorContext CreateActor(string role = Roles.Principal, string cycle = PrimaryCycle) =>
+    private static ActorContext CreateActor(string role = Roles.Directeur, string cycle = PrimaryCycle) =>
         new(1, cycle, new HashSet<string>(StringComparer.Ordinal) { role });
 
     private static (OrientationService Service, FakeOrientationRepository Repo) CreateService(

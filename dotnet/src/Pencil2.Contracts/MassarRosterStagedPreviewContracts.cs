@@ -1,3 +1,5 @@
+using System.Text.Json.Serialization;
+
 namespace Pencil2.Contracts;
 
 /// <summary>
@@ -37,6 +39,44 @@ public sealed record MassarRosterStagedPreviewResponse(
 {
     /// <summary>The only outcome this endpoint returns on success.</summary>
     public const string PreviewOutcome = "preview";
+
+    /// <summary>
+    /// Multi-school hosting only: official code of the tenant destination this
+    /// preview was built for. Absent in single-school hosting.
+    /// </summary>
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    public string? DestinationSchoolCode { get; init; }
+
+    /// <summary>
+    /// Multi-school hosting only: display name of the tenant destination this
+    /// preview was built for. Absent in single-school hosting.
+    /// </summary>
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    public string? DestinationSchoolName { get; init; }
+
+    /// <summary>
+    /// Multi-school hosting only: server destination guard verdict
+    /// (<c>Allowed</c>, <c>ConfirmationRequired</c>, <c>BlockedExplicitMismatch</c>).
+    /// Absent in single-school hosting.
+    /// </summary>
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    public string? DestinationStatus { get; init; }
+
+    /// <summary>
+    /// Multi-school hosting only: true when the destination's current document
+    /// school name is provisional/temporary.
+    /// </summary>
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    public bool? IsDestinationSchoolNameProvisional { get; init; }
+
+    /// <summary>
+    /// Multi-school hosting only (Directeur): server-verified school document
+    /// name suggestion extracted from a file whose official code matches the
+    /// destination and whose sheets carry one consistent name. Never saved
+    /// automatically during preview.
+    /// </summary>
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    public SchoolNameSuggestionDto? SchoolNameSuggestion { get; init; }
 }
 
 /// <summary>One validation or preflight finding from a Massar roster import preview.</summary>

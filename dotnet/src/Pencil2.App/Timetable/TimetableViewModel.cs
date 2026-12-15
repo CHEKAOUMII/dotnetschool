@@ -7,7 +7,6 @@ using CommunityToolkit.Mvvm.Input;
 using Pencil2.App.Common.Documents;
 using Pencil2.App.Common.Errors;
 using Pencil2.App.Common.Mvvm;
-using Pencil2.App.Common.Session;
 using Pencil2.App.Navigation;
 using Pencil2.App.Services;
 using Pencil2.App.Services.Pilot;
@@ -69,6 +68,7 @@ public sealed class TimetableViewModel : PageViewModel, IPageActivation, INaviga
     private readonly IMessageService? _messages;
     private readonly ITimetableReadSliceSource? _remoteSource;
     private readonly PilotTimetableDataStore? _pilotTimetableStore;
+    private readonly PilotSessionState? _pilotSession;
     private ITimetableWorkspace? _subscribedWorkspace;
 
     // Opt-in read-only remote mode state (Phase 3 Pilot slice)
@@ -164,7 +164,8 @@ public sealed class TimetableViewModel : PageViewModel, IPageActivation, INaviga
         ISchoolIdentityStore? identityStore = null,
         IMessageService? messages = null,
         ITimetableReadSliceSource? remoteSource = null,
-        ITimetableDataStore? timetableDataStore = null)
+        ITimetableDataStore? timetableDataStore = null,
+        PilotSessionState? pilotSession = null)
         : base(errors)
     {
         _session = session ?? throw new ArgumentNullException(nameof(session));
@@ -179,10 +180,8 @@ public sealed class TimetableViewModel : PageViewModel, IPageActivation, INaviga
         _messages = messages;
         _remoteSource = remoteSource;
         _pilotTimetableStore = timetableDataStore as PilotTimetableDataStore;
-        if (_schoolYearProvider is not null)
-        {
-            _schoolYearProvider.ActiveYearChanged += OnRemoteSchoolYearChanged;
-        }
+        _pilotSession = pilotSession;
+        _schoolYearProvider.ActiveYearChanged += OnRemoteSchoolYearChanged;
 
         SwitchTabCommand = GuardedSyncCommand<TimetableTab>(tab => ActiveTab = tab);
         ExecuteTeacherSearchCommand = GuardedSyncCommand(ExecuteTeacherSearch);
@@ -200,8 +199,8 @@ public sealed class TimetableViewModel : PageViewModel, IPageActivation, INaviga
         ExportXmlCommand = GuardedCommand(ExportXmlAsync, () => CanOutput);
         ExportCsvCommand = GuardedCommand(ct => ExportChangesAsync(TimetableChangeReportFormat.Csv, ct), () => CanOutput);
         ExportJsonCommand = GuardedCommand(ct => ExportChangesAsync(TimetableChangeReportFormat.Json, ct), () => CanOutput);
-        ImportCommand = GuardedCommand(OpenImportAsync, () => !IsReadOnlyRemoteMode && !IsBusy && _navigation is not null && _actorProvider is not null
-            && AccessPolicy.IsAllowed(_actorProvider.Current, Capability.ImportWrite));
+        ImportCommand = GuardedCommand(OpenImportAsync, () => !IsReadOnlyRemoteMode && !IsBusy && CanOpenImportCenter);
+        PilotImportAccess.Observe(_pilotSession, RefreshImportVisibility, PageToken);
         EscapeCommand = GuardedSyncCommand(HandleEscape);
     }
 
@@ -236,6 +235,11 @@ public sealed class TimetableViewModel : PageViewModel, IPageActivation, INaviga
     public bool CanWriteTimetable => !IsReadOnlyRemoteMode
         && _actorProvider is not null
         && AccessPolicy.IsAllowed(_actorProvider.Current, Capability.TimetableWrite);
+    private bool CanOpenImportCenter => _navigation is not null && _actorProvider is not null
+        && (_pilotSession is { IsPilotMode: true }
+            ? PilotImportAccess.AllowsImport(_pilotSession.Bootstrap)
+            : AccessPolicy.IsAllowed(_actorProvider.Current, Capability.ImportWrite));
+    public bool ShowImport => !IsReadOnlyRemoteMode && CanOpenImportCenter;
     public bool CanMutate => CanWriteTimetable && !IsBusy && Workspace?.IsSaving != true;
     public bool CanEditSchoolRules => CanMutate && _actorProvider is not null
         && AccessPolicy.IsAllowed(_actorProvider.Current, Capability.RuleEdit);
@@ -639,7 +643,14 @@ public sealed class TimetableViewModel : PageViewModel, IPageActivation, INaviga
             ExportCsvCommand?.NotifyCanExecuteChanged();
             ExportJsonCommand?.NotifyCanExecuteChanged();
             ImportCommand?.NotifyCanExecuteChanged();
+            OnPropertyChanged(nameof(ShowImport));
         }
+    }
+
+    private void RefreshImportVisibility()
+    {
+        OnPropertyChanged(nameof(ShowImport));
+        ImportCommand?.NotifyCanExecuteChanged();
     }
 
     public void HandleEscape()

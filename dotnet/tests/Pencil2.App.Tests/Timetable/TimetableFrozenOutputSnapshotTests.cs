@@ -687,7 +687,7 @@ public sealed class TimetableFrozenOutputSnapshotTests
     private sealed class TestActor : IActorProvider
     {
         public ActorContext Current { get; } =
-            new(1, Cycle, new HashSet<string> { Roles.Principal }, "test-actor");
+            new(1, Cycle, new HashSet<string> { Roles.Directeur }, "test-actor");
     }
 
     private sealed class CandidateProvider(IReadOnlyList<RedistributionCandidateTeacher> candidates)

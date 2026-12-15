@@ -6,6 +6,7 @@ using Pencil2.Domain.Lookups;
 using Pencil2.Domain.Students;
 using Pencil2.Infrastructure.Data;
 using Pencil2.Infrastructure.Repositories;
+using Pencil2.TestSupport;
 using Xunit;
 
 namespace Pencil2.Infrastructure.Tests.PostgreSql;
@@ -28,6 +29,59 @@ public sealed class GradeRecordConcurrencyDb03PostgresTests
 
     // Seed and edit within one clock tick to exercise the millisecond revision.
     private static readonly DateTime SeedStamp = new(2025, 9, 1, 8, 0, 0, DateTimeKind.Utc);
+
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public async Task ParallelGradeSheetsCommitOnlyTheWinningBatch(bool existingCell)
+    {
+        await using PostgresTestEnvironment? env = await PostgresTestEnvironment.TryCreateMigratedAsync();
+        if (env is null)
+        {
+            return;
+        }
+
+        await SeedAsync(env.Factory);
+        if (existingCell)
+        {
+            await SeedGradeAsync(env.Factory, grade: 10);
+        }
+
+        await using Pencil2DbContext blocker = env.Factory.CreateDbContext();
+        blocker.Students.AddRange(NewStudent("S2"), NewStudent("S3"));
+        await blocker.SaveChangesAsync();
+
+        async Task<bool> SaveSheetAsync(string otherStudent, int mark, string actor)
+        {
+            var store = new EfGradeStore(env.CreateFactory());
+            GradeRecord ownCell = Cell(mark, expectAbsent: true);
+            ownCell.StudentCode = otherStudent;
+            GradeRecord sharedCell = Cell(mark, existingCell ? SeedStamp : null, expectAbsent: !existingCell);
+            try
+            {
+                var writes = await store.SaveManyWithResultsAsync([ownCell, sharedCell], actor);
+                Assert.Equal(2, writes.Count);
+                return true;
+            }
+            catch (BusinessRuleException conflict) when (conflict.Code == "CONCURRENT_CHANGE")
+            {
+                return false;
+            }
+        }
+
+        // Allow both stores to read the same baseline, then release both flushes.
+        await using var transaction = await blocker.Database.BeginTransactionAsync();
+        await blocker.Database.ExecuteSqlRawAsync("LOCK TABLE public.grades IN SHARE MODE");
+        bool[] saved = await ConcurrentOfficeWrites.ReleaseTogetherAsync<bool>(blocker,
+            [SaveSheetAsync("S2", 15, "7"), SaveSheetAsync("S3", 17, "8")]);
+        Assert.Single(saved, success => success);
+
+        await using Pencil2DbContext verify = env.Factory.CreateDbContext();
+        var cells = await verify.Grades.AsNoTracking().ToDictionaryAsync(g => g.StudentCode);
+        Assert.Equal(2, cells.Count);
+        Assert.Equal(saved[0] ? 15 : 17, cells["S1"].Grade);
+        Assert.Equal(cells["S1"].Grade, cells[saved[0] ? "S2" : "S3"].Grade);
+    }
 
     [Fact]
     public async Task StaleSheetRevisionConflictsOnPostgreSqlAndKeepsTheFirstCommittedGrade()
@@ -145,17 +199,19 @@ public sealed class GradeRecordConcurrencyDb03PostgresTests
             LabelAr = "MATH",
             IsActive = true,
         });
-        db.Students.Add(new Student
-        {
-            Code = "S1",
-            FullName = "تلميذ 1",
-            SchoolYear = Year,
-            CycleCode = Cycle,
-            Level = "1",
-            SchoolName = "ثانوية اختبار",
-        });
+        db.Students.Add(NewStudent("S1"));
         await db.SaveChangesAsync();
     }
+
+    private static Student NewStudent(string code) => new()
+    {
+        Code = code,
+        FullName = "تلميذ " + code,
+        SchoolYear = Year,
+        CycleCode = Cycle,
+        Level = "1",
+        SchoolName = "ثانوية اختبار",
+    };
 
     private static async Task SeedGradeAsync(Pencil2DbContextFactory factory, double grade)
     {

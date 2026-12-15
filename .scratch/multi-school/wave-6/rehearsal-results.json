@@ -1,0 +1,107 @@
+{
+  "simulationOnly": true,
+  "acceptedForOperations": false,
+  "postgres": "19.0",
+  "age": "1.4.0",
+  "roundtrip": {
+    "schema": "pencil2.o04-encrypted-roundtrip-report.v1",
+    "proof": "O04",
+    "generatedAtUtc": "2026-12-14T14:14:15.1010216+00:00",
+    "status": "ok",
+    "host": "127.0.0.1",
+    "port": 54862,
+    "sourceDatabase": "synthetic_source",
+    "restoredDatabase": "synthetic_restored",
+    "sourceRowCount": 20000,
+    "restoredRowCount": 20000,
+    "rowsMatch": true,
+    "archiveSha256": "a3b92f8af7cd5951a0e30c59fe51f2b0e96270491e129ee22a46daadf8a502a5",
+    "archiveSizeBytes": 438342,
+    "integritySidecarVerified": true,
+    "plaintextSha256": "7a190c2c9e855de68ee0993ed757b3d4822cd0bd077bbe0f9df9c6dcc1287e4f",
+    "decryptedSha256": "7a190c2c9e855de68ee0993ed757b3d4822cd0bd077bbe0f9df9c6dcc1287e4f",
+    "corruptionRejected": true,
+    "simulationOnly": true,
+    "acceptedForOperations": false,
+    "rejectionReasons": []
+  },
+  "rollbackDatabaseMs": 2598,
+  "nonemptyTargetRejected": true,
+  "runs": [
+    {
+      "name": "o04",
+      "hash": "97264665C5566187F64528FF6FF7329D0719176B32E07A88C55706CFB52569E5",
+      "passed": 6,
+      "tests": [
+        "Pencil2.Server.Tests.MultiSchool.Batch11O04EncryptedBackupTests.O04OneFailingTargetIsIsolatedAndHealthyTargetsStayRecoverable",
+        "Pencil2.Server.Tests.MultiSchool.Batch11O04EncryptedBackupTests.BackupScriptDiscoversRegistryAndEveryTenantStatusPerTarget",
+        "Pencil2.Server.Tests.MultiSchool.Batch11O04EncryptedBackupTests.O04FilesManifestRejectsMissingChangedAndSidecarMismatchFiles",
+        "Pencil2.Server.Tests.MultiSchool.Batch11O04EncryptedBackupTests.O04DiscoveryIncludesRegistryActiveSuspendedAndMaintenanceSchools",
+        "Pencil2.Server.Tests.MultiSchool.Batch11O04EncryptedBackupTests.CheckBackupScriptValidatesSidecarAndChecksEachDatabaseIndependently",
+        "Pencil2.Server.Tests.MultiSchool.Batch11O04EncryptedBackupTests.BackupScriptKeepsAgeStreamingMoroccoOnlyAndRetentionPolicy"
+      ]
+    },
+    {
+      "name": "mig6",
+      "hash": "E5CF042BE20ADCE7E7EF9EF7CB980A7F40788FE6437946071230164CB2587F37",
+      "passed": 33,
+      "tests": [
+        "Pencil2.Migrator.Tests.SchoolBaselineTests.MatchesIgnoresCaptureInstantAndDatabaseNameOnly",
+        "Pencil2.Migrator.Tests.SchoolCutoverGateTests.AfterWritesOpenRollbackNeedsStoppedPreservedInventoriedAndPlannedReconciliation",
+        "Pencil2.Migrator.Tests.SchoolCutoverGateTests.AfterWritesOpenDocumentedLossApprovedByTheDecisionOwnerMayRollBack",
+        "Pencil2.Migrator.Tests.SchoolCutoverGateTests.RollbackMustFitInsideTheRemainingWindow",
+        "Pencil2.Migrator.Tests.SchoolCutoverGateTests.InconsistentEvidenceCountsBlockInsteadOfBeingGuessed",
+        "Pencil2.Migrator.Tests.SchoolBaselineTests.CaptureReturnsIdentityFingerprintAndScopeCounts",
+        "Pencil2.Migrator.Tests.SchoolCutoverGateTests.UnmatchedInstitutionIdentityOrUnverifiedDraftRestoreBlocksRehearsal",
+        "Pencil2.Migrator.Tests.SchoolCutoverGateTests.CompleteRehearsalEvidenceIsReadyAndAuthorizesNoProduction",
+        "Pencil2.Migrator.Tests.SchoolCutoverGateTests.RollbackWithoutRehearsedTimingOrOwnerIsBlocked",
+        "Pencil2.Migrator.Tests.SchoolBaselineTests.CaptureRejectsBlankConnectionString",
+        "Pencil2.Migrator.Tests.SchoolCutoverGateTests.RehearsalReadinessRejectsAnAlreadyExhaustedRollbackWindow",
+        "Pencil2.Migrator.Tests.SchoolCutoverGateTests.BeforeWritesRollbackStillNeedsVerifiedDestinationPairAndInvalidatedSessions",
+        "Pencil2.Migrator.Tests.SchoolBaselineTests.MatchesDetectsCountChangeAfterSyntheticInsert",
+        "Pencil2.Migrator.Tests.SchoolCutoverGateTests.MissingActiveDirecteurOrLoginCodeBlocksRehearsal",
+        "Pencil2.Migrator.Tests.SchoolCutoverGateTests.BeforeWritesOpenThePreviousPairMayBeRestored",
+        "Pencil2.Migrator.Tests.SchoolCutoverGateTests.RehearsalCannotOpenWithMissingBackupFutureWritesOrInsufficientTime",
+        "Pencil2.Migrator.Tests.SchoolCutoverGateTests.SchemaRestoreRollbackRequiresTheRehearsalVerifiedBackup",
+        "Pencil2.Migrator.Tests.SchoolCutoverGateTests.AfterWritesOpenRollbackIsAllowedWhenEveryNewWriteIsRecovered",
+        "Pencil2.Migrator.Tests.SchoolCutoverGateTests.AfterWritesOpenUnrecoveredWritesWithoutOwnerApprovalAreBlocked",
+        "Pencil2.Migrator.Tests.SchoolCutoverGateTests.WriteStopEvidenceMustShowStopDrainLastWriteAndTaskStates",
+        "Pencil2.Migrator.Tests.SchoolBaselineTests.MatchesRejectsNullSnapshots",
+        "Pencil2.Migrator.Tests.SchoolAdoptionRehearsalTests.AdoptingExistingSchoolDatabaseStampsIdentityAndRegistersDestinationOnceWithoutDuplicatingDirecteur",
+        "Pencil2.Migrator.Tests.SchoolCutoverGateTests.LegacySingleSchoolPairCannotBeRestoredOnceASecondTenantIsActive",
+        "Pencil2.Migrator.Tests.SchoolCutoverGateTests.RecoveredMoreWritesThanIssuedIsInconsistentEvidence",
+        "Pencil2.Migrator.Tests.SchoolCutoverGateTests.OpenImportsAndMissingExplicitDispositionBlockRehearsal",
+        "Pencil2.Migrator.Tests.SchoolCutoverGateTests.NullEvidenceOrRequestThrowsInsteadOfPassing",
+        "Pencil2.Migrator.Tests.SchoolBaselineTests.JsonExportContainsNoSecretOrPersonalData",
+        "Pencil2.Migrator.Tests.SchoolCutoverGateTests.EveryOfficeMustHoldACompatibleClient",
+        "Pencil2.Migrator.Tests.SchoolCutoverGateTests.ComparisonNeedsFingerprintBaselineConfirmedTargetAndNoUnexplainedDifference",
+        "Pencil2.Migrator.Tests.SchoolCutoverGateTests.MissingDecisionOwnerBlocksRehearsal",
+        "Pencil2.Migrator.Tests.SchoolCutoverGateTests.RollbackMustBeRehearsedTimedAndWindowedBeforeTheWindow",
+        "Pencil2.Migrator.Tests.SchoolCutoverGateTests.EmptyEvidenceAssumesNothingAndBlocksEveryArea",
+        "Pencil2.Migrator.Tests.SchoolCutoverGateTests.BeforeWritesShortcutCannotIgnoreWritesOrExpiredSafePoint"
+      ]
+    },
+    {
+      "name": "app1",
+      "hash": "3CD9DD87D041E43F5311BBF1EC9EC0DAD723DCAC992D9805C8A9396481AA324F",
+      "passed": 4,
+      "tests": [
+        "Pencil2.App.Tests.InputProtection.SchoolAdoptionDraftTests.ClientRestoresPreAdoptionDraftWhenServerInstitutionMatchesPinnedTenant",
+        "Pencil2.App.Tests.InputProtection.SchoolAdoptionDraftTests.ClientRejectsDraftAccessMintedForAnotherSchool",
+        "Pencil2.App.Tests.InputProtection.SchoolAdoptionDraftTests.PreAdoptionDraftRestoresAfterAdoptionWhenInstitutionIdIsPreservedAsTenantId",
+        "Pencil2.App.Tests.InputProtection.SchoolAdoptionDraftTests.PreAdoptionDraftDoesNotOpenUnderAnotherSchoolOrRemintedInstitution"
+      ]
+    },
+    {
+      "name": "server12",
+      "hash": "D57D14465D731AD41FBC2118804F9C90A6D50844BB5C91DE8B174C23A47E968D",
+      "passed": 4,
+      "tests": [
+        "Pencil2.Server.Tests.MultiSchool.HostTests.Wave4T20OldOrMissingClientVersionRejectedBeforeSchoolRead",
+        "Pencil2.Server.Tests.MultiSchool.TenantAuthTests.T20OldOrMissingClientVersionRejectedBeforeSchoolRead",
+        "Pencil2.Server.Tests.MultiSchool.TenantDraftAccessTests.DraftAccessWithoutTenantScopeKeepsLegacyConfiguredInstitution",
+        "Pencil2.Server.Tests.MultiSchool.TenantDraftAccessTests.T14DraftKeyAndReceiptAreBoundToMintingTenant"
+      ]
+    }
+  ]
+}

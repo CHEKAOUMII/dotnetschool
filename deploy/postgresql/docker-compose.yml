@@ -146,8 +146,35 @@ services:
       Server__TrustedProxyNetworks: ${PENCIL2_TRUSTED_PROXY_NETWORKS:-}
       Server__CorrectionSigningKey: ${PENCIL2_CORRECTION_SIGNING_KEY:-}
       StagedUploads__RootDirectory: /app/staged-uploads
+      # Optional multi-school overlay. Daily operation stays single-school while
+      # MULTISCHOOL_ENABLED is false. Database__* is the single-school connection
+      # and is not a default school when the overlay is on. Candidate multi-school
+      # stays off. Secret values are forwarded from the uncommitted environment
+      # only; this file never contains them. See client-candidate-0.3.0.ar.md.
+      MultiSchool__Enabled: ${MULTISCHOOL_ENABLED:-false}
+      MultiSchool__MinClientVersion: ${MULTISCHOOL_MIN_CLIENT_VERSION:-0.3.0}
+      MultiSchool__TenantCredentials__0__ClusterId: ${MULTISCHOOL_TENANT_0_CLUSTER_ID:-}
+      MultiSchool__TenantCredentials__0__CredentialRef: ${MULTISCHOOL_TENANT_0_CREDENTIAL_REF:-}
+      MultiSchool__TenantCredentials__0__CredentialVersion: ${MULTISCHOOL_TENANT_0_CREDENTIAL_VERSION:-}
+      MultiSchool__TenantCredentials__0__EnvironmentVariable: ${MULTISCHOOL_TENANT_0_ENVIRONMENT_VARIABLE:-}
+      MultiSchool__TenantCredentials__1__ClusterId: ${MULTISCHOOL_TENANT_1_CLUSTER_ID:-}
+      MultiSchool__TenantCredentials__1__CredentialRef: ${MULTISCHOOL_TENANT_1_CREDENTIAL_REF:-}
+      MultiSchool__TenantCredentials__1__CredentialVersion: ${MULTISCHOOL_TENANT_1_CREDENTIAL_VERSION:-}
+      MultiSchool__TenantCredentials__1__EnvironmentVariable: ${MULTISCHOOL_TENANT_1_ENVIRONMENT_VARIABLE:-}
+      CandidateMultiSchool__Enabled: "false"
+      Invitations__Enabled: ${INVITATIONS_ENABLED:-false}
+      OfficeBindings__RequireOfficeBinding: ${OFFICE_BINDINGS_REQUIRE:-false}
+      OfficeBindings__DefaultEnrollmentLifetimeHours: ${OFFICE_BINDINGS_DEFAULT_ENROLLMENT_HOURS:-24}
+      OfficeBindings__MaxActiveBindingsPerSchool: ${OFFICE_BINDINGS_MAX_ACTIVE:-200}
+      Tenancy__RequireOfficeBinding: ${OFFICE_BINDINGS_REQUIRE:-false}
+      PENCIL2_MULTISCHOOL_REGISTRY_READER_CS: ${PENCIL2_MULTISCHOOL_REGISTRY_READER_CS:-}
+      PENCIL2_MULTISCHOOL_STORAGE_ROOT: ${PENCIL2_MULTISCHOOL_STORAGE_ROOT:-/var/lib/pencil2/multischool}
+      PENCIL2_MULTISCHOOL_INVITATION_ACTIVATION_CS: ${PENCIL2_MULTISCHOOL_INVITATION_ACTIVATION_CS:-}
+      PENCIL2_TENANT_SECRET_0: ${PENCIL2_TENANT_SECRET_0:-}
+      PENCIL2_TENANT_SECRET_1: ${PENCIL2_TENANT_SECRET_1:-}
     volumes:
       - staged_uploads:/app/staged-uploads
+      - multischool_storage:/var/lib/pencil2/multischool
     tmpfs:
       - /tmp:rw,noexec,nosuid,nodev,size=256m,mode=1777
     networks:
@@ -174,6 +201,8 @@ volumes:
     name: pencil2_pg19_data
   staged_uploads:
     name: pencil2_staged_uploads
+  multischool_storage:
+    name: pencil2_multischool_storage
   caddy_data:
     name: pencil2_caddy_data
   caddy_config:

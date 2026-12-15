@@ -1,0 +1,771 @@
+/* Pulse activity panels: performance, offices and background jobs.
+   All rules are scoped under .pa (added to the pulse containers by
+   pulse-activity.js) so they never restyle the fact lists below. */
+
+.pa {
+  --pulse-panel: var(--surface, #0d2130);
+  --pulse-line: var(--line, #234252);
+  --pulse-muted: var(--muted, #9fb6c5);
+  --pulse-text: var(--ink, #f4fbff);
+  --pulse-accent: var(--accent, #5eead4);
+  --pulse-purple: #a694ff;
+  --pa-good: var(--ok, #52e2a9);
+  --pa-warn: var(--stale, #ffbc66);
+  --pa-bad: var(--failed, #ff8585);
+  color: var(--pulse-text);
+  font-variant-numeric: tabular-nums;
+}
+
+:root[data-theme="light"] .pa {
+  --pulse-purple: #6d4fc2;
+}
+
+@media (prefers-color-scheme: light) {
+  body:not(.page-dashboard) .pa {
+    --pulse-purple: #6d4fc2;
+  }
+}
+
+.pa.pa-full {
+  margin: 0 0 1rem;
+  min-width: 0;
+}
+
+.pa.pa-mini {
+  min-width: 0;
+  height: 100%;
+}
+
+#pulse-perf-mini,
+#pulse-office-mini {
+  min-width: 0;
+}
+
+.pa.pa-mini > .pa-panel {
+  height: 100%;
+}
+
+.pa-grid {
+  display: grid;
+  gap: 0.75rem;
+  align-items: stretch;
+}
+
+.pa-grid-2 {
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+}
+
+.pa-grid-2 > .pa-panel {
+  min-width: 0;
+}
+
+.pa-span2 {
+  grid-column: 1 / -1;
+}
+
+.pa-panel {
+  box-sizing: border-box;
+  height: 100%;
+  padding: 1rem 1.1rem;
+  background: var(--pulse-panel);
+  border: 1px solid var(--pulse-line);
+  border-radius: 14px;
+}
+
+.pa-head {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 0.6rem 1rem;
+  flex-wrap: wrap;
+  margin-bottom: 0.65rem;
+}
+
+.pa-titleblock {
+  min-width: 0;
+}
+
+.pa .pa-panel-title {
+  margin: 0;
+  font-size: 1.02rem;
+  line-height: 1.4;
+}
+
+.pa-sub {
+  margin: 0.2rem 0 0;
+  color: var(--pulse-muted);
+  font-size: 0.85rem;
+  line-height: 1.6;
+}
+
+.pa-note {
+  display: flex;
+  align-items: flex-start;
+  gap: 0.45rem;
+  margin: 0.55rem 0 0;
+  color: var(--pulse-muted);
+  font-size: 0.84rem;
+  line-height: 1.7;
+}
+
+.pa-note svg {
+  width: 1rem;
+  height: 1rem;
+  flex: 0 0 auto;
+  margin-top: 0.2rem;
+}
+
+.pa-filter-note {
+  margin: 0 0 0.65rem;
+}
+
+.pa-empty {
+  display: flex;
+  align-items: flex-start;
+  gap: 0.6rem;
+  margin: 0;
+  color: var(--pulse-muted);
+  font-size: 0.92rem;
+  line-height: 1.8;
+}
+
+.pa-empty svg {
+  width: 1.3rem;
+  height: 1.3rem;
+  flex: 0 0 auto;
+  margin-top: 0.25rem;
+}
+
+.pa-empty-text {
+  margin: 0;
+}
+
+/* Headline facts (compact summaries in the mini panels and offices). */
+.pa-facts {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.5rem 1.4rem;
+  margin: 0.2rem 0 0.7rem;
+}
+
+.pa-fact {
+  min-width: 0;
+}
+
+.pa-fact small {
+  display: block;
+  color: var(--pulse-muted);
+  font-size: 0.8rem;
+  line-height: 1.5;
+}
+
+.pa-fact strong {
+  display: block;
+  font-size: 1.32rem;
+  font-weight: 700;
+  line-height: 1.35;
+  overflow-wrap: anywhere;
+}
+
+.pa-fact strong.pa-val-missing {
+  color: var(--pulse-muted);
+  font-size: 1rem;
+  font-weight: 600;
+}
+
+.pa-val-warn {
+  color: var(--pa-warn);
+}
+
+.pa-val-bad {
+  color: var(--pa-bad);
+}
+
+.pa-val-good {
+  color: var(--pa-good);
+}
+
+.pa-secondary-line {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: 0.25rem 0.6rem;
+  margin-top: 0.6rem;
+  color: var(--pulse-muted);
+  font-size: 0.87rem;
+  line-height: 1.7;
+}
+
+.pa-secondary-line .pa-sep {
+  color: var(--pulse-line);
+}
+
+/* Horizontal comparison bars: native SVG geometry, no inline sizing. */
+.pa-bar-row {
+  margin: 0.6rem 0;
+}
+
+.pa-bar-row:last-child {
+  margin-bottom: 0;
+}
+
+.pa-bar-row-head {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 0.5rem 1rem;
+  margin-bottom: 0.3rem;
+  font-size: 0.9rem;
+  line-height: 1.55;
+}
+
+.pa-bar-row-head .pa-bar-label {
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+
+.pa-bar-row-head .pa-bar-val {
+  font-weight: 700;
+  white-space: nowrap;
+}
+
+.pa-bar-val .pa-suffix {
+  color: var(--pulse-muted);
+  font-size: 0.8rem;
+  font-weight: 400;
+}
+
+.pa-bar-meta {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.2rem 0.9rem;
+  margin-top: 0.3rem;
+  color: var(--pulse-muted);
+  font-size: 0.8rem;
+  line-height: 1.6;
+}
+
+.pa-meta-warn {
+  color: var(--pa-warn);
+  font-weight: 700;
+}
+
+.pa-bar-svg {
+  display: block;
+  width: 100%;
+  height: 10px;
+}
+
+.pa-bar-svg.is-unknown {
+  opacity: 0.55;
+}
+
+.pa-seg-svg {
+  display: block;
+  width: 100%;
+  height: 16px;
+}
+
+.pa-fill-track {
+  fill: color-mix(in srgb, var(--pulse-line) 42%, transparent);
+}
+
+.pa-fill-accent {
+  fill: var(--pulse-accent);
+}
+
+.pa-fill-purple {
+  fill: var(--pulse-purple);
+}
+
+.pa-fill-good {
+  fill: var(--pa-good);
+}
+
+.pa-fill-warn {
+  fill: var(--pa-warn);
+}
+
+.pa-fill-bad {
+  fill: var(--pa-bad);
+}
+
+.pa-fill-muted {
+  fill: var(--pulse-muted);
+}
+
+.pa-fill-faded {
+  opacity: 0.55;
+}
+
+/* Legends */
+.pa-legend {
+  list-style: none;
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.35rem 1.1rem;
+  margin: 0.55rem 0 0;
+  padding: 0;
+  color: var(--pulse-muted);
+  font-size: 0.86rem;
+  line-height: 1.6;
+}
+
+.pa-key {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.4rem;
+}
+
+.pa-key bdi {
+  color: var(--pulse-text);
+  font-weight: 700;
+}
+
+.pa-swatch {
+  width: 0.7rem;
+  height: 0.7rem;
+  flex: 0 0 auto;
+  border-radius: 3px;
+}
+
+.pa-swatch-unknown {
+  background: transparent;
+  border: 1px dashed var(--pulse-muted);
+}
+
+.pa-bg-accent {
+  background: var(--pulse-accent);
+}
+
+.pa-bg-purple {
+  background: var(--pulse-purple);
+}
+
+.pa-bg-good {
+  background: var(--pa-good);
+}
+
+.pa-bg-warn {
+  background: var(--pa-warn);
+}
+
+.pa-bg-bad {
+  background: var(--pa-bad);
+}
+
+.pa-bg-muted {
+  background: var(--pulse-muted);
+}
+
+/* Office pictogram: one cell per office at peak. */
+.pa-matrix {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(1.7rem, 1fr));
+  gap: 0.35rem;
+  direction: ltr;
+  margin: 0.55rem 0 0.2rem;
+}
+
+.pa-cell {
+  display: grid;
+  place-items: center;
+  height: 1.7rem;
+  border-radius: 6px;
+  background: color-mix(in srgb, var(--pulse-line) 26%, transparent);
+  color: var(--pulse-muted);
+}
+
+.pa-cell svg {
+  width: 1rem;
+  height: 1rem;
+}
+
+.pa-cell.is-on {
+  background: color-mix(in srgb, var(--pulse-accent) 16%, transparent);
+  border: 1px solid color-mix(in srgb, var(--pulse-accent) 45%, transparent);
+  color: var(--pulse-accent);
+}
+
+.pa-cell.is-unknown {
+  background: transparent;
+  border: 1px dashed var(--pulse-line);
+}
+
+/* Compact dots for the overview mini panel. */
+.pa-dots {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 4px;
+  direction: ltr;
+  margin-top: 0.25rem;
+}
+
+.pa-dot {
+  width: 10px;
+  height: 10px;
+  border-radius: 3px;
+  background: color-mix(in srgb, var(--pulse-line) 55%, transparent);
+}
+
+.pa-dot.is-on {
+  background: var(--pulse-accent);
+}
+
+.pa-dot.is-unknown {
+  background: transparent;
+  border: 1px dashed var(--pulse-muted);
+}
+
+.pa-dots-more {
+  color: var(--pulse-muted);
+  font-size: 0.82rem;
+  font-weight: 700;
+}
+
+/* Versions donut */
+.pa-donut-wrap {
+  display: flex;
+  align-items: center;
+  gap: 1.1rem;
+  flex-wrap: wrap;
+}
+
+.pa-donut {
+  flex: 0 1 9.5rem;
+  width: 9.5rem;
+  max-width: 46%;
+  min-width: 7.5rem;
+}
+
+.pa-donut-svg {
+  display: block;
+  width: 100%;
+  height: auto;
+}
+
+.pa-donut-svg text {
+  font-family: inherit;
+  text-anchor: middle;
+}
+
+.pa-donut-num {
+  fill: var(--pulse-text);
+  font-size: 23px;
+  font-weight: 700;
+}
+
+.pa-donut-label {
+  fill: var(--pulse-muted);
+  font-size: 10px;
+}
+
+.pa-ring-track {
+  fill: none;
+  stroke: color-mix(in srgb, var(--pulse-line) 45%, transparent);
+  stroke-width: 15;
+}
+
+.pa-ring-seg {
+  fill: none;
+  stroke-width: 15;
+}
+
+.pa-stroke-accent {
+  stroke: var(--pulse-accent);
+}
+
+.pa-stroke-purple {
+  stroke: var(--pulse-purple);
+}
+
+.pa-stroke-good {
+  stroke: var(--pa-good);
+}
+
+.pa-stroke-warn {
+  stroke: var(--pa-warn);
+}
+
+.pa-stroke-muted {
+  stroke: var(--pulse-muted);
+}
+
+.pa-donut-legend {
+  flex: 1 1 11rem;
+  min-width: 0;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.pa-vrow {
+  display: flex;
+  align-items: center;
+  gap: 0.5rem;
+  padding: 0.38rem 0;
+  font-size: 0.9rem;
+  line-height: 1.55;
+}
+
+.pa-vrow + .pa-vrow {
+  border-top: 1px solid var(--pulse-line);
+}
+
+.pa-vrow .pa-vcount {
+  margin-inline-start: auto;
+  font-weight: 700;
+  white-space: nowrap;
+}
+
+.pa-vrow .pa-vpct {
+  color: var(--pulse-muted);
+  font-size: 0.8rem;
+  white-space: nowrap;
+}
+
+/* Job queue stages */
+.pa-steps {
+  display: flex;
+  gap: 0.5rem;
+  margin: 0.75rem 0 0.35rem;
+}
+
+.pa-step {
+  position: relative;
+  flex: 1 1 0;
+  min-width: 0;
+  text-align: center;
+}
+
+.pa-step:not(:last-child)::after {
+  content: "";
+  position: absolute;
+  top: 1.45rem;
+  inset-inline-start: calc(50% + 1.65rem);
+  width: calc(100% - 3.3rem);
+  border-top: 2px dashed var(--pulse-line);
+}
+
+.pa-step-icon {
+  display: grid;
+  place-items: center;
+  width: 2.9rem;
+  height: 2.9rem;
+  margin: 0 auto 0.35rem;
+  border-radius: 50%;
+  background: color-mix(in srgb, currentColor 12%, transparent);
+  color: var(--pulse-muted);
+}
+
+.pa-step-icon svg {
+  width: 1.35rem;
+  height: 1.35rem;
+}
+
+.pa-step-warn .pa-step-icon {
+  color: var(--pa-warn);
+}
+
+.pa-step-purple .pa-step-icon {
+  color: var(--pulse-purple);
+}
+
+.pa-step-accent .pa-step-icon {
+  color: var(--pulse-accent);
+}
+
+.pa-step-good .pa-step-icon {
+  color: var(--pa-good);
+}
+
+.pa-step-val {
+  display: block;
+  font-size: 1.18rem;
+  font-weight: 700;
+  line-height: 1.35;
+  overflow-wrap: anywhere;
+}
+
+.pa-step-val.pa-val-missing {
+  color: var(--pulse-muted);
+  font-size: 0.95rem;
+  font-weight: 600;
+}
+
+.pa-step-label {
+  display: block;
+  color: var(--pulse-muted);
+  font-size: 0.8rem;
+  line-height: 1.5;
+  overflow-wrap: anywhere;
+}
+
+.pa-step-note {
+  display: block;
+  color: var(--pulse-muted);
+  font-size: 0.74rem;
+  line-height: 1.5;
+}
+
+/* Status tag and details button */
+.pa-tag {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.35rem;
+  border: 1px solid var(--pulse-line);
+  border-radius: 999px;
+  padding: 0.2rem 0.65rem;
+  color: var(--pulse-muted);
+  font-size: 0.8rem;
+  font-weight: 700;
+  line-height: 1.5;
+  white-space: nowrap;
+}
+
+.pa-tag svg {
+  width: 0.95rem;
+  height: 0.95rem;
+}
+
+.pa-tag-good {
+  border-color: color-mix(in srgb, var(--pa-good) 55%, var(--pulse-line));
+  color: var(--pa-good);
+}
+
+.pa-tag-warn {
+  border-color: color-mix(in srgb, var(--pa-warn) 55%, var(--pulse-line));
+  color: var(--pa-warn);
+}
+
+.pa-tag-bad {
+  border-color: color-mix(in srgb, var(--pa-bad) 55%, var(--pulse-line));
+  color: var(--pa-bad);
+}
+
+.pa-tag-accent {
+  border-color: color-mix(in srgb, var(--pulse-accent) 55%, var(--pulse-line));
+  color: var(--pulse-accent);
+}
+
+.pa button.pa-btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 0.4rem;
+  min-height: 38px;
+  padding: 0.42rem 0.8rem;
+  border: 1px solid var(--pulse-line);
+  border-radius: 9px;
+  background: transparent;
+  color: var(--pulse-accent);
+  font: inherit;
+  font-size: 0.88rem;
+  font-weight: 700;
+  cursor: pointer;
+}
+
+.pa button.pa-btn:hover {
+  background: color-mix(in srgb, var(--pulse-accent) 12%, transparent);
+}
+
+.pa button.pa-btn:focus-visible {
+  outline: 3px solid var(--pulse-accent);
+  outline-offset: 2px;
+}
+
+.pa button.pa-btn svg {
+  width: 1rem;
+  height: 1rem;
+}
+
+/* Icons drawn inside the panels */
+.pa-icon-shape {
+  fill: none;
+  stroke: currentColor;
+  stroke-width: 1.8;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+}
+
+@media (max-width: 44rem) {
+  .pa-grid-2 {
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  .pa-span2 {
+    grid-column: auto;
+  }
+
+  .pa-donut {
+    max-width: 10rem;
+  }
+
+  .pa-fact strong {
+    font-size: 1.15rem;
+  }
+}
+
+@media (max-width: 26rem) {
+  .pa-panel {
+    padding: 0.85rem 0.9rem;
+  }
+
+  .pa-step-icon {
+    width: 2.35rem;
+    height: 2.35rem;
+  }
+
+  .pa-step-icon svg {
+    width: 1.1rem;
+    height: 1.1rem;
+  }
+
+  .pa-step:not(:last-child)::after {
+    top: 1.18rem;
+    inset-inline-start: calc(50% + 1.35rem);
+    width: calc(100% - 2.7rem);
+  }
+
+  .pa-step-label {
+    font-size: 0.72rem;
+  }
+
+  .pa-bar-row-head {
+    font-size: 0.85rem;
+  }
+}
+
+@media (forced-colors: active) {
+  .pa-panel {
+    border-color: CanvasText;
+    background: Canvas;
+  }
+
+  .pa-fill-accent,
+  .pa-fill-purple,
+  .pa-fill-good,
+  .pa-fill-warn,
+  .pa-fill-bad,
+  .pa-fill-muted {
+    fill: CanvasText;
+  }
+
+  .pa-ring-seg {
+    stroke: CanvasText;
+  }
+}
+
+@media print {
+  .pa-panel {
+    break-inside: avoid;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .pa * {
+    transition: none;
+    animation: none;
+  }
+}

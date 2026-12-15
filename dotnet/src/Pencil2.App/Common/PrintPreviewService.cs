@@ -3,9 +3,11 @@
 // (A4, letterhead from SchoolIdentity, row count, school year, date, optional
 // signature block) so every reconstructed page previews the same way. Print
 // with zero rows is rejected, like the legacy pages.
+using Pencil2.App.Common.Documents;
 using Pencil2.App.Common.Errors;
 using Pencil2.App.Common.Mvvm;
 using Pencil2.Application.SettingsMin;
+using Pencil2.Contracts;
 using Pencil2.Infrastructure.Reporting;
 
 namespace Pencil2.App.Common;
@@ -33,19 +35,35 @@ public sealed class PrintPreviewService
     private readonly IReportRenderer _renderer;
     private readonly ISchoolIdentityStore _identity;
     private readonly ICommandErrorSink _errors;
+    private readonly Func<SchoolSessionIdentity?>? _currentSchool;
 
-    public PrintPreviewService(IReportRenderer renderer, ISchoolIdentityStore identity, ICommandErrorSink errors)
+    /// <param name="currentSchool">
+    /// Optional active-session school identity source (wave-3 batch 08). When
+    /// supplied, the pin captured before the identity fetch must still be the
+    /// active school after it, otherwise the render is refused instead of
+    /// mixing captured rows with another school's letterhead (T15/T16). Null
+    /// preserves the single-school behavior.
+    /// </param>
+    public PrintPreviewService(
+        IReportRenderer renderer,
+        ISchoolIdentityStore identity,
+        ICommandErrorSink errors,
+        Func<SchoolSessionIdentity?>? currentSchool = null)
     {
         _renderer = renderer;
         _identity = identity;
         _errors = errors;
+        _currentSchool = currentSchool;
     }
 
     /// <summary>
     /// Builds the renderer payload for a list request (pure: identity passed
     /// in, so pages and tests can inspect the fields without rendering).
     /// </summary>
-    public static ReportData BuildReportData(PrintPreviewRequest request, SchoolIdentity identity)
+    public static ReportData BuildReportData(PrintPreviewRequest request, SchoolIdentity identity) =>
+        BuildReportData(request, identity, school: null);
+
+    internal static ReportData BuildReportData(PrintPreviewRequest request, SchoolIdentity identity, SchoolSessionIdentity? school)
     {
         ArgumentNullException.ThrowIfNull(request);
         ArgumentNullException.ThrowIfNull(identity);
@@ -72,7 +90,7 @@ public sealed class PrintPreviewService
         {
             foreach ((string key, object? value) in request.ExtraFields)
             {
-                if (!string.Equals(key, "schoolYear", StringComparison.OrdinalIgnoreCase))
+                if (school is null || !fields.ContainsKey(key))
                 {
                     fields[key] = value;
                 }
@@ -80,6 +98,15 @@ public sealed class PrintPreviewService
         }
 
         fields["schoolYear"] = request.SchoolYear;
+        if (school is not null)
+        {
+            string mark = Services.Pilot.PilotSchoolIdentityStore.TenantMark(school);
+            fields["tenantMark"] = mark;
+            fields["schoolName"] = mark.Length == 0 ? identity.SchoolName : $"[{mark}] {identity.SchoolName}";
+            fields["tenantId"] = school.TenantId;
+            fields["loginCode"] = school.LoginCode;
+            fields["accessGeneration"] = school.AccessGeneration;
+        }
 
         return new ReportData(request.ReportId, fields, request.SchoolYear, request.CycleCode);
     }
@@ -95,10 +122,17 @@ public sealed class PrintPreviewService
         try
         {
             ct.ThrowIfCancellationRequested();
+            SchoolSessionIdentity? capturedSchool = _currentSchool?.Invoke();
             SchoolIdentity identity = await _identity.GetAsync(ct).ConfigureAwait(false);
-            ReportData data = BuildReportData(request, identity);
+            if (!SameSchoolStillActive(capturedSchool))
+            {
+                return new PrintPreviewOutcome(false, DocumentTenantGuard.TenantChangedMessage);
+            }
+            ReportData data = BuildReportData(request, identity, capturedSchool);
             byte[] pdf = await _renderer.RenderPreviewAsync(data, 1, ct).ConfigureAwait(false);
-            return new PrintPreviewOutcome(true, null, pdf);
+            return SameSchoolStillActive(capturedSchool)
+                ? new PrintPreviewOutcome(true, null, pdf)
+                : new PrintPreviewOutcome(false, DocumentTenantGuard.TenantChangedMessage);
         }
         catch (OperationCanceledException)
         {
@@ -127,10 +161,17 @@ public sealed class PrintPreviewService
         try
         {
             ct.ThrowIfCancellationRequested();
+            SchoolSessionIdentity? capturedSchool = _currentSchool?.Invoke();
             SchoolIdentity identity = await _identity.GetAsync(ct).ConfigureAwait(false);
-            ReportData data = BuildReportData(request, identity);
+            if (!SameSchoolStillActive(capturedSchool))
+            {
+                return new PrintPreviewOutcome(false, DocumentTenantGuard.TenantChangedMessage);
+            }
+            ReportData data = BuildReportData(request, identity, capturedSchool);
             byte[] pdf = await _renderer.RenderPdfAsync(data, ct).ConfigureAwait(false);
-            return new PrintPreviewOutcome(true, null, pdf);
+            return SameSchoolStillActive(capturedSchool)
+                ? new PrintPreviewOutcome(true, null, pdf)
+                : new PrintPreviewOutcome(false, DocumentTenantGuard.TenantChangedMessage);
         }
         catch (OperationCanceledException)
         {
@@ -147,4 +188,7 @@ public sealed class PrintPreviewService
             return new PrintPreviewOutcome(false, err.Message);
         }
     }
+
+    private bool SameSchoolStillActive(SchoolSessionIdentity? capturedSchool) =>
+        _currentSchool is null || DocumentTenantGuard.SameSchool(capturedSchool, _currentSchool());
 }

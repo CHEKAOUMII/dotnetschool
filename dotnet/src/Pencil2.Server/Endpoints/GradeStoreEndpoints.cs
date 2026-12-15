@@ -1,5 +1,4 @@
 using System.Globalization;
-using Microsoft.EntityFrameworkCore;
 using Pencil2.Application.Auth;
 using Pencil2.Application.Data;
 using Pencil2.Application.Grades;
@@ -8,7 +7,6 @@ using Pencil2.Contracts;
 using Pencil2.Domain.Calendar;
 using Pencil2.Domain.Common;
 using Pencil2.Domain.Grading;
-using Pencil2.Infrastructure.Data;
 using Pencil2.Server.Reliability;
 using Pencil2.Server.Security;
 
@@ -35,18 +33,18 @@ public static class GradeStoreEndpoints
                 IdempotencyTransactionMode.Handler))
             .AddEndpointFilter<IdempotencyEndpointFilter>();
         group.MapPost("/save", SaveAsync)
-            .WithMetadata(new IdempotencyMetadata("grades.store.save", Capability.GradesWrite))
+            .WithMetadata(new IdempotencyMetadata("grades.store.save", Capability.GradesWrite, IdempotencyTransactionMode.Filter))
             .AddEndpointFilter<IdempotencyEndpointFilter>();
         group.MapPost("/save-many", SaveManyAsync)
-            .WithMetadata(new IdempotencyMetadata("grades.store.save-many", Capability.GradesWrite))
+            .WithMetadata(new IdempotencyMetadata("grades.store.save-many", Capability.GradesWrite, IdempotencyTransactionMode.Filter))
             .AddEndpointFilter<IdempotencyEndpointFilter>();
         group.MapDelete("/{id:int}", DeleteAsync)
-            .WithMetadata(new IdempotencyMetadata("grades.store.delete", Capability.GradesWrite))
+            .WithMetadata(new IdempotencyMetadata("grades.store.delete", Capability.GradesWrite, IdempotencyTransactionMode.Filter))
             .AddEndpointFilter<IdempotencyEndpointFilter>();
         group.MapGet("/{id:int}", FindByIdAsync);
         group.MapPost("/preview-reassignment", PreviewReassignmentAsync);
         group.MapPost("/reassign-teacher", ReassignTeacherAsync)
-            .WithMetadata(new IdempotencyMetadata("grades.store.reassign-teacher", Capability.GradesWrite))
+            .WithMetadata(new IdempotencyMetadata("grades.store.reassign-teacher", Capability.GradesWrite, IdempotencyTransactionMode.Filter))
             .AddEndpointFilter<IdempotencyEndpointFilter>();
         group.MapGet("/teacher-eligible", IsTeacherEligibleAsync);
 
@@ -70,13 +68,12 @@ public static class GradeStoreEndpoints
     private static async Task<IResult> ListAsync(
         GradeFilter filter,
         ServerRequestContextAccessor accessor,
-        IDbContextFactory<Pencil2DbContext> dbFactory,
         IGradeStore store,
         CancellationToken ct)
     {
         ArgumentNullException.ThrowIfNull(filter);
         ServerRequestContext context = await RequirePageAsync(
-            accessor, dbFactory, filter.SchoolYear, ct).ConfigureAwait(false);
+            accessor, filter.SchoolYear, ct).ConfigureAwait(false);
         filter.CycleCode = context.ActiveCycleCode!.Trim();
         return Results.Ok(await store.ListAsync(filter, ct).ConfigureAwait(false));
     }
@@ -85,12 +82,11 @@ public static class GradeStoreEndpoints
         string studentCode,
         string schoolYear,
         ServerRequestContextAccessor accessor,
-        IDbContextFactory<Pencil2DbContext> dbFactory,
         IGradeStore store,
         CancellationToken ct)
     {
         ServerRequestContext context = await RequirePageAsync(
-            accessor, dbFactory, schoolYear, ct).ConfigureAwait(false);
+            accessor, schoolYear, ct).ConfigureAwait(false);
         return Results.Ok(await store
             .ListByStudentAsync(studentCode.Trim(), schoolYear.Trim(), context.ActiveCycleCode!.Trim(), ct)
             .ConfigureAwait(false));
@@ -99,12 +95,11 @@ public static class GradeStoreEndpoints
     private static async Task<IResult> ListByYearAsync(
         string schoolYear,
         ServerRequestContextAccessor accessor,
-        IDbContextFactory<Pencil2DbContext> dbFactory,
         IGradeStore store,
         CancellationToken ct)
     {
         ServerRequestContext context = await RequirePageAsync(
-            accessor, dbFactory, schoolYear, ct).ConfigureAwait(false);
+            accessor, schoolYear, ct).ConfigureAwait(false);
         return Results.Ok(await store
             .ListByYearAsync(schoolYear.Trim(), context.ActiveCycleCode!.Trim(), ct)
             .ConfigureAwait(false));
@@ -113,13 +108,12 @@ public static class GradeStoreEndpoints
     private static async Task<IResult> ListZeroGradesAsync(
         GradeFilter filter,
         ServerRequestContextAccessor accessor,
-        IDbContextFactory<Pencil2DbContext> dbFactory,
         IGradeStore store,
         CancellationToken ct)
     {
         ArgumentNullException.ThrowIfNull(filter);
         ServerRequestContext context = await RequirePageAsync(
-            accessor, dbFactory, filter.SchoolYear, ct).ConfigureAwait(false);
+            accessor, filter.SchoolYear, ct).ConfigureAwait(false);
         filter.CycleCode = context.ActiveCycleCode!.Trim();
         return Results.Ok(await store.ListZeroGradesAsync(filter, ct).ConfigureAwait(false));
     }
@@ -127,12 +121,11 @@ public static class GradeStoreEndpoints
     private static async Task<IResult> ListUnresolvedTeachersAsync(
         string schoolYear,
         ServerRequestContextAccessor accessor,
-        IDbContextFactory<Pencil2DbContext> dbFactory,
         IGradeStore store,
         CancellationToken ct)
     {
         ServerRequestContext context = await RequirePageAsync(
-            accessor, dbFactory, schoolYear, ct).ConfigureAwait(false);
+            accessor, schoolYear, ct).ConfigureAwait(false);
         return Results.Ok(await store
             .ListUnresolvedTeacherAsync(schoolYear.Trim(), context.ActiveCycleCode!.Trim(), ct)
             .ConfigureAwait(false));
@@ -141,7 +134,6 @@ public static class GradeStoreEndpoints
     private static async Task<IResult> ResolveTeacherAsync(
         ResolveGradeTeacherRequest request,
         ServerRequestContextAccessor accessor,
-        IDbContextFactory<Pencil2DbContext> dbFactory,
         IAcademicWriteGuard writeGuard,
         IGradeStore store,
         IUnitOfWork unitOfWork,
@@ -149,7 +141,7 @@ public static class GradeStoreEndpoints
     {
         ArgumentNullException.ThrowIfNull(request);
         ServerRequestContext context = await RequirePageAsync(
-            accessor, dbFactory, request.SchoolYear, ct).ConfigureAwait(false);
+            accessor, request.SchoolYear, ct).ConfigureAwait(false);
         string cycleCode = RequireCycle(request.CycleCode, context);
         string guardedCycle = writeGuard.Require(AcademicWriteIntent.ForYear(
             Capability.GradesWrite, request.SchoolYear.Trim()));
@@ -175,7 +167,6 @@ public static class GradeStoreEndpoints
     private static async Task<IResult> SaveAsync(
         GradeStoreSaveRequest request,
         ServerRequestContextAccessor accessor,
-        IDbContextFactory<Pencil2DbContext> dbFactory,
         IActorProvider actorProvider,
         IAcademicWriteGuard writeGuard,
         IConfigVersionService configVersion,
@@ -185,7 +176,7 @@ public static class GradeStoreEndpoints
         ArgumentNullException.ThrowIfNull(request);
         GradeRecord record = request.Record ?? throw new ArgumentException("A grade record is required.", nameof(request));
         ServerRequestContext context = await RequirePageAsync(
-            accessor, dbFactory, record.SchoolYear, ct).ConfigureAwait(false);
+            accessor, record.SchoolYear, ct).ConfigureAwait(false);
         BindGrade(record, context, writeGuard);
         await store.SaveAsync(record, ActorId(actorProvider), ct).ConfigureAwait(false);
         return Results.Ok(new GradeStoreMutationResponse(true, configVersion.CurrentVersion));
@@ -194,7 +185,6 @@ public static class GradeStoreEndpoints
     private static async Task<IResult> SaveManyAsync(
         GradeStoreSaveManyRequest request,
         ServerRequestContextAccessor accessor,
-        IDbContextFactory<Pencil2DbContext> dbFactory,
         IActorProvider actorProvider,
         IAcademicWriteGuard writeGuard,
         IConfigVersionService configVersion,
@@ -215,7 +205,7 @@ public static class GradeStoreEndpoints
         foreach (GradeRecord record in request.Records)
         {
             ServerRequestContext context = await RequirePageAsync(
-                accessor, dbFactory, record.SchoolYear, ct).ConfigureAwait(false);
+                accessor, record.SchoolYear, ct).ConfigureAwait(false);
             BindGrade(record, context, writeGuard);
         }
 
@@ -230,7 +220,6 @@ public static class GradeStoreEndpoints
         string schoolYear,
         string? reason,
         ServerRequestContextAccessor accessor,
-        IDbContextFactory<Pencil2DbContext> dbFactory,
         IActorProvider actorProvider,
         IAcademicWriteGuard writeGuard,
         IConfigVersionService configVersion,
@@ -238,7 +227,7 @@ public static class GradeStoreEndpoints
         CancellationToken ct)
     {
         ServerRequestContext context = await RequirePageAsync(
-            accessor, dbFactory, schoolYear, ct).ConfigureAwait(false);
+            accessor, schoolYear, ct).ConfigureAwait(false);
         GradeRecord? record = await store.FindByIdAsync(id, ct).ConfigureAwait(false);
         if (record is null)
         {
@@ -264,7 +253,6 @@ public static class GradeStoreEndpoints
         HttpContext httpContext,
         int id,
         ServerRequestContextAccessor accessor,
-        IDbContextFactory<Pencil2DbContext> dbFactory,
         IGradeStore store,
         CancellationToken ct)
     {
@@ -272,7 +260,7 @@ public static class GradeStoreEndpoints
         string schoolYear = current.SelectedSchoolYear?.Trim()
             ?? throw new BusinessRuleException(AcademicWriteGuard.DefaultYearRequiredReason, "SCHOOL_YEAR_REQUIRED");
         ServerRequestContext context = await RequirePageAsync(
-            accessor, dbFactory, schoolYear, ct).ConfigureAwait(false);
+            accessor, schoolYear, ct).ConfigureAwait(false);
         GradeRecord? record = await store.FindByIdAsync(id, ct).ConfigureAwait(false);
         if (record is null)
         {
@@ -290,13 +278,12 @@ public static class GradeStoreEndpoints
     private static async Task<IResult> PreviewReassignmentAsync(
         ReassignGradeTeacherRequest request,
         ServerRequestContextAccessor accessor,
-        IDbContextFactory<Pencil2DbContext> dbFactory,
         IGradeStore store,
         CancellationToken ct)
     {
         ArgumentNullException.ThrowIfNull(request);
         ServerRequestContext context = await RequirePageAsync(
-            accessor, dbFactory, request.SchoolYear, ct).ConfigureAwait(false);
+            accessor, request.SchoolYear, ct).ConfigureAwait(false);
         string cycleCode = RequireCycle(request.CycleCode, context);
         return Results.Ok(await store
             .PreviewReassignmentAsync(request with { CycleCode = cycleCode }, ct)
@@ -306,14 +293,13 @@ public static class GradeStoreEndpoints
     private static async Task<IResult> ReassignTeacherAsync(
         ReassignGradeTeacherRequest request,
         ServerRequestContextAccessor accessor,
-        IDbContextFactory<Pencil2DbContext> dbFactory,
         IAcademicWriteGuard writeGuard,
         IGradeStore store,
         CancellationToken ct)
     {
         ArgumentNullException.ThrowIfNull(request);
         ServerRequestContext context = await RequirePageAsync(
-            accessor, dbFactory, request.SchoolYear, ct).ConfigureAwait(false);
+            accessor, request.SchoolYear, ct).ConfigureAwait(false);
         string cycleCode = RequireCycle(request.CycleCode, context);
         foreach (string semester in request.Semesters)
         {
@@ -337,12 +323,11 @@ public static class GradeStoreEndpoints
         int teacherId,
         string schoolYear,
         ServerRequestContextAccessor accessor,
-        IDbContextFactory<Pencil2DbContext> dbFactory,
         IGradeStore store,
         CancellationToken ct)
     {
         ServerRequestContext context = await RequirePageAsync(
-            accessor, dbFactory, schoolYear, ct).ConfigureAwait(false);
+            accessor, schoolYear, ct).ConfigureAwait(false);
         return Results.Ok(await store.IsTeacherEligibleForCycleAsync(
             teacherId, schoolYear.Trim(), context.ActiveCycleCode!.Trim(), ct).ConfigureAwait(false));
     }
@@ -353,14 +338,13 @@ public static class GradeStoreEndpoints
         string schoolYear,
         ServerRequestContextAccessor accessor,
         IActorProvider actorProvider,
-        IDbContextFactory<Pencil2DbContext> dbFactory,
         IGradeCorrectionStore correctionStore,
         CancellationToken ct)
     {
         AccessPolicy.Require(actorProvider.Current, Capability.GradesWrite);
         AccessPolicy.Require(actorProvider.Current, Capability.YearReopen);
         ServerRequestContext context = await RequirePageAsync(
-            accessor, dbFactory, schoolYear, ct).ConfigureAwait(false);
+            accessor, schoolYear, ct).ConfigureAwait(false);
         httpContext.Response.Headers.CacheControl = "no-store";
 
         GradeCorrectionSnapshot? snapshot = await correctionStore
@@ -380,7 +364,6 @@ public static class GradeStoreEndpoints
         GradeCorrectionHttpRequest request,
         ServerRequestContextAccessor accessor,
         IActorProvider actorProvider,
-        IDbContextFactory<Pencil2DbContext> dbFactory,
         IAcademicWriteGuard writeGuard,
         IServerCorrectionTokenService correctionTokenService,
         IGradeCorrectionStore correctionStore,
@@ -396,12 +379,12 @@ public static class GradeStoreEndpoints
 
         GradeCorrectionRequest raw = request.Request;
         ServerRequestContext context = await RequirePageAsync(
-            accessor, dbFactory, raw.SchoolYear, ct).ConfigureAwait(false);
+            accessor, raw.SchoolYear, ct).ConfigureAwait(false);
         string cycleCode = RequireCycle(raw.CycleCode, context);
         if (request.ConfirmedCorrection is null
             || string.IsNullOrWhiteSpace(request.ConfirmedCorrection.Reason))
         {
-            return BadRequest(
+            return EndpointRequestHelpers.BadRequest(
                 httpContext,
                 "CORRECTION_CONFIRMATION_REQUIRED",
                 "A confirmed correction envelope with a reason is required.");
@@ -448,13 +431,12 @@ public static class GradeStoreEndpoints
         string schoolYear,
         ServerRequestContextAccessor accessor,
         IActorProvider actorProvider,
-        IDbContextFactory<Pencil2DbContext> dbFactory,
         IGradeTeacherCorrectionStore correctionStore,
         CancellationToken ct)
     {
         RequireTeacherCorrectionAccess(actorProvider);
         ServerRequestContext context = await RequirePageAsync(
-            accessor, dbFactory, schoolYear, ct).ConfigureAwait(false);
+            accessor, schoolYear, ct).ConfigureAwait(false);
         httpContext.Response.Headers.CacheControl = "no-store";
 
         GradeTeacherCorrectionSnapshot? snapshot = await correctionStore
@@ -473,13 +455,12 @@ public static class GradeStoreEndpoints
         string schoolYear,
         ServerRequestContextAccessor accessor,
         IActorProvider actorProvider,
-        IDbContextFactory<Pencil2DbContext> dbFactory,
         IGradeTeacherCorrectionStore correctionStore,
         CancellationToken ct)
     {
         RequireTeacherCorrectionAccess(actorProvider);
         ServerRequestContext context = await RequirePageAsync(
-            accessor, dbFactory, schoolYear, ct).ConfigureAwait(false);
+            accessor, schoolYear, ct).ConfigureAwait(false);
         return Results.Ok(await correctionStore
             .ListEligibleTeachersAsync(schoolYear.Trim(), context.ActiveCycleCode!.Trim(), ct)
             .ConfigureAwait(false));
@@ -490,7 +471,6 @@ public static class GradeStoreEndpoints
         GradeTeacherCorrectionHttpRequest request,
         ServerRequestContextAccessor accessor,
         IActorProvider actorProvider,
-        IDbContextFactory<Pencil2DbContext> dbFactory,
         IAcademicWriteGuard writeGuard,
         IServerCorrectionTokenService correctionTokenService,
         IGradeTeacherCorrectionStore correctionStore,
@@ -505,12 +485,12 @@ public static class GradeStoreEndpoints
 
         GradeTeacherCorrectionRequest raw = request.Request;
         ServerRequestContext context = await RequirePageAsync(
-            accessor, dbFactory, raw.SchoolYear, ct).ConfigureAwait(false);
+            accessor, raw.SchoolYear, ct).ConfigureAwait(false);
         string cycleCode = RequireCycle(raw.CycleCode, context);
         if (request.ConfirmedCorrection is null
             || string.IsNullOrWhiteSpace(request.ConfirmedCorrection.Reason))
         {
-            return BadRequest(
+            return EndpointRequestHelpers.BadRequest(
                 httpContext,
                 "CORRECTION_CONFIRMATION_REQUIRED",
                 "A confirmed correction envelope with a reason is required.");
@@ -596,11 +576,10 @@ public static class GradeStoreEndpoints
 
     private static async Task<ServerRequestContext> RequirePageAsync(
         ServerRequestContextAccessor accessor,
-        IDbContextFactory<Pencil2DbContext> dbFactory,
         string schoolYear,
         CancellationToken ct) =>
         await ServerPageAccessGuard
-            .RequireAcademicPageAsync(accessor, dbFactory, schoolYear, PageId, ct)
+            .RequireAcademicPageAsync(accessor, schoolYear, PageId, ct)
             .ConfigureAwait(false);
 
     private static ServerRequestContext RequireContext(ServerRequestContextAccessor accessor) =>
@@ -693,7 +672,4 @@ public static class GradeStoreEndpoints
 
     private static IResult NotFound(HttpContext httpContext, string code, string message) =>
         Results.NotFound(new ApiErrorResponse(code, message, "NotFound", httpContext.TraceIdentifier));
-
-    private static IResult BadRequest(HttpContext httpContext, string code, string message) =>
-        Results.BadRequest(new ApiErrorResponse(code, message, "Validation", httpContext.TraceIdentifier));
 }

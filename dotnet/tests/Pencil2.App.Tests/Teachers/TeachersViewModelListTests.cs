@@ -510,6 +510,10 @@ public sealed class TeachersViewModelListTests
         public Task<AssignmentReviewRow?> FindAsync(int id, CancellationToken ct = default) =>
             Task.FromResult<AssignmentReviewRow?>(null);
 
+        public Task<IReadOnlySet<int>> FindSuggestionTeachersInScopeAsync(
+            IReadOnlyCollection<int> teacherIds, string schoolYear, string cycleCode, CancellationToken ct = default) =>
+            Task.FromResult<IReadOnlySet<int>>(teacherIds.ToHashSet());
+
         public Task<int> AddSuggestionsAsync(
             IReadOnlyList<TeacherTeachingAssignment> suggestions, CancellationToken ct = default)
         {
@@ -612,22 +616,31 @@ public sealed class TeachersViewModelListTests
         using TeachersViewModel vm = CreateViewModel(teachers, review: review);
 
         Task olderRefresh = vm.RefreshAsync();
-        await olderQueryStarted.Task.WaitAsync(TimeSpan.FromSeconds(5));
-        vm.SchoolYear = year.SchoolYear = "2026/2027";
-        await vm.RefreshAsync();
-        Assert.Equal("New year unresolved", Assert.Single(vm.UnresolvedGroups).TeacherName);
-
-        if (queryFails)
+        try
         {
-            olderGrades.SetException(new InvalidOperationException("Obsolete grade query failed."));
-        }
-        else
-        {
-            olderGrades.SetResult([new GradeRecord { TeacherName = "Old year unresolved", Subject = "Math" }]);
-        }
+            await Task.WhenAny(olderQueryStarted.Task, olderRefresh).WaitAsync(TimeSpan.FromSeconds(30));
+            Assert.True(olderQueryStarted.Task.IsCompletedSuccessfully,
+                "The older refresh finished before it requested unresolved grades.");
+            vm.SchoolYear = year.SchoolYear = "2026/2027";
+            await vm.RefreshAsync();
+            Assert.Equal("New year unresolved", Assert.Single(vm.UnresolvedGroups).TeacherName);
 
-        await olderRefresh;
-        Assert.Equal("New year unresolved", Assert.Single(vm.UnresolvedGroups).TeacherName);
+            if (queryFails)
+            {
+                olderGrades.SetException(new InvalidOperationException("Obsolete grade query failed."));
+            }
+            else
+            {
+                olderGrades.SetResult([new GradeRecord { TeacherName = "Old year unresolved", Subject = "Math" }]);
+            }
+
+            await olderRefresh;
+            Assert.Equal("New year unresolved", Assert.Single(vm.UnresolvedGroups).TeacherName);
+        }
+        finally
+        {
+            olderGrades.TrySetCanceled();
+        }
     }
 
     [Fact]
@@ -692,7 +705,7 @@ public sealed class TeachersViewModelListTests
     }
 
     [Fact]
-    public async Task ImportShortcutDeniedForViewerAndPromptsWhenDirtyWithRealRouter()
+    public async Task ImportShortcutDeniedForSpecialisteAndPromptsWhenDirtyWithRealRouter()
     {
         var viewerMessages = new RouterMessages();
         var viewerNavigation = new NavigationService(
@@ -700,7 +713,7 @@ public sealed class TeachersViewModelListTests
             new ResxLocalizer(),
             new PageRegistry(),
             FakeModuleAvailability.AllAvailable(),
-            TestActorProvider.ForRole(Roles.Viewer));
+            TestActorProvider.ForRole(Roles.Specialiste));
         int viewerSettingsFactoryCalls = 0;
         using TeachersViewModel viewer = CreateViewModel([], navigation: viewerNavigation);
         viewerNavigation.RegisterFactory("teachers-list", () => viewer);
@@ -709,11 +722,11 @@ public sealed class TeachersViewModelListTests
             viewerSettingsFactoryCalls++;
             return new object();
         });
-        Assert.True(await viewerNavigation.NavigateAsync("teachers-list"));
+        Assert.False(await viewerNavigation.NavigateAsync("teachers-list"));
 
         await viewer.OpenImportCenterAsync();
 
-        Assert.Equal("teachers-list", viewerNavigation.CurrentPageId);
+        Assert.NotEqual("settings-imports", viewerNavigation.CurrentPageId);
         Assert.Equal(0, viewerSettingsFactoryCalls);
         Assert.Contains(
             viewerMessages.Toasts,
@@ -727,7 +740,7 @@ public sealed class TeachersViewModelListTests
             new ResxLocalizer(),
             new PageRegistry(),
             FakeModuleAvailability.AllAvailable(),
-            TestActorProvider.ForRole(Roles.Principal));
+            TestActorProvider.ForRole(Roles.Directeur));
         int principalSettingsFactoryCalls = 0;
         using TeachersViewModel principal = CreateViewModel([], navigation: principalNavigation);
         principalNavigation.RegisterFactory("teachers-list", () => principal);

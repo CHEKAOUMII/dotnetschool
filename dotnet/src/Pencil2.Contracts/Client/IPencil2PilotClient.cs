@@ -6,9 +6,9 @@ using Pencil2.Application.SettingsMin;
 using Pencil2.Application.StageRules;
 using Pencil2.Application.Students;
 using Pencil2.Application.Teachers;
+using Pencil2.Contracts.Tenancy;
 using Pencil2.Domain.Absences;
 using Pencil2.Domain.Lookups;
-using Pencil2.Domain.Staff;
 using Pencil2.Domain.Students;
 using Pencil2.Domain.Teachers;
 
@@ -38,13 +38,15 @@ public sealed class Pencil2ApiException : Exception
         string message,
         string? failureKind = null,
         string? traceId = null,
-        Exception? innerException = null)
+        Exception? innerException = null,
+        string? passwordChangeReference = null)
         : base(message, innerException)
     {
         StatusCode = statusCode;
         ErrorCode = errorCode ?? string.Empty;
         FailureKind = failureKind;
         TraceId = traceId;
+        PasswordChangeReference = passwordChangeReference;
     }
 
     public HttpStatusCode StatusCode { get; }
@@ -54,6 +56,14 @@ public sealed class Pencil2ApiException : Exception
     public string? FailureKind { get; }
 
     public string? TraceId { get; }
+
+    /// <summary>
+    /// Short-lived, single-use reference issued with a forced password-change
+    /// response, bound to one school and account. Mirrors
+    /// <see cref="ApiErrorResponse.PasswordChangeReference"/> so the desktop can
+    /// complete the change without holding a working session.
+    /// </summary>
+    public string? PasswordChangeReference { get; }
 }
 
 /// <summary>Typed HTTP pilot client contract for Pencil2.Server endpoints.</summary>
@@ -64,6 +74,28 @@ public interface IPencil2PilotClient
     string? ActiveCycleCode { get; set; }
 
     string? SelectedSchoolYear { get; set; }
+
+    /// <summary>
+    /// Normalized tenant login code (<c>X-School-Code</c>) for the active session.
+    /// Null in preserved single-school mode; default interface member keeps every
+    /// existing implementation (including test fakes) compiling unchanged.
+    /// </summary>
+    string? SchoolCode
+    {
+        get => null;
+        set { }
+    }
+
+    /// <summary>
+    /// Bound workstation credential (<c>X-Office-Binding</c>) for the active session.
+    /// Null in single-school or unbound legacy modes; default interface member keeps
+    /// every existing implementation compiling unchanged.
+    /// </summary>
+    string? OfficeBinding
+    {
+        get => null;
+        set { }
+    }
 
     void SetDestination(string? cycleCode, string? schoolYear)
     {
@@ -88,6 +120,9 @@ public interface IPencil2PilotClient
     Task<StudentListResponse> ListStudentsAsync(StudentListRequest request, CancellationToken ct = default);
 
     Task<StudentSearchResponse> SearchStudentsAsync(StudentSearchRequest request, CancellationToken ct = default);
+
+    Task<DraftAccessResponse> GetDraftAccessAsync(DraftAccessRequest request, CancellationToken ct = default) =>
+        throw new NotSupportedException();
 
     Task<DailyAbsencesScreenResponse> GetDailyAbsencesScreenAsync(
         string schoolYear,
@@ -137,6 +172,10 @@ public interface IPencil2PilotClient
 
     Task<InspectorPage> QueryInspectorsAsync(InspectorFilter filter, CancellationToken ct = default) => throw new NotSupportedException();
     Task<IReadOnlyList<UserAdminDto>> GetUserDirectoryAsync(CancellationToken ct = default) => throw new NotSupportedException();
+    Task<UserAdminDto?> GetUserByIdAsync(long userId, CancellationToken ct = default) => throw new NotSupportedException();
+    Task<UserAccountHistoryPage> GetUserHistoryAsync(
+        long userId, int page = 1, int pageSize = UserAdminService.DefaultHistoryPageSize, CancellationToken ct = default) =>
+        throw new NotSupportedException();
     Task<bool> RecordStudentAccessOutputAsync(StudentAccessOutputNotice[] notices, string operationId, CancellationToken ct = default) =>
         throw new NotSupportedException();
     Task<InspectorStats> GetInspectorStatsAsync(string year, CancellationToken ct = default) => throw new NotSupportedException();
@@ -220,16 +259,35 @@ public interface IPencil2PilotClient
     Task<AdminCreateUserResponse> CreateUserAsync(CreateUserRequest request, string operationId, CancellationToken ct = default) =>
         throw new NotSupportedException();
 
-    Task<bool> SetUserRoleAsync(long userId, string role, string operationId, CancellationToken ct = default) =>
+    Task<UserAdminDto> UpdateUserProfileAsync(
+        long userId, UpdateUserProfileRequest request, string operationId, CancellationToken ct = default) =>
         throw new NotSupportedException();
 
-    Task<bool> SetUserDisabledAsync(long userId, bool disabled, string operationId, CancellationToken ct = default) =>
+    Task<UserAdminDto> SetUserRoleAsync(
+        long userId, ChangeUserRoleRequest request, string operationId, CancellationToken ct = default) =>
         throw new NotSupportedException();
 
-    Task<bool> SetUserCycleAccessAsync(long userId, IReadOnlyList<string> cycleCodes, string operationId, CancellationToken ct = default) =>
+    Task<UserAdminDto> SetUserDisabledAsync(
+        long userId, SetUserDisabledRequest request, string operationId, CancellationToken ct = default) =>
         throw new NotSupportedException();
 
-    Task<PasswordResetResult> ResetUserPasswordAsync(long userId, string newPassword, string operationId, CancellationToken ct = default) =>
+    Task<PasswordResetResult> ResetUserPasswordAsync(
+        long userId, ResetUserPasswordRequest request, string operationId, CancellationToken ct = default) =>
+        throw new NotSupportedException();
+
+    Task<RevokeUserSessionsResponse> RevokeUserSessionsAsync(
+        long userId, string operationId, CancellationToken ct = default) =>
+        throw new NotSupportedException();
+
+    Task<OfficeBindingDirectoryResponse> GetOfficeBindingsAsync(CancellationToken ct = default) =>
+        throw new NotSupportedException();
+
+    Task<CreateOfficeEnrollmentResponse> CreateOfficeEnrollmentAsync(
+        CreateOfficeEnrollmentRequest request, CancellationToken ct = default) =>
+        throw new NotSupportedException();
+
+    Task<RevokeOfficeBindingResponse> RevokeOfficeBindingAsync(
+        Guid bindingId, string operationId, CancellationToken ct = default) =>
         throw new NotSupportedException();
 
     Task<SettingKeyValueDto> GetSettingValueAsync(string key, CancellationToken ct = default) =>

@@ -634,7 +634,7 @@ public sealed class GradesImportCrashAndRecoveryAcceptanceTests
         var actor = new FixedActorProvider(new ActorContext(
             ActorId,
             cycleCode,
-            new HashSet<string>(StringComparer.OrdinalIgnoreCase) { Roles.Principal }));
+            new HashSet<string>(StringComparer.OrdinalIgnoreCase) { Roles.Directeur }));
         var students = new EfStudentRepository(database.Factory, ambient: database.Scope);
         var grades = new EfGradeStore(database.Factory, ambient: database.Scope);
         var gradeImportStore = new EfGradeImportStore(database.Factory, ambient: database.Scope);

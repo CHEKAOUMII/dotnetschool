@@ -4,7 +4,6 @@ using Pencil2.Application.Auth;
 using Pencil2.Application.ImportCenter;
 using Pencil2.Contracts;
 using Pencil2.Domain.Calendar;
-using Pencil2.Domain.Common;
 using Pencil2.Infrastructure.Data;
 using Pencil2.Server.ImportCenter;
 using Pencil2.Server.Reliability;
@@ -39,15 +38,18 @@ public static class ImportCenterEndpoints
             .AddEndpointFilter<IdempotencyEndpointFilter>();
 
         group.MapPost("/massar-roster/commit", CommitMassarRosterAsync)
-            .WithMetadata(new IdempotencyMetadata("imports.massar-roster.commit", Capability.ImportWrite))
+            .WithMetadata(new IdempotencyMetadata(
+                "imports.massar-roster.commit",
+                Capability.ImportWrite,
+                IdempotencyTransactionMode.Handler))
             .AddEndpointFilter<IdempotencyEndpointFilter>();
 
         group.MapPost("/grades/{batchId:int}/undo", UndoGradeImportAsync)
-            .WithMetadata(new IdempotencyMetadata("imports.grades.undo", Capability.ImportWrite))
+            .WithMetadata(new IdempotencyMetadata("imports.grades.undo", Capability.ImportWrite, IdempotencyTransactionMode.Filter))
             .AddEndpointFilter<IdempotencyEndpointFilter>();
 
         group.MapPost("/departed-status", UpdateDepartedStatusAsync)
-            .WithMetadata(new IdempotencyMetadata("imports.departed-status", Capability.ImportWrite))
+            .WithMetadata(new IdempotencyMetadata("imports.departed-status", Capability.ImportWrite, IdempotencyTransactionMode.Filter))
             .AddEndpointFilter<IdempotencyEndpointFilter>();
 
         return group;
@@ -58,16 +60,13 @@ public static class ImportCenterEndpoints
         string? schoolYear,
         ServerRequestContextAccessor requestContextAccessor,
         IActorProvider actorProvider,
-        IDbContextFactory<Pencil2DbContext> dbFactory,
         ServerImportCenterService importService,
         CancellationToken ct)
     {
         ServerRequestContext requestContext = RequireAuthorizedImportContext(requestContextAccessor, actorProvider);
-        await ServerPageAccessGuard.RequirePageAccessAsync(
-            dbFactory,
+        ServerPageAccessGuard.RequirePageAccess(
             requestContext.Session.Role,
-            ImportCenterPageId,
-            ct).ConfigureAwait(false);
+            ImportCenterPageId);
 
         if (!TryResolveSchoolYear(httpContext, requestContext, schoolYear, out string resolvedYear, out IResult? error))
         {
@@ -84,16 +83,13 @@ public static class ImportCenterEndpoints
         ImportCenterStagedPreviewRequest? request,
         ServerRequestContextAccessor requestContextAccessor,
         IActorProvider actorProvider,
-        IDbContextFactory<Pencil2DbContext> dbFactory,
         ServerImportCenterService importService,
         CancellationToken ct)
     {
         ServerRequestContext requestContext = RequireAuthorizedImportContext(requestContextAccessor, actorProvider);
-        await ServerPageAccessGuard.RequirePageAccessAsync(
-            dbFactory,
+        ServerPageAccessGuard.RequirePageAccess(
             requestContext.Session.Role,
-            ImportCenterPageId,
-            ct).ConfigureAwait(false);
+            ImportCenterPageId);
 
         if (!TryResolveSchoolYear(httpContext, requestContext, request?.SchoolYear, out string resolvedYear, out IResult? error))
         {
@@ -133,16 +129,13 @@ public static class ImportCenterEndpoints
         ImportCenterCommitRequest? request,
         ServerRequestContextAccessor requestContextAccessor,
         IActorProvider actorProvider,
-        IDbContextFactory<Pencil2DbContext> dbFactory,
         ServerImportCenterService importService,
         CancellationToken ct)
     {
         ServerRequestContext requestContext = RequireAuthorizedImportContext(requestContextAccessor, actorProvider);
-        await ServerPageAccessGuard.RequirePageAccessAsync(
-            dbFactory,
+        ServerPageAccessGuard.RequirePageAccess(
             requestContext.Session.Role,
-            ImportCenterPageId,
-            ct).ConfigureAwait(false);
+            ImportCenterPageId);
 
         if (!TryResolveSchoolYear(httpContext, requestContext, request?.SchoolYear, out string resolvedYear, out IResult? error))
         {
@@ -158,13 +151,11 @@ public static class ImportCenterEndpoints
         MassarRosterStagedCommitRequest? request,
         ServerRequestContextAccessor requestContextAccessor,
         IActorProvider actorProvider,
-        IDbContextFactory<Pencil2DbContext> dbFactory,
         ServerImportCenterService importService,
         CancellationToken ct)
     {
         ServerRequestContext requestContext = RequireAuthorizedImportContext(requestContextAccessor, actorProvider);
-        await RequireMassarRosterCommitPageAccessAsync(dbFactory, requestContext.Session.Role, ct)
-            .ConfigureAwait(false);
+        RequireMassarRosterCommitPageAccess(requestContext.Session.Role);
 
         if (!TryResolveSchoolYear(httpContext, requestContext, request?.SchoolYear, out string resolvedYear, out IResult? error))
         {
@@ -180,7 +171,8 @@ public static class ImportCenterEndpoints
                 request.ChangesConfirmed,
                 request.ConfirmedCorrection,
                 request.SchoolYear,
-                request.CycleCode);
+                request.CycleCode,
+                request.SchoolNameDecision);
 
         ImportCenterCaller caller = CreateCaller(requestContext, resolvedYear);
         return await ExecuteCommitAsync(httpContext, requestContext, caller, commitRequest, importService, ct).ConfigureAwait(false);
@@ -191,20 +183,17 @@ public static class ImportCenterEndpoints
         int batchId,
         ServerRequestContextAccessor requestContextAccessor,
         IActorProvider actorProvider,
-        IDbContextFactory<Pencil2DbContext> dbFactory,
         ServerImportCenterService importService,
         CancellationToken ct)
     {
         ServerRequestContext requestContext = RequireAuthorizedImportContext(requestContextAccessor, actorProvider);
-        await ServerPageAccessGuard.RequirePageAccessAsync(
-            dbFactory,
+        ServerPageAccessGuard.RequirePageAccess(
             requestContext.Session.Role,
-            ImportCenterPageId,
-            ct).ConfigureAwait(false);
+            ImportCenterPageId);
 
         if (batchId <= 0)
         {
-            return BadRequest(httpContext, "INVALID_BATCH_ID", "BatchId must be a positive integer.");
+            return EndpointRequestHelpers.BadRequestWithActivityTraceId(httpContext, "INVALID_BATCH_ID", "BatchId must be a positive integer.");
         }
 
         if (!TryResolveSchoolYear(httpContext, requestContext, requestedSchoolYear: null, out string resolvedYear, out IResult? error))
@@ -222,20 +211,17 @@ public static class ImportCenterEndpoints
         ImportDepartedStatusRequest? request,
         ServerRequestContextAccessor requestContextAccessor,
         IActorProvider actorProvider,
-        IDbContextFactory<Pencil2DbContext> dbFactory,
         ServerImportCenterService importService,
         CancellationToken ct)
     {
         ServerRequestContext requestContext = RequireAuthorizedImportContext(requestContextAccessor, actorProvider);
-        await ServerPageAccessGuard.RequirePageAccessAsync(
-            dbFactory,
+        ServerPageAccessGuard.RequirePageAccess(
             requestContext.Session.Role,
-            ImportCenterPageId,
-            ct).ConfigureAwait(false);
+            ImportCenterPageId);
 
         if (request is null)
         {
-            return BadRequest(httpContext, "INVALID_INPUT", "Request body is required.");
+            return EndpointRequestHelpers.BadRequestWithActivityTraceId(httpContext, "INVALID_INPUT", "Request body is required.");
         }
 
         if (!TryResolveSchoolYear(httpContext, requestContext, request.SchoolYear, out string resolvedYear, out IResult? error))
@@ -258,20 +244,13 @@ public static class ImportCenterEndpoints
         ServerImportCenterService importService,
         CancellationToken ct)
     {
-        // Handler mode: Massar notes commits record the replay outcome inside the
-        // import data transaction via this delegate. When the service did not write
-        // it in-transaction (other kinds), the outcome is written here after the
-        // commit, preserving the previous post-commit behavior for those kinds.
-        bool outcomeWritten = false;
-        Func<IResult, CancellationToken, Task>? writeOutcome = null;
-        if (requestContext.WriteIdempotencyOutcome is { } endpointWriteOutcome)
-        {
-            writeOutcome = async (response, token) =>
-            {
-                await endpointWriteOutcome(response, token).ConfigureAwait(false);
-                outcomeWritten = true;
-            };
-        }
+        // Handler mode on both commit routes: the service records the complete
+        // replay response inside the import data transaction via this delegate,
+        // for every supported kind. There is deliberately no post-commit
+        // fallback here — a success that did not record its outcome in the
+        // transaction fails closed in the idempotency filter instead of being
+        // persisted after the data has already committed.
+        Func<IResult, CancellationToken, Task>? writeOutcome = requestContext.WriteIdempotencyOutcome;
 
         try
         {
@@ -294,13 +273,12 @@ public static class ImportCenterEndpoints
                     statusCode: StatusCodes.Status422UnprocessableEntity);
             }
 
-            IResult response = Results.Ok(work.Commit);
-            if (writeOutcome is not null && !outcomeWritten)
+            if (work.Commit.UpdatedSchoolName is not null)
             {
-                await writeOutcome(response, CancellationToken.None).ConfigureAwait(false);
+                httpContext.RequestServices.GetService<IConfigVersionService>()?.Bump();
             }
 
-            return response;
+            return Results.Ok(work.Commit);
         }
         catch (StagedUploadAccessException ex)
         {
@@ -344,26 +322,19 @@ public static class ImportCenterEndpoints
         return context;
     }
 
-    private static async Task RequireMassarRosterCommitPageAccessAsync(
-        IDbContextFactory<Pencil2DbContext> dbFactory,
-        string? role,
-        CancellationToken ct)
+    private static void RequireMassarRosterCommitPageAccess(string? role)
     {
         try
         {
-            await ServerPageAccessGuard.RequirePageAccessAsync(
-                dbFactory,
+            ServerPageAccessGuard.RequirePageAccess(
                 role,
-                MassarRosterPreviewPageId,
-                ct).ConfigureAwait(false);
+                MassarRosterPreviewPageId);
         }
         catch (AuthorizationException)
         {
-            await ServerPageAccessGuard.RequirePageAccessAsync(
-                dbFactory,
+            ServerPageAccessGuard.RequirePageAccess(
                 role,
-                ImportCenterPageId,
-                ct).ConfigureAwait(false);
+                ImportCenterPageId);
         }
     }
 
@@ -381,7 +352,7 @@ public static class ImportCenterEndpoints
         if (candidate is null)
         {
             validSchoolYear = string.Empty;
-            errorResult = BadRequest(httpContext, "SCHOOL_YEAR_REQUIRED", "SchoolYear is required.");
+            errorResult = EndpointRequestHelpers.BadRequestWithActivityTraceId(httpContext, "SCHOOL_YEAR_REQUIRED", "SchoolYear is required.");
             return false;
         }
 
@@ -392,7 +363,7 @@ public static class ImportCenterEndpoints
         catch (ArgumentException ex)
         {
             validSchoolYear = string.Empty;
-            errorResult = BadRequest(httpContext, "INVALID_SCHOOL_YEAR", ex.Message);
+            errorResult = EndpointRequestHelpers.BadRequestWithActivityTraceId(httpContext, "INVALID_SCHOOL_YEAR", ex.Message);
             return false;
         }
 
@@ -406,14 +377,14 @@ public static class ImportCenterEndpoints
             catch (ArgumentException ex)
             {
                 validSchoolYear = string.Empty;
-                errorResult = BadRequest(httpContext, "INVALID_SCHOOL_YEAR", ex.Message);
+                errorResult = EndpointRequestHelpers.BadRequestWithActivityTraceId(httpContext, "INVALID_SCHOOL_YEAR", ex.Message);
                 return false;
             }
 
             if (!string.Equals(normalizedSessionYear, validSchoolYear, StringComparison.Ordinal))
             {
                 validSchoolYear = string.Empty;
-                errorResult = BadRequest(
+                errorResult = EndpointRequestHelpers.BadRequestWithActivityTraceId(
                     httpContext,
                     "SCHOOL_YEAR_MISMATCH",
                     "The requested school year does not match the session school year.");
@@ -469,9 +440,6 @@ public static class ImportCenterEndpoints
 
     private static string? Normalize(string? value) =>
         string.IsNullOrWhiteSpace(value) ? null : value.Trim();
-
-    private static IResult BadRequest(HttpContext httpContext, string code, string message) =>
-        Results.BadRequest(new ApiErrorResponse(code, message, "Validation", GetTraceId(httpContext)));
 
     private static string GetTraceId(HttpContext httpContext) =>
         Activity.Current?.Id ?? httpContext.TraceIdentifier;

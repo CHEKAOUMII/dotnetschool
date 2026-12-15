@@ -23,7 +23,7 @@ public sealed class StudentTransfersViewTests
     private static readonly string[] YearOptions = ["2026/2027"];
 
     [Fact]
-    public void ShellTopBarPlacesYearAndCycleOnTheRightAndBackupThemeOnTheLeft() =>
+    public void ShellKeepsTheFullHeightSidebarSeparateFromTheTopBar() =>
         InBothThemes(() =>
         {
             var window = new ShellWindow
@@ -33,6 +33,8 @@ public sealed class StudentTransfersViewTests
                 ShowInTaskbar = false,
                 DataContext = new
                 {
+                    SidebarWidth = ShellViewModel.SidebarExpandedWidth,
+                    IsSidebarCollapsed = false,
                     CanBackup = true,
                     BackupButtonLabel = "نسخ احتياطي",
                     SchoolYearLabel = "السنة الدراسية",
@@ -58,10 +60,17 @@ public sealed class StudentTransfersViewTests
                 double backupX = backupButton.PointToScreen(new Point()).X;
                 double themeX = themeButton.PointToScreen(new Point()).X;
 
-                Assert.True(yearX > themeX && cycleX > themeX,
-                    $"Expected year ({yearX:0.#}) and cycle ({cycleX:0.#}) visually right of theme ({themeX:0.#}).");
-                Assert.True(yearX > backupX && cycleX > backupX,
-                    $"Expected year ({yearX:0.#}) and cycle ({cycleX:0.#}) visually right of backup ({backupX:0.#}).");
+                var sidebar = Assert.IsType<Border>(window.FindName("Sidebar"));
+                var topBar = Assert.IsType<Border>(window.FindName("TopBar"));
+                var search = Assert.IsType<Button>(window.FindName("SearchButton"));
+                Assert.True(themeX < search.PointToScreen(new Point()).X && search.PointToScreen(new Point()).X < cycleX);
+                Assert.True(cycleX < yearX && yearX < backupX);
+                Assert.Equal(2, Grid.GetRowSpan(sidebar));
+                Assert.Equal(0, Grid.GetRow(sidebar));
+                Assert.Equal(1, Grid.GetColumnSpan(topBar));
+                Assert.Equal(sidebar.PointToScreen(new Point(sidebar.ActualWidth, 0)).X,
+                    topBar.PointToScreen(new Point()).X, 1);
+                Assert.True(backupButton.PointToScreen(new Point()).Y > yearSwitch.PointToScreen(new Point()).Y);
             }
             finally
             {
@@ -72,7 +81,7 @@ public sealed class StudentTransfersViewTests
     [Theory]
     [InlineData(false, "التلاميذ الوافدون", "المؤسسة الأصلية")]
     [InlineData(true, "التلاميذ المغادرون", "مؤسسة الاستقبال")]
-    public void TransfersViewRendersFiveColumnLayoutAndDocumentsBarInBothThemes(
+    public void TransfersViewRendersSplitIdentityColumnsAndDocumentsBarInBothThemes(
         bool isDeparture, string expectedTitle, string expectedSchoolHeader) =>
         InBothThemes(() =>
         {
@@ -101,7 +110,10 @@ public sealed class StudentTransfersViewTests
                 Assert.Equal("سنة البيانات: 2026/2027", scaffold.Badge);
 
                 DataGrid grid = Assert.Single(FindVisualChildren<DataGrid>(view));
-                Assert.Equal(5, grid.Columns.Count);
+                Assert.Equal(2, grid.FrozenColumnCount);
+                Assert.Equal(["Transfer.StudentCode", "FullName", "Section", "OtherSchool",
+                    "Transfer.OtherDirectorate", "Transfer.OtherAcademy", "Transfer.TransferDate",
+                    "Transfer.TransferType", "IsPending"], grid.Columns.Select(c => c.SortMemberPath));
                 Assert.Contains(
                     FindVisualChildren<DataGridColumnHeader>(grid)
                         .SelectMany(FindVisualChildren<TextBlock>)
@@ -116,6 +128,16 @@ public sealed class StudentTransfersViewTests
                 Assert.Contains(FindVisualChildren<TextBlock>(view), tb => tb.Text == "في الانتظار");
                 Assert.Contains(FindVisualChildren<TextBlock>(view), tb => tb.Text == "مسجل في سجل الحركة");
                 Assert.Contains(FindVisualChildren<TextBlock>(view), tb => tb.Text == "1APIC-5");
+                window.Width = 960;
+                window.UpdateLayout();
+                grid.ScrollIntoView(pendingRow, grid.Columns[^1]);
+                window.UpdateLayout();
+                Assert.True(grid.Columns[6].ActualWidth >= 120);
+                Assert.True(grid.Columns[7].ActualWidth >= 110);
+                Assert.Contains(FindVisualChildren<TextBlock>(grid), tb => tb.Text == "19/11/2026");
+                Assert.Contains(FindVisualChildren<TextBlock>(grid), tb => tb.Text == "تحويل فردي");
+                window.Width = 1280;
+                window.UpdateLayout();
 
                 state.Select(pendingRow);
                 window.UpdateLayout();
@@ -125,9 +147,9 @@ public sealed class StudentTransfersViewTests
                     tb => AutomationProperties.GetName(tb) == "رقم شهادة المغادرة");
                 Assert.True(certBox.IsVisible);
 
-                TextBox requestBox = Assert.Single(
-                    FindVisualChildren<TextBox>(view),
-                    tb => AutomationProperties.GetName(tb) == "رقم طلب التحويل");
+                // A collapsed FormField does not materialize its child in the visual tree.
+                TextBox requestBox = Assert.IsType<TextBox>(view.FindName("TransferRequestNumber"));
+                Assert.Equal("رقم طلب التحويل", AutomationProperties.GetName(requestBox));
                 Assert.Equal(isDeparture, requestBox.IsVisible);
             }
             finally

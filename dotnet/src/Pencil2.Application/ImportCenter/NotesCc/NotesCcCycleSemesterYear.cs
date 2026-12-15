@@ -21,9 +21,6 @@ public static class NotesCcCycle
     public const string CollegialPrefix = "2A";
     public const string QualifiantPrefix = "3A";
 
-    private static readonly string[] KnownPrefixes = [CollegialPrefix, QualifiantPrefix];
-
-
     /// <summary>
     /// Resolves O5's prefix. Any other prefix is unknown and must block, including
     /// primary files (decision D5). A D9 label that implies another cycle is

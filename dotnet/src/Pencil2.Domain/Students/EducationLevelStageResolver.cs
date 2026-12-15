@@ -4,34 +4,23 @@ using Pencil2.Domain.Grading;
 
 namespace Pencil2.Domain.Students;
 
-public static class EducationLevelStageResolver
+public static partial class EducationLevelStageResolver
 {
-    private static readonly Regex TrailingSectionNumber =
-        new(@"[-_\s]?\d+$", RegexOptions.Compiled | RegexOptions.CultureInvariant);
+    [GeneratedRegex(@"[-_\s]?\d+$", RegexOptions.CultureInvariant)]
+    private static partial Regex TrailingSectionNumber();
 
     public static string? Resolve(
         string? cycleCode,
         string? sectionDerivedLevel,
         string? storedLevel,
-        string? section)
-    {
-        string? resolved = Canonicalize(sectionDerivedLevel, cycleCode);
-        if (resolved is not null)
-        {
-            return resolved;
-        }
-
-        resolved = Canonicalize(storedLevel, cycleCode);
-        if (resolved is not null)
-        {
-            return resolved;
-        }
-
-        string? sectionLevel = string.IsNullOrWhiteSpace(section)
-            ? null
-            : TrailingSectionNumber.Replace(section.Trim(), string.Empty).Trim();
-        return Canonicalize(sectionLevel, cycleCode);
-    }
+        string? section) =>
+        Canonicalize(sectionDerivedLevel, cycleCode)
+        ?? Canonicalize(storedLevel, cycleCode)
+        ?? Canonicalize(
+            string.IsNullOrWhiteSpace(section)
+                ? null
+                : TrailingSectionNumber().Replace(section.Trim(), string.Empty).Trim(),
+            cycleCode);
 
     public static string? ResolveFromSections(
         string? cycleCode,

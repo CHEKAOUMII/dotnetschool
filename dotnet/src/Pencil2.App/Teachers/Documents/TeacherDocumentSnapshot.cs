@@ -66,9 +66,6 @@ public sealed record TeacherDocumentSnapshot : IDocumentOutputSnapshot
 
     public TeacherDocumentPdf ToPdfDocument() => new(this);
 
-    public TeacherDocumentSnapshot WithBranding(DocumentBrandingSnapshot? branding) =>
-        this with { Branding = branding };
-
     public TeacherDocumentSnapshot WithComputedInputSize() =>
         this with { InputSize = new PdfInputSize(1, Math.Max(1, CountCharacters())) };
 

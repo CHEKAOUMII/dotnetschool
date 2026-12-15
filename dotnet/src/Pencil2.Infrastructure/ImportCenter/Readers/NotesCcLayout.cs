@@ -9,7 +9,7 @@ using Pencil2.Application.ImportCenter.NotesCc;
 
 namespace Pencil2.Infrastructure.ImportCenter.Readers;
 
-public static class NotesCcLayout
+public static partial class NotesCcLayout
 {
     public const string SheetName = "NotesCC";
 
@@ -27,17 +27,18 @@ public static class NotesCcLayout
 
     public const string TagValue = "sgs";
 
-    public static readonly Regex MarkerRegex = new(
-        @"^#\d+#$",
-        RegexOptions.Compiled | RegexOptions.CultureInvariant);
+    public static readonly Regex MarkerRegex = GetMarkerRegex();
 
-    public static readonly Regex StudentCodeRegex = new(
-        @"^[A-Z]\d{9}$",
-        RegexOptions.Compiled | RegexOptions.CultureInvariant);
+    [GeneratedRegex(@"^#\d+#$", RegexOptions.CultureInvariant)]
+    private static partial Regex GetMarkerRegex();
 
-    private static readonly Regex TrailingZeroDecimalRegex = new(
-        @"\.0+$",
-        RegexOptions.Compiled | RegexOptions.CultureInvariant);
+    public static readonly Regex StudentCodeRegex = GetStudentCodeRegex();
+
+    [GeneratedRegex(@"^[A-Z]\d{9}$", RegexOptions.CultureInvariant)]
+    private static partial Regex GetStudentCodeRegex();
+
+    [GeneratedRegex(@"\.0+$", RegexOptions.CultureInvariant)]
+    private static partial Regex TrailingZeroDecimalRegex { get; }
 
     /// <summary>Identity cells, in the order documented by design §2.2.</summary>
     public static readonly IReadOnlyList<NotesCcIdentityCell> IdentityCells =

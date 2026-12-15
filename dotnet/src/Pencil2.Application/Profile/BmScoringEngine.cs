@@ -59,7 +59,7 @@ public static class BmScoringEngine
     private static readonly int HealthDivisor = SumOfMaxes(HealthTable)
         + HealthDisordersCap + HealthSubstancesCap + HealthPsychCap
         + MoodPoints.Max() + MotivPoints.Max() + ConfPoints.Max();
-    private static readonly int FollowupDivisor =
+    private const int FollowupDivisor =
         FollowupContactsMax + FollowupActionsBase + FollowupNextDatePts + FollowupPhonePts;
 
     public static BmScore Compute(BmAxis axis, IReadOnlyDictionary<string, object?> data) =>

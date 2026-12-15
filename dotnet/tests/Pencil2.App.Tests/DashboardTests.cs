@@ -329,11 +329,18 @@ public sealed class DashboardTests
             Assert.Contains(vm.Levels, l => l.LevelCode == "1");
             Assert.Contains(vm.Levels, l => l.LevelCode == "2");
 
-            // Executing vm.SelectLevelCommand.Execute("1") filters TotalText to level "1" students.
+            Assert.Equal("all", vm.LevelOptions[0].Code);
             Assert.Equal("4", vm.TotalText);
-            vm.SelectLevelCommand.Execute("1");
+            vm.LevelFilter = "1";
+            vm.LevelFilter = "1";
             Assert.True(vm.IsLevelFiltered);
             Assert.Equal("2", vm.TotalText);
+            Assert.True(vm.ExportReportCommand.CanExecute(null));
+            Assert.Contains($"\"{vm.SelectedLevelLabel}\",\"2\"", vm.BuildReportCsv());
+            vm.LevelFilter = "all";
+            Assert.Equal("4", vm.TotalText);
+            vm.SelectLevelCommand.Execute("1");
+            Assert.Equal("1", vm.LevelFilter);
 
             // Executing vm.ResetLevelFilterCommand.Execute(null) restores all students.
             vm.ResetLevelFilterCommand.Execute(null);

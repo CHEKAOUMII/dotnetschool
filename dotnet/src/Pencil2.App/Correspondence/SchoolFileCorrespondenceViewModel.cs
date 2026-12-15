@@ -2,7 +2,6 @@ using System.ComponentModel;
 using System.Globalization;
 using CommunityToolkit.Mvvm.ComponentModel;
 using CommunityToolkit.Mvvm.Input;
-using Pencil2.App.Common.Errors;
 using Pencil2.App.Common.Mvvm;
 using Pencil2.App.Correspondence.Documents;
 using Pencil2.App.Navigation;
@@ -584,9 +583,12 @@ public abstract partial class SchoolFileCorrespondenceViewModel : PageViewModel,
         var referencesById = _letters.ToDictionary(letter => letter.Id, letter => letter.Reference);
         HistoryRows = History.Select(letter => new SchoolFileHistoryRow(letter, batchSizes[letter.BatchId])
         {
-            VersionLabel = VersionLabel(letter, authoritativeTransfers.Contains(letter.TransferId)),
-            PredecessorLabel = letter.SupersedesLetterId is int predecessorId && referencesById.TryGetValue(predecessorId, out string? reference)
-                ? _localizer.GetString("SchoolFileVersion_Predecessor", reference) : "",
+            VersionLabel = VersionLabel(letter),
+            AuthorityLabel = letter.IsAuthoritative ? _localizer.GetString("SchoolFileVersion_Authoritative")
+                : authoritativeTransfers.Contains(letter.TransferId)
+                    ? _localizer.GetString("SchoolFileVersion_Superseded") : AmbiguousVersionLabel,
+            PredecessorReference = letter.SupersedesLetterId is int predecessorId && referencesById.TryGetValue(predecessorId, out string? reference)
+                ? reference : "—",
         }).ToArray();
         SelectHistoryLetter(selectedLetterId);
 
@@ -608,17 +610,14 @@ public abstract partial class SchoolFileCorrespondenceViewModel : PageViewModel,
     private static bool Matches(string? text, string key) =>
         key.Length == 0 || ImportNormalizer.FoldArabic(text).Contains(key, StringComparison.OrdinalIgnoreCase);
 
-    private string VersionLabel(SchoolFileLetter letter, bool hasAuthority)
+    private string VersionLabel(SchoolFileLetter letter)
     {
-        string kind = _localizer.GetString(letter.IssuanceKind switch
+        return _localizer.GetString(letter.IssuanceKind switch
         {
             SchoolFileLetterIssuanceKind.Renewal => "SchoolFileVersion_Renewal",
             SchoolFileLetterIssuanceKind.Correction => "SchoolFileVersion_Correction",
             _ => "SchoolFileVersion_Initial",
         });
-        string authority = letter.IsAuthoritative ? _localizer.GetString("SchoolFileVersion_Authoritative")
-            : hasAuthority ? _localizer.GetString("SchoolFileVersion_Superseded") : AmbiguousVersionLabel;
-        return $"{kind} · {authority}";
     }
 
     private string BatchTrackingHint(Guid batchId)
@@ -808,7 +807,8 @@ public abstract partial class SchoolFileCorrespondenceViewModel : PageViewModel,
     public sealed record SchoolFileHistoryRow(SchoolFileLetter Letter, int BatchFileCount)
     {
         public string VersionLabel { get; init; } = "";
-        public string PredecessorLabel { get; init; } = "";
+        public string AuthorityLabel { get; init; } = "";
+        public string PredecessorReference { get; init; } = "—";
         public QueueState Status => Letter switch
         {
             { ReceivedOn: not null } => QueueState.Received,
@@ -824,16 +824,5 @@ public abstract partial class SchoolFileCorrespondenceViewModel : PageViewModel,
         };
 
         public string LetterDateText => FormatDate(Letter.LetterDate);
-
-        public string DispatchDateText => Letter.DispatchedOn is { } sent ? $"أُرسل: {FormatDate(sent)}" : "";
-        public string ReceiptDateText => Letter.ReceivedOn is { } received ? $"توصّل: {FormatDate(received)}" : "";
-
-        public string ReferenceDetail => !string.IsNullOrWhiteSpace(Letter.DispatchReference)
-            ? $"إرسال: {Letter.DispatchReference}"
-            : !string.IsNullOrWhiteSpace(Letter.IncomingRequestReference)
-                ? $"طلب: {Letter.IncomingRequestReference}"
-                : "";
-
-        public string StudentSummary => $"{Letter.StudentName} · {Letter.StudentCode}";
     }
 }

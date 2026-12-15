@@ -9,7 +9,7 @@ using Pencil2.Infrastructure.ImportCenter.Readers.Fet;
 
 namespace Pencil2.Infrastructure.ImportCenter.Readers;
 
-public sealed class FetReader : IKindImportReader
+public sealed partial class FetReader : IKindImportReader
 {
     private static readonly Dictionary<DayOfWeek, string> ArabicDays =
         new Dictionary<DayOfWeek, string>
@@ -23,15 +23,14 @@ public sealed class FetReader : IKindImportReader
             [DayOfWeek.Saturday] = "السبت",
         };
 
-    private static readonly Regex SubgroupSuffix = new(
-        @":G[0-9]+$",
-        RegexOptions.Compiled | RegexOptions.IgnoreCase | RegexOptions.CultureInvariant);
-    private static readonly Regex SchoolCodePattern = new(
-        @"^[0-9]{5}[A-Z]$",
-        RegexOptions.Compiled | RegexOptions.CultureInvariant);
-    private static readonly Regex CinShapePattern = new(
-        @"^[A-Z]{1,3}[0-9]{4,6}$",
-        RegexOptions.Compiled | RegexOptions.IgnoreCase | RegexOptions.CultureInvariant);
+    [GeneratedRegex(@":G[0-9]+$", RegexOptions.IgnoreCase | RegexOptions.CultureInvariant)]
+    private static partial Regex SubgroupSuffix { get; }
+
+    [GeneratedRegex(@"^[0-9]{5}[A-Z]$", RegexOptions.CultureInvariant)]
+    private static partial Regex SchoolCodePattern { get; }
+
+    [GeneratedRegex(@"^[A-Z]{1,3}[0-9]{4,6}$", RegexOptions.IgnoreCase | RegexOptions.CultureInvariant)]
+    private static partial Regex CinShapePattern { get; }
 
     public ImportKind Kind => ImportKind.FetTimetable;
 

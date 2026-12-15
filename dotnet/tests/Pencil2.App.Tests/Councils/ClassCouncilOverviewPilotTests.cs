@@ -209,7 +209,7 @@ public sealed class ClassCouncilOverviewPilotTests
             SelectedSchoolYear = SchoolYear,
         };
         SessionContext sessionContext = new();
-        sessionContext.SignIn(new SessionUser(1, "principal", "p@school.ma", Roles.Principal));
+        sessionContext.SignIn(new SessionUser(1, "principal", "p@school.ma", Roles.Directeur));
         PilotSessionState state = new(
             new ServerPilotOptions(Enabled: true, BaseUrl: "https://staging.example.test"),
             sessionContext,
@@ -411,7 +411,7 @@ public sealed class ClassCouncilOverviewPilotTests
 
     private sealed class ThrowingActorProvider : IActorProvider
     {
-        public ActorContext Current => new(1, Cycle, new HashSet<string> { Roles.Principal }, "principal");
+        public ActorContext Current => new(1, Cycle, new HashSet<string> { Roles.Directeur }, "principal");
     }
 
     private sealed class ThrowingSectionStore : ISectionStore
@@ -515,7 +515,7 @@ public sealed class ClassCouncilOverviewPilotTests
             return Task.FromResult(new LoginResponse(
                 SessionToken,
                 DateTimeOffset.UtcNow.AddHours(8),
-                new SessionInfoDto(1, request.UserName, "p@school.ma", Roles.Principal, false, [Cycle], SchoolYear, 1)));
+                new SessionInfoDto(1, request.UserName, "p@school.ma", Roles.Directeur, false, [Cycle], SchoolYear, 1)));
         }
         public Task LogoutAsync(CancellationToken ct = default) => Task.CompletedTask;
         public Task<SessionInfoDto> GetMeAsync(CancellationToken ct = default) => throw new NotSupportedException();

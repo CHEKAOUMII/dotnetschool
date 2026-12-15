@@ -27,7 +27,7 @@ public sealed class AffiliationCorrectionIntegrationTests
 
     private sealed class Session : ICorrectionSession, ICurrentUser
     {
-        public ActorContext Current { get; set; } = new(1, Cycle, new HashSet<string> { Roles.Admin });
+        public ActorContext Current { get; set; } = new(1, Cycle, new HashSet<string> { Roles.Directeur });
         public CorrectionSessionStamp CorrectionStamp { get; set; } = new(1, 1, Year);
         public long? UserId => Current.UserId;
         public string? UserName => "relationship-correction-test";
@@ -359,7 +359,9 @@ public sealed class AffiliationCorrectionIntegrationTests
         var request = new AffiliationCorrectionRequest(
             teacherId, Year, "unknown_cycle", "ABSENT", true, "Note", true, "Reason");
 
-        await Assert.ThrowsAsync<BusinessRuleException>(() => harness.CorrectAsync(request));
+        // The unknown cycle is not the session cycle, so the correction is
+        // refused by the cycle guard before institution-cycle validation.
+        await Assert.ThrowsAsync<AuthorizationException>(() => harness.CorrectAsync(request));
     }
 
     [Fact]

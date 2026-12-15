@@ -14,7 +14,7 @@ using Pencil2.App.Common.Session;
 using Pencil2.Application.Auth;
 using Pencil2.Application.Calendar;
 using Pencil2.Application.Data;
-using Pencil2.Application.SettingsMin;
+using Pencil2.Domain.Identity;
 using Pencil2.Domain.Common;
 using Pencil2.Domain.Grading;
 using Pencil2.Infrastructure.Data;
@@ -130,7 +130,6 @@ internal sealed class HarnessHost : IDisposable
             DatabaseKeyManager keys = provider.GetRequiredService<DatabaseKeyManager>();
             DatabaseKeySource keySource = provider.GetRequiredService<DatabaseKeySource>();
             DatabaseLifecycle lifecycle = provider.GetRequiredService<DatabaseLifecycle>();
-            IUserAdminStore userAdmin = provider.GetRequiredService<IUserAdminStore>();
             const string adminName = SyntheticLogin.UserName;
             const string adminEmail = SyntheticLogin.Email;
             const string adminPassword = SyntheticLogin.Password;
@@ -150,12 +149,20 @@ internal sealed class HarnessHost : IDisposable
                 keySource.ProvisionFrom(keys.UnlockWithDpapi);
                 await startup.MigrateAsync();
                 await startup.SeedLookupsAsync();
-                long adminId = await userAdmin.CreateAsync(new CreateUserRequest(
-                    adminName,
-                    adminEmail,
-                    WellKnownRoles.Admin,
-                    adminPassword,
-                    [CycleCodes.Collegial, CycleCodes.Qualifiant, CycleCodes.Primary]));
+                // Synthetic first account in a freshly created benchmark database.
+                await using Pencil2DbContext seed = await provider
+                    .GetRequiredService<IDbContextFactory<Pencil2DbContext>>().CreateDbContextAsync();
+                var account = new UserAccount
+                {
+                    Name = adminName,
+                    FullName = adminName,
+                    Email = adminEmail,
+                    Role = Roles.Directeur,
+                    PasswordHash = provider.GetRequiredService<IPasswordHasher>().Hash(adminPassword),
+                };
+                seed.Users.Add(account);
+                await seed.SaveChangesAsync();
+                long adminId = account.Id;
                 lifecycle.MarkOpen();
                 log.Info("admin user created: id=" + adminId + " (key password-owner slot not promoted, see comment)");
                 provisioningSummary = "fresh db: key init + migrate + lookup seed + admin + LoginService";

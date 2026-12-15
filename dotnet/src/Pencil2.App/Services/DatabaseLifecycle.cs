@@ -42,7 +42,7 @@ public sealed class DatabaseLifecycle : IDisposable
     private readonly SemaphoreSlim _turnstile = new(1, 1);
     private readonly SemaphoreSlim _roomEmpty = new(1, 1);
     private readonly SemaphoreSlim _readersMutex = new(1, 1);
-    private readonly object _stateSync = new();
+    private readonly Lock _stateSync = new();
     private readonly AsyncLocal<int> _sharedDepth = new();
     private readonly AsyncLocal<int> _exclusiveDepth = new();
     private int _readers;
@@ -91,11 +91,6 @@ public sealed class DatabaseLifecycle : IDisposable
         DatabaseLifecycleState.Closing,
         DatabaseLifecycleState.Open,
         DatabaseLifecycleState.Restoring);
-
-    /// <summary>Locks the database (D-RF6). Call while holding the exclusive side.</summary>
-    public void MarkLocked() => Transition(
-        DatabaseLifecycleState.Locked,
-        DatabaseLifecycleState.Open);
 
     /// <summary>Takes the shared side for the lifetime of the returned lease.</summary>
     public async Task<IAsyncDisposable> EnterSharedAsync(CancellationToken ct = default)

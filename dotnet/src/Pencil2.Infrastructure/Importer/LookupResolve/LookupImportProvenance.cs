@@ -31,10 +31,6 @@ public static class LookupImportProvenance
             provenance.Score?.ToString("F3", CultureInfo.InvariantCulture) ?? string.Empty,
             provenance.Rule));
 
-    public static bool IsLookupBoundColumn(string table, string column) =>
-        LookupResolveTables.BoundColumns.TryGetValue(table, out IReadOnlyList<BoundColumn>? bounds)
-        && bounds.Any(b => string.Equals(b.Column, column, StringComparison.Ordinal));
-
     /// <summary>
     /// Target-side predicate (called from SqliteImportTarget LOOKUP-COERCION-2B
     /// region): true when any NOT NULL lookup-bound target column reads NULL or

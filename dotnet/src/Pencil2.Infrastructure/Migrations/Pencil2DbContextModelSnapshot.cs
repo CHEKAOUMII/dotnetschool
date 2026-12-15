@@ -1245,6 +1245,11 @@ namespace Pencil2.Infrastructure.Migrations
                         .HasColumnType("TEXT")
                         .HasColumnName("email");
 
+                    b.Property<string>("FullName")
+                        .IsRequired()
+                        .HasColumnType("TEXT")
+                        .HasColumnName("full_name");
+
                     b.Property<string>("LastLoginAt")
                         .HasColumnType("TEXT")
                         .HasColumnName("last_login_at");
@@ -1264,10 +1269,18 @@ namespace Pencil2.Infrastructure.Migrations
                         .HasColumnName("password_hash")
                         .HasAnnotation("Audit:Redacted", true);
 
+                    b.Property<long>("Revision")
+                        .HasColumnType("INTEGER")
+                        .HasColumnName("revision");
+
                     b.Property<string>("Role")
                         .IsRequired()
                         .HasColumnType("TEXT")
                         .HasColumnName("role");
+
+                    b.Property<string>("TemporaryPasswordExpiresAtUtc")
+                        .HasColumnType("TEXT")
+                        .HasColumnName("temporary_password_expires_at_utc");
 
                     b.HasKey("Id");
 
@@ -1277,7 +1290,10 @@ namespace Pencil2.Infrastructure.Migrations
                     b.HasIndex("Name")
                         .IsUnique();
 
-                    b.ToTable("users", (string)null);
+                    b.ToTable("users", null, t =>
+                        {
+                            t.HasCheckConstraint("CK_users_role", "role IN ('directeur', 'censeur', 'surveillant', 'specialiste')");
+                        });
                 });
 
             modelBuilder.Entity("Pencil2.Domain.Identity.UserCycleAccessRow", b =>

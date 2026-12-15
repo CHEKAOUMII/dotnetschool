@@ -1,8 +1,11 @@
 using Microsoft.Extensions.DependencyInjection.Extensions;
 using Pencil2.Application.Auth;
 using Pencil2.Application.ImportCenter;
+using Pencil2.Application.SettingsMin;
 using Pencil2.Application.Students;
+using Pencil2.Infrastructure.Data;
 using Pencil2.Infrastructure.ImportCenter.Readers;
+using Pencil2.Server.Tenancy.Resources;
 
 namespace Pencil2.Server.ImportCenter;
 
@@ -21,6 +24,7 @@ public static class MassarRosterPreviewServiceCollectionExtensions
         services.AddSingleton(static serviceProvider =>
         {
             IActorProvider actor = serviceProvider.GetRequiredService<IActorProvider>();
+            ImportStageStore stageStore = serviceProvider.GetRequiredService<ImportStageStore>();
             ImportPipeline pipeline = new(
                 readers:
                 [
@@ -32,12 +36,17 @@ public static class MassarRosterPreviewServiceCollectionExtensions
                 committers: [],
                 actor: actor,
                 guard: serviceProvider.GetRequiredService<IAcademicWriteGuard>(),
-                stages: serviceProvider.GetRequiredService<ImportStageStore>(),
+                stages: stageStore,
                 clock: serviceProvider.GetService<TimeProvider>());
             return new MassarRosterStagedPreviewService(
                 serviceProvider.GetRequiredService<IServerStagedUploadStore>(),
                 pipeline,
-                actor);
+                actor,
+                tenantFiles: serviceProvider.GetService<TenantFileLayout>(),
+                tenantScope: serviceProvider.GetService<TenantOperationScope>(),
+                schoolIdentityStore: serviceProvider.GetService<ISchoolIdentityStore>(),
+                stageStore: stageStore,
+                tenantDestinationGuard: serviceProvider.GetService<TenantImportDestinationGuard>());
         });
 
         return services;

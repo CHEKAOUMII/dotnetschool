@@ -1,3 +1,4 @@
+using System.Text.Json.Serialization;
 using Pencil2.Application.ImportCenter;
 using Pencil2.Domain.Common;
 
@@ -99,7 +100,69 @@ public sealed record ImportCenterStagedPreviewResponse(
     ImportReviewReport Review)
 {
     public const string PreviewOutcome = "preview";
+
+    /// <summary>
+    /// Multi-school hosting only: official code of the tenant destination this
+    /// preview was built for, so the client can show the destination identity
+    /// before an authorized user confirms. Absent in single-school hosting.
+    /// </summary>
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    public string? DestinationSchoolCode { get; init; }
+
+    /// <summary>
+    /// Multi-school hosting only: display name of the tenant destination this
+    /// preview was built for. Absent in single-school hosting.
+    /// </summary>
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    public string? DestinationSchoolName { get; init; }
+
+    /// <summary>
+    /// Multi-school hosting only: server destination guard verdict
+    /// (<c>Allowed</c>, <c>ConfirmationRequired</c>, <c>BlockedExplicitMismatch</c>).
+    /// Absent in single-school hosting.
+    /// </summary>
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    public string? DestinationStatus { get; init; }
+
+    /// <summary>
+    /// Multi-school hosting only: true when the destination's current document
+    /// school name is provisional/temporary.
+    /// </summary>
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    public bool? IsDestinationSchoolNameProvisional { get; init; }
+
+    /// <summary>
+    /// Multi-school hosting only (Directeur): server-verified school document
+    /// name suggestion extracted from a file whose official code matches the
+    /// destination and whose sheets carry one consistent name. Never saved
+    /// automatically during preview.
+    /// </summary>
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    public SchoolNameSuggestionDto? SchoolNameSuggestion { get; init; }
 }
+
+/// <summary>
+/// Server-verified school document name suggestion shown to an authorized
+/// Directeur during preview.
+/// </summary>
+public sealed record SchoolNameSuggestionDto(
+    string CurrentSchoolName,
+    string ExtractedSchoolName,
+    string SourceLabel,
+    bool CanApply);
+
+/// <summary>Explicit Directeur choice for updating the optional document school name at commit.</summary>
+public enum SchoolNameUpdateAction
+{
+    KeepCurrent = 0,
+    AdoptExtracted = 1,
+    EditManually = 2,
+}
+
+/// <summary>Commit-time decision for updating the optional document school name.</summary>
+public sealed record SchoolNameUpdateDecisionDto(
+    SchoolNameUpdateAction Action,
+    string? ManualSchoolName = null);
 
 /// <summary>Request to commit a server-staged import preview.</summary>
 public sealed record ImportCenterCommitRequest(
@@ -109,7 +172,8 @@ public sealed record ImportCenterCommitRequest(
     bool ChangesConfirmed = false,
     ConfirmedCorrectionEnvelope? ConfirmedCorrection = null,
     string? SchoolYear = null,
-    string? CycleCode = null);
+    string? CycleCode = null,
+    SchoolNameUpdateDecisionDto? SchoolNameDecision = null);
 
 /// <summary>Request to commit a server-staged Massar roster preview (<c>students-roster-preview</c>).</summary>
 public sealed record MassarRosterStagedCommitRequest(
@@ -118,7 +182,8 @@ public sealed record MassarRosterStagedCommitRequest(
     bool ChangesConfirmed = false,
     ConfirmedCorrectionEnvelope? ConfirmedCorrection = null,
     string? SchoolYear = null,
-    string? CycleCode = null);
+    string? CycleCode = null,
+    SchoolNameUpdateDecisionDto? SchoolNameDecision = null);
 
 /// <summary>Server response after committing a staged import.</summary>
 public sealed record ImportCenterCommitResponse(
@@ -127,6 +192,10 @@ public sealed record ImportCenterCommitResponse(
     IReadOnlyList<ImportDepartedStudentDto> DepartedStudents)
 {
     public const string CommittedOutcome = "committed";
+
+    /// <summary>New saved document school name when the commit also applied an explicit Directeur identity update.</summary>
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    public string? UpdatedSchoolName { get; init; }
 }
 
 /// <summary>Active student present in a covered section whose code was absent from a Massar roster import.</summary>

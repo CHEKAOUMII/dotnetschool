@@ -1,0 +1,223 @@
+<Window x:Class="Pencil2.App.Startup.FirstSetupWizardWindow"
+        xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+        xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+        Icon="/Pencil2.App;component/Assets/Nibras.ico"
+        Title="تفعيل مؤسسة جديدة وإعدادها الأول" Width="560" SizeToContent="Height"
+        WindowStartupLocation="CenterScreen" ResizeMode="NoResize"
+        Style="{StaticResource Ui.Window}"
+        FlowDirection="RightToLeft"
+        Background="{DynamicResource Pencil.Surface}" Foreground="{DynamicResource Pencil.TextMain}">
+  <ScrollViewer VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled">
+  <StackPanel Margin="24">
+    <TextBlock Text="{Binding WindowTitleLabel, FallbackValue='تفعيل مؤسسة جديدة وإعدادها الأول'}"
+               Style="{StaticResource Ui.Text.Display}" Margin="0,0,0,4" />
+    <TextBlock Text="{Binding StepProgressLabel}"
+               Style="{StaticResource Ui.Text.Caption}"
+               Foreground="{DynamicResource Pencil.TextMuted}" Margin="0,0,0,4" />
+    <TextBlock Text="{Binding StepTitle}"
+               Style="{StaticResource Ui.Text.Body}" Margin="0,0,0,8" />
+    <TextBlock x:Name="PinnedSchoolText" Text="{Binding PinnedSchoolLabel}"
+               Style="{StaticResource Ui.Text.Caption}" FlowDirection="LeftToRight"
+               Foreground="{DynamicResource Pencil.TextMuted}" Margin="0,0,0,8" />
+    <TextBlock x:Name="ErrorText" Text="{Binding ErrorMessage}"
+               Style="{StaticResource Ui.Text.Body}"
+               Foreground="{DynamicResource Pencil.Danger}" TextWrapping="Wrap"
+               AutomationProperties.LiveSetting="Polite"
+               Visibility="{Binding HasError, Converter={StaticResource Ui.BoolToVisibility}, FallbackValue=Collapsed}"
+               Margin="0,0,0,12" />
+
+    <StackPanel Orientation="Horizontal" Margin="0,0,0,8"
+                Visibility="{Binding IsBusy, Converter={StaticResource Ui.BoolToVisibility}, FallbackValue=Collapsed}">
+      <ProgressBar Width="120" Height="8" IsIndeterminate="True" Margin="0,0,8,0" VerticalAlignment="Center" />
+      <TextBlock Text="{Binding BusyLabel}" Style="{StaticResource Ui.Text.Caption}" />
+    </StackPanel>
+    <TextBlock Text="{Binding PreviewExpiresLabel}" Style="{StaticResource Ui.Text.Caption}"
+               Foreground="{DynamicResource Pencil.Warning}" TextWrapping="Wrap"
+               Visibility="{Binding HasPreview, Converter={StaticResource Ui.BoolToVisibility}, FallbackValue=Collapsed}"
+               Margin="0,0,0,8" AutomationProperties.LiveSetting="Polite" />
+
+    <!-- The 409 text already instructs "resume the saved progress first";
+         this button is the affordance that instruction needs. -->
+    <Button Content="استئناف التقدم المحفوظ" Style="{StaticResource Ui.Button.Secondary.Large}"
+            Click="ResumeProgress_Click" Margin="0,0,0,12"
+            Visibility="{Binding HasProgressConflict, Converter={StaticResource Ui.BoolToVisibility}, FallbackValue=Collapsed}"
+            AutomationProperties.Name="استئناف التقدم المحفوظ وإعادة تحميله" />
+
+    <!-- التحقق من المؤسسة وتفعيل مدير المؤسسة -->
+    <StackPanel x:Name="VerifyPanel"
+                Visibility="{Binding IsVerifyStep, Converter={StaticResource Ui.BoolToVisibility}, FallbackValue=Visible}">
+      <StackPanel Visibility="{Binding ShowManualLoginCodeInput, Converter={StaticResource Ui.BoolToVisibility}, FallbackValue=Visible}">
+        <TextBlock Text="رابط التفعيل أو رمز دخول المؤسسة" Style="{StaticResource Ui.Text.Label}" Margin="0,0,0,4" />
+        <TextBox x:Name="LoginCodeBox" Height="{DynamicResource Pencil.ControlHeightLarge}"
+                 FlowDirection="LeftToRight" Margin="0,0,0,12" AutomationProperties.Name="رابط التفعيل أو رمز دخول المؤسسة" />
+      </StackPanel>
+      <StackPanel x:Name="ResolvedLinkBanner"
+                  Visibility="{Binding IsSchoolCodeSuppliedByLink, Converter={StaticResource Ui.BoolToVisibility}, FallbackValue=Collapsed}"
+                  Margin="0,0,0,12">
+        <TextBlock Text="المؤسسة المرتبطة برابط التفعيل" Style="{StaticResource Ui.Text.Label}" Margin="0,0,0,4" />
+        <TextBlock x:Name="ResolvedLinkSchoolText" Text="{Binding ResolvedLinkSchoolLabel}"
+                   Style="{StaticResource Ui.Text.Body}" FlowDirection="LeftToRight" />
+      </StackPanel>
+      <TextBlock Text="رمز الدعوة" Style="{StaticResource Ui.Text.Label}" Margin="0,0,0,4" />
+      <PasswordBox x:Name="TokenBox" KeyDown="TokenBox_KeyDown" Height="{DynamicResource Pencil.ControlHeightLarge}"
+                   Margin="0,0,0,12" AutomationProperties.Name="رمز الدعوة" />
+      <StackPanel Orientation="Horizontal" Margin="0,0,0,12">
+        <Button Content="التحقق من المؤسسة" Style="{StaticResource Ui.Button.Primary.Large}"
+                Margin="0,0,8,0" Click="Preview_Click" AutomationProperties.Name="التحقق من المؤسسة" />
+        <Button Content="بدء إعداد مؤسسة أخرى" Style="{StaticResource Ui.Button.Secondary.Large}"
+                Margin="0,0,8,0" Click="Reset_Click"
+                Visibility="{Binding HasPin, Converter={StaticResource Ui.BoolToVisibility}, FallbackValue=Collapsed}"
+                AutomationProperties.Name="بدء إعداد مؤسسة أخرى" />
+        <Button Content="خروج" IsCancel="True" Style="{StaticResource Ui.Button.Secondary.Large}" />
+      </StackPanel>
+      <TextBlock Text="اسم المؤسسة" Style="{StaticResource Ui.Text.Label}" Margin="0,0,0,4" />
+      <TextBlock Text="{Binding PinnedTenantDisplayName}" Style="{StaticResource Ui.Text.Body}"
+                 TextWrapping="Wrap" Margin="0,0,0,12" />
+      <TextBlock Text="اسم مستخدم مدير المؤسسة" Style="{StaticResource Ui.Text.Label}" Margin="0,0,0,4" />
+      <TextBox x:Name="DirecteurUserBox" Height="{DynamicResource Pencil.ControlHeightLarge}"
+               Margin="0,0,0,12" AutomationProperties.Name="اسم مستخدم مدير المؤسسة" />
+      <TextBlock Text="البريد الإلكتروني (اختياري)" Style="{StaticResource Ui.Text.Label}" Margin="0,0,0,4" />
+      <TextBox x:Name="DirecteurEmailBox" Height="{DynamicResource Pencil.ControlHeightLarge}"
+               Margin="0,0,0,12" AutomationProperties.Name="البريد الإلكتروني لمدير المؤسسة" />
+      <TextBlock Text="اسم المؤسسة في الوثائق (اختياري)" Style="{StaticResource Ui.Text.Label}" Margin="0,0,0,4" />
+      <TextBox x:Name="DirecteurDocumentSchoolNameBox"
+               Text="{Binding OptionalDocumentSchoolName, UpdateSourceTrigger=PropertyChanged}"
+               Height="{DynamicResource Pencil.ControlHeightLarge}"
+               Margin="0,0,0,4" AutomationProperties.Name="اسم المؤسسة في الوثائق اختياري" />
+      <TextBlock Text="يمكن تركه فارغاً واستكماله من أول استيراد أو يدوياً من الإعدادات."
+                 Style="{StaticResource Ui.Text.Caption}" Foreground="{DynamicResource Pencil.TextMuted}"
+                 TextWrapping="Wrap" Margin="0,0,0,8" />
+      <TextBlock Text="{Binding DocumentSchoolNameDisplayLabel}"
+                 Style="{StaticResource Ui.Text.Caption}" Foreground="{DynamicResource Pencil.TextMuted}"
+                 Visibility="{Binding IsDocumentSchoolNameUnspecified, Converter={StaticResource Ui.BoolToVisibility}, FallbackValue=Collapsed}"
+                 Margin="0,0,0,12" />
+      <TextBlock Text="كلمة المرور الجديدة" Style="{StaticResource Ui.Text.Label}" Margin="0,0,0,4" />
+      <PasswordBox x:Name="DirecteurPasswordBox" Height="{DynamicResource Pencil.ControlHeightLarge}"
+                   Margin="0,0,0,12" AutomationProperties.Name="كلمة المرور الجديدة لمدير المؤسسة" />
+      <TextBlock Text="تأكيد كلمة المرور الجديدة" Style="{StaticResource Ui.Text.Label}" Margin="0,0,0,4" />
+      <PasswordBox x:Name="DirecteurConfirmBox" Height="{DynamicResource Pencil.ControlHeightLarge}"
+                   Margin="0,0,0,16" AutomationProperties.Name="تأكيد كلمة المرور الجديدة" />
+      <Button Content="تفعيل المؤسسة" IsDefault="True" Style="{StaticResource Ui.Button.Primary.Large}"
+              Click="Activate_Click" AutomationProperties.Name="تفعيل مؤسسة جديدة" />
+    </StackPanel>
+
+    <!-- هوية الوثائق -->
+    <StackPanel x:Name="DocumentPanel"
+                Visibility="{Binding IsDocumentIdentityStep, Converter={StaticResource Ui.BoolToVisibility}, FallbackValue=Collapsed}">
+      <TextBlock Text="الأكاديمية" Style="{StaticResource Ui.Text.Label}" Margin="0,0,0,4" />
+      <TextBox x:Name="DocumentAcademyBox" Text="{Binding DocumentAcademy, UpdateSourceTrigger=PropertyChanged}"
+               Height="{DynamicResource Pencil.ControlHeightLarge}" Margin="0,0,0,12" AutomationProperties.Name="الأكاديمية" />
+      <TextBlock Text="المديرية" Style="{StaticResource Ui.Text.Label}" Margin="0,0,0,4" />
+      <TextBox Text="{Binding DocumentDirectorate, UpdateSourceTrigger=PropertyChanged}"
+               Height="{DynamicResource Pencil.ControlHeightLarge}" Margin="0,0,0,12" AutomationProperties.Name="المديرية" />
+      <TextBlock Text="اسم المؤسسة (اختياري)" Style="{StaticResource Ui.Text.Label}" Margin="0,0,0,4" />
+      <TextBox Text="{Binding DocumentSchoolName, UpdateSourceTrigger=PropertyChanged}"
+               Height="{DynamicResource Pencil.ControlHeightLarge}" Margin="0,0,0,4" AutomationProperties.Name="اسم المؤسسة في الوثائق" />
+      <TextBlock Text="{Binding DocumentSchoolNameDisplayLabel}"
+                 Style="{StaticResource Ui.Text.Caption}" Foreground="{DynamicResource Pencil.TextMuted}"
+                 Visibility="{Binding IsDocumentSchoolNameUnspecified, Converter={StaticResource Ui.BoolToVisibility}, FallbackValue=Collapsed}"
+                 Margin="0,0,0,12" />
+      <TextBlock Text="الجماعة / المدينة" Style="{StaticResource Ui.Text.Label}" Margin="0,0,0,4" />
+      <TextBox Text="{Binding DocumentCommune, UpdateSourceTrigger=PropertyChanged}"
+               Height="{DynamicResource Pencil.ControlHeightLarge}" Margin="0,0,0,12" AutomationProperties.Name="الجماعة أو المدينة" />
+      <TextBlock Text="اسم مدير المؤسسة في الوثائق" Style="{StaticResource Ui.Text.Label}" Margin="0,0,0,4" />
+      <TextBox Text="{Binding DocumentDirectorName, UpdateSourceTrigger=PropertyChanged}"
+               Height="{DynamicResource Pencil.ControlHeightLarge}" Margin="0,0,0,16" AutomationProperties.Name="اسم مدير المؤسسة في الوثائق" />
+      <Button Content="حفظ ومتابعة" IsDefault="True" Style="{StaticResource Ui.Button.Primary.Large}"
+              Click="CompleteStep_Click" AutomationProperties.Name="حفظ هوية الوثائق ومتابعة" />
+    </StackPanel>
+
+    <!-- التقويم والأسلاك -->
+    <StackPanel x:Name="CalendarPanel"
+                Visibility="{Binding IsCalendarStep, Converter={StaticResource Ui.BoolToVisibility}, FallbackValue=Collapsed}">
+      <TextBlock Text="السنة الدراسية الحالية" Style="{StaticResource Ui.Text.Label}" Margin="0,0,0,4" />
+      <TextBox x:Name="CurrentSchoolYearBox" Text="{Binding CurrentSchoolYear, UpdateSourceTrigger=PropertyChanged}"
+               Height="{DynamicResource Pencil.ControlHeightLarge}" FlowDirection="LeftToRight"
+               Margin="0,0,0,12" AutomationProperties.Name="السنة الدراسية الحالية" />
+      <TextBlock Text="الأسلاك التعليمية المدعومة" Style="{StaticResource Ui.Text.Label}" Margin="0,0,0,8" />
+      <CheckBox Content="السلك الابتدائي" IsChecked="{Binding IsPrimaryCycleSelected}"
+                Margin="0,0,0,8" AutomationProperties.Name="السلك الابتدائي" />
+      <CheckBox Content="السلك الإعدادي" IsChecked="{Binding IsCollegialCycleSelected}"
+                Margin="0,0,0,8" AutomationProperties.Name="السلك الإعدادي" />
+      <CheckBox Content="السلك التأهيلي" IsChecked="{Binding IsQualifiantCycleSelected}"
+                Margin="0,0,0,16" AutomationProperties.Name="السلك التأهيلي" />
+      <Button Content="حفظ ومتابعة" IsDefault="True" Style="{StaticResource Ui.Button.Primary.Large}"
+              Click="CompleteStep_Click" AutomationProperties.Name="حفظ التقويم والأسلاك ومتابعة" />
+    </StackPanel>
+
+    <!-- فريق العمل -->
+    <StackPanel x:Name="TeamPanel"
+                Visibility="{Binding IsTeamStep, Converter={StaticResource Ui.BoolToVisibility}, FallbackValue=Collapsed}">
+      <TextBlock Text="أضف الناظر والحارس العام والمختص. تُسجّل الإضافة مرة واحدة لكل عملية، وتُستكمل بقية الحسابات لاحقاً من إدارة المستخدمين."
+                 Style="{StaticResource Ui.Text.Body}" TextWrapping="Wrap" Margin="0,0,0,12" />
+      <TextBlock Text="الاسم الكامل" Style="{StaticResource Ui.Text.Label}" Margin="0,0,0,4" />
+      <TextBox x:Name="NewTeamFullNameBox" Text="{Binding NewTeamFullName, UpdateSourceTrigger=PropertyChanged}"
+               Height="{DynamicResource Pencil.ControlHeightLarge}" Margin="0,0,0,12" AutomationProperties.Name="الاسم الكامل لعضو الفريق" />
+      <TextBlock Text="اسم المستخدم" Style="{StaticResource Ui.Text.Label}" Margin="0,0,0,4" />
+      <TextBox Text="{Binding NewTeamUserName, UpdateSourceTrigger=PropertyChanged}"
+               Height="{DynamicResource Pencil.ControlHeightLarge}" Margin="0,0,0,12" AutomationProperties.Name="اسم مستخدم عضو الفريق" />
+      <TextBlock Text="الدور" Style="{StaticResource Ui.Text.Label}" Margin="0,0,0,4" />
+      <ComboBox ItemsSource="{Binding TeamRoleOptions}" DisplayMemberPath="Label" SelectedValuePath="Slug"
+                SelectedValue="{Binding SelectedTeamRole}"
+                Height="{DynamicResource Pencil.ControlHeightLarge}" Margin="0,0,0,12" AutomationProperties.Name="دور عضو الفريق" />
+      <StackPanel Orientation="Horizontal" Margin="0,0,0,12">
+        <Button Content="إضافة إلى الفريق" Style="{StaticResource Ui.Button.Secondary.Large}"
+                Margin="0,0,8,0" Click="AddTeam_Click" AutomationProperties.Name="إضافة عضو فريق" />
+      </StackPanel>
+      <ListBox ItemsSource="{Binding TeamMembers}" Margin="0,0,0,16" AutomationProperties.Name="أعضاء الفريق المسجلون">
+        <ListBox.ItemTemplate>
+          <DataTemplate>
+            <TextBlock Text="{Binding DisplayText}" Style="{StaticResource Ui.Text.Body}" />
+          </DataTemplate>
+        </ListBox.ItemTemplate>
+      </ListBox>
+      <Button Content="حفظ ومتابعة" IsDefault="True" Style="{StaticResource Ui.Button.Primary.Large}"
+              Click="CompleteStep_Click" AutomationProperties.Name="حفظ فريق العمل ومتابعة" />
+    </StackPanel>
+
+    <!-- استيراد البيانات -->
+    <StackPanel x:Name="ImportPanel"
+                Visibility="{Binding IsImportStep, Converter={StaticResource Ui.BoolToVisibility}, FallbackValue=Collapsed}">
+      <TextBlock Text="يمكن تأجيل الاستيراد صراحة واستكماله لاحقاً من مركز الاستيراد. التأجيل لا يعتمد أي استيراد."
+                 Style="{StaticResource Ui.Text.Body}" TextWrapping="Wrap" Margin="0,0,0,16" />
+      <TextBlock Text="تسجيل استيراد معتمد سيُفعَّل عند ربطه بعملية استيراد حقيقية من مركز الاستيراد؛ حتى ذلك لا تُسجَّل أي عملية استيراد من هذه الخطوة."
+                 Style="{StaticResource Ui.Text.Caption}" TextWrapping="Wrap" Margin="0,0,0,12" />
+      <StackPanel Orientation="Horizontal">
+        <Button x:Name="DeferImportButton" Content="تأجيل الاستيراد ومتابعة" IsDefault="True" Style="{StaticResource Ui.Button.Primary.Large}"
+                Margin="0,0,8,0" Click="DeferImport_Click" AutomationProperties.Name="تأجيل استيراد البيانات" />
+        <Button Content="تسجيل الاستيراد المعتمد" Style="{StaticResource Ui.Button.Secondary.Large}"
+                IsEnabled="False" AutomationProperties.Name="تسجيل عملية الاستيراد المعتمدة" />
+      </StackPanel>
+    </StackPanel>
+
+    <!-- التحقق النهائي -->
+    <StackPanel x:Name="FinalPanel"
+                Visibility="{Binding IsFinalStep, Converter={StaticResource Ui.BoolToVisibility}, FallbackValue=Collapsed}">
+      <TextBlock Text="{Binding FinalSummaryLabel}" Style="{StaticResource Ui.Text.Body}"
+                 TextWrapping="Wrap" Margin="0,0,0,12" />
+      <StackPanel Visibility="{Binding IsDocumentSchoolNameUnspecified, Converter={StaticResource Ui.BoolToVisibility}, FallbackValue=Collapsed}"
+                  Margin="0,0,0,12">
+        <TextBlock Text="{Binding DocumentSchoolNameDisplayLabel}" Style="{StaticResource Ui.Text.Body}"
+                   Foreground="{DynamicResource Pencil.Warning}" Margin="0,0,0,8" />
+        <StackPanel Orientation="Horizontal">
+          <Button Content="استيراد ملف" Style="{StaticResource Ui.Button.Secondary.Large}"
+                  Margin="0,0,8,0" Click="GoToImport_Click" AutomationProperties.Name="استيراد ملف لاستكمال اسم المؤسسة" />
+          <Button Content="استكمال البيانات يدوياً" Style="{StaticResource Ui.Button.Secondary.Large}"
+                  Click="EditDocumentsManually_Click" AutomationProperties.Name="استكمال البيانات يدوياً" />
+        </StackPanel>
+      </StackPanel>
+      <Button Content="تأكيد وإنهاء الإعداد" IsDefault="True" Style="{StaticResource Ui.Button.Primary.Large}"
+              Click="CompleteStep_Click" AutomationProperties.Name="تأكيد التحقق النهائي وإنهاء الإعداد" />
+    </StackPanel>
+
+    <!-- اكتمل -->
+    <StackPanel x:Name="CompletedPanel"
+                Visibility="{Binding IsCompleted, Converter={StaticResource Ui.BoolToVisibility}, FallbackValue=Collapsed}">
+      <TextBlock Text="{Binding FinalSummaryLabel}" Style="{StaticResource Ui.Text.Body}"
+                 TextWrapping="Wrap" Margin="0,0,0,16" />
+      <Button Content="فتح لوحة القيادة" IsDefault="True" Style="{StaticResource Ui.Button.Primary.Large}"
+              Click="Finish_Click" AutomationProperties.Name="إنهاء الإعداد الأول وفتح لوحة القيادة" />
+    </StackPanel>
+  </StackPanel>
+  </ScrollViewer>
+</Window>

@@ -3,7 +3,6 @@ using System.Security.Cryptography;
 using System.Text.Json;
 using Pencil2.Application.Auth;
 using Pencil2.Domain.Calendar;
-using Pencil2.Domain.Common;
 using Pencil2.Domain.Students;
 
 namespace Pencil2.Application.Students;

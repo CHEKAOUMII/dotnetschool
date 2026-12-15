@@ -1,0 +1,1143 @@
+diff --git a/dotnet/tests/Pencil2.Application.Tests/ImportCenter/AbsencesCommitterTests.cs b/dotnet/tests/Pencil2.Application.Tests/ImportCenter/AbsencesCommitterTests.cs
+--- a/dotnet/tests/Pencil2.Application.Tests/ImportCenter/AbsencesCommitterTests.cs
++++ b/dotnet/tests/Pencil2.Application.Tests/ImportCenter/AbsencesCommitterTests.cs
+@@ -315,7 +315,7 @@
+             UnmappableCodes: Array.Empty<string>(),
+             CanCommit: true);
+ 
+-        ImportCommitResult result = await committer.CommitAsync(validRows, review, Context);
++        await committer.CommitAsync(validRows, review, Context);
+ 
+         Assert.Equal(3, repo.RecordedWrites.Count);
+ 
+diff --git a/dotnet/tests/Pencil2.Application.Tests/ImportCenter/ImportPipelineBatchIntegrationTests.cs b/dotnet/tests/Pencil2.Application.Tests/ImportCenter/ImportPipelineBatchIntegrationTests.cs
+--- a/dotnet/tests/Pencil2.Application.Tests/ImportCenter/ImportPipelineBatchIntegrationTests.cs
++++ b/dotnet/tests/Pencil2.Application.Tests/ImportCenter/ImportPipelineBatchIntegrationTests.cs
+@@ -804,7 +804,7 @@
+         Assert.NotNull(result);
+         Assert.True(result.IsNoOp);
+ 
+-        (long batchId, ImportBatchCompletion completion) = Assert.Single(store.Completed);
++        (_, ImportBatchCompletion completion) = Assert.Single(store.Completed);
+         Assert.Equal(ImportBatchStatus.NoOp, completion.Status);
+         Assert.Equal(0, completion.CommittedCount);
+         Assert.Equal(0, completion.RejectedCount);
+diff --git a/dotnet/tests/Pencil2.Application.Tests/Timetable/TimetableValidatorTests.cs b/dotnet/tests/Pencil2.Application.Tests/Timetable/TimetableValidatorTests.cs
+--- a/dotnet/tests/Pencil2.Application.Tests/Timetable/TimetableValidatorTests.cs
++++ b/dotnet/tests/Pencil2.Application.Tests/Timetable/TimetableValidatorTests.cs
+@@ -505,7 +505,7 @@
+         int candidateActivityCount = candidate.Activities.Count;
+         int baselineActivityCount = baseline.Activities.Count;
+ 
+-        var result = _validator.Validate(candidate, baseline: baseline);
++        _validator.Validate(candidate, baseline: baseline);
+ 
+         Assert.Equal(candidateActivityCount, candidate.Activities.Count);
+         Assert.Equal(baselineActivityCount, baseline.Activities.Count);
+diff --git a/dotnet/tests/Pencil2.App.Tests/ImportCenter/ImportCenterPilotQueueTests.cs b/dotnet/tests/Pencil2.App.Tests/ImportCenter/ImportCenterPilotQueueTests.cs
+--- a/dotnet/tests/Pencil2.App.Tests/ImportCenter/ImportCenterPilotQueueTests.cs
++++ b/dotnet/tests/Pencil2.App.Tests/ImportCenter/ImportCenterPilotQueueTests.cs
+@@ -533,7 +533,7 @@
+     [Fact]
+     public async Task PilotQueueClosingScreenCancelsPendingWaitingOnly()
+     {
+-        (ImportCenterViewModel vm, FakePilotQueueGateway gateway, _) =
++        (ImportCenterViewModel vm, _, _) =
+             await CreatePilotQueueViewModelAsync(ImportKind.Grades);
+         try
+         {
+diff --git a/dotnet/src/Pencil2.App/Common/Documents/PdfPreviewView.xaml.cs b/dotnet/src/Pencil2.App/Common/Documents/PdfPreviewView.xaml.cs
+--- a/dotnet/src/Pencil2.App/Common/Documents/PdfPreviewView.xaml.cs
++++ b/dotnet/src/Pencil2.App/Common/Documents/PdfPreviewView.xaml.cs
+@@ -37,7 +37,6 @@
+ 
+     internal bool IsClosing => _closeStarted;
+     internal Task Preparation => _preparation;
+-    internal RetainedPdf? RetainedOutput => _pdf;
+     internal event Action? Released;
+     internal event Action? CloseRequested;
+ 
+diff --git a/dotnet/src/Pencil2.App/Timetable/TimetableIssuePresentation.cs b/dotnet/src/Pencil2.App/Timetable/TimetableIssuePresentation.cs
+--- a/dotnet/src/Pencil2.App/Timetable/TimetableIssuePresentation.cs
++++ b/dotnet/src/Pencil2.App/Timetable/TimetableIssuePresentation.cs
+@@ -70,77 +70,69 @@
+             return Empty;
+         }
+ 
+-        var allItems = new List<TimetableIssueItem>();
+-
+-        foreach (var violation in validationResult.Violations)
+-        {
+-            allItems.Add(MapViolationToIssue(violation));
+-        }
+-
+-        foreach (var diag in validationResult.Diagnostics)
+-        {
+-            allItems.Add(new TimetableIssueItem
+-            {
+-                Category = TimetableIssueCategory.MappingNotice,
+-                Severity = diag.IsIncompleteCheck ? ViolationSeverity.Warning : ViolationSeverity.Info,
+-                CategoryBadgeText = "ملاحظة",
+-                Title = "تنبيه تشخيصي",
+-                Message = "تعذر إتمام بعض فحوص توافر الأساتذة أو القاعات بسبب نقص البيانات المرجعية.",
+-                ActionableAdvice = "يرجى مراجعة مركز الاستيراد لتأكيد المطابقة.",
+-                ContextSummary = diag.Message,
+-                ResourceKey = diag.TeacherKey ?? diag.Room,
+-                TeacherKey = diag.TeacherKey,
+-                RoomKey = diag.Room,
+-            });
+-        }
+-
+-        int schoolClashes = allItems.Count(i => i.Category == TimetableIssueCategory.SchedulingClash);
+-        int schoolRules = allItems.Count(i => i.Category == TimetableIssueCategory.SchoolRule);
+-        int schoolNotices = allItems.Count(i => i.Category == TimetableIssueCategory.MappingNotice);
+-
+-        // Filter for selected resource
+-        string trimmedKey = selectedResourceKey?.Trim() ?? string.Empty;
+-        var selectedIssues = new List<TimetableIssueItem>();
+-
+-        if (!string.IsNullOrWhiteSpace(trimmedKey))
+-        {
+-            Dictionary<string, TimetableActivity>? activitiesById = null;
+-            if (document is not null)
+-            {
+-                activitiesById = new Dictionary<string, TimetableActivity>(document.Activities.Count, StringComparer.Ordinal);
+-                foreach (TimetableActivity act in document.Activities)
+-                {
+-                    if (!string.IsNullOrWhiteSpace(act.Id))
+-                    {
+-                        activitiesById.TryAdd(act.Id, act);
+-                    }
+-                }
+-            }
+-
+-            foreach (var item in allItems)
+-            {
+-                if (IsIssueRelevantToResource(item, activeTab, trimmedKey, activitiesById))
+-                {
+-                    selectedIssues.Add(item);
+-                }
+-            }
+-        }
+-
+-        int selectedClashes = selectedIssues.Count(i => i.Category == TimetableIssueCategory.SchedulingClash);
+-        int selectedRules = selectedIssues.Count(i => i.Category == TimetableIssueCategory.SchoolRule);
+-        int selectedNotices = selectedIssues.Count(i => i.Category == TimetableIssueCategory.MappingNotice);
++        List<TimetableIssueItem> allItems = MapIssues(validationResult);
++        List<TimetableIssueItem> selectedIssues = SelectIssues(allItems, document, activeTab, selectedResourceKey);
++        var school = CountIssues(allItems);
++        var selected = CountIssues(selectedIssues);
+ 
+         return new TimetableIssueReport
+         {
+-            SchoolClashCount = schoolClashes,
+-            SchoolRuleFailureCount = schoolRules,
+-            SchoolNoticeCount = schoolNotices,
+-            SelectedResourceClashCount = selectedClashes,
+-            SelectedResourceRuleFailureCount = selectedRules,
+-            SelectedResourceNoticeCount = selectedNotices,
++            SchoolClashCount = school.Clashes,
++            SchoolRuleFailureCount = school.Rules,
++            SchoolNoticeCount = school.Notices,
++            SelectedResourceClashCount = selected.Clashes,
++            SelectedResourceRuleFailureCount = selected.Rules,
++            SelectedResourceNoticeCount = selected.Notices,
+             SelectedResourceIssues = selectedIssues,
+             AllSchoolIssues = allItems,
+         };
++    }
++
++    private static List<TimetableIssueItem> MapIssues(TimetableValidationResult validation)
++    {
++        List<TimetableIssueItem> issues = new(validation.Violations.Count + validation.Diagnostics.Count);
++        foreach (var violation in validation.Violations)
++        {
++            issues.Add(MapViolationToIssue(violation));
++        }
++
++        foreach (var diagnostic in validation.Diagnostics)
++        {
++            issues.Add(MapDiagnostic(diagnostic));
++        }
++
++        return issues;
++    }
++
++    private static TimetableIssueItem MapDiagnostic(TimetableValidationDiagnostic diag) =>
++        new()
++        {
++            Category = TimetableIssueCategory.MappingNotice,
++            Severity = diag.IsIncompleteCheck ? ViolationSeverity.Warning : ViolationSeverity.Info,
++            CategoryBadgeText = "ملاحظة",
++            Title = "تنبيه تشخيصي",
++            Message = "تعذر إتمام بعض فحوص توافر الأساتذة أو القاعات بسبب نقص البيانات المرجعية.",
++            ActionableAdvice = "يرجى مراجعة مركز الاستيراد لتأكيد المطابقة.",
++            ContextSummary = diag.Message,
++            ResourceKey = diag.TeacherKey ?? diag.Room,
++            TeacherKey = diag.TeacherKey,
++            RoomKey = diag.Room,
++        };
++
++    private static (int Clashes, int Rules, int Notices) CountIssues(List<TimetableIssueItem> issues)
++    {
++        int clashes = 0, rules = 0, notices = 0;
++        foreach (var issue in issues)
++        {
++            switch (issue.Category)
++            {
++                case TimetableIssueCategory.SchedulingClash: clashes++; break;
++                case TimetableIssueCategory.SchoolRule: rules++; break;
++                case TimetableIssueCategory.MappingNotice: notices++; break;
++            }
++        }
++
++        return (clashes, rules, notices);
+     }
+ 
+     private static TimetableIssueItem MapViolationToIssue(TimetableViolation v)
+@@ -264,117 +256,72 @@
+         };
+     }
+ 
+-    private static bool IsIssueRelevantToResource(
+-        TimetableIssueItem item,
+-        TimetableTab tab,
+-        string selectedKey,
+-        Dictionary<string, TimetableActivity>? activitiesById)
+-    {
+-        if (string.IsNullOrWhiteSpace(selectedKey))
+-        {
+-            return false;
+-        }
+-
+-        string trimmedSelected = selectedKey.Trim();
+-
+-        switch (tab)
+-        {
+-            case TimetableTab.Teachers:
+-            {
+-                if (!string.IsNullOrWhiteSpace(item.TeacherKey) &&
+-                    string.Equals(item.TeacherKey, trimmedSelected, StringComparison.OrdinalIgnoreCase))
+-                {
+-                    return true;
+-                }
+-
+-                if (activitiesById is not null)
+-                {
+-                    if (item.ActivityId is not null
+-                        && activitiesById.TryGetValue(item.ActivityId, out var act)
+-                        && string.Equals(act.TeacherKey, trimmedSelected, StringComparison.OrdinalIgnoreCase))
+-                    {
+-                        return true;
+-                    }
+-
+-                    if (item.ConflictingActivityId is not null
+-                        && activitiesById.TryGetValue(item.ConflictingActivityId, out var confAct)
+-                        && string.Equals(confAct.TeacherKey, trimmedSelected, StringComparison.OrdinalIgnoreCase))
+-                    {
+-                        return true;
+-                    }
+-                }
+-
+-                return false;
++    private static List<TimetableIssueItem> SelectIssues(
++        List<TimetableIssueItem> issues, TimetableDocument? document, TimetableTab tab, string selectedResourceKey)
++    {
++        if (string.IsNullOrWhiteSpace(selectedResourceKey))
++        {
++            return [];
++        }
++
++        string key = selectedResourceKey.Trim();
++        var activities = IndexActivities(document);
++        return tab switch
++        {
++            TimetableTab.Teachers => issues.FindAll(ForTeacher(key, activities)),
++            TimetableTab.Students => issues.FindAll(ForGroup(StudentGroupReference.Parse(key), activities)),
++            TimetableTab.Rooms => issues.FindAll(ForRoom(RoomIdentity.NormalizeRoomKey(key), activities)),
++            _ => [],
++        };
++    }
++
++    private static Dictionary<string, TimetableActivity>? IndexActivities(TimetableDocument? document)
++    {
++        if (document is null)
++        {
++            return null;
++        }
++
++        Dictionary<string, TimetableActivity> activities = new(document.Activities.Count, StringComparer.Ordinal);
++        foreach (var activity in document.Activities)
++        {
++            if (!string.IsNullOrWhiteSpace(activity.Id))
++            {
++                activities.TryAdd(activity.Id, activity);
+             }
+-
+-            case TimetableTab.Students:
+-            {
+-                var targetGroup = StudentGroupReference.Parse(trimmedSelected);
+-
+-                if (!string.IsNullOrWhiteSpace(item.ClassName))
+-                {
+-                    var violationGroup = new StudentGroupReference(item.ClassName, item.Subgroup);
+-                    if (targetGroup.Overlaps(violationGroup))
+-                    {
+-                        return true;
+-                    }
+-                }
+-
+-                if (activitiesById is not null)
+-                {
+-                    if (item.ActivityId is not null
+-                        && activitiesById.TryGetValue(item.ActivityId, out var act)
+-                        && act.StudentGroups.Any(g => g.Overlaps(targetGroup)))
+-                    {
+-                        return true;
+-                    }
+-
+-                    if (item.ConflictingActivityId is not null
+-                        && activitiesById.TryGetValue(item.ConflictingActivityId, out var confAct)
+-                        && confAct.StudentGroups.Any(g => g.Overlaps(targetGroup)))
+-                    {
+-                        return true;
+-                    }
+-                }
+-
+-                return false;
+-            }
+-
+-            case TimetableTab.Rooms:
+-            {
+-                string normSelected = RoomIdentity.NormalizeRoomKey(trimmedSelected);
+-
+-                if (!string.IsNullOrWhiteSpace(item.RoomKey) &&
+-                    RoomIdentity.NormalizeRoomKey(item.RoomKey) == normSelected)
+-                {
+-                    return true;
+-                }
+-
+-                if (activitiesById is not null)
+-                {
+-                    if (item.ActivityId is not null
+-                        && activitiesById.TryGetValue(item.ActivityId, out var act)
+-                        && !act.Room.IsEmpty
+-                        && act.Room.NormalizedKey == normSelected)
+-                    {
+-                        return true;
+-                    }
+-
+-                    if (item.ConflictingActivityId is not null
+-                        && activitiesById.TryGetValue(item.ConflictingActivityId, out var confAct)
+-                        && !confAct.Room.IsEmpty
+-                        && confAct.Room.NormalizedKey == normSelected)
+-                    {
+-                        return true;
+-                    }
+-                }
+-
+-                return false;
+-            }
+-
+-            default:
+-                return false;
+-        }
++        }
++
++        return activities;
++    }
++
++    private static Predicate<TimetableIssueItem> ForTeacher(
++        string key, Dictionary<string, TimetableActivity>? activities) =>
++        MatchResource(activities,
++            issue => string.Equals(issue.TeacherKey, key, StringComparison.OrdinalIgnoreCase),
++            activity => string.Equals(activity.TeacherKey, key, StringComparison.OrdinalIgnoreCase));
++
++    private static Predicate<TimetableIssueItem> ForGroup(
++        StudentGroupReference group, Dictionary<string, TimetableActivity>? activities) =>
++        MatchResource(activities,
++            issue => !string.IsNullOrWhiteSpace(issue.ClassName)
++                && group.Overlaps(new StudentGroupReference(issue.ClassName, issue.Subgroup)),
++            activity => activity.StudentGroups.Any(candidate => candidate.Overlaps(group)));
++
++    private static Predicate<TimetableIssueItem> ForRoom(
++        string key, Dictionary<string, TimetableActivity>? activities) =>
++        MatchResource(activities,
++            issue => !string.IsNullOrWhiteSpace(issue.RoomKey) && RoomIdentity.NormalizeRoomKey(issue.RoomKey) == key,
++            activity => !activity.Room.IsEmpty && activity.Room.NormalizedKey == key);
++
++    private static Predicate<TimetableIssueItem> MatchResource(
++        Dictionary<string, TimetableActivity>? activities,
++        Predicate<TimetableIssueItem> matchesIssue,
++        Predicate<TimetableActivity> matchesActivity)
++    {
++        bool MatchesId(string? id) => id is not null && activities is not null
++            && activities.TryGetValue(id, out var activity) && matchesActivity(activity);
++
++        return issue => matchesIssue(issue) || MatchesId(issue.ActivityId) || MatchesId(issue.ConflictingActivityId);
+     }
+ 
+     public static bool HasRoomOverlapClash(
+@@ -389,7 +336,6 @@
+ 
+         string norm = RoomIdentity.NormalizeRoomKey(roomLabel);
+ 
+-        // 1. Check if validation result has RoomOverlap for this room
+         if (validationResult is not null && validationResult.Violations.Any(v =>
+             v.Kind == TimetableViolationKind.RoomOverlap &&
+             v.Room is not null &&
+@@ -398,7 +344,6 @@
+             return true;
+         }
+ 
+-        // 2. Cross-check for overlapping activity spans between non-joint activities
+         for (int i = 0; i < roomActivities.Count; i++)
+         {
+             for (int j = i + 1; j < roomActivities.Count; j++)
+diff --git a/dotnet/src/Pencil2.Infrastructure/Data/AffiliationCorrectionPlan.cs b/dotnet/src/Pencil2.Infrastructure/Data/AffiliationCorrectionPlan.cs
+--- a/dotnet/src/Pencil2.Infrastructure/Data/AffiliationCorrectionPlan.cs
++++ b/dotnet/src/Pencil2.Infrastructure/Data/AffiliationCorrectionPlan.cs
+@@ -258,14 +258,6 @@
+             AfterJson = AuditJson(request.IsActive, afterNoteHash, postStateHash),
+         };
+         auditRegistered = true;
+-    }
+-
+-    internal void RegisterAdded(TeacherCycleAffiliation row)
+-    {
+-        if (!ReferenceEquals(row, affiliation) || action != AffiliationCorrectionAction.Created)
+-        {
+-            throw new InvalidOperationException("Unexpected row added to affiliation correction plan.");
+-        }
+     }
+ 
+     internal void RegisterModified(TeacherCycleAffiliation row)
+diff --git a/dotnet/src/Pencil2.Infrastructure/Data/Pencil2DbContext.cs b/dotnet/src/Pencil2.Infrastructure/Data/Pencil2DbContext.cs
+--- a/dotnet/src/Pencil2.Infrastructure/Data/Pencil2DbContext.cs
++++ b/dotnet/src/Pencil2.Infrastructure/Data/Pencil2DbContext.cs
+@@ -34,49 +34,25 @@
+     internal PlanSublist<StudentFileCorrectionPlan> StudentFileCorrectionPlans => new(CorrectionPlans);
+     internal PlanSublist<GradeTeacherCorrectionPlan> GradeTeacherCorrectionPlans => new(CorrectionPlans);
+     internal PlanSublist<StudentMovementCorrectionPlan> StudentMovementCorrectionPlans => new(CorrectionPlans);
+-    internal PlanSublist<FetMappingCorrectionPlan> FetMappingCorrectionPlans => new(CorrectionPlans);
+-
+-    internal sealed class PlanSublist<T> : IEnumerable<T> where T : class, ICorrectionPlan
+-    {
+-        private readonly List<ICorrectionPlan> _plans;
+-        public PlanSublist(List<ICorrectionPlan> plans)
+-        {
+-            _plans = plans;
+-        }
+-
+-        public T[] ToArray()
+-        {
+-            return _plans.OfType<T>().ToArray();
+-        }
+-
+-        public void Clear()
+-        {
+-            _plans.RemoveAll(p => p is T);
+-        }
++
++    internal sealed class PlanSublist<T>(List<ICorrectionPlan> plans) : IEnumerable<T> where T : class, ICorrectionPlan
++    {
++        public T[] ToArray() => plans.OfType<T>().ToArray();
++
++        public void Clear() => plans.RemoveAll(static plan => plan is T);
+ 
+         public void AddRange(IEnumerable<T> items)
+         {
+-            foreach (T item in items)
+-            {
+-                _plans.Add(item);
+-            }
+-        }
+-
+-        public IEnumerator<T> GetEnumerator()
+-        {
+-            return _plans.OfType<T>().GetEnumerator();
+-        }
+-
+-        System.Collections.IEnumerator System.Collections.IEnumerable.GetEnumerator()
+-        {
+-            return GetEnumerator();
+-        }
+-    }
+-
+-
+-
+-
+-
++            foreach (T plan in items)
++            {
++                plans.Add(plan);
++            }
++        }
++
++        public IEnumerator<T> GetEnumerator() => plans.OfType<T>().GetEnumerator();
++
++        System.Collections.IEnumerator System.Collections.IEnumerable.GetEnumerator() => GetEnumerator();
++    }
+ 
+     public Pencil2DbContext(
+         DbContextOptions<Pencil2DbContext> options,
+diff --git a/dotnet/src/Pencil2.Infrastructure/Repositories/EfTeacherImportStore.cs b/dotnet/src/Pencil2.Infrastructure/Repositories/EfTeacherImportStore.cs
+--- a/dotnet/src/Pencil2.Infrastructure/Repositories/EfTeacherImportStore.cs
++++ b/dotnet/src/Pencil2.Infrastructure/Repositories/EfTeacherImportStore.cs
+@@ -1,5 +1,4 @@
+ using Microsoft.EntityFrameworkCore;
+-using Pencil2.Application.Students;
+ using Pencil2.Application.Teachers;
+ using Pencil2.Domain.Lookups;
+ using Pencil2.Domain.Teachers;
+@@ -41,7 +40,7 @@
+         ArgumentNullException.ThrowIfNull(teacher);
+         await using DbContextLease lease = _db.Lease();
+         Pencil2DbContext context = lease.Context;
+-        await RefuseArchivedTeacherAsync(context, teacher.SchoolYear, teacher.Ppr, exceptId: 0, ct).ConfigureAwait(false);
++        await CheckPprAsync(context, teacher, exceptId: 0, ct).ConfigureAwait(false);
+         context.Teachers.Add(teacher);
+         await context.SaveChangesAsync(ct).ConfigureAwait(false);
+         return teacher.Id;
+@@ -52,14 +51,10 @@
+         ArgumentNullException.ThrowIfNull(teacher);
+         await using DbContextLease lease = _db.Lease();
+         Pencil2DbContext context = lease.Context;
+-        Teacher? stored = await context.Teachers.AsNoTracking()
+-            .FirstOrDefaultAsync(row => row.Id == teacher.Id, ct).ConfigureAwait(false);
+-        if (stored?.ArchivedAt is DateTime archivedAt)
+-        {
+-            throw RosterArchiveException.ForTeacher(stored.Id, stored.Ppr, archivedAt);
+-        }
+-
+-        await RefuseArchivedTeacherAsync(context, teacher.SchoolYear, teacher.Ppr, teacher.Id, ct).ConfigureAwait(false);
++        TeacherArchiveCheck? stored = await TeacherArchiveCheck.ById(context, teacher.Id)
++            .FirstOrDefaultAsync(ct).ConfigureAwait(false);
++        stored?.ThrowIfArchived();
++        await CheckPprAsync(context, teacher, teacher.Id, ct).ConfigureAwait(false);
+         context.Teachers.Update(teacher);
+         await context.SaveChangesAsync(ct).ConfigureAwait(false);
+     }
+@@ -201,21 +196,12 @@
+         existing.NormalizerVersion = LookupNormalizer.Version;
+     }
+ 
+-    private static async Task RefuseArchivedTeacherAsync(
+-        Pencil2DbContext context, string schoolYear, string? ppr, int exceptId, CancellationToken ct)
+-    {
+-        if (string.IsNullOrWhiteSpace(ppr))
+-        {
+-            return;
+-        }
+-
+-        string normalized = ppr.Trim();
+-        Teacher? holder = await context.Teachers.AsNoTracking().FirstOrDefaultAsync(
+-            row => row.SchoolYear == schoolYear && row.Ppr == normalized && row.Id != exceptId && row.ArchivedAt != null,
+-            ct).ConfigureAwait(false);
+-        if (holder?.ArchivedAt is DateTime archivedAt)
+-        {
+-            throw RosterArchiveException.ForTeacher(holder.Id, holder.Ppr, archivedAt);
++    private static async Task CheckPprAsync(Pencil2DbContext context, Teacher teacher, int exceptId, CancellationToken ct)
++    {
++        if (TeacherArchiveCheck.ByPpr(context, teacher, exceptId) is { } query)
++        {
++            TeacherArchiveCheck? holder = await query.FirstOrDefaultAsync(ct).ConfigureAwait(false);
++            holder?.ThrowIfArchived();
+         }
+     }
+ 
+diff --git a/dotnet/src/Pencil2.Infrastructure/Repositories/EfTeacherRepository.cs b/dotnet/src/Pencil2.Infrastructure/Repositories/EfTeacherRepository.cs
+--- a/dotnet/src/Pencil2.Infrastructure/Repositories/EfTeacherRepository.cs
++++ b/dotnet/src/Pencil2.Infrastructure/Repositories/EfTeacherRepository.cs
+@@ -1,5 +1,4 @@
+ using Microsoft.EntityFrameworkCore;
+-using Pencil2.Application.Students;
+ using Pencil2.Application.Teachers;
+ using Pencil2.Domain.Teachers;
+ using Pencil2.Infrastructure.Data;
+@@ -61,7 +60,7 @@
+         ct.ThrowIfCancellationRequested();
+         using DbContextLease lease = _db.Lease();
+         Pencil2DbContext context = lease.Context;
+-        ThrowIfArchivedPpr(context, teacher.SchoolYear, teacher.Ppr, exceptId: 0);
++        TeacherArchiveCheck.ByPpr(context, teacher, exceptId: 0)?.FirstOrDefault()?.ThrowIfArchived();
+         context.Teachers.Add(teacher);
+         TeacherPprConstraint.SaveChangesAsync(context, ct).GetAwaiter().GetResult();
+         return teacher.Id;
+@@ -76,13 +75,8 @@
+         ct.ThrowIfCancellationRequested();
+         using DbContextLease lease = _db.Lease();
+         Pencil2DbContext context = lease.Context;
+-        Teacher? stored = context.Teachers.AsNoTracking().FirstOrDefault(row => row.Id == teacher.Id);
+-        if (stored?.ArchivedAt is DateTime archivedAt)
+-        {
+-            throw RosterArchiveException.ForTeacher(stored.Id, stored.Ppr, archivedAt);
+-        }
+-
+-        ThrowIfArchivedPpr(context, teacher.SchoolYear, teacher.Ppr, teacher.Id);
++        TeacherArchiveCheck.ById(context, teacher.Id).FirstOrDefault()?.ThrowIfArchived();
++        TeacherArchiveCheck.ByPpr(context, teacher, teacher.Id)?.FirstOrDefault()?.ThrowIfArchived();
+         context.Teachers.Update(teacher);
+         if (expectedUpdatedAt.HasValue)
+         {
+@@ -126,20 +120,4 @@
+         context.SaveChangesAsync(ct).GetAwaiter().GetResult();
+         return rows.Count;
+     }
+-
+-    private static void ThrowIfArchivedPpr(Pencil2DbContext context, string schoolYear, string? ppr, int exceptId)
+-    {
+-        if (string.IsNullOrWhiteSpace(ppr))
+-        {
+-            return;
+-        }
+-
+-        string normalized = ppr.Trim();
+-        Teacher? holder = context.Teachers.AsNoTracking().FirstOrDefault(row =>
+-            row.SchoolYear == schoolYear && row.Ppr == normalized && row.Id != exceptId && row.ArchivedAt != null);
+-        if (holder?.ArchivedAt is DateTime archivedAt)
+-        {
+-            throw RosterArchiveException.ForTeacher(holder.Id, holder.Ppr, archivedAt);
+-        }
+-    }
+ }
+diff --git a/dotnet/src/Pencil2.Infrastructure/Repositories/EfTeacherRosterQuery.cs b/dotnet/src/Pencil2.Infrastructure/Repositories/EfTeacherRosterQuery.cs
+--- a/dotnet/src/Pencil2.Infrastructure/Repositories/EfTeacherRosterQuery.cs
++++ b/dotnet/src/Pencil2.Infrastructure/Repositories/EfTeacherRosterQuery.cs
+@@ -26,8 +26,10 @@
+         {
+             return [];
+         }
++
+         await using DbContextLease lease = _db.Lease();
+-        Pencil2DbContext context = lease.Context;        var sections = await context.Sections.AsNoTracking()
++        Pencil2DbContext context = lease.Context;
++        var sections = await context.Sections.AsNoTracking()
+             .Where(s => s.SchoolYear == year && s.CycleCode == cycle && s.IsActive && s.DeletedAt == null)
+             .Select(s => new { s.SectionCode, s.LevelCode })
+             .ToListAsync(ct).ConfigureAwait(false);
+@@ -35,28 +37,44 @@
+             .Where(l => l.CycleCode == cycle && l.DeletedAt == null)
+             .Select(l => new { l.LevelCode, l.LabelAr })
+             .ToListAsync(ct).ConfigureAwait(false);
+-        var counts = await context.Students.AsNoTracking()
++        var pupils = await context.Students.AsNoTracking()
+             .Where(s => s.SchoolYear == year && s.CycleCode == cycle
+                 && s.Section != null && s.Section != string.Empty)
+             .GroupBy(s => s.Section!)
+             .Select(g => new { Section = g.Key, Count = g.Count() })
+-            .ToListAsync(ct).ConfigureAwait(false);        Dictionary<string, int> pupils = counts.ToDictionary(
+-            c => c.Section, c => c.Count, StringComparer.OrdinalIgnoreCase);
++            .ToDictionaryAsync(c => c.Section, c => c.Count, StringComparer.OrdinalIgnoreCase, ct)
++            .ConfigureAwait(false);
++
++        Dictionary<string, string?> sectionLevels = new(sections.Count, StringComparer.OrdinalIgnoreCase);
++        foreach (var section in sections)
++        {
++            sectionLevels.TryAdd(section.SectionCode, section.LevelCode);
++        }
++
+         Dictionary<string, string> labels = levels
+             .GroupBy(l => l.LevelCode, StringComparer.OrdinalIgnoreCase)
+             .ToDictionary(g => g.Key, g => g.First().LabelAr, StringComparer.OrdinalIgnoreCase);
+-        HashSet<string> codes = new(sections.Select(s => s.SectionCode), StringComparer.OrdinalIgnoreCase);
+-        codes.UnionWith(pupils.Keys);
+-        List<TeacherRosterSection> rows = [];
+-        foreach (string code in codes)
++        return BuildRoster(sectionLevels, labels, pupils);
++    }
++
++    private static List<TeacherRosterSection> BuildRoster(
++        Dictionary<string, string?> sectionLevels,
++        Dictionary<string, string> labels,
++        Dictionary<string, int> pupils)
++    {
++        foreach (string code in pupils.Keys)
+         {
+-            string? levelCode = sections
+-                .FirstOrDefault(s => string.Equals(s.SectionCode, code, StringComparison.OrdinalIgnoreCase))?.LevelCode;
+-            string? label = levelCode is not null && labels.TryGetValue(levelCode, out string? found)
+-                ? found : levelCode;
+-            rows.Add(new TeacherRosterSection(code, levelCode, label, pupils.GetValueOrDefault(code)));
++            sectionLevels.TryAdd(code, null);
+         }
+-        return rows.OrderBy(r => r.LevelLabel ?? string.Empty, StringComparer.Ordinal)
+-            .ThenBy(r => r.SectionCode, StringComparer.Ordinal).ToList();
++
++        List<TeacherRosterSection> rows = new(sectionLevels.Count);
++        foreach (var (code, level) in sectionLevels)
++        {
++            string? label = level is null ? null : labels.GetValueOrDefault(level, level);
++            rows.Add(new TeacherRosterSection(code, level, label, pupils.GetValueOrDefault(code)));
++        }
++
++        return rows.OrderBy(row => row.LevelLabel ?? string.Empty, StringComparer.Ordinal)
++            .ThenBy(row => row.SectionCode, StringComparer.Ordinal).ToList();
+     }
+-}
+\ No newline at end of file
++}
+diff --git a/dotnet/src/Pencil2.Infrastructure/Repositories/TeacherArchiveCheck.cs b/dotnet/src/Pencil2.Infrastructure/Repositories/TeacherArchiveCheck.cs
+new file mode 100644
+--- /dev/null
++++ b/dotnet/src/Pencil2.Infrastructure/Repositories/TeacherArchiveCheck.cs
+@@ -0,0 +1,36 @@
++using Microsoft.EntityFrameworkCore;
++using Pencil2.Application.Students;
++using Pencil2.Domain.Teachers;
++using Pencil2.Infrastructure.Data;
++
++namespace Pencil2.Infrastructure.Repositories;
++
++internal sealed record TeacherArchiveCheck(int Id, string? Ppr, DateTime? ArchivedAt)
++{
++    public static IQueryable<TeacherArchiveCheck> ById(Pencil2DbContext context, int id) =>
++        Project(context.Teachers.Where(row => row.Id == id));
++
++    public static IQueryable<TeacherArchiveCheck>? ByPpr(Pencil2DbContext context, Teacher teacher, int exceptId)
++    {
++        if (string.IsNullOrWhiteSpace(teacher.Ppr))
++        {
++            return null;
++        }
++
++        string normalized = teacher.Ppr.Trim();
++        string schoolYear = teacher.SchoolYear;
++        return Project(context.Teachers.Where(row => row.SchoolYear == schoolYear
++            && row.Ppr == normalized && row.Id != exceptId && row.ArchivedAt != null));
++    }
++
++    public void ThrowIfArchived()
++    {
++        if (ArchivedAt is DateTime archivedAt)
++        {
++            throw RosterArchiveException.ForTeacher(Id, Ppr, archivedAt);
++        }
++    }
++
++    private static IQueryable<TeacherArchiveCheck> Project(IQueryable<Teacher> teachers) =>
++        teachers.AsNoTracking().Select(row => new TeacherArchiveCheck(row.Id, row.Ppr, row.ArchivedAt));
++}
+diff --git a/dotnet/src/Pencil2.Infrastructure/Repositories/TeacherPprConstraint.cs b/dotnet/src/Pencil2.Infrastructure/Repositories/TeacherPprConstraint.cs
+--- a/dotnet/src/Pencil2.Infrastructure/Repositories/TeacherPprConstraint.cs
++++ b/dotnet/src/Pencil2.Infrastructure/Repositories/TeacherPprConstraint.cs
+@@ -47,13 +47,6 @@
+             ? new BusinessRuleException(ConcurrentChangeMessage, ConcurrentChangeCode)
+             : new BusinessRuleException(ConcurrentChangeMessage, ConcurrentChangeCode, inner);
+ 
+-    /// <summary>Legacy synchronous entry point; forwards to the async year-lock save (DB-01).</summary>
+-    public static void SaveChanges(Pencil2DbContext context)
+-    {
+-        ArgumentNullException.ThrowIfNull(context);
+-        SaveChangesAsync(context, CancellationToken.None).GetAwaiter().GetResult();
+-    }
+-
+     public static async Task SaveChangesAsync(Pencil2DbContext context, CancellationToken ct)
+     {
+         try
+diff --git a/dotnet/src/Pencil2.Server/Endpoints/ImportCenterEndpoints.cs b/dotnet/src/Pencil2.Server/Endpoints/ImportCenterEndpoints.cs
+--- a/dotnet/src/Pencil2.Server/Endpoints/ImportCenterEndpoints.cs
++++ b/dotnet/src/Pencil2.Server/Endpoints/ImportCenterEndpoints.cs
+@@ -155,8 +155,7 @@
+         CancellationToken ct)
+     {
+         ServerRequestContext requestContext = RequireAuthorizedImportContext(requestContextAccessor, actorProvider);
+-        await RequireMassarRosterCommitPageAccessAsync(requestContext.Session.Role, ct)
+-            .ConfigureAwait(false);
++        RequireMassarRosterCommitPageAccess(requestContext.Session.Role);
+ 
+         if (!TryResolveSchoolYear(httpContext, requestContext, request?.SchoolYear, out string resolvedYear, out IResult? error))
+         {
+@@ -317,9 +316,7 @@
+         return context;
+     }
+ 
+-    private static async Task RequireMassarRosterCommitPageAccessAsync(
+-        string? role,
+-        CancellationToken ct)
++    private static void RequireMassarRosterCommitPageAccess(string? role)
+     {
+         try
+         {
+diff --git a/dotnet/src/Pencil2.Server/Endpoints/StaffAttendanceAndTeachersEndpoints.cs b/dotnet/src/Pencil2.Server/Endpoints/StaffAttendanceAndTeachersEndpoints.cs
+--- a/dotnet/src/Pencil2.Server/Endpoints/StaffAttendanceAndTeachersEndpoints.cs
++++ b/dotnet/src/Pencil2.Server/Endpoints/StaffAttendanceAndTeachersEndpoints.cs
+@@ -93,35 +93,35 @@
+         IStaffAttendanceService service, CancellationToken ct)
+     {
+         ArgumentNullException.ThrowIfNull(filter);
+-        await RequireStaffAttendanceAccessAsync(accessor, ct).ConfigureAwait(false);
++        RequireStaffAttendanceAccess(accessor);
+         return Results.Ok(await service.QueryAsync(filter, ct).ConfigureAwait(false));
+     }
+ 
+     private static async Task<IResult> GetAttendanceStatsAsync(
+         ServerRequestContextAccessor accessor, IStaffAttendanceService service, CancellationToken ct)
+     {
+-        await RequireStaffAttendanceAccessAsync(accessor, ct).ConfigureAwait(false);
++        RequireStaffAttendanceAccess(accessor);
+         return Results.Ok(await service.GetStatsAsync(ct).ConfigureAwait(false));
+     }
+ 
+     private static async Task<IResult> GetTeacherOptionsAsync(
+         string? subject, ServerRequestContextAccessor accessor, IStaffAttendanceService service, CancellationToken ct)
+     {
+-        await RequireStaffAttendanceAccessAsync(accessor, ct).ConfigureAwait(false);
++        RequireStaffAttendanceAccess(accessor);
+         return Results.Ok(await service.GetTeacherOptionsAsync(subject, ct).ConfigureAwait(false));
+     }
+ 
+     private static async Task<IResult> GetSubjectOptionsAsync(
+         ServerRequestContextAccessor accessor, IStaffAttendanceService service, CancellationToken ct)
+     {
+-        await RequireStaffAttendanceAccessAsync(accessor, ct).ConfigureAwait(false);
++        RequireStaffAttendanceAccess(accessor);
+         return Results.Ok(await service.GetSubjectOptionsAsync(ct).ConfigureAwait(false));
+     }
+ 
+     private static async Task<IResult> HasTimetableDataAsync(
+         ServerRequestContextAccessor accessor, IStaffAttendanceService service, CancellationToken ct)
+     {
+-        await RequireStaffAttendanceAccessAsync(accessor, ct).ConfigureAwait(false);
++        RequireStaffAttendanceAccess(accessor);
+         return Results.Ok(await service.HasTimetableDataAsync(ct).ConfigureAwait(false));
+     }
+ 
+@@ -130,7 +130,7 @@
+         IStaffAttendanceService service, CancellationToken ct)
+     {
+         ArgumentNullException.ThrowIfNull(request);
+-        await RequireStaffAttendanceAccessAsync(accessor, ct).ConfigureAwait(false);
++        RequireStaffAttendanceAccess(accessor);
+         return Results.Ok(await service.GetAffectedSectionsAsync(
+             request.TeacherId, request.TeacherName, request.Day, request.Period, ct).ConfigureAwait(false));
+     }
+@@ -140,7 +140,7 @@
+         IStaffAttendanceService service, CancellationToken ct)
+     {
+         ArgumentNullException.ThrowIfNull(request);
+-        await RequireStaffAttendanceAccessAsync(accessor, ct).ConfigureAwait(false);
++        RequireStaffAttendanceAccess(accessor);
+         return Results.Ok(await service.GetScheduleAsync(
+             request.TeacherId, request.TeacherName, request.Day, request.Period, ct).ConfigureAwait(false));
+     }
+@@ -150,7 +150,7 @@
+         IStaffAttendanceService service, CancellationToken ct)
+     {
+         ArgumentNullException.ThrowIfNull(request);
+-        await RequireStaffAttendanceAccessAsync(accessor, ct).ConfigureAwait(false);
++        RequireStaffAttendanceAccess(accessor);
+         return Results.Ok(await service.GetSchedulableDatesAsync(
+             request.TeacherId, request.TeacherName, request.From, request.Through, request.Period, ct).ConfigureAwait(false));
+     }
+@@ -160,7 +160,7 @@
+         IStaffAttendanceService service, CancellationToken ct)
+     {
+         ArgumentNullException.ThrowIfNull(request);
+-        await RequireStaffAttendanceAccessAsync(accessor, ct).ConfigureAwait(false);
++        RequireStaffAttendanceAccess(accessor);
+         return Results.Ok(await service.PreviewAbsenceImpactAsync(
+             request.TeacherId, request.TeacherName, request.From, request.Through, request.Period, ct).ConfigureAwait(false));
+     }
+@@ -170,7 +170,7 @@
+         IStaffAttendanceService service, CancellationToken ct)
+     {
+         ArgumentNullException.ThrowIfNull(request);
+-        await RequireStaffAttendanceAccessAsync(accessor, ct).ConfigureAwait(false);
++        RequireStaffAttendanceAccess(accessor);
+         return Results.Ok(await service.SaveAsync(request, ct).ConfigureAwait(false));
+     }
+ 
+@@ -179,7 +179,7 @@
+         IStaffAttendanceService service, CancellationToken ct)
+     {
+         ArgumentNullException.ThrowIfNull(request);
+-        await RequireStaffAttendanceAccessAsync(accessor, ct).ConfigureAwait(false);
++        RequireStaffAttendanceAccess(accessor);
+         await service.UpdateAsync(request, ct).ConfigureAwait(false);
+         return Results.Ok(true);
+     }
+@@ -187,24 +187,16 @@
+     private static async Task<IResult> DeleteAttendanceAsync(
+         int id, ServerRequestContextAccessor accessor, IStaffAttendanceService service, CancellationToken ct)
+     {
+-        await RequireStaffAttendanceAccessAsync(accessor, ct).ConfigureAwait(false);
++        RequireStaffAttendanceAccess(accessor);
+         await service.DeleteAsync(id, ct).ConfigureAwait(false);
+         return Results.Ok(true);
+     }
+ 
+     // ── Teachers Management ──
+ 
+-    private static async Task<IResult> ListTeachersRawAsync(
+-        string schoolYear, ServerRequestContextAccessor accessor, ITeacherRepository repo, CancellationToken ct)
+-    {
+-        ServerRequestContext context = await ServerPageAccessGuard.RequireAcademicPageAsync(
+-            accessor,
+-            schoolYear,
+-            TeachersListPageId,
+-            ct).ConfigureAwait(false);
+-        return Results.Ok(repo.ListActiveForCycle(
+-            context.SelectedSchoolYear!, context.ActiveCycleCode!, ct));
+-    }
++    private static Task<IResult> ListTeachersRawAsync(
++        string schoolYear, ServerRequestContextAccessor accessor, ITeacherRepository repo, CancellationToken ct) =>
++        ListActiveTeachersForCycleAsync(schoolYear, accessor, repo, ct);
+ 
+     private static async Task<IResult> ListActiveTeachersForCycleAsync(
+         string schoolYear, ServerRequestContextAccessor accessor, ITeacherRepository repo, CancellationToken ct)
+@@ -220,8 +212,7 @@
+     private static async Task<IResult> FindTeacherByIdAsync(
+         int id, ServerRequestContextAccessor accessor, ITeacherRepository repo, IAffiliationRepository affiliations, CancellationToken ct)
+     {
+-        ServerRequestContext context =
+-            await RequireTeachersPageAccessAsync(accessor, ct).ConfigureAwait(false);
++        ServerRequestContext context = RequireTeachersPageAccess(accessor);
+         if (!await IsTeacherInScopeAsync(id, context, repo, affiliations, ct).ConfigureAwait(false))
+         {
+             return Results.NotFound();
+@@ -292,7 +283,7 @@
+         int id, ServerRequestContextAccessor accessor, IActorProvider actor, IAcademicWriteGuard guard, ITeacherRepository repo,
+         IAffiliationRepository affiliations, CancellationToken ct)
+     {
+-        ServerRequestContext context = await RequireTeachersPageAccessAsync(accessor, ct).ConfigureAwait(false);
++        ServerRequestContext context = RequireTeachersPageAccess(accessor);
+         AccessPolicy.Require(actor.Current, Capability.TeachersDelete);
+         if (!string.IsNullOrWhiteSpace(context.SelectedSchoolYear))
+         {
+@@ -536,8 +527,7 @@
+         IUnitOfWork unit, AmbientDbScope ambient, CancellationToken ct)
+     {
+         ArgumentNullException.ThrowIfNull(request);
+-        ServerRequestContext context =
+-            await RequireTeachersPageAccessAsync(accessor, ct).ConfigureAwait(false);
++        ServerRequestContext context = RequireTeachersPageAccess(accessor);
+         AccessPolicy.Require(actor.Current, Capability.TeachersWrite);
+         guard.Require(AcademicWriteIntent.ForYear(Capability.TeachersWrite, context.SelectedSchoolYear!));
+         if (!string.Equals(request.SchoolYear, context.SelectedSchoolYear, StringComparison.Ordinal))
+@@ -664,8 +654,7 @@
+     private static async Task<IResult> FindAssignmentReviewAsync(
+         int id, ServerRequestContextAccessor accessor, IAssignmentReviewRepository repo, CancellationToken ct)
+     {
+-        ServerRequestContext context =
+-            await RequireTeachersPageAccessAsync(accessor, ct).ConfigureAwait(false);
++        ServerRequestContext context = RequireTeachersPageAccess(accessor);
+         AssignmentReviewRow? found = await repo.FindAsync(id, ct).ConfigureAwait(false);
+         return IsAssignmentInScope(found, context) ? Results.Ok(found) : Results.NotFound();
+     }
+@@ -674,8 +663,7 @@
+         AssignmentUpdateDecisionRequest request, ServerRequestContextAccessor accessor, IActorProvider actor, IAssignmentReviewRepository repo, AssignmentReviewService review, CancellationToken ct)
+     {
+         ArgumentNullException.ThrowIfNull(request);
+-        ServerRequestContext context =
+-            await RequireTeachersPageAccessAsync(accessor, ct).ConfigureAwait(false);
++        ServerRequestContext context = RequireTeachersPageAccess(accessor);
+         AccessPolicy.Require(actor.Current, Capability.TeachersWrite);
+         AssignmentReviewRow? current = await repo.FindAsync(request.Id, ct).ConfigureAwait(false);
+         if (!IsAssignmentInScope(current, context))
+@@ -700,8 +688,7 @@
+         AssignmentReviewService review, CancellationToken ct)
+     {
+         ArgumentNullException.ThrowIfNull(suggestions);
+-        ServerRequestContext context =
+-            await RequireTeachersPageAccessAsync(accessor, ct).ConfigureAwait(false);
++        ServerRequestContext context = RequireTeachersPageAccess(accessor);
+         AccessPolicy.Require(actor.Current, Capability.TeachersWrite);
+         if (!AssignmentReviewService.IsManager(actor.Current))
+         {
+@@ -716,30 +703,15 @@
+             : Results.Ok(new AssignmentAddSuggestionsResponse(result.InsertedCount));
+     }
+ 
+-    private static async Task<ServerRequestContext> RequireStaffAttendanceAccessAsync(
+-        ServerRequestContextAccessor accessor, CancellationToken ct)
+-    {
+-        ServerRequestContext context = accessor.Current
+-            ?? throw new AuthorizationException(AuthorizationErrorCodes.AuthRequired, "Authentication is required.");
+-        if (string.IsNullOrWhiteSpace(context.ActiveCycleCode))
+-        {
+-            throw new AuthorizationException(AuthorizationErrorCodes.CycleRequired, "An active education cycle is required.");
+-        }
+-
++    private static void RequireStaffAttendanceAccess(ServerRequestContextAccessor accessor)
++    {
++        ServerRequestContext context = EndpointRequestHelpers.RequireActiveContext(accessor);
+         ServerPageAccessGuard.RequirePageAccess(context.Session.Role, StaffAttendancePageId);
+-        return context;
+-    }
+-
+-    private static async Task<ServerRequestContext> RequireTeachersPageAccessAsync(
+-        ServerRequestContextAccessor accessor, CancellationToken ct)
+-    {
+-        ServerRequestContext context = accessor.Current
+-            ?? throw new AuthorizationException(AuthorizationErrorCodes.AuthRequired, "Authentication is required.");
+-        if (string.IsNullOrWhiteSpace(context.ActiveCycleCode))
+-        {
+-            throw new AuthorizationException(AuthorizationErrorCodes.CycleRequired, "An active education cycle is required.");
+-        }
+-
++    }
++
++    private static ServerRequestContext RequireTeachersPageAccess(ServerRequestContextAccessor accessor)
++    {
++        ServerRequestContext context = EndpointRequestHelpers.RequireActiveContext(accessor);
+         if (string.IsNullOrWhiteSpace(context.SelectedSchoolYear))
+         {
+             throw new BusinessRuleException("يجب تحديد السنة الدراسية.", "SCHOOL_YEAR_REQUIRED");
+diff --git a/dotnet/src/Pencil2.Server/Endpoints/StudentRegisterEndpoints.cs b/dotnet/src/Pencil2.Server/Endpoints/StudentRegisterEndpoints.cs
+--- a/dotnet/src/Pencil2.Server/Endpoints/StudentRegisterEndpoints.cs
++++ b/dotnet/src/Pencil2.Server/Endpoints/StudentRegisterEndpoints.cs
+@@ -11,7 +11,6 @@
+ internal static class StudentRegisterEndpoints
+ {
+     internal static async Task<IResult> GetRegisterDetailAsync(
+-        HttpContext httpContext,
+         string schoolYear,
+         long? studentId,
+         string? code,
+@@ -60,7 +59,6 @@
+     }
+ 
+     internal static async Task<IResult> GetCodeIndexAsync(
+-        HttpContext httpContext,
+         string schoolYear,
+         string? studentCode,
+         ServerRequestContextAccessor accessor,
+diff --git a/dotnet/src/Pencil2.Server/Endpoints/TimetableAndImportExtrasEndpoints.cs b/dotnet/src/Pencil2.Server/Endpoints/TimetableAndImportExtrasEndpoints.cs
+--- a/dotnet/src/Pencil2.Server/Endpoints/TimetableAndImportExtrasEndpoints.cs
++++ b/dotnet/src/Pencil2.Server/Endpoints/TimetableAndImportExtrasEndpoints.cs
+@@ -261,7 +261,7 @@
+             return error!;
+         }
+ 
+-        await RequireImportPageAsync(accessor, ct).ConfigureAwait(false);
++        RequireImportPage(accessor);
+         IReadOnlyList<SubjectAlias> rows = await store.ListByCycleAsync(cycleCode, ct).ConfigureAwait(false);
+         return Results.Ok(rows.Select(ToDto).ToArray());
+     }
+@@ -319,7 +319,7 @@
+             return error!;
+         }
+ 
+-        await RequireImportPageAsync(accessor, ct).ConfigureAwait(false);
++        RequireImportPage(accessor);
+         IReadOnlyList<Section> rows = await store.ListActiveByYearAndCycleAsync(resolvedYear, cycleCode, ct)
+             .ConfigureAwait(false);
+         return Results.Ok(rows.Select(ToDto).ToArray());
+@@ -336,7 +336,7 @@
+             return error!;
+         }
+ 
+-        await RequireImportPageAsync(accessor, ct).ConfigureAwait(false);
++        RequireImportPage(accessor);
+         IReadOnlyList<SectionAlias> rows = await store.ListAliasesByCycleAsync(cycleCode, ct).ConfigureAwait(false);
+         return Results.Ok(rows.Select(ToDto).ToArray());
+     }
+@@ -353,7 +353,7 @@
+             return error!;
+         }
+ 
+-        await RequireImportPageAsync(accessor, ct).ConfigureAwait(false);
++        RequireImportPage(accessor);
+         IReadOnlyList<FetSectionMapping> rows = await store.ListByYearAndCycleAsync(
+             resolvedYear, cycleCode, ct).ConfigureAwait(false);
+         return Results.Ok(rows.Select(ToDto).ToArray());
+@@ -400,9 +400,7 @@
+         }, ct).ConfigureAwait(false);
+     }
+ 
+-    private static async Task RequireImportPageAsync(
+-        ServerRequestContextAccessor accessor,
+-        CancellationToken ct)
++    private static void RequireImportPage(ServerRequestContextAccessor accessor)
+     {
+         ServerRequestContext context = accessor.Current
+             ?? throw new AuthorizationException(AuthorizationErrorCodes.AuthRequired, "Authentication is required.");
+diff --git a/dotnet/tests/Pencil2.App.Tests/Timetable/TimetableReferenceAlignmentTests.cs b/dotnet/tests/Pencil2.App.Tests/Timetable/TimetableReferenceAlignmentTests.cs
+--- a/dotnet/tests/Pencil2.App.Tests/Timetable/TimetableReferenceAlignmentTests.cs
++++ b/dotnet/tests/Pencil2.App.Tests/Timetable/TimetableReferenceAlignmentTests.cs
+@@ -80,6 +80,40 @@
+         Assert.Contains("2", report.SchoolClashSummaryText);
+     }
+ 
++    [Theory]
++    [InlineData(TimetableTab.Teachers, " t2 ", 1)]
++    [InlineData(TimetableTab.Students, "1AM1", 1)]
++    [InlineData(TimetableTab.Students, "1AM1:g1", 1)]
++    [InlineData(TimetableTab.Students, "1AM1:G2", 0)]
++    [InlineData(TimetableTab.Rooms, " salle   1 ", 1)]
++    [InlineData(TimetableTab.Rooms, "Salle 2", 0)]
++    [InlineData(TimetableTab.Rooms, " ", 0)]
++    public void SelectedResourceUsesFirstMatchingActivityAndPreservesIssueOrder(
++        TimetableTab tab, string key, int expectedClashes)
++    {
++        var span = new TimetableSpan(TimetableDays.Monday, DayPeriod.Morning, "H1", 1);
++        var subject = new SubjectIdentity("MATH", "Math");
++        var first = new TimetableActivity("a", "T2", subject, "1AM1:G1", new RoomIdentity("Salle 1"), span);
++        var duplicate = new TimetableActivity("a", "T3", subject, "1AM1:G2", new RoomIdentity("Salle 2"), span);
++        var document = new TimetableDocument { Activities = [first, duplicate] };
++        var validation = new TimetableValidationResult(
++            [
++                new TimetableViolation(TimetableViolationKind.TeacherOverlap, ViolationSeverity.Blocking,
++                    "Overlap", activityId: "other", conflictingActivityId: "a"),
++                new TimetableViolation(TimetableViolationKind.DurationOverflow, ViolationSeverity.Blocking,
++                    "Overflow", activityId: "a"),
++            ],
++            [TimetableValidationDiagnostic.IncompleteCheck("MISSING", "Notice", teacherKey: "unrelated")]);
++
++        var report = TimetableIssueReport.Build(validation, document, tab, key);
++
++        Assert.Equal((1, 1, 1), (report.SchoolClashCount, report.SchoolRuleFailureCount, report.SchoolNoticeCount));
++        Assert.Equal(expectedClashes, report.SelectedResourceClashCount);
++        Assert.Equal(expectedClashes, report.SelectedResourceRuleFailureCount);
++        Assert.Equal(0, report.SelectedResourceNoticeCount);
++        Assert.Equal(report.AllSchoolIssues.Take(expectedClashes * 2), report.SelectedResourceIssues);
++    }
++
+     [Fact]
+     public void PhaseARoomClashDetectionChecksActualOverlaps()
+     {
+diff --git a/dotnet/tests/Pencil2.Infrastructure.Tests/Students/RosterArchiveAndLetterCorrectionTests.cs b/dotnet/tests/Pencil2.Infrastructure.Tests/Students/RosterArchiveAndLetterCorrectionTests.cs
+--- a/dotnet/tests/Pencil2.Infrastructure.Tests/Students/RosterArchiveAndLetterCorrectionTests.cs
++++ b/dotnet/tests/Pencil2.Infrastructure.Tests/Students/RosterArchiveAndLetterCorrectionTests.cs
+@@ -165,7 +165,20 @@
+         Assert.Equal("أستاذ محفوظ", Assert.Single(await new EfAssignmentReviewRepository(db.Factory, db.Scope)
+             .ListForTeacherAsync(teacherId, Year)).TeacherName);
+         var duplicate = new Teacher { FullName = "آخر", Ppr = "123456", SchoolYear = Year, Active = true };
+-        Assert.Throws<RosterArchiveException>(() => teachers.Add(duplicate));
++        var conflict = Assert.Throws<RosterArchiveException>(() => teachers.Add(duplicate));
++        Assert.Equal(teacherId, conflict.MatchId);
++        Assert.NotNull(conflict.ArchivedAt);
++
++        var imports = new EfTeacherImportStore(db.Factory, db.Scope);
++        duplicate.Ppr = " 123456 ";
++        var importConflict = await Assert.ThrowsAsync<RosterArchiveException>(() => imports.AddAsync(duplicate));
++        Assert.Equal(conflict.MatchId, importConflict.MatchId);
++        Assert.Equal(conflict.ArchivedAt, importConflict.ArchivedAt);
++        Assert.Equal(conflict.Message, importConflict.Message);
++
++        var archived = new Teacher { Id = teacherId, SchoolYear = Year, FullName = "Archived", Ppr = null };
++        Assert.Throws<RosterArchiveException>(() => teachers.Update(archived));
++        await Assert.ThrowsAsync<RosterArchiveException>(() => imports.UpdateAsync(archived));
+ 
+         await using Pencil2DbContext read = db.Open();
+         Assert.Null((await read.StudentMovements.SingleAsync()).DeletedAt);
+diff --git a/dotnet/tests/Pencil2.Server.Tests/MonitoringInsightsIntegrationTests.cs b/dotnet/tests/Pencil2.Server.Tests/MonitoringInsightsIntegrationTests.cs
+--- a/dotnet/tests/Pencil2.Server.Tests/MonitoringInsightsIntegrationTests.cs
++++ b/dotnet/tests/Pencil2.Server.Tests/MonitoringInsightsIntegrationTests.cs
+@@ -86,13 +86,14 @@
+             try
+             {
+                 var locks = new LockInsightsReader(factory);
++                using var poll = new PeriodicTimer(TimeSpan.FromMilliseconds(50));
+                 for (int i = 0; i < 40; i++)
+                 {
+                     var current = await locks.ReadAsync(ct);
+                     Assert.NotNull(current.Locks);
+                     if (current.Locks.Any(edge => edge.WaitingPid == waiter.ProcessID
+                         && edge.BlockingPid == owner.ProcessID && edge.WaitMs > 0)) { return; }
+-                    await Task.Delay(50, ct);
++                    await poll.WaitForNextTickAsync(ct);
+                 }
+                 Assert.Fail("Did not observe the synthetic lock wait.");
+             }

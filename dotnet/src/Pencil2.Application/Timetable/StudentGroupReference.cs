@@ -50,7 +50,7 @@ public sealed partial record StudentGroupReference
         {
             string candidateClass = trimmed[..colon].Trim();
             string candidateGroup = trimmed[(colon + 1)..].Trim();
-            if (candidateGroup.StartsWith("G", StringComparison.OrdinalIgnoreCase))
+            if (candidateGroup.Length > 0 && candidateGroup[0] is 'G' or 'g')
             {
                 return new StudentGroupReference(candidateClass, candidateGroup.ToUpperInvariant(), trimmed);
             }

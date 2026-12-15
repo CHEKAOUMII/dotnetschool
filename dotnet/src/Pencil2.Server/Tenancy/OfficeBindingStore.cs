@@ -1,0 +1,833 @@
+using System.Buffers.Text;
+using System.Globalization;
+using System.Security.Cryptography;
+using System.Text;
+using System.Text.Json;
+using Microsoft.EntityFrameworkCore;
+using Microsoft.Extensions.Options;
+using Pencil2.Application.Auth;
+using Pencil2.Application.SettingsMin;
+using Pencil2.Contracts.Tenancy;
+using Pencil2.Domain.Common;
+using Pencil2.Domain.Identity;
+using Pencil2.Infrastructure.Audit;
+using Pencil2.Infrastructure.Data;
+using Pencil2.Server.Persistence;
+using Pencil2.Server.Reliability;
+
+namespace Pencil2.Server.Tenancy;
+
+internal enum OfficeBindingValidationStatus
+{
+    Active,
+    Invalid,
+    Revoked,
+}
+
+internal sealed record OfficeBindingValidationResult(
+    OfficeBindingValidationStatus Status,
+    Guid BindingId = default,
+    string OfficeLabel = "",
+    string? SchoolDisplayName = null,
+    string? LogoBase64 = null);
+
+internal enum BindDirecteurOutcomeKind
+{
+    Succeeded,
+    InvalidCredentials,
+    LockedOut,
+    PasswordChangeRequired,
+    TooManyBindings,
+}
+
+internal sealed record BindDirecteurOutcome(
+    BindDirecteurOutcomeKind Kind,
+    OfficeBindingCredentialsResponse? Credentials = null,
+    LoginResult? LoginResult = null);
+
+internal enum RedeemEnrollmentOutcomeKind
+{
+    Succeeded,
+    InvalidEnrollment,
+    TooManyBindings,
+}
+
+internal sealed record RedeemEnrollmentOutcome(
+    RedeemEnrollmentOutcomeKind Kind,
+    OfficeBindingCredentialsResponse? Credentials = null);
+
+internal enum RevokeOfficeBindingOutcomeKind
+{
+    Revoked,
+    NotFound,
+}
+
+internal sealed record RevokeOfficeBindingOutcome(
+    RevokeOfficeBindingOutcomeKind Kind,
+    RevokeOfficeBindingResponse? Response = null);
+
+/// <summary>
+/// Durable per-school persistence for office device bindings, one-time office
+/// enrollment tokens, and session-to-binding pins. Stored in the school's own
+/// <c>settings</c> table (plus <c>server_sessions</c> deletion on revoke and
+/// secret-free <c>audit_logs</c> entries), requiring zero schema migrations and
+/// operating strictly inside the verified <see cref="TenantOperationScope"/>.
+/// </summary>
+internal sealed class OfficeBindingStore(
+    AmbientDbScope ambientDb,
+    IDbContextFactory<Pencil2DbContext> schoolFactory,
+    IDbContextFactory<ServerOperationalDbContext> operationalFactory,
+    IPasswordHasher passwordHasher,
+    IUserCredentialStore credentialStore,
+    TimeProvider clock,
+    IOptions<OfficeBindingOptions> options,
+    IConfigVersionService? configVersion = null,
+    TenantOperationScope? tenantScope = null)
+{
+    internal const string DeviceKeyPrefix = "office_binding.device.";
+    internal const string EnrollmentKeyPrefix = "office_binding.enrollment.";
+    // 19 prefix characters + 44 Base64 characters fit the 64-character audit entity_id.
+    internal const string SessionKeyPrefix = "office_binding.pin.";
+    private const int MaxOfficeLabelLength = 120;
+    private static readonly JsonSerializerOptions JsonOptions = new(JsonSerializerDefaults.Web);
+
+    private readonly AmbientDbScope _ambientDb = ambientDb ?? throw new ArgumentNullException(nameof(ambientDb));
+    private readonly IDbContextFactory<Pencil2DbContext> _schoolFactory = schoolFactory ?? throw new ArgumentNullException(nameof(schoolFactory));
+    private readonly IDbContextFactory<ServerOperationalDbContext> _operationalFactory = operationalFactory ?? throw new ArgumentNullException(nameof(operationalFactory));
+    private readonly IPasswordHasher _passwordHasher = passwordHasher ?? throw new ArgumentNullException(nameof(passwordHasher));
+    private readonly IUserCredentialStore _credentialStore = credentialStore ?? throw new ArgumentNullException(nameof(credentialStore));
+    private readonly TimeProvider _clock = clock ?? throw new ArgumentNullException(nameof(clock));
+    private readonly IOptions<OfficeBindingOptions> _options = options ?? throw new ArgumentNullException(nameof(options));
+    private readonly IConfigVersionService? _configVersion = configVersion;
+    private readonly TenantOperationScope? _tenantScope = tenantScope;
+
+    public async Task<BindDirecteurOutcome> BindWithDirecteurAsync(
+        Guid tenantId,
+        string schoolCode,
+        string officeLabel,
+        string userName,
+        string password,
+        CancellationToken ct)
+    {
+        if (tenantId == Guid.Empty)
+        {
+            throw new ArgumentException("Tenant id must not be empty.", nameof(tenantId));
+        }
+
+        string normalizedLabel = NormalizeOfficeLabel(officeLabel);
+        LoginService loginService = new(_passwordHasher, _credentialStore, new SessionContext(), _clock);
+        LoginResult auth = await loginService.LoginAsync(userName, password, ct).ConfigureAwait(false);
+
+        if (auth.PasswordChangeRequired)
+        {
+            return new BindDirecteurOutcome(BindDirecteurOutcomeKind.PasswordChangeRequired, LoginResult: auth);
+        }
+
+        if (string.Equals(auth.ErrorCode, "LOCKED_OUT", StringComparison.Ordinal))
+        {
+            return new BindDirecteurOutcome(BindDirecteurOutcomeKind.LockedOut, LoginResult: auth);
+        }
+
+        // Non-directeur roles must be indistinguishable from invalid credentials
+        // on this unauthenticated endpoint to avoid role/account enumeration.
+        if (!auth.Succeeded
+            || auth.User is null
+            || !string.Equals(Roles.Normalize(auth.User.Role), Roles.Directeur, StringComparison.Ordinal))
+        {
+            return new BindDirecteurOutcome(BindDirecteurOutcomeKind.InvalidCredentials, LoginResult: auth);
+        }
+
+        await using DbContextLease lease = _ambientDb.Lease();
+        Pencil2DbContext db = lease.Context;
+        await PostgresAdvisoryLocks.AcquireAccountLockAsync(db, ct).ConfigureAwait(false);
+
+        if (await CountActiveBindingsAsync(db, tenantId, ct).ConfigureAwait(false) >= _options.Value.EffectiveMaxActiveBindingsPerSchool)
+        {
+            return new BindDirecteurOutcome(BindDirecteurOutcomeKind.TooManyBindings);
+        }
+
+        OfficeBindingCredentialsResponse issued = await IssueDeviceBindingAsync(
+            db,
+            tenantId,
+            schoolCode,
+            normalizedLabel,
+            auth.User.Id,
+            auth.User.Name,
+            auditAction: "office_binding.bound_directeur",
+            auditReason: "first-or-directeur-office-binding",
+            ct).ConfigureAwait(false);
+
+        return new BindDirecteurOutcome(BindDirecteurOutcomeKind.Succeeded, Credentials: issued);
+    }
+
+    public async Task<CreateOfficeEnrollmentResponse> CreateEnrollmentAsync(
+        Guid tenantId,
+        string schoolCode,
+        long actorUserId,
+        string actorUserName,
+        string officeLabel,
+        int? expiresInHours,
+        CancellationToken ct)
+    {
+        if (tenantId == Guid.Empty)
+        {
+            throw new ArgumentException("Tenant id must not be empty.", nameof(tenantId));
+        }
+
+        ArgumentOutOfRangeException.ThrowIfNegativeOrZero(actorUserId);
+        string normalizedLabel = NormalizeOfficeLabel(officeLabel);
+        int lifetimeHours = _options.Value.EffectiveEnrollmentLifetimeHours(expiresInHours);
+        DateTimeOffset now = _clock.GetUtcNow().ToUniversalTime();
+        DateTimeOffset expiresAt = now.AddHours(lifetimeHours);
+
+        Guid enrollmentId = Guid.NewGuid();
+        string rawToken = GenerateOpaqueSecret();
+        string codeHash = OfficeBindingToken.ComputeSha256Hex(rawToken);
+
+        StoredOfficeEnrollment record = new(
+            EnrollmentId: enrollmentId,
+            TenantId: tenantId,
+            OfficeLabel: normalizedLabel,
+            CodeHash: codeHash,
+            Status: OfficeEnrollmentStatuses.Issued,
+            CreatedAtUtc: now,
+            ExpiresAtUtc: expiresAt,
+            CreatedByUserId: actorUserId,
+            CreatedByUserName: actorUserName.Trim(),
+            ConsumedAtUtc: null,
+            ConsumedBindingId: null);
+
+        await using DbContextLease lease = _ambientDb.Lease();
+        Pencil2DbContext db = lease.Context;
+        await PostgresAdvisoryLocks.AcquireAccountLockAsync(db, ct).ConfigureAwait(false);
+
+        db.Settings.Add(new SettingRow
+        {
+            Key = EnrollmentKey(enrollmentId),
+            Value = JsonSerializer.Serialize(record, JsonOptions),
+        });
+        AddAuditLog(
+            db,
+            actorUserId,
+            AuditAction.Created,
+            "OfficeEnrollment",
+            enrollmentId.ToString("N"),
+            new { officeLabel = normalizedLabel, expiresAtUtc = expiresAt },
+            "office-enrollment-issued",
+            now);
+
+        await db.SaveChangesAsync(ct).ConfigureAwait(false);
+
+        return new CreateOfficeEnrollmentResponse(
+            enrollmentId,
+            LoginCode.Normalize(schoolCode),
+            normalizedLabel,
+            rawToken,
+            expiresAt);
+    }
+
+    public async Task<RedeemEnrollmentOutcome> RedeemEnrollmentAsync(
+        Guid tenantId,
+        string schoolCode,
+        string rawEnrollmentToken,
+        string officeLabel,
+        CancellationToken ct)
+    {
+        if (tenantId == Guid.Empty || string.IsNullOrWhiteSpace(rawEnrollmentToken))
+        {
+            return new RedeemEnrollmentOutcome(RedeemEnrollmentOutcomeKind.InvalidEnrollment);
+        }
+
+        string candidateHash = OfficeBindingToken.ComputeSha256Hex(rawEnrollmentToken.Trim());
+        byte[] candidateHashBytes = Encoding.ASCII.GetBytes(candidateHash);
+        DateTimeOffset now = _clock.GetUtcNow().ToUniversalTime();
+
+        await using DbContextLease lease = _ambientDb.Lease();
+        Pencil2DbContext db = lease.Context;
+        await PostgresAdvisoryLocks.AcquireAccountLockAsync(db, ct).ConfigureAwait(false);
+
+        List<SettingRow> rows = await db.Settings
+            .Where(s => s.Key.StartsWith(EnrollmentKeyPrefix))
+            .ToListAsync(ct)
+            .ConfigureAwait(false);
+
+        SettingRow? matchedRow = null;
+        StoredOfficeEnrollment? matched = null;
+        foreach (SettingRow row in rows)
+        {
+            StoredOfficeEnrollment? candidate = Deserialize<StoredOfficeEnrollment>(row.Value);
+            if (candidate is null || string.IsNullOrEmpty(candidate.CodeHash))
+            {
+                continue;
+            }
+
+            byte[] storedHashBytes = Encoding.ASCII.GetBytes(candidate.CodeHash);
+            if (storedHashBytes.Length == candidateHashBytes.Length
+                && CryptographicOperations.FixedTimeEquals(storedHashBytes, candidateHashBytes))
+            {
+                matchedRow = row;
+                matched = candidate;
+                break;
+            }
+        }
+
+        if (matchedRow is null
+            || matched is null
+            || matched.TenantId != tenantId
+            || !string.Equals(matched.Status, OfficeEnrollmentStatuses.Issued, StringComparison.Ordinal)
+            || matched.ConsumedAtUtc is not null
+            || now >= matched.ExpiresAtUtc)
+        {
+            return new RedeemEnrollmentOutcome(RedeemEnrollmentOutcomeKind.InvalidEnrollment);
+        }
+
+        if (await CountActiveBindingsAsync(db, tenantId, ct).ConfigureAwait(false) >= _options.Value.EffectiveMaxActiveBindingsPerSchool)
+        {
+            return new RedeemEnrollmentOutcome(RedeemEnrollmentOutcomeKind.TooManyBindings);
+        }
+
+        string effectiveLabel = string.IsNullOrWhiteSpace(officeLabel)
+            ? matched.OfficeLabel
+            : NormalizeOfficeLabel(officeLabel);
+
+        OfficeBindingCredentialsResponse issued = await IssueDeviceBindingAsync(
+            db,
+            tenantId,
+            schoolCode,
+            effectiveLabel,
+            matched.CreatedByUserId,
+            matched.CreatedByUserName,
+            auditAction: "office_binding.redeemed",
+            auditReason: "office-enrollment-redeemed",
+            ct,
+            beforeSave: _ =>
+            {
+                StoredOfficeEnrollment consumed = matched with
+                {
+                    Status = OfficeEnrollmentStatuses.Consumed,
+                    ConsumedAtUtc = now,
+                    ConsumedBindingId = _.BindingId,
+                };
+                matchedRow.Value = JsonSerializer.Serialize(consumed, JsonOptions);
+            }).ConfigureAwait(false);
+
+        return new RedeemEnrollmentOutcome(RedeemEnrollmentOutcomeKind.Succeeded, issued);
+    }
+
+    public async Task<OfficeBindingValidationResult> ValidateBindingAsync(
+        Guid tenantId,
+        Guid bindingId,
+        string rawSecret,
+        bool includeSchoolIdentity,
+        CancellationToken ct)
+    {
+        if (tenantId == Guid.Empty || bindingId == Guid.Empty || !OfficeBindingToken.IsValidSecretShape(rawSecret))
+        {
+            return new OfficeBindingValidationResult(OfficeBindingValidationStatus.Invalid);
+        }
+
+        await using Pencil2DbContext db = await _schoolFactory.CreateDbContextAsync(ct).ConfigureAwait(false);
+        SettingRow? row = await db.Settings.AsNoTracking()
+            .FirstOrDefaultAsync(s => s.Key == DeviceKey(bindingId), ct)
+            .ConfigureAwait(false);
+        StoredOfficeBinding? stored = Deserialize<StoredOfficeBinding>(row?.Value);
+        if (stored is null || stored.TenantId != tenantId || stored.BindingId != bindingId)
+        {
+            return new OfficeBindingValidationResult(OfficeBindingValidationStatus.Invalid);
+        }
+
+        string candidateHash = OfficeBindingToken.ComputeSha256Hex(rawSecret.Trim());
+        byte[] candidateBytes = Encoding.ASCII.GetBytes(candidateHash);
+        byte[] storedBytes = Encoding.ASCII.GetBytes(stored.SecretHash);
+        if (candidateBytes.Length != storedBytes.Length
+            || !CryptographicOperations.FixedTimeEquals(candidateBytes, storedBytes))
+        {
+            return new OfficeBindingValidationResult(OfficeBindingValidationStatus.Invalid);
+        }
+
+        if (!string.Equals(stored.Status, OfficeBindingStatuses.Active, StringComparison.Ordinal))
+        {
+            return new OfficeBindingValidationResult(
+                OfficeBindingValidationStatus.Revoked,
+                stored.BindingId,
+                stored.OfficeLabel);
+        }
+
+        string? schoolName = null;
+        string? logoBase64 = null;
+        if (includeSchoolIdentity)
+        {
+            (schoolName, logoBase64) = await ReadSchoolBannerAsync(db, ct).ConfigureAwait(false);
+        }
+
+        return new OfficeBindingValidationResult(
+            OfficeBindingValidationStatus.Active,
+            stored.BindingId,
+            stored.OfficeLabel,
+            schoolName,
+            logoBase64);
+    }
+
+    public async Task<OfficeBindingDirectoryResponse> ListDirectoryAsync(Guid tenantId, CancellationToken ct)
+    {
+        await using Pencil2DbContext db = await _schoolFactory.CreateDbContextAsync(ct).ConfigureAwait(false);
+        List<SettingRow> deviceRows = await db.Settings.AsNoTracking()
+            .Where(s => s.Key.StartsWith(DeviceKeyPrefix))
+            .ToListAsync(ct)
+            .ConfigureAwait(false);
+        List<SettingRow> enrollmentRows = await db.Settings.AsNoTracking()
+            .Where(s => s.Key.StartsWith(EnrollmentKeyPrefix))
+            .ToListAsync(ct)
+            .ConfigureAwait(false);
+
+        List<OfficeBindingSummaryDto> bindings = deviceRows
+            .Select(r => Deserialize<StoredOfficeBinding>(r.Value))
+            .Where(b => b is not null && b.TenantId == tenantId)
+            .Select(b => new OfficeBindingSummaryDto(
+                b!.BindingId,
+                b.OfficeLabel,
+                b.Status,
+                b.CreatedAtUtc,
+                b.CreatedByUserId,
+                b.CreatedByUserName,
+                b.LastUsedAtUtc,
+                b.RevokedAtUtc,
+                b.RevokedByUserId))
+            .OrderByDescending(b => b.CreatedAtUtc)
+            .ToList();
+
+        List<OfficeEnrollmentSummaryDto> enrollments = enrollmentRows
+            .Select(r => Deserialize<StoredOfficeEnrollment>(r.Value))
+            .Where(e => e is not null && e.TenantId == tenantId)
+            .Select(e => new OfficeEnrollmentSummaryDto(
+                e!.EnrollmentId,
+                e.OfficeLabel,
+                e.Status,
+                e.CreatedAtUtc,
+                e.ExpiresAtUtc,
+                e.ConsumedAtUtc,
+                e.ConsumedBindingId))
+            .OrderByDescending(e => e.CreatedAtUtc)
+            .ToList();
+
+        return new OfficeBindingDirectoryResponse(bindings, enrollments);
+    }
+
+    public async Task<RevokeOfficeBindingOutcome> RevokeBindingAsync(
+        Guid tenantId,
+        Guid bindingId,
+        long actorUserId,
+        CancellationToken ct)
+    {
+        if (tenantId == Guid.Empty || bindingId == Guid.Empty)
+        {
+            return new RevokeOfficeBindingOutcome(RevokeOfficeBindingOutcomeKind.NotFound);
+        }
+
+        DateTimeOffset now = _clock.GetUtcNow().ToUniversalTime();
+        await using DbContextLease lease = _ambientDb.Lease();
+        Pencil2DbContext db = lease.Context;
+        await PostgresAdvisoryLocks.AcquireAccountLockAsync(db, ct).ConfigureAwait(false);
+
+        string deviceKey = DeviceKey(bindingId);
+        SettingRow? deviceRow = await db.Settings
+            .FirstOrDefaultAsync(s => s.Key == deviceKey, ct)
+            .ConfigureAwait(false);
+        StoredOfficeBinding? stored = Deserialize<StoredOfficeBinding>(deviceRow?.Value);
+        if (deviceRow is null || stored is null || stored.TenantId != tenantId)
+        {
+            return new RevokeOfficeBindingOutcome(RevokeOfficeBindingOutcomeKind.NotFound);
+        }
+
+        StoredOfficeBinding updated = string.Equals(stored.Status, OfficeBindingStatuses.Revoked, StringComparison.Ordinal)
+            ? stored
+            : stored with
+            {
+                Status = OfficeBindingStatuses.Revoked,
+                RevokedAtUtc = now,
+                RevokedByUserId = actorUserId,
+            };
+        deviceRow.Value = JsonSerializer.Serialize(updated, JsonOptions);
+
+        // Find every session pinned to this office binding and physically remove both
+        // its server_sessions row and its office_binding.pin.* pin inside this
+        // same unit of work so the office's active sessions end immediately while
+        // all other bound offices remain untouched.
+        List<SettingRow> sessionPinRows = await db.Settings
+            .Where(s => s.Key.StartsWith(SessionKeyPrefix))
+            .ToListAsync(ct)
+            .ConfigureAwait(false);
+        List<string> tokenHashesToRevoke = [];
+        foreach (SettingRow pinRow in sessionPinRows)
+        {
+            StoredSessionBinding? pin = Deserialize<StoredSessionBinding>(pinRow.Value);
+            if (pin is not null && pin.TenantId == tenantId && pin.BindingId == bindingId)
+            {
+                tokenHashesToRevoke.Add(Convert.ToHexString(Convert.FromBase64String(pinRow.Key[SessionKeyPrefix.Length..])));
+                db.Settings.Remove(pinRow);
+            }
+        }
+
+        int revokedSessions = 0;
+        if (tokenHashesToRevoke.Count > 0)
+        {
+            await using ServerOperationalDbContext opDb = await CreateOperationalContextAsync(ct).ConfigureAwait(false);
+            revokedSessions = await opDb.Sessions
+                .Where(s => tokenHashesToRevoke.Contains(s.TokenHash))
+                .ExecuteDeleteAsync(ct)
+                .ConfigureAwait(false);
+        }
+
+        AddAuditLog(
+            db,
+            actorUserId,
+            AuditAction.Updated,
+            "OfficeBinding",
+            bindingId.ToString("N"),
+            new { officeLabel = updated.OfficeLabel, status = updated.Status, revokedSessionCount = revokedSessions },
+            "office-binding-revoked",
+            now);
+
+        await db.SaveChangesAsync(ct).ConfigureAwait(false);
+        long updatedConfigVersion = _configVersion?.Bump() ?? 0;
+
+        return new RevokeOfficeBindingOutcome(
+            RevokeOfficeBindingOutcomeKind.Revoked,
+            new RevokeOfficeBindingResponse(
+                bindingId,
+                updated.Status,
+                updated.RevokedAtUtc ?? now,
+                revokedSessions,
+                updatedConfigVersion));
+    }
+
+    public async Task PinSessionToBindingAsync(
+        Guid tenantId,
+        string tokenHash,
+        Guid bindingId,
+        CancellationToken ct)
+    {
+        if (tenantId == Guid.Empty || string.IsNullOrWhiteSpace(tokenHash) || bindingId == Guid.Empty)
+        {
+            return;
+        }
+
+        DateTimeOffset now = _clock.GetUtcNow().ToUniversalTime();
+        StoredSessionBinding pin = new(bindingId, tenantId, now);
+        string key = SessionKey(tokenHash);
+        string json = JsonSerializer.Serialize(pin, JsonOptions);
+
+        await using DbContextLease lease = _ambientDb.Lease();
+        Pencil2DbContext db = lease.Context;
+        SettingRow? existing = await db.Settings.FirstOrDefaultAsync(s => s.Key == key, ct).ConfigureAwait(false);
+        if (existing is null)
+        {
+            db.Settings.Add(new SettingRow { Key = key, Value = json });
+        }
+        else
+        {
+            existing.Value = json;
+        }
+
+        string deviceKey = DeviceKey(bindingId);
+        SettingRow? deviceRow = await db.Settings.FirstOrDefaultAsync(s => s.Key == deviceKey, ct).ConfigureAwait(false);
+        if (Deserialize<StoredOfficeBinding>(deviceRow?.Value) is { } binding
+            && binding.TenantId == tenantId
+            && string.Equals(binding.Status, OfficeBindingStatuses.Active, StringComparison.Ordinal))
+        {
+            deviceRow!.Value = JsonSerializer.Serialize(binding with { LastUsedAtUtc = now }, JsonOptions);
+        }
+
+        await db.SaveChangesAsync(ct).ConfigureAwait(false);
+    }
+
+    public async Task<bool> ValidateSessionBindingAsync(
+        Guid tenantId,
+        string tokenHash,
+        Guid? presentedBindingId,
+        bool requireBinding,
+        CancellationToken ct)
+    {
+        if (tenantId == Guid.Empty || string.IsNullOrWhiteSpace(tokenHash))
+        {
+            return false;
+        }
+
+        await using Pencil2DbContext db = await _schoolFactory.CreateDbContextAsync(ct).ConfigureAwait(false);
+        SettingRow? pinRow = await db.Settings.AsNoTracking()
+            .FirstOrDefaultAsync(s => s.Key == SessionKey(tokenHash), ct)
+            .ConfigureAwait(false);
+        StoredSessionBinding? pin = Deserialize<StoredSessionBinding>(pinRow?.Value);
+        if (pin is null)
+        {
+            // Unpinned sessions remain valid when RequireOfficeBinding is false
+            // (preserving single-school mode and legacy multi-school tests).
+            return !requireBinding;
+        }
+
+        if (pin.TenantId != tenantId)
+        {
+            return false;
+        }
+
+        if (presentedBindingId.HasValue && presentedBindingId.Value != pin.BindingId)
+        {
+            return false;
+        }
+
+        SettingRow? deviceRow = await db.Settings.AsNoTracking()
+            .FirstOrDefaultAsync(s => s.Key == DeviceKey(pin.BindingId), ct)
+            .ConfigureAwait(false);
+        StoredOfficeBinding? device = Deserialize<StoredOfficeBinding>(deviceRow?.Value);
+        return device is not null
+            && device.TenantId == tenantId
+            && string.Equals(device.Status, OfficeBindingStatuses.Active, StringComparison.Ordinal);
+    }
+
+    public async Task UnpinSessionAsync(string tokenHash, CancellationToken ct)
+    {
+        if (string.IsNullOrWhiteSpace(tokenHash))
+        {
+            return;
+        }
+
+        await using DbContextLease lease = _ambientDb.Lease();
+        Pencil2DbContext db = lease.Context;
+        string key = SessionKey(tokenHash);
+        SettingRow? row = await db.Settings.FirstOrDefaultAsync(s => s.Key == key, ct).ConfigureAwait(false);
+        if (row is not null)
+        {
+            db.Settings.Remove(row);
+            await db.SaveChangesAsync(ct).ConfigureAwait(false);
+        }
+    }
+
+    private async Task<OfficeBindingCredentialsResponse> IssueDeviceBindingAsync(
+        Pencil2DbContext db,
+        Guid tenantId,
+        string schoolCode,
+        string normalizedLabel,
+        long createdByUserId,
+        string createdByUserName,
+        string auditAction,
+        string auditReason,
+        CancellationToken ct,
+        Action<StoredOfficeBinding>? beforeSave = null)
+    {
+        DateTimeOffset now = _clock.GetUtcNow().ToUniversalTime();
+        Guid bindingId = Guid.NewGuid();
+        string rawSecret = GenerateOpaqueSecret();
+        string secretHash = OfficeBindingToken.ComputeSha256Hex(rawSecret);
+
+        StoredOfficeBinding binding = new(
+            BindingId: bindingId,
+            TenantId: tenantId,
+            OfficeLabel: normalizedLabel,
+            SecretHash: secretHash,
+            Status: OfficeBindingStatuses.Active,
+            CreatedAtUtc: now,
+            CreatedByUserId: createdByUserId,
+            CreatedByUserName: createdByUserName.Trim(),
+            LastUsedAtUtc: null,
+            RevokedAtUtc: null,
+            RevokedByUserId: null);
+
+        db.Settings.Add(new SettingRow
+        {
+            Key = DeviceKey(bindingId),
+            Value = JsonSerializer.Serialize(binding, JsonOptions),
+        });
+        beforeSave?.Invoke(binding);
+
+        AddAuditLog(
+            db,
+            createdByUserId,
+            AuditAction.Created,
+            "OfficeBinding",
+            bindingId.ToString("N"),
+            new { officeLabel = normalizedLabel, status = OfficeBindingStatuses.Active, eventName = auditAction },
+            auditReason,
+            now);
+
+        await db.SaveChangesAsync(ct).ConfigureAwait(false);
+
+        (string? schoolName, string? logoBase64) = await ReadSchoolBannerAsync(db, ct).ConfigureAwait(false);
+        return new OfficeBindingCredentialsResponse(
+            tenantId,
+            LoginCode.Normalize(schoolCode),
+            schoolName,
+            logoBase64,
+            bindingId,
+            rawSecret,
+            normalizedLabel,
+            now);
+    }
+
+    private static async Task<int> CountActiveBindingsAsync(Pencil2DbContext db, Guid tenantId, CancellationToken ct)
+    {
+        List<SettingRow> rows = await db.Settings.AsNoTracking()
+            .Where(s => s.Key.StartsWith(DeviceKeyPrefix))
+            .ToListAsync(ct)
+            .ConfigureAwait(false);
+        int count = 0;
+        foreach (SettingRow row in rows)
+        {
+            StoredOfficeBinding? binding = Deserialize<StoredOfficeBinding>(row.Value);
+            if (binding is not null
+                && binding.TenantId == tenantId
+                && string.Equals(binding.Status, OfficeBindingStatuses.Active, StringComparison.Ordinal))
+            {
+                count++;
+            }
+        }
+
+        return count;
+    }
+
+    private static async Task<(string? SchoolName, string? LogoBase64)> ReadSchoolBannerAsync(
+        Pencil2DbContext db, CancellationToken ct)
+    {
+        List<SchoolIdentityRow> rows = await db.SchoolIdentity.AsNoTracking()
+            .Where(r => r.Key == SchoolIdentityKeys.SchoolName || r.Key == SchoolIdentityKeys.LogoBase64)
+            .ToListAsync(ct)
+            .ConfigureAwait(false);
+
+        string? schoolName = null;
+        string? logoBase64 = null;
+        foreach (SchoolIdentityRow row in rows)
+        {
+            if (string.IsNullOrWhiteSpace(row.Value))
+            {
+                continue;
+            }
+
+            if (string.Equals(row.Key, SchoolIdentityKeys.SchoolName, StringComparison.Ordinal))
+            {
+                schoolName = row.Value.Trim();
+            }
+            else if (string.Equals(row.Key, SchoolIdentityKeys.LogoBase64, StringComparison.Ordinal))
+            {
+                logoBase64 = row.Value.Trim();
+            }
+        }
+
+        return (schoolName, logoBase64);
+    }
+
+    private async Task<ServerOperationalDbContext> CreateOperationalContextAsync(CancellationToken ct)
+    {
+        ServerOperationalDbContext opDb = await _operationalFactory.CreateDbContextAsync(ct).ConfigureAwait(false);
+        try
+        {
+            if (_ambientDb.HasActiveUnit)
+            {
+                await opDb.JoinUnitAsync(_ambientDb, _tenantScope, ct).ConfigureAwait(false);
+            }
+
+            return opDb;
+        }
+        catch
+        {
+            await opDb.DisposeAsync().ConfigureAwait(false);
+            throw;
+        }
+    }
+
+    private static void AddAuditLog(
+        Pencil2DbContext db,
+        long actorUserId,
+        AuditAction action,
+        string entityType,
+        string entityId,
+        object payload,
+        string reason,
+        DateTimeOffset now)
+    {
+        db.AuditLog.Add(new AuditLogEntry
+        {
+            UtcAt = now.UtcDateTime,
+            ActorUserId = actorUserId,
+            Action = action,
+            EntityType = entityType,
+            EntityId = entityId,
+            AfterJson = JsonSerializer.Serialize(payload, JsonOptions),
+            Reason = reason,
+        });
+    }
+
+    private static string NormalizeOfficeLabel(string officeLabel)
+    {
+        if (string.IsNullOrWhiteSpace(officeLabel))
+        {
+            throw new ArgumentException("Office label is required.", nameof(officeLabel));
+        }
+
+        string trimmed = officeLabel.Trim();
+        if (trimmed.Length > MaxOfficeLabelLength || trimmed.Any(char.IsControl))
+        {
+            throw new ArgumentException("Office label is invalid.", nameof(officeLabel));
+        }
+
+        return trimmed;
+    }
+
+    private static string GenerateOpaqueSecret() =>
+        Base64Url.EncodeToString(RandomNumberGenerator.GetBytes(32));
+
+    private static string DeviceKey(Guid bindingId) =>
+        DeviceKeyPrefix + bindingId.ToString("N");
+
+    private static string EnrollmentKey(Guid enrollmentId) =>
+        EnrollmentKeyPrefix + enrollmentId.ToString("N");
+
+    private static string SessionKey(string tokenHash) =>
+        SessionKeyPrefix + Convert.ToBase64String(Convert.FromHexString(tokenHash));
+
+    private static T? Deserialize<T>(string? json) where T : class
+    {
+        if (string.IsNullOrWhiteSpace(json))
+        {
+            return null;
+        }
+
+        try
+        {
+            return JsonSerializer.Deserialize<T>(json, JsonOptions);
+        }
+        catch (JsonException)
+        {
+            return null;
+        }
+    }
+
+    internal sealed record StoredOfficeBinding(
+        Guid BindingId,
+        Guid TenantId,
+        string OfficeLabel,
+        string SecretHash,
+        string Status,
+        DateTimeOffset CreatedAtUtc,
+        long CreatedByUserId,
+        string CreatedByUserName,
+        DateTimeOffset? LastUsedAtUtc,
+        DateTimeOffset? RevokedAtUtc,
+        long? RevokedByUserId);
+
+    internal sealed record StoredOfficeEnrollment(
+        Guid EnrollmentId,
+        Guid TenantId,
+        string OfficeLabel,
+        string CodeHash,
+        string Status,
+        DateTimeOffset CreatedAtUtc,
+        DateTimeOffset ExpiresAtUtc,
+        long CreatedByUserId,
+        string CreatedByUserName,
+        DateTimeOffset? ConsumedAtUtc,
+        Guid? ConsumedBindingId);
+
+    internal sealed record StoredSessionBinding(
+        Guid BindingId,
+        Guid TenantId,
+        DateTimeOffset IssuedAtUtc);
+}

@@ -26,13 +26,6 @@ public sealed record SchoolFileLetterVersion(
     DateOnly? DispatchedOn,
     DateOnly? ReceivedOn);
 
-public sealed record SchoolFileLetterAuthority(
-    int LetterId,
-    bool? IsAuthoritative,
-    SchoolFileLetterEdition? Edition,
-    int? SupersedesLetterId,
-    DateTime UpdatedAt);
-
 public enum SchoolFileCorrectionStatus
 {
     Saved,

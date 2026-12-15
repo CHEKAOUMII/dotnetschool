@@ -2,13 +2,11 @@ using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.DependencyInjection.Extensions;
 using Pencil2.Application.Auth;
 using Pencil2.Application.Data;
-using Pencil2.Application.Calendar;
 using Pencil2.Application.Councils;
 using Pencil2.Application.Grades;
 using Pencil2.Application.StageRules;
 using Pencil2.Contracts;
 using Pencil2.Domain.Calendar;
-using Pencil2.Domain.Common;
 using Pencil2.Domain.Councils;
 using Pencil2.Infrastructure.Data;
 using Pencil2.Infrastructure.Data.StageRules;
@@ -64,14 +62,12 @@ public static class ClassCouncilOverviewEndpoints
         string? schoolYear,
         ServerRequestContextAccessor requestContextAccessor,
         IActorProvider actorProvider,
-        IDbContextFactory<Pencil2DbContext> dbFactory,
         AmbientDbScope ambientDbScope,
         ClassCouncilService councilService,
         CancellationToken ct)
     {
-        ServerRequestContext requestContext = RequireActiveContext(requestContextAccessor);
-        await RequireClassCouncilPageAccessAsync(
-            dbFactory, requestContext.Session.Role, ct).ConfigureAwait(false);
+        ServerRequestContext requestContext = EndpointRequestHelpers.RequireActiveContext(requestContextAccessor);
+        ServerPageAccessGuard.RequirePageAccess(requestContext.Session.Role, PageKey);
 
         string cycleCode = requestContext.ActiveCycleCode!.Trim();
         if (!TryResolveAndValidateSchoolYear(httpContext, schoolYear, requestContext, out string resolvedSchoolYear, out IResult? errorResult))
@@ -146,14 +142,12 @@ public static class ClassCouncilOverviewEndpoints
         string? referenceDate,
         ServerRequestContextAccessor requestContextAccessor,
         IActorProvider actorProvider,
-        IDbContextFactory<Pencil2DbContext> dbFactory,
         AmbientDbScope ambientDbScope,
         ClassCouncilService councilService,
         CancellationToken ct)
     {
-        ServerRequestContext requestContext = RequireActiveContext(requestContextAccessor);
-        await RequireClassCouncilPageAccessAsync(
-            dbFactory, requestContext.Session.Role, ct).ConfigureAwait(false);
+        ServerRequestContext requestContext = EndpointRequestHelpers.RequireActiveContext(requestContextAccessor);
+        ServerPageAccessGuard.RequirePageAccess(requestContext.Session.Role, PageKey);
 
         string cycleCode = requestContext.ActiveCycleCode!.Trim();
         if (!TryResolveAndValidateSchoolYear(httpContext, schoolYear, requestContext, out string resolvedSchoolYear, out IResult? errorResult))
@@ -164,12 +158,12 @@ public static class ClassCouncilOverviewEndpoints
         string resolvedTermCode = termCode is null ? ClassCouncilTermCodes.Term1 : termCode.Trim();
         if (!ClassCouncilTermCodes.IsValid(resolvedTermCode))
         {
-            return BadRequest(httpContext, "INVALID_TERM", "The termCode query parameter must be '1' or '2'.");
+            return EndpointRequestHelpers.BadRequest(httpContext, "INVALID_TERM", "The termCode query parameter must be '1' or '2'.");
         }
 
         if (string.IsNullOrWhiteSpace(sectionCode))
         {
-            return BadRequest(httpContext, "SECTION_REQUIRED", "The sectionCode query parameter is required.");
+            return EndpointRequestHelpers.BadRequest(httpContext, "SECTION_REQUIRED", "The sectionCode query parameter is required.");
         }
 
         string requestedSection = sectionCode.Trim();
@@ -218,7 +212,7 @@ public static class ClassCouncilOverviewEndpoints
 
         if (matchedSection is null || loaded is null)
         {
-            return BadRequest(
+            return EndpointRequestHelpers.BadRequest(
                 httpContext,
                 "SECTION_SCOPE_MISMATCH",
                 $"Section '{requestedSection}' does not belong to school year '{resolvedSchoolYear}' and education cycle '{cycleCode}'.");
@@ -241,15 +235,13 @@ public static class ClassCouncilOverviewEndpoints
         SaveClassCouncilReviewRequest request,
         ServerRequestContextAccessor requestContextAccessor,
         IActorProvider actorProvider,
-        IDbContextFactory<Pencil2DbContext> dbFactory,
         ClassCouncilService councilService,
         IUnitOfWork unitOfWork,
         CancellationToken ct)
     {
         ArgumentNullException.ThrowIfNull(request);
-        ServerRequestContext requestContext = RequireActiveContext(requestContextAccessor);
-        await RequireClassCouncilPageAccessAsync(
-            dbFactory, requestContext.Session.Role, ct).ConfigureAwait(false);
+        ServerRequestContext requestContext = EndpointRequestHelpers.RequireActiveContext(requestContextAccessor);
+        ServerPageAccessGuard.RequirePageAccess(requestContext.Session.Role, PageKey);
         AccessPolicy.Require(actorProvider.Current, Capability.ClassCouncilReview);
 
         if (!TryResolveAndValidateSchoolYear(httpContext, request.SchoolYear, requestContext, out string resolvedYear, out IResult? errorResult))
@@ -275,15 +267,13 @@ public static class ClassCouncilOverviewEndpoints
         ApproveClassCouncilRequest request,
         ServerRequestContextAccessor requestContextAccessor,
         IActorProvider actorProvider,
-        IDbContextFactory<Pencil2DbContext> dbFactory,
         ClassCouncilService councilService,
         IUnitOfWork unitOfWork,
         CancellationToken ct)
     {
         ArgumentNullException.ThrowIfNull(request);
-        ServerRequestContext requestContext = RequireActiveContext(requestContextAccessor);
-        await RequireClassCouncilPageAccessAsync(
-            dbFactory, requestContext.Session.Role, ct).ConfigureAwait(false);
+        ServerRequestContext requestContext = EndpointRequestHelpers.RequireActiveContext(requestContextAccessor);
+        ServerPageAccessGuard.RequirePageAccess(requestContext.Session.Role, PageKey);
         AccessPolicy.Require(actorProvider.Current, Capability.ClassCouncilApprove);
 
         if (!TryResolveAndValidateSchoolYear(httpContext, request.SchoolYear, requestContext, out string resolvedYear, out IResult? errorResult))
@@ -309,15 +299,13 @@ public static class ClassCouncilOverviewEndpoints
         ReviseClassCouncilDecisionRequest request,
         ServerRequestContextAccessor requestContextAccessor,
         IActorProvider actorProvider,
-        IDbContextFactory<Pencil2DbContext> dbFactory,
         ClassCouncilService councilService,
         IUnitOfWork unitOfWork,
         CancellationToken ct)
     {
         ArgumentNullException.ThrowIfNull(request);
-        ServerRequestContext requestContext = RequireActiveContext(requestContextAccessor);
-        await RequireClassCouncilPageAccessAsync(
-            dbFactory, requestContext.Session.Role, ct).ConfigureAwait(false);
+        ServerRequestContext requestContext = EndpointRequestHelpers.RequireActiveContext(requestContextAccessor);
+        ServerPageAccessGuard.RequirePageAccess(requestContext.Session.Role, PageKey);
         AccessPolicy.Require(actorProvider.Current, Capability.ClassCouncilApprove);
 
         if (!TryResolveAndValidateSchoolYear(httpContext, request.SchoolYear, requestContext, out string resolvedYear, out IResult? errorResult))
@@ -400,53 +388,6 @@ public static class ClassCouncilOverviewEndpoints
             .ToList();
     }
 
-    private static async Task RequireClassCouncilPageAccessAsync(
-        IDbContextFactory<Pencil2DbContext> dbFactory,
-        string? role,
-        CancellationToken ct)
-    {
-        string resolvedRole = Roles.ResolveRole(role);
-        if (string.Equals(resolvedRole, Roles.Developer, StringComparison.Ordinal)
-            || string.Equals(resolvedRole, Roles.Admin, StringComparison.Ordinal))
-        {
-            return;
-        }
-
-        await using Pencil2DbContext db = await dbFactory.CreateDbContextAsync(ct).ConfigureAwait(false);
-        List<Domain.Identity.PageRoleAccessRow> rows = await db.PageRoleAccess
-            .AsNoTracking()
-            .Where(row => row.PageKey == PageKey)
-            .ToListAsync(ct)
-            .ConfigureAwait(false);
-
-        bool allowed = rows.Count == 0
-            ? RoleCapabilities.CanViewPage(resolvedRole, PageKey)
-            : rows.Any(r => r.Allowed && string.Equals(Roles.ResolveRole(r.Role), resolvedRole, StringComparison.Ordinal));
-
-        if (!allowed)
-        {
-            throw new AuthorizationException(
-                AuthorizationErrorCodes.Forbidden,
-                $"Role '{resolvedRole}' is not authorized to access '{PageKey}'.");
-        }
-    }
-
-    private static ServerRequestContext RequireActiveContext(ServerRequestContextAccessor accessor)
-    {
-        ServerRequestContext? context = accessor.Current;
-        if (context is null)
-        {
-            throw new AuthorizationException(AuthorizationErrorCodes.AuthRequired, "Authentication is required.");
-        }
-
-        if (string.IsNullOrWhiteSpace(context.ActiveCycleCode))
-        {
-            throw new AuthorizationException(AuthorizationErrorCodes.CycleRequired, "An active education cycle is required.");
-        }
-
-        return context;
-    }
-
     private static bool TryResolveAndValidateSchoolYear(
         HttpContext httpContext,
         string? requestedSchoolYear,
@@ -463,7 +404,7 @@ public static class ClassCouncilOverviewEndpoints
         if (string.IsNullOrWhiteSpace(candidate))
         {
             resolvedSchoolYear = string.Empty;
-            errorResult = BadRequest(httpContext, "SCHOOL_YEAR_REQUIRED", "The schoolYear query parameter is required.");
+            errorResult = EndpointRequestHelpers.BadRequest(httpContext, "SCHOOL_YEAR_REQUIRED", "The schoolYear query parameter is required.");
             return false;
         }
 
@@ -471,7 +412,7 @@ public static class ClassCouncilOverviewEndpoints
             && !string.Equals(sessionYear.Trim(), candidate, StringComparison.Ordinal))
         {
             resolvedSchoolYear = string.Empty;
-            errorResult = BadRequest(
+            errorResult = EndpointRequestHelpers.BadRequest(
                 httpContext,
                 "COUNCIL_SCOPE_MISMATCH",
                 "The class council school year must match the session school year.");
@@ -485,16 +426,13 @@ public static class ClassCouncilOverviewEndpoints
         catch (ArgumentException ex)
         {
             resolvedSchoolYear = string.Empty;
-            errorResult = BadRequest(httpContext, "INVALID_SCHOOL_YEAR", ex.Message);
+            errorResult = EndpointRequestHelpers.BadRequest(httpContext, "INVALID_SCHOOL_YEAR", ex.Message);
             return false;
         }
 
         errorResult = null;
         return true;
     }
-
-    private static IResult BadRequest(HttpContext httpContext, string code, string message) =>
-        Results.BadRequest(new ApiErrorResponse(code, message, "Validation", httpContext.TraceIdentifier));
 
     private sealed class SectionBucket(string code, string labelAr, string? labelFr)
     {

@@ -599,4 +599,13 @@
       </Setter.Value>
     </Setter>
   </Style>
+
+  <Style x:Key="Ui.Button.ImportCommit" TargetType="Button" BasedOn="{StaticResource Ui.Button.Primary.Large}">
+    <Setter Property="Background" Value="{DynamicResource Pencil.Success}" />
+    <Setter Property="Foreground" Value="{DynamicResource Pencil.OnPrimary}" />
+    <Setter Property="HorizontalAlignment" Value="Center" />
+    <Setter Property="MinWidth" Value="290" />
+    <Setter Property="MinHeight" Value="50" />
+    <Setter Property="FontSize" Value="{DynamicResource Pencil.FontSize.Subtitle}" />
+  </Style>
 </ResourceDictionary>

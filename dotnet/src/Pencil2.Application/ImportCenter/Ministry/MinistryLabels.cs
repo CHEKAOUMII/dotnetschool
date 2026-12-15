@@ -12,9 +12,10 @@ public sealed record MinistryLabels(string French, string Arabic);
 /// empty. Ported from the legacy <c>ma-education-labels.js</c> maps
 /// (<c>translateGrade</c>, <c>translateCadre</c>, <c>translateMaritalStatus</c>).
 /// </summary>
-public static class MinistryLabelTranslator
+public static partial class MinistryLabelTranslator
 {
-    private static readonly Regex Whitespace = new(@"\s+", RegexOptions.Compiled);
+    [GeneratedRegex(@"\s+")]
+    private static partial Regex Whitespace { get; }
 
     private static readonly IReadOnlyDictionary<string, string> GradeLabels = Build(
     [

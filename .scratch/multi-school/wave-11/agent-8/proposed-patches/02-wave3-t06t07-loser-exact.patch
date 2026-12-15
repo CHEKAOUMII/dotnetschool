@@ -1,0 +1,24 @@
+--- a/dotnet/tests/Pencil2.Server.Tests/MultiSchool/HostTests.Wave3.cs
++++ b/dotnet/tests/Pencil2.Server.Tests/MultiSchool/HostTests.Wave3.cs
+@@ -209,13 +209,20 @@ public sealed partial class HostTests
+         var outcomes = await Task.WhenAll(
+             UserLifecycleTestSupport.AttemptAsync(() => first.SetUserDisabledAsync(2, new(true, 0), "disable-2")),
+             UserLifecycleTestSupport.AttemptAsync(() => other.SetUserDisabledAsync(1, new(true, 0), "disable-1")));
+         var disabled = Assert.Single(outcomes, x => x.Value is not null).Value!;
+-        Assert.Single(outcomes, x => x.Error is not null);
++        Pencil2ApiException loser = Assert.Single(outcomes, x => x.Error is not null).Error!;
++        // Revision 0 matches the freshly seeded rows. The loser targets
++        // the survivor, whose revision the winner did not touch, so it
++        // passes the revision check and hits the last-Directeur guard:
++        // 422 LAST_DIRECTEUR exactly (never a generic "some error").
++        Assert.Equal(HttpStatusCode.UnprocessableEntity, loser.StatusCode);
++        Assert.Equal(UserAdminException.LastDirecteurCode, loser.ErrorCode);
+         var removed = disabled.Id == 1 ? first : other;
+         var survivor = disabled.Id == 1 ? other : first;
+-        await Assert.ThrowsAsync<Pencil2ApiException>(() => removed.GetMeAsync());
++        Pencil2ApiException removedError =
++            await Assert.ThrowsAsync<Pencil2ApiException>(() => removed.GetMeAsync());
++        Assert.Equal(HttpStatusCode.Unauthorized, removedError.StatusCode);
+         Assert.Equal(db.IdA, (await survivor.GetMeAsync()).School?.TenantId);
+         Assert.Single(await survivor.GetUserDirectoryAsync(), x => !x.Disabled);
+         Assert.Equal(2, (await control.GetUserDirectoryAsync()).Count(x => !x.Disabled));

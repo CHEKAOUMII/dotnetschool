@@ -24,6 +24,8 @@ public static class Icons
     public const string Export = "\uE898";
     public const string Calendar = "\uE787";
     public const string Document = "\uE8A5";
+    public const string Moon = "\uE708";
+    public const string SignOut = "\uF3B1";
     public const string Theme = "\uE706";
     public const string Info = "\uE946";
     public const string Warning = "\uE7BA";

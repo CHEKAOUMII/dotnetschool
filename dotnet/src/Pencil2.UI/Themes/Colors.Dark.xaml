@@ -119,4 +119,20 @@
   <SolidColorBrush x:Key="Pencil.Panel.GreenSoft" Color="#133829" />
   <SolidColorBrush x:Key="Pencil.Panel.Purple" Color="#C4B5FD" />
   <SolidColorBrush x:Key="Pencil.Panel.PurpleSoft" Color="#2B1B42" />
+
+  <SolidColorBrush x:Key="Pencil.Navigation.BookLeft" Color="#9CB4EE" />
+  <SolidColorBrush x:Key="Pencil.Navigation.BookRight" Color="#F0AE66" />
+  <SolidColorBrush x:Key="Pencil.Navigation.BookDot" Color="#67CBAC" />
+  <SolidColorBrush x:Key="Pencil.Navigation.Background" Color="#191816" />
+  <SolidColorBrush x:Key="Pencil.Navigation.Surface" Color="#22201D" />
+  <SolidColorBrush x:Key="Pencil.Navigation.Text" Color="#EAE5DC" />
+  <SolidColorBrush x:Key="Pencil.Navigation.Muted" Color="#C4BEB4" />
+  <SolidColorBrush x:Key="Pencil.Navigation.Active" Color="#A3B4EC" />
+  <SolidColorBrush x:Key="Pencil.Navigation.Highlight" Color="#22A3B4EC" />
+  <SolidColorBrush x:Key="Pencil.Navigation.Border" Color="#3A3631" />
+  <SolidColorBrush x:Key="Pencil.Swatch.Mark" Color="#FFFFFF" />
+  <SolidColorBrush x:Key="Pencil.Swatch.Classic" Color="#776A5E" />
+  <SolidColorBrush x:Key="Pencil.Swatch.Blue" Color="#295CE5" />
+  <SolidColorBrush x:Key="Pencil.Swatch.Atlas" Color="#00664F" />
+  <SolidColorBrush x:Key="Pencil.Swatch.Plum" Color="#76398A" />
 </ResourceDictionary>

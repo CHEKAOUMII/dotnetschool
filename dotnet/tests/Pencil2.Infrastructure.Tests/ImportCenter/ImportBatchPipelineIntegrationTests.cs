@@ -25,7 +25,7 @@ public sealed class ImportBatchPipelineIntegrationTests
     private const string FileName = "import.xlsx";
 
     private static readonly ActorContext Principal =
-        new(ActorId, Cycle, new HashSet<string>(StringComparer.OrdinalIgnoreCase) { Roles.Principal });
+        new(ActorId, Cycle, new HashSet<string>(StringComparer.OrdinalIgnoreCase) { Roles.Directeur });
 
     private sealed class StubActorProvider(ActorContext actor) : IActorProvider
     {

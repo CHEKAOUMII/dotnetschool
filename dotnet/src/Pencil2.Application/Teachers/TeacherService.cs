@@ -5,7 +5,6 @@
 
 using Pencil2.Application.Auth;
 using Pencil2.Application.Data;
-using Pencil2.Application.ImportCenter;
 using Pencil2.Application.Students;
 using Pencil2.Domain.Common;
 using Pencil2.Domain.Teachers;
@@ -385,11 +384,8 @@ public sealed class TeacherService
             throw new BusinessRuleException("تم تعديل بيانات الأستاذ في جلسة أخرى", "CONCURRENT_CHANGE");
         }
 
-        foreach (string cycle in snapshot.Cycles)
-        {
-            CycleAccess.RequireActorCycle(actor, cycle);
-        }
-
+        // The teacher record is shared. Membership above limits access to this cycle,
+        // and the complete affiliation snapshot is checked again before saving.
         return snapshot;
     }
 

@@ -190,7 +190,7 @@ public sealed class TeacherCorrectionUiTests
         await session.SetActiveSchoolYearAsync(HistoricalYear);
         SessionContext login = services.GetRequiredService<SessionContext>();
         SessionUser user = login.Current!;
-        login.SignIn(user with { Role = Roles.Viewer });
+        login.SignIn(user with { Role = Roles.Specialiste });
 
         TeacherEditorViewModel editor = services.GetRequiredService<TeacherEditorViewModel>();
         Assert.True(await editor.BeginEditAsync(id));
@@ -227,7 +227,7 @@ public sealed class TeacherCorrectionUiTests
 
         // Role switch triggers ICorrectionSessionEvents.ContextChanged while editor is open.
         SessionContext login = services.GetRequiredService<SessionContext>();
-        login.SignIn(login.Current! with { Role = Roles.Viewer });
+        login.SignIn(login.Current! with { Role = Roles.Specialiste });
 
         Assert.False(editor.IsCorrectionMode);
         Assert.False(editor.CanCorrect);

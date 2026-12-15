@@ -100,7 +100,7 @@ public sealed class StudentCardViewModelTests
 
     private static StudentCardQuery Cards(string cycle, IGradeStore? grades = null) =>
         new(
-            new StubActor(new ActorContext(1, cycle, new HashSet<string> { "admin" })),
+            new StubActor(new ActorContext(1, cycle, new HashSet<string> { "directeur" })),
             grades: grades);
 
     private static StudentCardViewModel CreateVm(
@@ -295,13 +295,13 @@ public sealed class StudentCardViewModelTests
             vm.StudentCode = "G11";
             vm.SchoolYear = year;
             await vm.LoadAsync();
-            navigation.RegisterFactory("dirty", () => new DirtyPage());
+            navigation.RegisterFactory("students-list", () => new DirtyPage());
             navigation.RegisterFactory("student-profile-prototype", () =>
             {
                 profileFactoryCalls++;
                 return new object();
             });
-            Assert.True(await navigation.NavigateAsync("dirty"));
+            Assert.True(await navigation.NavigateAsync("students-list"));
 
             int eventCalls = 0;
             vm.FullProfileRequested += _ => eventCalls++;
@@ -313,7 +313,7 @@ public sealed class StudentCardViewModelTests
             Assert.Equal(1, messages.ConfirmCalls);
             Assert.Equal(0, profileFactoryCalls);
             Assert.Equal(0, eventCalls);
-            Assert.Equal("dirty", navigation.CurrentPageId);
+            Assert.Equal("students-list", navigation.CurrentPageId);
 
             messages.ConfirmAnswer = true;
             await command.ExecuteAsync(null);

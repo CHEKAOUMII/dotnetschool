@@ -29,10 +29,10 @@ public sealed class AbsenceImpactParityTests
     private static readonly DateOnly Monday = new(2025, 10, 13);
 
     private static readonly ActorContext Writer =
-        new(1, CycleCodes.Collegial, new HashSet<string> { Roles.Principal });
+        new(1, CycleCodes.Collegial, new HashSet<string> { Roles.Directeur });
 
     private static readonly ActorContext Viewer =
-        new(2, CycleCodes.Collegial, new HashSet<string> { Roles.Viewer });
+        new(2, CycleCodes.Collegial, new HashSet<string> { Roles.Specialiste });
 
     // ── Shared fixture ──
 
@@ -301,8 +301,8 @@ public sealed class AbsenceImpactParityTests
     public async Task AmbiguousLegacyNameOnlyCompensationIsPreservedOnReconcile()
     {
         Fixture fixture = new();
-        // Name-only legacy record; two teachers share the name -> ambiguous.
-        fixture.Attendance.Seed(Fixture.Absence(10, teacherId: null, name: "محمد العلمي", period: AbsencePeriod.Morning));
+        // The absence has a stable teacher ID. The legacy compensation row only has a shared name.
+        fixture.Attendance.Seed(Fixture.Absence(10, period: AbsencePeriod.Morning));
         fixture.Compensation.Rows.Add(new CompensationSession
         {
             Id = 500, SchoolYear = Year, TeacherId = null, TeacherName = "محمد العلمي",
@@ -311,7 +311,7 @@ public sealed class AbsenceImpactParityTests
 
         await fixture.AttendanceService().DeleteAsync(10);
 
-        // Ambiguous name-only ownership is not bulk-deleted by name.
+        Assert.Null(await fixture.Attendance.FindByIdAsync(10));
         Assert.Null(fixture.Compensation.Rows[0].DeletedAt);
     }
 
@@ -595,7 +595,8 @@ public sealed class AbsenceImpactParityTests
         public void Update(Teacher teacher, CancellationToken ct = default) { }
         public void SoftDelete(int id, CancellationToken ct = default) { }
         public int SoftDeleteByYear(string schoolYear, CancellationToken ct = default) => 0;
-        public IReadOnlyList<Teacher> ListActiveForCycle(string schoolYear, string cycleCode, CancellationToken ct = default) => [];
+        public IReadOnlyList<Teacher> ListActiveForCycle(string schoolYear, string cycleCode, CancellationToken ct = default) =>
+            cycleCode == CycleCodes.Collegial ? List(schoolYear, ct) : [];
         public void Update(Teacher teacher, DateTime? expectedUpdatedAt, CancellationToken ct = default) => Update(teacher, ct);
     }
 

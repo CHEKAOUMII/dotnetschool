@@ -17,7 +17,7 @@ public sealed class EfProfileRepository : IProfileRepository
 
     public async Task<IReadOnlyList<ProfileTabRow>> ListTabsAsync(string studentCode, string schoolYear, string cycleCode, CancellationToken ct = default)
     {
-        using DbContextLease lease = _db.Lease();
+        await using DbContextLease lease = _db.Lease();
         return await lease.Context.StudentProfileData.AsNoTracking()
             .Where(x => x.StudentCode == studentCode && x.SchoolYear == schoolYear && x.CycleCode == cycleCode)
             .Select(x => new ProfileTabRow(x.TabKey, x.DataJson, x.UpdatedBy, x.UpdatedAt))
@@ -28,19 +28,19 @@ public sealed class EfProfileRepository : IProfileRepository
         string studentCode, string schoolYear, string cycleCode, string tabKey,
         string sanitizedDataJson, string? updatedBy, DateTime? expectedUpdatedAt = null, CancellationToken ct = default)
     {
-        using DbContextLease lease = _db.Lease();
+        await using DbContextLease lease = _db.Lease();
         Pencil2DbContext db = lease.Context;
-        var student = await db.Students.SingleOrDefaultAsync(x => x.Code == studentCode && x.SchoolYear == schoolYear && x.CycleCode == cycleCode, ct).ConfigureAwait(false);
-        if (student is null)
+        int? studentId = await db.Students.AsNoTracking()
+            .Where(x => x.Code == studentCode && x.SchoolYear == schoolYear && x.CycleCode == cycleCode)
+            .Select(x => (int?)x.Id)
+            .SingleOrDefaultAsync(ct).ConfigureAwait(false);
+        if (studentId is null)
         {
             bool existsInOtherCycle = await db.Students.AnyAsync(
                 x => x.Code == studentCode && x.SchoolYear == schoolYear, ct).ConfigureAwait(false);
-            if (existsInOtherCycle)
-            {
-                return new SaveTabOutcome(SaveTabStatus.ForeignCycle, null);
-            }
-
-            return new SaveTabOutcome(SaveTabStatus.UnknownStudent, null);
+            return new SaveTabOutcome(
+                existsInOtherCycle ? SaveTabStatus.ForeignCycle : SaveTabStatus.UnknownStudent,
+                null);
         }
         bool belongsToAnotherCycle = await db.StudentProfileData.AnyAsync(
             x => x.StudentCode == studentCode && x.SchoolYear == schoolYear && x.TabKey == tabKey
@@ -53,12 +53,7 @@ public sealed class EfProfileRepository : IProfileRepository
             x => x.StudentCode == studentCode && x.SchoolYear == schoolYear && x.TabKey == tabKey
                 && x.CycleCode == cycleCode, ct).ConfigureAwait(false);
 
-        if (row is not null && expectedUpdatedAt is null)
-        {
-            return new SaveTabOutcome(SaveTabStatus.Conflict, null);
-        }
-
-        if (row is null && expectedUpdatedAt is not null)
+        if ((row is null) != (expectedUpdatedAt is null))
         {
             return new SaveTabOutcome(SaveTabStatus.Conflict, null);
         }
@@ -69,7 +64,14 @@ public sealed class EfProfileRepository : IProfileRepository
         }
         else
         {
-            row = new StudentProfileData { StudentId = student.Id, StudentCode = studentCode, SchoolYear = schoolYear, CycleCode = cycleCode, TabKey = tabKey };
+            row = new StudentProfileData
+            {
+                StudentId = studentId.Value,
+                StudentCode = studentCode,
+                SchoolYear = schoolYear,
+                CycleCode = cycleCode,
+                TabKey = tabKey,
+            };
             db.StudentProfileData.Add(row);
         }
 
@@ -95,26 +97,29 @@ public sealed class EfProfileRepository : IProfileRepository
 
     public async Task SaveRiskSnapshotAsync(string studentCode, string schoolYear, string cycleCode, long? riskScore, string? riskLevel, string? updatedBy, CancellationToken ct = default)
     {
-        using DbContextLease lease = _db.Lease();
+        await using DbContextLease lease = _db.Lease();
         Pencil2DbContext db = lease.Context;
-        var student = await db.Students.SingleOrDefaultAsync(x => x.Code == studentCode && x.SchoolYear == schoolYear && x.CycleCode == cycleCode, ct).ConfigureAwait(false);
-        if (student is null)
+        int? studentId = await db.Students.AsNoTracking()
+            .Where(x => x.Code == studentCode && x.SchoolYear == schoolYear && x.CycleCode == cycleCode)
+            .Select(x => (int?)x.Id)
+            .SingleOrDefaultAsync(ct).ConfigureAwait(false);
+        if (studentId is null)
         {
             throw new InvalidOperationException("Student enrollment is unavailable in the selected cycle.");
         }
         bool belongsToAnotherStudent = await db.StudentRiskSnapshots.AnyAsync(
-            x => x.StudentCode == studentCode && x.SchoolYear == schoolYear && x.StudentId != student.Id, ct)
+            x => x.StudentCode == studentCode && x.SchoolYear == schoolYear && x.StudentId != studentId.Value, ct)
             .ConfigureAwait(false);
         if (belongsToAnotherStudent)
         {
             throw new InvalidOperationException("Snapshot belongs to another enrollment.");
         }
         var row = await db.StudentRiskSnapshots.SingleOrDefaultAsync(
-            x => x.StudentCode == studentCode && x.SchoolYear == schoolYear && x.StudentId == student.Id, ct)
+            x => x.StudentCode == studentCode && x.SchoolYear == schoolYear && x.StudentId == studentId.Value, ct)
             .ConfigureAwait(false);
         if (row is null)
         {
-            row = new StudentRiskSnapshot { StudentId = student.Id, StudentCode = studentCode, SchoolYear = schoolYear };
+            row = new StudentRiskSnapshot { StudentId = studentId.Value, StudentCode = studentCode, SchoolYear = schoolYear };
             db.StudentRiskSnapshots.Add(row);
         }
         row.RiskScore = riskScore;

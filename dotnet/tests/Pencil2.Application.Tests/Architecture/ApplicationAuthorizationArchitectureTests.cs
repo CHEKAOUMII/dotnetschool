@@ -1,8 +1,8 @@
 using System.Reflection;
-using System.Runtime.CompilerServices;
 using System.Text.RegularExpressions;
 using Pencil2.Application.Auth;
 using Pencil2.Application.Students;
+using Pencil2.TestSupport;
 using Xunit;
 
 namespace Pencil2.Application.Tests.Architecture;
@@ -177,9 +177,14 @@ public sealed class ApplicationAuthorizationArchitectureTests
                 }
 
                 calls++;
-                if (!NamesSpecificCapability(lines[i]))
+                string line = lines[i].Trim();
+                string relative = Relative(file);
+                // The idempotency filter reads the capability declared by the endpoint registration.
+                bool usesEndpointCapability = relative == "src/Pencil2.Server/Reliability/IdempotencyEndpointFilter.cs"
+                    && line == "AccessPolicy.Require(_actorProvider.Current, metadata.RequiredCapability);";
+                if (!NamesSpecificCapability(line) && !usesEndpointCapability)
                 {
-                    offenders.Add($"{Relative(file)}:{i + 1}: {lines[i].Trim()}");
+                    offenders.Add($"{relative}:{i + 1}: {line}");
                 }
             }
         }
@@ -572,7 +577,7 @@ public sealed class ApplicationAuthorizationArchitectureTests
 
     private static IEnumerable<string> SourceFiles()
     {
-        string root = Path.Combine(SolutionRoot(), "src");
+        string root = Path.Combine(SolutionDirectory.Root, "src");
         return Directory.EnumerateFiles(root, "*.cs", SearchOption.AllDirectories)
             .Where(file => !file.Contains($"{Path.DirectorySeparatorChar}obj{Path.DirectorySeparatorChar}", StringComparison.Ordinal))
             .Where(file => !file.Contains($"{Path.DirectorySeparatorChar}bin{Path.DirectorySeparatorChar}", StringComparison.Ordinal))
@@ -580,23 +585,11 @@ public sealed class ApplicationAuthorizationArchitectureTests
     }
 
     private static string Relative(string file) =>
-        Path.GetRelativePath(SolutionRoot(), file).Replace('\\', '/');
-
-    private static string SolutionRoot([CallerFilePath] string callerFile = "")
-    {
-        DirectoryInfo? directory = new(Path.GetDirectoryName(callerFile)!);
-        while (directory is not null && !File.Exists(Path.Combine(directory.FullName, "Pencil2.sln")))
-        {
-            directory = directory.Parent;
-        }
-
-        return directory?.FullName
-            ?? throw new InvalidOperationException($"Could not find Pencil2.sln above {callerFile}.");
-    }
+        Path.GetRelativePath(SolutionDirectory.Root, file).Replace('\\', '/');
 
     private static IEnumerable<string> ApplicationSourceFiles()
     {
-        string root = Path.Combine(SolutionRoot(), "src", "Pencil2.Application");
+        string root = Path.Combine(SolutionDirectory.Root, "src", "Pencil2.Application");
         return Directory.EnumerateFiles(root, "*.cs", SearchOption.AllDirectories)
             .Where(file => !file.Contains($"{Path.DirectorySeparatorChar}obj{Path.DirectorySeparatorChar}", StringComparison.Ordinal))
             .Where(file => !file.Contains($"{Path.DirectorySeparatorChar}bin{Path.DirectorySeparatorChar}", StringComparison.Ordinal))

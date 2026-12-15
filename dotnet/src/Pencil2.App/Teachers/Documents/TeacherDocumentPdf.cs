@@ -545,9 +545,6 @@ public sealed class TeacherDocumentPdf : ISealToggleablePdfDocument
     private static string V(int? value) =>
         value?.ToString(CultureInfo.InvariantCulture) ?? "—";
 
-    private static string V(double? value) =>
-        value?.ToString("0.##", CultureInfo.InvariantCulture) ?? "—";
-
     private static string Unknown(int? value) =>
         value?.ToString(CultureInfo.InvariantCulture) ?? "—";
 

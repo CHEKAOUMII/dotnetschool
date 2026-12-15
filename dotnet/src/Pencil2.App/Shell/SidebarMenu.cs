@@ -7,6 +7,8 @@
 // is not in the legacy sidebar (removed, Q2) and "teachers-performance" moved to
 // the reports section at its legacy position (sidebar.js L94, between
 // reports-forms and reports-semester).
+using Pencil2.App.Settings;
+
 namespace Pencil2.App.Shell;
 
 /// <summary>One accordion section: icon (Segoe MDL2 glyph) and its ordered page ids.</summary>
@@ -23,25 +25,24 @@ public static class SidebarMenu
         new("students", "\uE77B",
             ["students-list", "students-movement", "students-arrivals", "students-departures",
              "students-access-codes", "student-support"]),
-        new("correspondence", "\uE715",
-            ["school-file-request", "school-file-send"]),
-        new("sessions", "\uE121",
-            ["timetable", "timetable-redistribution"]),
-
         new("absences", "\uE7BA",
             ["absence-daily", "absence-weekly", "absence-students", "absence-correspondence", "absence-analytics"]),
-        new("exams", "\uE70F",
-            ["exams-schedule", "exams-rooms", "exams-proctors", "exams-tests", "exam-papers"]),
-        new("results", "\uE8A5",
-            ["grades-sheets", "periodic-grade-sheets", "exam-paper-tracking", "grades-results",
-             "grades-continuous-assessment-marks", "class-council", "students-orientation", "results-hub"]),
         new("staff", "\uE716",
             ["teachers-list", "inspectors", "tracking-teachers-performance", "staff-attendance",
              "staff-daily-report", "compensation-tracking", "staff-work-certificates", "staff-minutes"]),
+        new("sessions", "\uE121",
+            ["timetable", "timetable-redistribution"]),
+        new("results", "\uE8A5",
+            ["grades-sheets", "periodic-grade-sheets", "exam-paper-tracking", "grades-results",
+             "grades-continuous-assessment-marks", "class-council", "students-orientation", "results-hub"]),
+        new("correspondence", "\uE715",
+            ["school-file-request", "school-file-send"]),
+        new("exams", "\uE70F",
+            ["exams-schedule", "exams-rooms", "exams-proctors", "exams-tests", "exam-papers"]),
         new("reports", "\uE8F1",
             ["analytics", "reports-forms", "reports-certificates", "teachers-performance", "reports-semester"]),
         new("settings", "\uE713",
-            ["settings-school", "settings-imports", "settings-users", "settings-defaults",
+            ["settings-school", "settings-imports", "settings-users", OfficeDirectoryViewModel.PageId, "settings-defaults",
              "settings-sync", "settings-license", "settings-logs", "app-admin"]),
     ];
 

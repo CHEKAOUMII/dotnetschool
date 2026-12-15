@@ -353,10 +353,7 @@ public static class SlotRangeBehavior
         {
             args.Handled = true;
             RangeState rangeState = RangeStates.GetValue(scope, _ => new RangeState());
-            if (rangeState.Anchor is null)
-            {
-                rangeState.Anchor = owner;
-            }
+            rangeState.Anchor ??= owner;
 
             ApplyRangeCore(scope, rangeState.Anchor, owner,
                 GetSelectedState(rangeState.Anchor), announce: true);
@@ -395,10 +392,7 @@ public static class SlotRangeBehavior
 
         args.Handled = true;
         RangeState rangeState = RangeStates.GetValue(scope, _ => new RangeState());
-        if (rangeState.Anchor is null)
-        {
-            rangeState.Anchor = owner;
-        }
+        rangeState.Anchor ??= owner;
 
         CandidateCoordinate? current = FindCandidates(scope)
             .FirstOrDefault(candidate => ReferenceEquals(candidate.Element, owner));
@@ -577,7 +571,7 @@ public static class SlotRangeBehavior
                 && !ReferenceEquals(current, scope)
                 && IsPotentialCandidate(framework))
             {
-                int row = GetCoordinateRow(scope, framework, visualIndex);
+                int row = GetCoordinateRow(scope, framework);
                 int column = GetCoordinateColumn(scope, framework, visualIndex);
                 result.Add(new CandidateCoordinate(candidate, row, column));
                 visualIndex++;
@@ -607,8 +601,7 @@ public static class SlotRangeBehavior
 
     private static int GetCoordinateRow(
         FrameworkElement scope,
-        FrameworkElement candidate,
-        int visualIndex)
+        FrameworkElement candidate)
     {
         if (scope is DataGrid dataGrid)
         {
@@ -632,7 +625,7 @@ public static class SlotRangeBehavior
             }
         }
 
-        if (candidate.Parent is Grid grid)
+        if (candidate.Parent is Grid)
         {
             return Grid.GetRow(candidate);
         }
@@ -663,7 +656,7 @@ public static class SlotRangeBehavior
             }
         }
 
-        if (candidate.Parent is Grid grid)
+        if (candidate.Parent is Grid)
         {
             return Grid.GetColumn(candidate);
         }

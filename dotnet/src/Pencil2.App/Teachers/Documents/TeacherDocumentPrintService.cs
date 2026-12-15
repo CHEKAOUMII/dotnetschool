@@ -6,7 +6,6 @@ using System.Windows;
 using System.Windows.Documents;
 using System.Windows.Media;
 using Pencil2.App.Common.Documents;
-using Pencil2.Application.SettingsMin;
 using Pencil2.Application.Teachers;
 using Pencil2.Application.Timetable;
 using Pencil2.Domain.Teachers;

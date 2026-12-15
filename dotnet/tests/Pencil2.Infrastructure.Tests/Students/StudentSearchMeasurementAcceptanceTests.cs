@@ -49,6 +49,7 @@ public sealed class StudentSearchMeasurementAcceptanceTests(ITestOutputHelper ou
 
     private const int WarmupIterations = 5;
     private const int MeasuredIterations = 25;
+    private const int MinimumConcurrentWrites = 15;
 
     private static readonly string[] GivenNames =
     [
@@ -92,7 +93,7 @@ public sealed class StudentSearchMeasurementAcceptanceTests(ITestOutputHelper ou
                 env.TotalStudentRows);
 
             var actor = new FixedActorProvider(new ActorContext(
-                7, TargetCycle, new HashSet<string>(StringComparer.OrdinalIgnoreCase) { Roles.Principal }));
+                7, TargetCycle, new HashSet<string>(StringComparer.OrdinalIgnoreCase) { Roles.Directeur }));
             var repo = new EfStudentRepository(factory);
             var sectionLevels = new SectionLevelProvider(factory);
             var listService = new StudentListQueryService(repo, actor, sectionLevels);
@@ -114,7 +115,8 @@ public sealed class StudentSearchMeasurementAcceptanceTests(ITestOutputHelper ou
             ConcurrentReadWriteReport concurrent = await MeasureConcurrentReadWithWriteAsync(factory, listService, repo);
             Assert.Equal(0, concurrent.ReadErrors);
             Assert.Equal(0, concurrent.WriteErrors);
-            Assert.True(concurrent.CommittedWrites >= 15, $"Expected >= 15 concurrent writes, got {concurrent.CommittedWrites}.");
+            Assert.True(concurrent.CommittedWrites >= MinimumConcurrentWrites,
+                $"Expected at least {MinimumConcurrentWrites} concurrent writes, got {concurrent.CommittedWrites}.");
             Assert.True(concurrent.RowCountsConsistent, "Concurrent reads observed inconsistent row counts.");
 
             string summary = FormatSummaryMarkdown(env, correctness, pathAMeasurements, pathBMeasurements, concurrent, plans);
@@ -803,20 +805,18 @@ public sealed class StudentSearchMeasurementAcceptanceTests(ITestOutputHelper ou
         var intervalBetweenWrites = TimeSpan.FromMilliseconds(2);
         Task writerTask = Task.Run(async () =>
         {
-            int seq = 0;
             while (!stopWriter.IsCancellationRequested)
             {
                 try
                 {
                     await using Pencil2DbContext writer = factory.CreateDbContext();
                     Student student = await writer.Students.SingleAsync(s => s.Id == targetStudentId, stopWriter.Token);
-                    student.BirthPlace = seq % 2 == 0 ? "الرباط" : "سلا";
+                    student.BirthPlace = student.BirthPlace == "الرباط" ? "سلا" : "الرباط";
                     await writer.SaveChangesAsync(stopWriter.Token);
                     if (Interlocked.Increment(ref committedWrites) == 3)
                     {
                         writerReady.SetResult();
                     }
-                    seq++;
                     await Task.Delay(intervalBetweenWrites, stopWriter.Token);
                 }
                 catch (OperationCanceledException)
@@ -830,10 +830,31 @@ public sealed class StudentSearchMeasurementAcceptanceTests(ITestOutputHelper ou
             }
         });
 
+        async Task<int> ReadByCodeAsync()
+        {
+            try
+            {
+                IReadOnlyList<Student> rows = await repo.SearchAsync(TargetYear, TargetCycle, "", "", "4567");
+                if (rows.Count != MidCodeTargetCount)
+                {
+                    countsConsistent = false;
+                }
+
+                return rows.Count;
+            }
+            catch
+            {
+                Interlocked.Increment(ref readErrors);
+                throw;
+            }
+        }
+
         var readTimings = new List<TimingResult>();
+        int writesBeforeReads;
         try
         {
             await writerReady.Task.WaitAsync(TimeSpan.FromSeconds(30));
+            writesBeforeReads = Volatile.Read(ref committedWrites);
             readTimings.Add(await BenchmarkAsync("Concurrent WAL: StudentListQueryService.LoadListAsync", async () =>
             {
                 try
@@ -887,24 +908,17 @@ public sealed class StudentSearchMeasurementAcceptanceTests(ITestOutputHelper ou
                 }
             }));
 
-            readTimings.Add(await BenchmarkAsync("Concurrent WAL: EfStudentRepository.SearchAsync(code: '4567')", async () =>
-            {
-                try
-                {
-                    IReadOnlyList<Student> rows = await repo.SearchAsync(TargetYear, TargetCycle, "", "", "4567");
-                    if (rows.Count != MidCodeTargetCount)
-                    {
-                        countsConsistent = false;
-                    }
+            readTimings.Add(await BenchmarkAsync("Concurrent WAL: EfStudentRepository.SearchAsync(code: '4567')",
+                ReadByCodeAsync));
 
-                    return rows.Count;
-                }
-                catch
-                {
-                    Interlocked.Increment(ref readErrors);
-                    throw;
-                }
-            }));
+            // Keep checking reads under write load when the fixed timing samples finish first.
+            var overlapDeadline = Stopwatch.StartNew();
+            while (Volatile.Read(ref committedWrites) - writesBeforeReads < MinimumConcurrentWrites
+                && Volatile.Read(ref writeErrors) == 0 && overlapDeadline.Elapsed < TimeSpan.FromSeconds(30))
+            {
+                await ReadByCodeAsync();
+                await Task.Yield();
+            }
         }
         finally
         {
@@ -913,7 +927,7 @@ public sealed class StudentSearchMeasurementAcceptanceTests(ITestOutputHelper ou
         }
 
         return new ConcurrentReadWriteReport(
-            CommittedWrites: Volatile.Read(ref committedWrites),
+            CommittedWrites: Volatile.Read(ref committedWrites) - writesBeforeReads,
             WriteErrors: Volatile.Read(ref writeErrors),
             ReadErrors: Volatile.Read(ref readErrors),
             RowCountsConsistent: countsConsistent,

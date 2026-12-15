@@ -1,4 +1,3 @@
-using System.IO;
 namespace Pencil2.App.Common.Documents;
 
 // Takes ownership: callers must not mutate the supplied array after construction.

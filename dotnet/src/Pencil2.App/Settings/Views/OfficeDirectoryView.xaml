@@ -1,0 +1,153 @@
+<UserControl x:Class="Pencil2.App.Settings.Views.OfficeDirectoryView"
+             xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             xmlns:ui="urn:pencil2-ui"
+             FlowDirection="RightToLeft"
+             FontFamily="{DynamicResource Pencil.FontMain}">
+  <ui:PageScaffold Title="{Binding PageTitle}"
+                   Subtitle="{Binding PageSubtitle}">
+    <ui:PageScaffold.Actions>
+      <Button Style="{StaticResource Ui.Button.Toolbar}"
+              Command="{Binding LoadCommand}"
+              AutomationProperties.Name="{Binding RefreshLabel}">
+        <StackPanel Orientation="Horizontal">
+          <TextBlock Text="{x:Static ui:Icons.Refresh}" Style="{StaticResource Ui.Icon}"
+                     Margin="0,0,8,0" />
+          <TextBlock Text="{Binding RefreshLabel}" VerticalAlignment="Center" />
+        </StackPanel>
+      </Button>
+    </ui:PageScaffold.Actions>
+
+    <ui:StateView IsBusy="{Binding IsBusy}"
+                  BusyText="{Binding BusyText}">
+      <ScrollViewer VerticalScrollBarVisibility="Auto"
+                    HorizontalScrollBarVisibility="Disabled">
+        <StackPanel Margin="0,0,0,24">
+          <TextBlock Text="{Binding DirecteurOnlyText}"
+                     Style="{StaticResource Ui.Text.Body}"
+                     TextWrapping="Wrap"
+                     Margin="0,0,0,16"
+                     Visibility="{Binding IsDirector, Converter={StaticResource Ui.InverseBoolToVisibility}}" />
+
+          <TextBlock Text="{Binding StatusMessage}"
+                     Style="{StaticResource Ui.Text.Body}"
+                     TextWrapping="Wrap"
+                     Margin="0,0,0,16"
+                     Visibility="{Binding StatusMessage, Converter={StaticResource Ui.NullOrEmptyToVisibility}}" />
+
+          <Border Style="{StaticResource Ui.Card}" Margin="0,0,0,16"
+                  Visibility="{Binding IsDirector, Converter={StaticResource Ui.BoolToVisibility}}">
+            <StackPanel>
+              <TextBlock Text="{Binding IssueHeading}"
+                         Style="{StaticResource Ui.Text.Subtitle}"
+                         Margin="0,0,0,8" />
+              <TextBlock Text="{Binding IssueHint}"
+                         Style="{StaticResource Ui.Text.Body}"
+                         TextWrapping="Wrap"
+                         Margin="0,0,0,12" />
+              <ui:FormField Label="{Binding LabelCaption}"
+                            Hint="{Binding LabelWatermark}"
+                            Margin="0,0,0,12">
+                <TextBox Text="{Binding EnrollmentLabel, UpdateSourceTrigger=PropertyChanged}"
+                         MaxLength="120"
+                         AutomationProperties.Name="{Binding LabelCaption}" />
+              </ui:FormField>
+              <Button Style="{StaticResource Ui.Button.Primary}"
+                      Command="{Binding IssueCommand}"
+                      HorizontalAlignment="Right"
+                      AutomationProperties.Name="{Binding IssueButtonLabel}"
+                      Content="{Binding IssueButtonLabel}" />
+
+              <Border Margin="0,16,0,0" Padding="12"
+                      Visibility="{Binding HasIssuedEnrollment, Converter={StaticResource Ui.BoolToVisibility}}">
+                <StackPanel>
+                  <TextBlock Text="{Binding IssuedHeading}"
+                             Style="{StaticResource Ui.Text.Subtitle}"
+                             Margin="0,0,0,8" />
+                  <TextBlock Text="{Binding IssuedOnce}"
+                             Style="{StaticResource Ui.Text.Body}"
+                             TextWrapping="Wrap"
+                             Margin="0,0,0,8" />
+                  <TextBlock Text="{Binding IssuedOfficeText}"
+                             Style="{StaticResource Ui.Text.Body}"
+                             Margin="0,0,0,4" />
+                  <TextBlock Text="{Binding IssuedExpiresText}"
+                             Style="{StaticResource Ui.Text.Body}"
+                             Margin="0,0,0,8" />
+                  <TextBox Text="{Binding IssuedEnrollmentToken, Mode=OneWay}"
+                           IsReadOnly="True"
+                           TextWrapping="Wrap"
+                           AutomationProperties.Name="{Binding IssuedTokenCaption}" />
+                  <StackPanel Orientation="Horizontal" Margin="0,12,0,0">
+                    <Button Style="{StaticResource Ui.Button.Toolbar}"
+                            Command="{Binding CopyIssuedCommand}"
+                            Margin="0,0,8,0"
+                            AutomationProperties.Name="{Binding CopyLabel}"
+                            Content="{Binding CopyLabel}" />
+                    <Button Style="{StaticResource Ui.Button.Toolbar}"
+                            Command="{Binding DismissIssuedCommand}"
+                            AutomationProperties.Name="{Binding DismissLabel}"
+                            Content="{Binding DismissLabel}" />
+                  </StackPanel>
+                </StackPanel>
+              </Border>
+            </StackPanel>
+          </Border>
+
+          <TextBlock Text="{Binding BindingsHeading}"
+                     Style="{StaticResource Ui.Text.Subtitle}"
+                     Margin="0,0,0,8" />
+          <TextBlock Text="{Binding EmptyBindingsText}"
+                     Style="{StaticResource Ui.Text.Body}"
+                     Margin="0,0,0,8"
+                     Visibility="{Binding HasBindings, Converter={StaticResource Ui.InverseBoolToVisibility}}" />
+          <ItemsControl ItemsSource="{Binding Bindings}" Margin="0,0,0,16">
+            <ItemsControl.ItemTemplate>
+              <DataTemplate>
+                <Border Style="{StaticResource Ui.Card}" Margin="0,0,0,8">
+                  <Grid>
+                    <Grid.ColumnDefinitions>
+                      <ColumnDefinition Width="*" />
+                      <ColumnDefinition Width="Auto" />
+                    </Grid.ColumnDefinitions>
+                    <StackPanel Margin="0,0,12,0">
+                      <TextBlock Text="{Binding OfficeLabel}" Style="{StaticResource Ui.Text.Body}" />
+                      <TextBlock Text="{Binding Detail}" Style="{StaticResource Ui.Text.Body}" TextWrapping="Wrap" />
+                    </StackPanel>
+                    <Button Grid.Column="1"
+                            VerticalAlignment="Center"
+                            Style="{StaticResource Ui.Button.Danger}"
+                            Content="{Binding DataContext.RevokeLabel, RelativeSource={RelativeSource AncestorType=UserControl}}"
+                            Command="{Binding DataContext.RevokeCommand, RelativeSource={RelativeSource AncestorType=UserControl}}"
+                            CommandParameter="{Binding}"
+                            AutomationProperties.Name="{Binding DataContext.RevokeLabel, RelativeSource={RelativeSource AncestorType=UserControl}}"
+                            Visibility="{Binding CanRevoke, Converter={StaticResource Ui.BoolToVisibility}}" />
+                  </Grid>
+                </Border>
+              </DataTemplate>
+            </ItemsControl.ItemTemplate>
+          </ItemsControl>
+
+          <TextBlock Text="{Binding EnrollmentsHeading}"
+                     Style="{StaticResource Ui.Text.Subtitle}"
+                     Margin="0,0,0,8" />
+          <TextBlock Text="{Binding EmptyEnrollmentsText}"
+                     Style="{StaticResource Ui.Text.Body}"
+                     Visibility="{Binding HasEnrollments, Converter={StaticResource Ui.InverseBoolToVisibility}}" />
+          <ItemsControl ItemsSource="{Binding Enrollments}">
+            <ItemsControl.ItemTemplate>
+              <DataTemplate>
+                <Border Style="{StaticResource Ui.Card}" Margin="0,8,0,0">
+                  <StackPanel>
+                    <TextBlock Text="{Binding OfficeLabel}" Style="{StaticResource Ui.Text.Body}" />
+                    <TextBlock Text="{Binding Detail}" Style="{StaticResource Ui.Text.Body}" TextWrapping="Wrap" />
+                  </StackPanel>
+                </Border>
+              </DataTemplate>
+            </ItemsControl.ItemTemplate>
+          </ItemsControl>
+        </StackPanel>
+      </ScrollViewer>
+    </ui:StateView>
+  </ui:PageScaffold>
+</UserControl>

@@ -131,7 +131,7 @@ public sealed class CorrespondenceReadSliceTests : IAsyncLifetime
     }
 
     [Fact]
-    public async Task EndpointEnforcesAuthCyclePageAccessOverridesAndSessionSchoolYear()
+    public async Task EndpointEnforcesAuthCyclePageAccessMatrixAndSessionSchoolYear()
     {
         CorrespondenceReadHttpClient client = new(_host.Client);
 
@@ -143,16 +143,16 @@ public sealed class CorrespondenceReadSliceTests : IAsyncLifetime
         Assert.Equal(HttpStatusCode.Unauthorized, unauthEx.StatusCode);
         Assert.Equal("UNAUTHENTICATED", unauthEx.ErrorCode);
 
-        // 2. Viewer is denied absence-correspondence by default -> 403 FORBIDDEN.
+        // 2. The former viewer now holds Spécialiste, which owns absence-correspondence
+        //    reads and parent-letter writes: the listing succeeds (its denials live on
+        //    school-file correspondence, grades and imports instead).
         LoginResponse viewerLogin = await _host.LoginAsync(ViewerUser, TestPassword);
-        Pencil2ApiException viewerEx = await Assert.ThrowsAsync<Pencil2ApiException>(
-            () => client.ListLettersAsync(
-                CurrentYear,
-                new CorrespondenceCallScope(viewerLogin.SessionToken, CycleCodes.Collegial, CurrentYear, "0.1.0")));
-        Assert.Equal(HttpStatusCode.Forbidden, viewerEx.StatusCode);
-        Assert.Equal(AuthorizationErrorCodes.Forbidden, viewerEx.ErrorCode);
+        CorrespondenceListResponse viewerLetters = await client.ListLettersAsync(
+            CurrentYear,
+            new CorrespondenceCallScope(viewerLogin.SessionToken, CycleCodes.Collegial, CurrentYear, "0.1.0"));
+        Assert.Equal(2, viewerLetters.Letters.Count);
 
-        // 3. Principal with multi-cycle access omitting X-Cycle-Code -> 403 CYCLE_REQUIRED.
+        // 3. Omitting X-Cycle-Code -> 403 CYCLE_REQUIRED (no implicit single cycle any more).
         LoginResponse principalLogin = await _host.LoginAsync(PrincipalUser, TestPassword);
         Pencil2ApiException noCycleEx = await Assert.ThrowsAsync<Pencil2ApiException>(
             () => client.ListLettersAsync(
@@ -161,12 +161,18 @@ public sealed class CorrespondenceReadSliceTests : IAsyncLifetime
         Assert.Equal(HttpStatusCode.Forbidden, noCycleEx.StatusCode);
         Assert.Equal(AuthorizationErrorCodes.CycleRequired, noCycleEx.ErrorCode);
 
-        // 4. Supervisor without Qualifiant cycle grant requesting Qualifiant -> 403 CYCLE_FORBIDDEN.
+        // 4. The Censeur holds no cycle assignment but may select Qualifiant (ADR 0004);
+        //    an unsupported cycle code is still refused with CYCLE_FORBIDDEN.
         LoginResponse supervisorLogin = await _host.LoginAsync(SupervisorUser, TestPassword);
+        CorrespondenceListResponse supervisorQualifiant = await client.ListLettersAsync(
+            CurrentYear,
+            new CorrespondenceCallScope(supervisorLogin.SessionToken, CycleCodes.Qualifiant, CurrentYear, "0.1.0"));
+        Assert.Equal("STU-Q-1", Assert.Single(supervisorQualifiant.Letters).StudentCode);
+
         Pencil2ApiException badCycleEx = await Assert.ThrowsAsync<Pencil2ApiException>(
             () => client.ListLettersAsync(
                 CurrentYear,
-                new CorrespondenceCallScope(supervisorLogin.SessionToken, CycleCodes.Qualifiant, CurrentYear, "0.1.0")));
+                new CorrespondenceCallScope(supervisorLogin.SessionToken, "cycle-inexistant", CurrentYear, "0.1.0")));
         Assert.Equal(HttpStatusCode.Forbidden, badCycleEx.StatusCode);
         Assert.Equal("CYCLE_FORBIDDEN", badCycleEx.ErrorCode);
 
@@ -186,23 +192,22 @@ public sealed class CorrespondenceReadSliceTests : IAsyncLifetime
         Assert.Equal(HttpStatusCode.BadRequest, mismatchEx.StatusCode);
         Assert.Equal("CORRESPONDENCE_SCOPE_MISMATCH", mismatchEx.ErrorCode);
 
-        // 7. PageRoleAccess override denying Supervisor -> 403 FORBIDDEN for Supervisor, 200 OK for Principal.
+        // 7. Legacy page_role_access rows are inert history: a row denying the
+        //    Censeur (and one granting the Directeur) changes neither outcome.
         await using (Pencil2DbContext db = _host.CreateDbContext())
         {
             db.PageRoleAccess.AddRange(
-                new PageRoleAccessRow { PageKey = CorrespondenceEndpoints.CorrespondencePageKey, Role = Roles.Principal, Allowed = true },
-                new PageRoleAccessRow { PageKey = CorrespondenceEndpoints.CorrespondencePageKey, Role = Roles.Supervisor, Allowed = false });
+                new PageRoleAccessRow { PageKey = CorrespondenceEndpoints.CorrespondencePageKey, Role = Roles.Directeur, Allowed = true },
+                new PageRoleAccessRow { PageKey = CorrespondenceEndpoints.CorrespondencePageKey, Role = Roles.Censeur, Allowed = false });
             await db.SaveChangesAsync();
         }
 
         try
         {
-            Pencil2ApiException overrideDenied = await Assert.ThrowsAsync<Pencil2ApiException>(
-                () => client.ListLettersAsync(
-                    CurrentYear,
-                    new CorrespondenceCallScope(supervisorLogin.SessionToken, CycleCodes.Collegial, CurrentYear, "0.1.0")));
-            Assert.Equal(HttpStatusCode.Forbidden, overrideDenied.StatusCode);
-            Assert.Equal(AuthorizationErrorCodes.Forbidden, overrideDenied.ErrorCode);
+            CorrespondenceListResponse supervisorAllowed = await client.ListLettersAsync(
+                CurrentYear,
+                new CorrespondenceCallScope(supervisorLogin.SessionToken, CycleCodes.Collegial, CurrentYear, "0.1.0"));
+            Assert.Equal(2, supervisorAllowed.Letters.Count);
 
             CorrespondenceListResponse principalAllowed = await client.ListLettersAsync(
                 CurrentYear,
@@ -377,35 +382,32 @@ public sealed class CorrespondenceReadSliceTests : IAsyncLifetime
             UserAccount principal = new()
             {
                 Name = PrincipalUser,
+                FullName = PrincipalUser,
                 Email = "principal@corr.test",
-                Role = Roles.Principal,
+                Role = Roles.Directeur,
                 PasswordHash = hash,
                 CreatedAt = DateTime.UtcNow,
             };
             UserAccount supervisor = new()
             {
                 Name = SupervisorUser,
+                FullName = SupervisorUser,
                 Email = "supervisor@corr.test",
-                Role = Roles.Supervisor,
+                Role = Roles.Censeur,
                 PasswordHash = hash,
                 CreatedAt = DateTime.UtcNow,
             };
             UserAccount viewer = new()
             {
                 Name = ViewerUser,
+                FullName = ViewerUser,
                 Email = "viewer@corr.test",
-                Role = Roles.Viewer,
+                Role = Roles.Specialiste,
                 PasswordHash = hash,
                 CreatedAt = DateTime.UtcNow,
             };
             db.Users.AddRange(principal, supervisor, viewer);
             await db.SaveChangesAsync();
-
-            db.UserCycleAccess.AddRange(
-                new UserCycleAccessRow { UserId = principal.Id, CycleCode = CycleCodes.Collegial },
-                new UserCycleAccessRow { UserId = principal.Id, CycleCode = CycleCodes.Qualifiant },
-                new UserCycleAccessRow { UserId = supervisor.Id, CycleCode = CycleCodes.Collegial },
-                new UserCycleAccessRow { UserId = viewer.Id, CycleCode = CycleCodes.Collegial });
 
             Student c1 = new()
             {

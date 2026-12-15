@@ -70,7 +70,7 @@ public sealed class AbsenceAnalyticsServiceTests
             new StubAbsenceStudentResolver(),
             new StubUnitOfWork(),
             new StubActorProvider(new ActorContext(
-                1, cycle, new HashSet<string>(StringComparer.Ordinal) { Roles.Principal })),
+                1, cycle, new HashSet<string>(StringComparer.Ordinal) { Roles.Directeur })),
             timeProvider: TimeProvider.System);
 
     private sealed class StubUnitOfWork : IUnitOfWork

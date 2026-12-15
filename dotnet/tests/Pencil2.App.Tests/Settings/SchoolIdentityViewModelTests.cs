@@ -1,3 +1,4 @@
+using CommunityToolkit.Mvvm.Input;
 using System.IO;
 using System.Windows;
 using System.Windows.Controls;
@@ -48,6 +49,31 @@ public sealed class SchoolIdentityViewModelTests
         public void Toast(string message, bool isError = false) { }
     }
 
+    private sealed class LockedSchoolCodeIdentityService(FakeSchoolIdentityStore store)
+        : ISchoolIdentityService, ISchoolIdentitySchoolCodeLock
+    {
+        public bool IsSchoolCodeReadOnly => true;
+        public string? RegisteredSchoolCode => "CODE-B";
+
+        public Task<SchoolIdentity> GetAsync(CancellationToken ct = default) => store.GetAsync(ct);
+
+        public Task<SchoolIdentity> SaveAsync(SchoolIdentitySaveCommand command, CancellationToken ct = default)
+        {
+            store.Current = store.Current with
+            {
+                SchoolName = command.SchoolName,
+                SchoolCode = command.SchoolCode,
+            };
+            return Task.FromResult(store.Current);
+        }
+
+        public Task<DocumentBrandingSnapshot> CaptureBrandingAsync(
+            string? documentSchoolYear = null,
+            bool showSeal = false,
+            string? documentRef = null,
+            CancellationToken ct = default) => throw new NotSupportedException();
+    }
+
     private sealed class TrackingSchoolYearProvider : ISchoolYearProvider
     {
         public string? ActiveYear { get; set; } = "2024/2025";
@@ -72,7 +98,7 @@ public sealed class SchoolIdentityViewModelTests
             Current = SchoolIdentity.Defaults with { SchoolYear = "2024/2025" }
         };
 
-        FakeActorProvider actor = new(new ActorContext(1, "college", new HashSet<string> { "admin" }));
+        FakeActorProvider actor = new(new ActorContext(1, "college", new HashSet<string> { "directeur" }));
         FakeUserPrompts prompts = new();
         TrackingSchoolYearProvider yearProvider = new();
 
@@ -111,7 +137,7 @@ public sealed class SchoolIdentityViewModelTests
         {
             Current = SchoolIdentity.Defaults with { SchoolName = "مدرسة الاختبار", SchoolYear = "2024/2025" }
         };
-        FakeActorProvider actor = new(new ActorContext(1, "college", new HashSet<string> { "admin" }));
+        FakeActorProvider actor = new(new ActorContext(1, "college", new HashSet<string> { "directeur" }));
         SchoolIdentityViewModel vm = new(store, actor, new FakeUserPrompts(), new RecordingErrorSink(), new TrackingSchoolYearProvider());
 
         // C1: the page used to open empty with Save executable.
@@ -152,7 +178,7 @@ public sealed class SchoolIdentityViewModelTests
         {
             Current = SchoolIdentity.Defaults with { SchoolName = "مدرسة", SchoolYear = "2024/2025" }
         };
-        FakeActorProvider actor = new(new ActorContext(4, "college", new HashSet<string> { "principal" }));
+        FakeActorProvider actor = new(new ActorContext(4, "college", new HashSet<string> { "directeur" }));
         SchoolIdentityViewModel vm = new(
             store, actor, new FakeUserPrompts(), new RecordingErrorSink(), new TrackingSchoolYearProvider());
 
@@ -184,7 +210,7 @@ public sealed class SchoolIdentityViewModelTests
             FooterText = "تذييل",
         };
         FakeSchoolIdentityStore store = new() { Current = stored };
-        FakeActorProvider actor = new(new ActorContext(1, "college", new HashSet<string> { "admin" }));
+        FakeActorProvider actor = new(new ActorContext(1, "college", new HashSet<string> { "directeur" }));
         SchoolIdentityViewModel vm = new(store, actor, new FakeUserPrompts(), new RecordingErrorSink(), new TrackingSchoolYearProvider());
         await vm.ActivateAsync();
 
@@ -215,7 +241,7 @@ public sealed class SchoolIdentityViewModelTests
         {
             Current = SchoolIdentity.Defaults with { SchoolYear = "2024/2025" }
         };
-        FakeActorProvider actor = new(new ActorContext(1, "college", new HashSet<string> { "admin" }));
+        FakeActorProvider actor = new(new ActorContext(1, "college", new HashSet<string> { "directeur" }));
         FakeUserPrompts prompts = new();
         TrackingSchoolYearProvider yearProvider = new() { ActiveYear = "2026/2027" };
 
@@ -229,6 +255,62 @@ public sealed class SchoolIdentityViewModelTests
 
         Assert.Equal(storedYear, store.Current.SchoolYear);
         Assert.Equal("2026/2027", yearProvider.ActiveYear);
+    }
+
+    [Fact]
+    public async Task RegisteredSchoolCodeLocksFieldWhileUnrelatedEditsStillSave()
+    {
+        FakeSchoolIdentityStore store = new()
+        {
+            Current = SchoolIdentity.Defaults with
+            {
+                SchoolName = "مدرسة",
+                SchoolCode = "CODE-B",
+                SchoolYear = "2024/2025",
+            },
+        };
+        FakeActorProvider actor = new(new ActorContext(1, "college", new HashSet<string> { "directeur" }));
+        SchoolIdentityViewModel vm = new(
+            store, actor, new FakeUserPrompts(), new RecordingErrorSink(), new TrackingSchoolYearProvider(),
+            new LockedSchoolCodeIdentityService(store));
+
+        await vm.ActivateAsync();
+
+        Assert.True(vm.IsSchoolCodeReadOnly);
+        Assert.True(vm.IsSchoolCodeFieldReadOnly);
+        Assert.Contains("سجل المنصة", vm.SchoolCodeHint, StringComparison.Ordinal);
+
+        vm.SchoolCode = "CODE-A";
+        Assert.Equal("CODE-B", vm.SchoolCode);
+        vm.SchoolCode = string.Empty;
+        Assert.Equal("CODE-B", vm.SchoolCode);
+
+        vm.SchoolName = "مدرسة محدثة";
+        await vm.SaveAsync();
+
+        Assert.Equal("مدرسة محدثة", store.Current.SchoolName);
+        Assert.Equal("CODE-B", store.Current.SchoolCode);
+    }
+
+    [Fact]
+    public async Task SingleSchoolCodeStaysEditableWithoutLockState()
+    {
+        FakeSchoolIdentityStore store = new()
+        {
+            Current = SchoolIdentity.Defaults with { SchoolCode = "OLD-1", SchoolYear = "2024/2025" },
+        };
+        FakeActorProvider actor = new(new ActorContext(1, "college", new HashSet<string> { "directeur" }));
+        SchoolIdentityViewModel vm = new(
+            store, actor, new FakeUserPrompts(), new RecordingErrorSink(), new TrackingSchoolYearProvider());
+
+        await vm.ActivateAsync();
+
+        Assert.False(vm.IsSchoolCodeReadOnly);
+        Assert.False(vm.IsSchoolCodeFieldReadOnly);
+        vm.SchoolCode = "NEW-9";
+        Assert.Equal("NEW-9", vm.SchoolCode);
+        await vm.SaveAsync();
+        Assert.Equal("NEW-9", store.Current.SchoolCode);
     }
 }
 
@@ -266,6 +348,31 @@ public sealed class SchoolIdentityImageAndPreviewTests
         public List<(string Message, bool IsError)> Toasts { get; } = [];
         public Task<bool> ConfirmAsync(string title, string message, CancellationToken ct = default) => Task.FromResult(true);
         public void Toast(string message, bool isError = false) => Toasts.Add((message, isError));
+    }
+
+    private sealed class LockedSchoolCodeIdentityService(FakeSchoolIdentityStore store)
+        : ISchoolIdentityService, ISchoolIdentitySchoolCodeLock
+    {
+        public bool IsSchoolCodeReadOnly => true;
+        public string? RegisteredSchoolCode => "CODE-B";
+
+        public Task<SchoolIdentity> GetAsync(CancellationToken ct = default) => store.GetAsync(ct);
+
+        public Task<SchoolIdentity> SaveAsync(SchoolIdentitySaveCommand command, CancellationToken ct = default)
+        {
+            store.Current = store.Current with
+            {
+                SchoolName = command.SchoolName,
+                SchoolCode = command.SchoolCode,
+            };
+            return Task.FromResult(store.Current);
+        }
+
+        public Task<DocumentBrandingSnapshot> CaptureBrandingAsync(
+            string? documentSchoolYear = null,
+            bool showSeal = false,
+            string? documentRef = null,
+            CancellationToken ct = default) => throw new NotSupportedException();
     }
 
     private sealed class FakeImagePicker : ISchoolIdentityImagePicker
@@ -354,7 +461,7 @@ public sealed class SchoolIdentityImageAndPreviewTests
                 SealBase64 = png,
             },
         };
-        var actor = new FakeActorProvider(new ActorContext(1, "college", new HashSet<string> { "admin" }));
+        var actor = new FakeActorProvider(new ActorContext(1, "college", new HashSet<string> { "directeur" }));
 
         await WpfTestApp.Run(async () =>
         {
@@ -440,7 +547,7 @@ public sealed class SchoolIdentityImageAndPreviewTests
         var picker = new FakeImagePicker();
         var normalizer = new WpfSchoolIdentityImageNormalizer();
         var clock = new FakeTimeProvider(new DateTimeOffset(2026, 3, 10, 10, 0, 0, TimeSpan.Zero));
-        var actor = new FakeActorProvider(new ActorContext(1, "college", new HashSet<string> { "admin" }));
+        var actor = new FakeActorProvider(new ActorContext(1, "college", new HashSet<string> { "directeur" }));
 
         await WpfTestApp.Run(async () =>
         {
@@ -553,6 +660,42 @@ public sealed class SchoolIdentityImageAndPreviewTests
         });
     }
 
+    [Fact]
+    public async Task RegisteredSchoolCodeRendersReadOnlyInViewWhileNameStaysEditable()
+    {
+        var store = new FakeSchoolIdentityStore
+        {
+            Current = SchoolIdentity.Defaults with
+            {
+                SchoolName = "مدرسة",
+                SchoolCode = "CODE-B",
+                SchoolYear = "2024/2025",
+            },
+        };
+        var actor = new FakeActorProvider(new ActorContext(1, "college", new HashSet<string> { "directeur" }));
+
+        await WpfTestApp.Run(async () =>
+        {
+            var vm = new SchoolIdentityViewModel(
+                store, actor, new FakeUserPrompts(), new RecordingErrorSink(),
+                identityService: new LockedSchoolCodeIdentityService(store));
+            await vm.LoadAsync();
+            var view = new SchoolIdentityView { DataContext = vm };
+            var bounds = new Size(1500, 900);
+            view.Measure(bounds);
+            view.Arrange(new Rect(bounds));
+            view.UpdateLayout();
+
+            TextBox codeBox = VisualElements<TextBox>(view)
+                .Single(box => System.Windows.Automation.AutomationProperties.GetName(box) == "رمز المؤسسة");
+            Assert.True(codeBox.IsReadOnly);
+
+            TextBox nameBox = VisualElements<TextBox>(view)
+                .Single(box => System.Windows.Automation.AutomationProperties.GetName(box) == "اسم المؤسسة");
+            Assert.False(nameBox.IsReadOnly);
+        });
+    }
+
     [Theory]
     [InlineData("not-base64")]
     [InlineData("iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAAAAAAAAAAAABJRU5ErkJggg==")]
@@ -562,7 +705,7 @@ public sealed class SchoolIdentityImageAndPreviewTests
         {
             Current = SchoolIdentity.Defaults with { LogoBase64 = corruptImage },
         };
-        var actor = new FakeActorProvider(new ActorContext(1, "college", new HashSet<string> { "admin" }));
+        var actor = new FakeActorProvider(new ActorContext(1, "college", new HashSet<string> { "directeur" }));
         await WpfTestApp.Run(async () =>
         {
             var vm = new SchoolIdentityViewModel(store, actor, new FakeUserPrompts(), new RecordingErrorSink());
@@ -584,7 +727,7 @@ public sealed class SchoolIdentityImageAndPreviewTests
     [Fact]
     public async Task CompressedJpegWhosePngExceedsLimitRemainsSavableAndReloadable()
     {
-        var actor = new FakeActorProvider(new ActorContext(1, "college", new HashSet<string> { "admin" }));
+        var actor = new FakeActorProvider(new ActorContext(1, "college", new HashSet<string> { "directeur" }));
         var store = new FakeSchoolIdentityStore();
         await WpfTestApp.Run(async () =>
         {
@@ -618,7 +761,7 @@ public sealed class SchoolIdentityImageAndPreviewTests
     [Fact]
     public async Task SaveAsyncNotifiesScaleAndPreviewSizePropertiesAndHidesSchoolYearMutation()
     {
-        var actor = new FakeActorProvider(new ActorContext(1, "college", new HashSet<string> { "admin" }));
+        var actor = new FakeActorProvider(new ActorContext(1, "college", new HashSet<string> { "directeur" }));
         var store = new FakeSchoolIdentityStore();
         await WpfTestApp.Run(async () =>
         {
@@ -644,7 +787,7 @@ public sealed class SchoolIdentityImageAndPreviewTests
     [Fact]
     public async Task LoadAsyncAndSaveAsyncDoNotReportCancellationToErrorSink()
     {
-        var actor = new FakeActorProvider(new ActorContext(1, "college", new HashSet<string> { "admin" }));
+        var actor = new FakeActorProvider(new ActorContext(1, "college", new HashSet<string> { "directeur" }));
         var store = new CancelingSchoolIdentityStore();
         var errors = new RecordingErrorSink();
         using var cts = new CancellationTokenSource();
@@ -659,6 +802,119 @@ public sealed class SchoolIdentityImageAndPreviewTests
 
             Assert.Empty(errors.Reported);
         });
+    }
+
+    [Fact]
+    public async Task UnsetSchoolNameShowsFallbackLabelSeparatesAdminNameAndSupportsActionsWithoutSavingPlaceholder()
+    {
+        var actor = new FakeActorProvider(new ActorContext(1, "collegial", new HashSet<string> { "directeur" }));
+        var metadataService = new FakeMetadataIdentityService(
+            SchoolIdentity.Defaults with
+            {
+                Country = "المملكة المغربية",
+                Ministry = "وزارة التربية الوطنية",
+                Academy = "الرباط",
+                Directorate = "الرباط",
+                SchoolName = string.Empty,
+                SchoolCode = "55443A",
+                IsSchoolNameProvisional = false,
+            },
+            administrativeName: "الثانوية الإدارية المرجعية");
+        var nav = new RecordingNavigationService();
+
+        await WpfTestApp.Run(async () =>
+        {
+            var vm = new SchoolIdentityViewModel(
+                new FakeSchoolIdentityStore(),
+                actor,
+                new FakeUserPrompts(),
+                new RecordingErrorSink(),
+                identityService: metadataService,
+                navigation: nav);
+
+            await vm.LoadAsync();
+
+            Assert.True(vm.IsSchoolNameUnset);
+            Assert.Equal(SchoolIdentity.UnsetDisplayLabel, vm.SchoolNameDisplayLabel);
+            Assert.Equal(string.Empty, vm.SchoolName);
+            Assert.True(vm.HasAdministrativeName);
+            Assert.Equal("الثانوية الإدارية المرجعية", vm.AdministrativeName);
+            Assert.Equal(string.Empty, vm.DraftSnapshot.SchoolName);
+
+            bool focused = false;
+            vm.FocusSchoolNameRequested += (_, _) => focused = true;
+            vm.FocusManualSchoolNameCommand.Execute(null);
+            Assert.True(focused);
+
+            await ((IAsyncRelayCommand)vm.OpenImportCenterCommand).ExecuteAsync(null);
+            Assert.Contains("settings-imports", nav.NavigatedPages);
+
+            // Typing the UI placeholder label must never be saved as a real school name.
+            vm.SchoolName = SchoolIdentity.UnsetDisplayLabel;
+            vm.IsSchoolNameProvisional = true;
+            await vm.SaveAsync();
+
+            Assert.NotNull(metadataService.LastSavedCommand);
+            Assert.Equal(string.Empty, metadataService.LastSavedCommand!.SchoolName);
+            Assert.True(vm.IsSchoolNameUnset);
+            Assert.False(vm.IsSchoolNameProvisional);
+            Assert.Equal(string.Empty, vm.DraftSnapshot.SchoolName);
+
+            // Saving a non-empty provisional name keeps IsSchoolNameProvisional=true and separates Official Code.
+            vm.SchoolName = "ثانوية مؤقتة";
+            vm.IsSchoolNameProvisional = true;
+            await vm.SaveAsync();
+            Assert.Equal("ثانوية مؤقتة", metadataService.LastSavedCommand!.SchoolName);
+            Assert.True(vm.IsSchoolNameProvisional);
+            Assert.False(vm.IsSchoolNameUnset);
+            Assert.Equal("55443A", vm.SchoolCode);
+        });
+    }
+
+    private sealed class FakeMetadataIdentityService(SchoolIdentity initial, string? administrativeName)
+        : ISchoolIdentityService, ISchoolIdentitySchoolCodeLock, ISchoolIdentityMetadata
+    {
+        private SchoolIdentity _current = initial;
+
+        public bool IsSchoolCodeReadOnly => true;
+        public string? RegisteredSchoolCode => _current.SchoolCode;
+        public string? AdministrativeName { get; } = administrativeName;
+        public bool IsSchoolNameProvisional => _current.IsSchoolNameProvisional;
+        public SchoolIdentitySaveCommand? LastSavedCommand { get; private set; }
+
+        public Task<SchoolIdentity> GetAsync(CancellationToken ct = default) => Task.FromResult(_current);
+
+        public Task<SchoolIdentity> SaveAsync(SchoolIdentitySaveCommand command, CancellationToken ct = default)
+        {
+            LastSavedCommand = command;
+            string normalizedName = SchoolIdentity.NormalizeDocumentSchoolName(command.SchoolName);
+            _current = _current with
+            {
+                SchoolName = normalizedName,
+                IsSchoolNameProvisional = normalizedName.Length > 0 && command.IsSchoolNameProvisional,
+            };
+            return Task.FromResult(_current);
+        }
+
+        public Task<DocumentBrandingSnapshot> CaptureBrandingAsync(
+            string? documentSchoolYear = null, bool showSeal = false, string? documentRef = null, CancellationToken ct = default) =>
+            Task.FromResult(DocumentBrandingSnapshot.FromIdentity(_current, documentSchoolYear, showSeal, documentRef));
+    }
+
+    private sealed class RecordingNavigationService : INavigationService
+    {
+        public List<string> NavigatedPages { get; } = [];
+        public string? CurrentPageId => "settings-school";
+        public object? CurrentViewModel => null;
+        public IReadOnlyCollection<string> RegisteredPageIds => ["settings-school", "settings-imports"];
+        public event EventHandler<string>? Navigated { add { } remove { } }
+        public void RegisterFactory(string pageId, Func<object> viewModelFactory) { }
+        public Task<bool> CanLeaveAsync(CancellationToken ct = default) => Task.FromResult(true);
+        public Task<bool> NavigateAsync(string pageId, CancellationToken ct = default)
+        {
+            NavigatedPages.Add(pageId);
+            return Task.FromResult(true);
+        }
     }
 
     private sealed class CancelingSchoolIdentityStore : ISchoolIdentityStore

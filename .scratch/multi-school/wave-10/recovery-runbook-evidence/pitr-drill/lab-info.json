@@ -1,0 +1,20 @@
+{
+  "labRoot": "C:\\Users\\cheka\\AppData\\Local\\Temp\\pencil2-wave10-path7-pitr-lab-88c1f998",
+  "pgBin": "C:\\Users\\cheka\\AppData\\Local\\Temp\\pencil2-phase6-pg19-30252879f72d4f5fa252ed9a36f34a5d\\pgsql\\bin",
+  "sourceDataDir": "C:\\Users\\cheka\\AppData\\Local\\Temp\\pencil2-wave10-path7-pitr-lab-88c1f998\\source-data",
+  "archiveDir": "C:\\Users\\cheka\\AppData\\Local\\Temp\\pencil2-wave10-path7-pitr-lab-88c1f998\\wal-archive",
+  "sourcePort": 50419,
+  "adminUser": "pencil2_lab_admin",
+  "authMode": "scram-sha-256",
+  "opsRoot": "C:\\Users\\cheka\\AppData\\Local\\Temp",
+  "labHost": "127.0.0.1",
+  "clusterSystemIdentifier": "7719252257712680104",
+  "databases": [
+    "pencil2_lab_registry",
+    "pencil2_lab_school_a",
+    "pencil2_lab_school_b"
+  ],
+  "initializedAtUtc": "2026-12-14T20:01:25.9753912+00:00",
+  "simulationOnly": true,
+  "acceptedForOperations": false
+}

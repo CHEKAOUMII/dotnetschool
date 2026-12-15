@@ -8,7 +8,7 @@ namespace Pencil2.Infrastructure.Encryption;
 /// </summary>
 public sealed class DatabaseKeySource
 {
-    private readonly object _sync = new();
+    private readonly Lock _sync = new();
     private byte[]? _key;
 
     public byte[]? Key

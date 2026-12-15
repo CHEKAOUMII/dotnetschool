@@ -89,6 +89,7 @@ public sealed partial class TeachersViewModel : PageViewModel, IPageActivation, 
     private readonly IAsyncRelayCommand _addAffiliationCommand;
     private readonly IAsyncRelayCommand _removeAffiliationCommand;
     private readonly IRelayCommand _toggleSurplusOnlyCommand;
+    private readonly IRelayCommand<string?> _selectCategoryCommand;
     private readonly IRelayCommand _nextPageCommand;
     private readonly IRelayCommand _prevPageCommand;
     private readonly IRelayCommand<object?> _goToPageCommand;
@@ -117,6 +118,7 @@ public sealed partial class TeachersViewModel : PageViewModel, IPageActivation, 
     private string _sourceFilter = string.Empty;
     private string _functionFilter = string.Empty;
     private bool _surplusOnly;
+    private bool _showAdvancedFilters;
     private TeacherStats _stats = new(0, 0, 0, 0, 0);
     private IReadOnlyList<TeacherFilterOption> _cadreOptions = [];
     private IReadOnlyList<TeacherFilterOption> _subjectOptions = [];
@@ -174,6 +176,7 @@ public sealed partial class TeachersViewModel : PageViewModel, IPageActivation, 
             ArchiveBrowser = new RosterArchiveViewModel(
                 ct => archive.ListTeachersAsync(SchoolYear, AccessPolicy.RequireCycle(actorProvider.Current), RosterListScope.Archived, ct),
                 OpenArchivedTeacherAsync, _archiveLocalizer, errors);
+            ArchiveBrowser.PropertyChanged += OnArchiveBrowserPropertyChanged;
         }
         ArchiveSelectedCommand = GuardedCommand<TeacherGridRow>(
             ArchiveTeacherAsync, _ => !IsServerReadOnly && ArchiveBrowser is not null);
@@ -200,6 +203,8 @@ public sealed partial class TeachersViewModel : PageViewModel, IPageActivation, 
         RemoveAffiliationCommand = _removeAffiliationCommand;
         _toggleSurplusOnlyCommand = GuardedSyncCommand(ToggleSurplusOnly, () => !IsServerReadOnly && !IsBusy);
         ToggleSurplusOnlyCommand = _toggleSurplusOnlyCommand;
+        _selectCategoryCommand = GuardedSyncCommand<string?>(SelectCategory, _ => !IsServerReadOnly && !IsBusy);
+        SelectCategoryCommand = _selectCategoryCommand;
         _nextPageCommand = GuardedSyncCommand(() => SetPage(_page + 1), () => !IsBusy && _page < _totalPages);
         NextPageCommand = _nextPageCommand;
         _prevPageCommand = GuardedSyncCommand(() => SetPage(_page - 1), () => !IsBusy && _page > 1);
@@ -214,6 +219,11 @@ public sealed partial class TeachersViewModel : PageViewModel, IPageActivation, 
         DeleteRowCommand = _deleteRowCommand;
         _openImportCommand = GuardedCommand(OpenImportCenterAsync, () => CanAccessTeacherImport);
         OpenImportCommand = _openImportCommand;
+        PilotImportAccess.Observe(_pilotSession, () =>
+        {
+            OnPropertyChanged(nameof(CanAccessTeacherImport));
+            OpenImportCommand.NotifyCanExecuteChanged();
+        }, PageToken);
         _printCommand = GuardedCommand(
             ct => PrintAsync(ct), () => !IsServerReadOnly && !IsBusy && _filteredItems.Count > 0);
         PrintCommand = _printCommand;
@@ -272,7 +282,26 @@ public sealed partial class TeachersViewModel : PageViewModel, IPageActivation, 
             if (SetProperty(ref _schoolYear, value))
             {
                 _editorLoadCancellation?.Cancel();
+                OnPropertyChanged(nameof(HeaderBadge));
             }
+        }
+    }
+
+    public string HeaderBadge
+    {
+        get
+        {
+            string year = SchoolYear.Trim();
+            string? cycleCode = !string.IsNullOrWhiteSpace(_loadedCycle)
+                ? _loadedCycle
+                : _documentActor?.Current.CycleCode;
+            string? cycleLabel = AppSession.GetCycleLabel(cycleCode);
+            if (year.Length > 0 && !string.IsNullOrWhiteSpace(cycleLabel))
+            {
+                return $"{year}، {cycleLabel}";
+            }
+
+            return year.Length > 0 ? year : (cycleLabel ?? string.Empty);
         }
     }
     public TeacherEditorViewModel? Editor => _editor;
@@ -455,6 +484,7 @@ public sealed partial class TeachersViewModel : PageViewModel, IPageActivation, 
             _addAffiliationCommand.NotifyCanExecuteChanged();
             _removeAffiliationCommand.NotifyCanExecuteChanged();
             _toggleSurplusOnlyCommand.NotifyCanExecuteChanged();
+            _selectCategoryCommand.NotifyCanExecuteChanged();
             _nextPageCommand.NotifyCanExecuteChanged();
             _prevPageCommand.NotifyCanExecuteChanged();
             _goToPageCommand.NotifyCanExecuteChanged();
@@ -480,7 +510,11 @@ public sealed partial class TeachersViewModel : PageViewModel, IPageActivation, 
         }
         if (_schoolYears is not null) { _schoolYears.ActiveYearChanged -= OnSchoolYearChanged; }
         _searchDebouncer.Dispose();
-        ArchiveBrowser?.Dispose();
+        if (ArchiveBrowser is not null)
+        {
+            ArchiveBrowser.PropertyChanged -= OnArchiveBrowserPropertyChanged;
+            ArchiveBrowser.Dispose();
+        }
         DisposeCorrection();
         base.Dispose();
     }
@@ -518,6 +552,7 @@ public sealed partial class TeachersViewModel : PageViewModel, IPageActivation, 
         {
             if (SetProperty(ref _showReviewQueueOnly, value))
             {
+                OnPropertyChanged(nameof(HasAdvancedFiltersActive));
                 _refreshCommand.Execute(null);
             }
         }
@@ -575,6 +610,8 @@ public sealed partial class TeachersViewModel : PageViewModel, IPageActivation, 
 
     public ICommand ToggleSurplusOnlyCommand { get; }
 
+    public IRelayCommand<string?> SelectCategoryCommand { get; }
+
     public ICommand NextPageCommand { get; }
 
     public ICommand PrevPageCommand { get; }
@@ -620,7 +657,9 @@ public sealed partial class TeachersViewModel : PageViewModel, IPageActivation, 
             _allItems = (reviewOnly ? items.Where(t => t.NeedsReview) : items).ToList();
             RebuildOptions();
             _stats = TeacherListPredicates.ComputeStats(_allItems);
+            OnPropertyChanged(nameof(HeaderBadge));
             OnPropertyChanged(nameof(Stats));
+            RaiseKpiSummaryProperties();
             OnPropertyChanged(nameof(ResolveTeacherOptions));
             ApplyFilters();
             await LoadUnresolvedAsync(generation, year, ct).ConfigureAwait(true);
@@ -644,6 +683,7 @@ public sealed partial class TeachersViewModel : PageViewModel, IPageActivation, 
             _allItems = [];
             _stats = new TeacherStats(0, 0, 0, 0, 0);
             OnPropertyChanged(nameof(Stats));
+            RaiseKpiSummaryProperties();
             ApplyFilters();
             ErrorMessage = error.Kind is ErrorKind.Expected or ErrorKind.Known
                 ? error.Message
@@ -743,7 +783,9 @@ public sealed partial class TeachersViewModel : PageViewModel, IPageActivation, 
             StatusMessage = "عرض للقراءة فقط من الخادم. البحث والترقيم يعملان؛ التصفية التفصيلية والطباعة والتعديل غير متاحة.";
         }
 
+        OnPropertyChanged(nameof(HeaderBadge));
         OnPropertyChanged(nameof(Stats));
+        RaiseKpiSummaryProperties();
         OnPropertyChanged(nameof(ResolveTeacherOptions));
         OnPropertyChanged(nameof(Items));
         OnPropertyChanged(nameof(PagedRows));
@@ -758,6 +800,7 @@ public sealed partial class TeachersViewModel : PageViewModel, IPageActivation, 
         OnPropertyChanged(nameof(HasResults));
         OnPropertyChanged(nameof(HasNoResults));
         OnPropertyChanged(nameof(ShowPager));
+        RaiseCategoryAndFilterProperties();
         _printCommand.NotifyCanExecuteChanged();
         _pdfPreviewCommand.NotifyCanExecuteChanged();
         _nextPageCommand.NotifyCanExecuteChanged();
@@ -795,6 +838,43 @@ public sealed partial class TeachersViewModel : PageViewModel, IPageActivation, 
     }
 
     public TeacherStats Stats => _stats;
+
+    public int TeachingCount => _allItems.Count(t => t.IsTeachingRole);
+
+    public int AdministrativeCount => _allItems.Count(t => !t.IsTeachingRole);
+
+    public string GenderRatioText => $"{Stats.Male} / {Stats.Female}";
+
+    public bool IsAllCategoriesSelected => string.IsNullOrEmpty(FunctionFilter) && !SurplusOnly;
+
+    public bool IsTeachingCategorySelected =>
+        string.Equals(FunctionFilter, TeacherQuery.FunctionTeaching, StringComparison.Ordinal) && !SurplusOnly;
+
+    public bool IsAdministrativeCategorySelected =>
+        string.Equals(FunctionFilter, TeacherQuery.FunctionNonTeaching, StringComparison.Ordinal) && !SurplusOnly;
+
+    public bool HasSurplus => Stats.Surplus > 0;
+
+    public bool ShowAdvancedFilters
+    {
+        get => _showAdvancedFilters;
+        set
+        {
+            if (SetProperty(ref _showAdvancedFilters, value))
+            {
+                OnPropertyChanged(nameof(IsAdvancedFiltersPanelVisible));
+            }
+        }
+    }
+
+    public bool IsAdvancedFiltersPanelVisible =>
+        ShowAdvancedFilters || ArchiveBrowser?.IsShowingArchived == true;
+
+    public bool HasAdvancedFiltersActive =>
+        !string.IsNullOrEmpty(CadreFilter)
+        || !string.IsNullOrEmpty(SourceFilter)
+        || ShowReviewQueueOnly
+        || ArchiveBrowser?.IsShowingArchived == true;
 
     public int FilteredCount => IsServerReadOnly ? _serverTotalCount : _filteredItems.Count;
 
@@ -990,6 +1070,7 @@ public sealed partial class TeachersViewModel : PageViewModel, IPageActivation, 
         OnPropertyChanged(nameof(HasResults));
         OnPropertyChanged(nameof(HasNoResults));
         OnPropertyChanged(nameof(ShowPager));
+        RaiseCategoryAndFilterProperties();
         _printCommand.NotifyCanExecuteChanged();
         _pdfPreviewCommand.NotifyCanExecuteChanged();
     }
@@ -1007,11 +1088,8 @@ public sealed partial class TeachersViewModel : PageViewModel, IPageActivation, 
         await _navigation.NavigateAsync("settings-imports", ImportKind.PprTeachers, ct).ConfigureAwait(true);
     }
 
-    private bool CanAccessTeacherImport => _pilotSession is not { IsPilotMode: true }
-        || (_pilotSession?.Bootstrap is { } bootstrap
-            && bootstrap.SupportedPages.Contains("settings-imports", StringComparer.OrdinalIgnoreCase)
-            && bootstrap.AllowedPages.Contains("settings-imports", StringComparer.OrdinalIgnoreCase)
-            && bootstrap.GrantedCapabilities.Contains(Capability.ImportWrite.Name, StringComparer.OrdinalIgnoreCase));
+    public bool CanAccessTeacherImport => _pilotSession is not { IsPilotMode: true }
+        || PilotImportAccess.AllowsImport(_pilotSession.Bootstrap);
 
     public bool ShowSeal
     {
@@ -1067,6 +1145,9 @@ public sealed partial class TeachersViewModel : PageViewModel, IPageActivation, 
             ResolveSelectionAsync = EnsureSelectionFreshAsync,
             CaptureSelection = CaptureDocumentSnapshot,
             IdentityStore = _identityStore,
+            // Tenant pin (wave-3 batch 08): refuse a preparation that
+            // straddles a school switch instead of mixing letterheads.
+            CurrentSchool = () => _pilotSession?.School,
             AttachBranding = static (snapshot, branding) => snapshot with { Branding = branding },
         }, ct);
 
@@ -1126,6 +1207,8 @@ public sealed partial class TeachersViewModel : PageViewModel, IPageActivation, 
             OnPropertyChanged(nameof(SurplusOnly));
         }
 
+        RaiseCategoryAndFilterProperties();
+
         if (IsServerReadOnly)
         {
             _page = 1;
@@ -1171,6 +1254,65 @@ public sealed partial class TeachersViewModel : PageViewModel, IPageActivation, 
     }
 
     public void ToggleSurplusOnly() => SurplusOnly = !SurplusOnly;
+
+    private void SelectCategory(string? category)
+    {
+        if (string.IsNullOrEmpty(category))
+        {
+            if (_surplusOnly)
+            {
+                SurplusOnly = false;
+            }
+
+            FunctionFilter = string.Empty;
+            return;
+        }
+
+        if (_surplusOnly)
+        {
+            _surplusOnly = false;
+            OnPropertyChanged(nameof(SurplusOnly));
+            if (string.Equals(_functionFilter, category, StringComparison.Ordinal))
+            {
+                ResetAndApply();
+                return;
+            }
+        }
+
+        if (string.Equals(FunctionFilter, category, StringComparison.Ordinal))
+        {
+            FunctionFilter = string.Empty;
+            return;
+        }
+
+        FunctionFilter = category;
+    }
+
+    private void RaiseKpiSummaryProperties()
+    {
+        OnPropertyChanged(nameof(TeachingCount));
+        OnPropertyChanged(nameof(AdministrativeCount));
+        OnPropertyChanged(nameof(GenderRatioText));
+        OnPropertyChanged(nameof(HasSurplus));
+        RaiseCategoryAndFilterProperties();
+    }
+
+    private void RaiseCategoryAndFilterProperties()
+    {
+        OnPropertyChanged(nameof(IsAllCategoriesSelected));
+        OnPropertyChanged(nameof(IsTeachingCategorySelected));
+        OnPropertyChanged(nameof(IsAdministrativeCategorySelected));
+        OnPropertyChanged(nameof(HasAdvancedFiltersActive));
+    }
+
+    private void OnArchiveBrowserPropertyChanged(object? sender, PropertyChangedEventArgs e)
+    {
+        if (e.PropertyName is null or nameof(RosterArchiveViewModel.IsShowingArchived))
+        {
+            OnPropertyChanged(nameof(HasAdvancedFiltersActive));
+            OnPropertyChanged(nameof(IsAdvancedFiltersPanelVisible));
+        }
+    }
 
     private void SetFilter(ref string field, string? value, [CallerMemberName] string? name = null)
     {
@@ -1219,7 +1361,7 @@ public sealed partial class TeachersViewModel : PageViewModel, IPageActivation, 
     private void RebuildOptions()
     {
         CadreOptions = PrependAll("كل الأطر", TeacherListPredicates.DistinctCadres(_allItems));
-        SubjectOptions = PrependAll("كل التخصصات", TeacherListPredicates.DistinctSubjects(_allItems));
+        SubjectOptions = PrependAll("كل المواد والمهام", TeacherListPredicates.DistinctSubjects(_allItems));
 
         if (CadreOptions.All(o => o.Value != _cadreFilter))
         {

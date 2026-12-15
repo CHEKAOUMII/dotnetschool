@@ -3,7 +3,6 @@
 // ambiguity is enforced here by counting candidates). Fuzzy NEVER auto-applies:
 // it yields a suggestion-only unresolved row. Cycles resolve exact-only, with
 // NULL-cycle inference from section/level; explicit unknown cycles are reviewed.
-using System.Globalization;
 using Pencil2.Application.Aliases;
 using Pencil2.Application.Levels;
 using Pencil2.Domain.Lookups;

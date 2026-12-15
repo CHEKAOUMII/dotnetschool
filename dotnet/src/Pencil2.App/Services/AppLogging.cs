@@ -9,25 +9,28 @@ using Serilog.Formatting.Display;
 
 namespace Pencil2.App.Services;
 
-public static class AppLogging
+public static partial class AppLogging
 {
     private const string LogOutputTemplate =
         "{Timestamp:yyyy-MM-dd HH:mm:ss.fff zzz} [{Level:u3}] {Message:lj}{NewLine}{Exception}";
 
-    private static readonly Regex SecretAssignmentPattern = new(
+    [GeneratedRegex(
         @"(?i)\b(password|passwd|pwd|secret|token|access[_-]?token|session[_-]?token|refresh[_-]?token|credential|authorization|api[_-]?key)\b(""?\s*[:=]\s*)(""[^""]*""|'[^']*'|[^\s,;\]\}]+)",
-        RegexOptions.Compiled | RegexOptions.CultureInvariant,
-        TimeSpan.FromSeconds(1));
+        RegexOptions.CultureInvariant,
+        matchTimeoutMilliseconds: 1000)]
+    private static partial Regex SecretAssignmentPattern();
 
-    private static readonly Regex BearerPattern = new(
+    [GeneratedRegex(
         @"(?i)\bBearer\s+[A-Za-z0-9\-._~+/]+=*",
-        RegexOptions.Compiled | RegexOptions.CultureInvariant,
-        TimeSpan.FromSeconds(1));
+        RegexOptions.CultureInvariant,
+        matchTimeoutMilliseconds: 1000)]
+    private static partial Regex BearerPattern();
 
-    private static readonly Regex WindowsPathPattern = new(
+    [GeneratedRegex(
         @"(?:(?<![A-Za-z0-9])[A-Za-z]:[\\/]|\\\\)[^\r\n""'<>|]+",
-        RegexOptions.Compiled | RegexOptions.CultureInvariant,
-        TimeSpan.FromSeconds(1));
+        RegexOptions.CultureInvariant,
+        matchTimeoutMilliseconds: 1000)]
+    private static partial Regex WindowsPathPattern();
 
     public static void ConfigureFileSink(LoggerConfiguration configuration, string logPath)
     {
@@ -53,9 +56,9 @@ public static class AppLogging
             return string.Empty;
         }
 
-        string scrubbed = BearerPattern.Replace(text, "Bearer ***");
-        scrubbed = SecretAssignmentPattern.Replace(scrubbed, "$1$2***");
-        scrubbed = WindowsPathPattern.Replace(scrubbed, "<path>");
+        string scrubbed = BearerPattern().Replace(text, "Bearer ***");
+        scrubbed = SecretAssignmentPattern().Replace(scrubbed, "$1$2***");
+        scrubbed = WindowsPathPattern().Replace(scrubbed, "<path>");
         return scrubbed;
     }
 

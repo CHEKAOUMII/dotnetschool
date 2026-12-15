@@ -38,7 +38,7 @@ public sealed class StudentProfileCorrectionUiTests
 
     private sealed class Session : ICorrectionSession, ICorrectionSessionEvents
     {
-        public ActorContext Current { get; set; } = new(7, Cycle, new HashSet<string> { Roles.Admin });
+        public ActorContext Current { get; set; } = new(7, Cycle, new HashSet<string> { Roles.Directeur });
         public CorrectionSessionStamp CorrectionStamp { get; set; } = new(1, 1, Year);
         public event Action? ContextChanged;
 
@@ -200,7 +200,7 @@ public sealed class StudentProfileCorrectionUiTests
 
     private sealed class Harness : IDisposable
     {
-        public Harness(string year = Year, string role = Roles.Admin)
+        public Harness(string year = Year, string role = Roles.Directeur)
         {
             Session = new Session { Current = new ActorContext(7, Cycle, new HashSet<string> { role }) };
             Session.CorrectionStamp = new CorrectionSessionStamp(1, 1, year);
@@ -404,10 +404,10 @@ public sealed class StudentProfileCorrectionUiTests
     }
 
     [Theory]
-    [InlineData("2025/2026", Roles.Viewer)]
-    [InlineData("2025/2026", Roles.Teacher)]
-    [InlineData("2026/2027", Roles.Admin)] // Current year: ordinary save enabled, correction disabled
-    [InlineData("2027/2028", Roles.Admin)] // Future year
+    [InlineData("2025/2026", Roles.Specialiste)]
+    [InlineData("2025/2026", Roles.Censeur)]
+    [InlineData("2026/2027", Roles.Directeur)] // Current year: ordinary save enabled, correction disabled
+    [InlineData("2027/2028", Roles.Directeur)] // Future year
     public async Task UnauthorizedRoleOrNonHistoricalYearCannotOpenCorrection(string year, string role)
     {
         using var h = new Harness(year, role);

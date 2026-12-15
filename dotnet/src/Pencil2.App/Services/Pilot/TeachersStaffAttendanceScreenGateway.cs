@@ -42,7 +42,7 @@ public sealed class TeachersStaffAttendanceScreenGateway : ITeachersStaffAttenda
     private readonly PilotSessionState _sessionState;
     private readonly Func<Uri, ITeachersStaffAttendanceScreenClient> _clientFactory;
     private readonly Dictionary<string, ITeachersStaffAttendanceScreenClient> _clients = new(StringComparer.OrdinalIgnoreCase);
-    private readonly object _gate = new();
+    private readonly Lock _gate = new();
     private bool _disposed;
 
     public TeachersStaffAttendanceScreenGateway(
@@ -206,6 +206,7 @@ public sealed class TeachersStaffAttendanceScreenGateway : ITeachersStaffAttenda
         }
 
         screen.SessionToken = pilot.SessionToken;
+        screen.SchoolCode = pilot.SchoolCode;
         screen.ActiveCycleCode = pilot.ActiveCycleCode;
         screen.SelectedSchoolYear = pilot.SelectedSchoolYear;
         screen.AppVersion = pilot.AppVersion;

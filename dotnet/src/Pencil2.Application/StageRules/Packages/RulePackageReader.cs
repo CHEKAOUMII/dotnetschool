@@ -12,7 +12,7 @@ using Pencil2.Domain.Grading;
 
 namespace Pencil2.Application.StageRules.Packages;
 
-internal static class RulePackageReader
+internal static partial class RulePackageReader
 {
     private static readonly HashSet<string> RootProps = Props(
         "schemaVersion", "algorithm", "schoolYear", "cycleCode",
@@ -30,7 +30,8 @@ internal static class RulePackageReader
         "riskHours", "criticalHours", "saturationHours", "rateGain",
         "absenceWeight", "disciplineWeight", "disciplineGain");
 
-    private static readonly Regex BandKeyPattern = new("^[a-z][a-zA-Z0-9_-]{0,63}$", RegexOptions.Compiled);
+    [GeneratedRegex("^[a-z][a-zA-Z0-9_-]{0,63}$")]
+    private static partial Regex BandKeyPattern { get; }
 
     public static RulePackageResult Read(string? json, RulePackageValidationContext context)
     {

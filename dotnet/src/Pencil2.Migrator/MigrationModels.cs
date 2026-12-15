@@ -67,6 +67,21 @@ public sealed record TableCopySummary(
     long RowsCopied,
     long? SequenceResetTo);
 
+/// <summary>
+/// Outcome of a schema-only PostgreSQL upgrade. The payload is migration IDs and counts;
+/// it does not include copied rows or connection settings.
+/// </summary>
+public sealed record SchemaApplyResult(
+    bool Succeeded,
+    bool WasDryRun,
+    string? ExpectedHeadMigrationId,
+    IReadOnlyList<string> AppliedMigrationIds,
+    IReadOnlyList<string> PendingMigrationIds,
+    IReadOnlyList<string> AppliedThisRunMigrationIds,
+    int MigrationsApplied,
+    int ChangedObjectCount,
+    IReadOnlyList<string> Errors);
+
 /// <summary>Overall outcome of a SQLite-to-PostgreSQL migration execution.</summary>
 public sealed record MigrationExecutionResult(
     bool Succeeded,

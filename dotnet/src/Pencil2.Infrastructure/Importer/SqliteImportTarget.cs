@@ -31,7 +31,7 @@ using Pencil2.Infrastructure.Importer.LookupResolve;
 
 namespace Pencil2.Infrastructure.Importer;
 
-public sealed class SqliteImportTarget : IImportTarget, IAsyncDisposable
+public sealed partial class SqliteImportTarget : IImportTarget, IAsyncDisposable
 {
     private const ulong FnvOffsetBasis = 14695981039346656037UL;
     private const ulong FnvPrime = 1099511628211UL;
@@ -42,23 +42,20 @@ public sealed class SqliteImportTarget : IImportTarget, IAsyncDisposable
     private static readonly string[] TeacherAssignmentNaturalKeyColumns =
         ["teacher_id", "school_year", "cycle_code", "level_code", "section", "subject_code"];
 
-    private static readonly Regex FilterAndSplitter = new(
-        @"\s+AND\s+", RegexOptions.Compiled | RegexOptions.CultureInvariant | RegexOptions.IgnoreCase);
+    [GeneratedRegex(@"\s+AND\s+", RegexOptions.CultureInvariant | RegexOptions.IgnoreCase)]
+    private static partial Regex FilterAndSplitter { get; }
 
-    private static readonly Regex FilterOrDetector = new(
-        @"\bOR\b", RegexOptions.Compiled | RegexOptions.CultureInvariant | RegexOptions.IgnoreCase);
+    [GeneratedRegex(@"\bOR\b", RegexOptions.CultureInvariant | RegexOptions.IgnoreCase)]
+    private static partial Regex FilterOrDetector { get; }
 
-    private static readonly Regex FilterIsNotNull = new(
-        @"^(?<col>""[^""]+""|\[[^\]]+\]|[A-Za-z_][A-Za-z0-9_]*)\s+IS\s+NOT\s+NULL$",
-        RegexOptions.Compiled | RegexOptions.CultureInvariant | RegexOptions.IgnoreCase);
+    [GeneratedRegex(@"^(?<col>""[^""]+""|\[[^\]]+\]|[A-Za-z_][A-Za-z0-9_]*)\s+IS\s+NOT\s+NULL$", RegexOptions.CultureInvariant | RegexOptions.IgnoreCase)]
+    private static partial Regex FilterIsNotNull { get; }
 
-    private static readonly Regex FilterIsNull = new(
-        @"^(?<col>""[^""]+""|\[[^\]]+\]|[A-Za-z_][A-Za-z0-9_]*)\s+IS\s+NULL$",
-        RegexOptions.Compiled | RegexOptions.CultureInvariant | RegexOptions.IgnoreCase);
+    [GeneratedRegex(@"^(?<col>""[^""]+""|\[[^\]]+\]|[A-Za-z_][A-Za-z0-9_]*)\s+IS\s+NULL$", RegexOptions.CultureInvariant | RegexOptions.IgnoreCase)]
+    private static partial Regex FilterIsNull { get; }
 
-    private static readonly Regex FilterNotEmptyString = new(
-        @"^(?<col>""[^""]+""|\[[^\]]+\]|[A-Za-z_][A-Za-z0-9_]*)\s*(?:<>|!=)\s*''$",
-        RegexOptions.Compiled | RegexOptions.CultureInvariant | RegexOptions.IgnoreCase);
+    [GeneratedRegex(@"^(?<col>""[^""]+""|\[[^\]]+\]|[A-Za-z_][A-Za-z0-9_]*)\s*(?:<>|!=)\s*''$", RegexOptions.CultureInvariant | RegexOptions.IgnoreCase)]
+    private static partial Regex FilterNotEmptyString { get; }
 
     private readonly IDbContextFactory<Pencil2DbContext> _factory;
     private readonly string _importTime;
@@ -1165,7 +1162,7 @@ public sealed class SqliteImportTarget : IImportTarget, IAsyncDisposable
             {
                 string col = UnquoteIdentifier(notEmptyMatch.Groups["col"].Value);
                 object? val = ResolveValue(table, col, row, countCoercion: false);
-                if (val is null || string.Equals(Convert.ToString(val, CultureInfo.InvariantCulture), string.Empty, StringComparison.Ordinal))
+                if (val is null || string.IsNullOrEmpty(Convert.ToString(val, CultureInfo.InvariantCulture)))
                 {
                     return false;
                 }

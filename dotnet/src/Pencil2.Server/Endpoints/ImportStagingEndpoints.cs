@@ -1,6 +1,5 @@
 using System.Diagnostics;
 using Microsoft.AspNetCore.Http.Features;
-using Microsoft.AspNetCore.Mvc;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Options;
 using Microsoft.Extensions.Primitives;
@@ -66,7 +65,7 @@ public static class ImportStagingEndpoints
                 }
                 catch (InvalidDataException ex)
                 {
-                    return BadRequest(httpContext, "INVALID_MULTIPART_UPLOAD", ex.Message);
+                    return EndpointRequestHelpers.BadRequestWithActivityTraceId(httpContext, "INVALID_MULTIPART_UPLOAD", ex.Message);
                 }
                 catch (BadHttpRequestException ex) when (ex.StatusCode == StatusCodes.Status413PayloadTooLarge)
                 {
@@ -75,26 +74,26 @@ public static class ImportStagingEndpoints
 
                 if (form.Files.Count > 1)
                 {
-                    return BadRequest(httpContext, "TOO_MANY_FILES", "Only a single uploaded file is permitted per stage request.");
+                    return EndpointRequestHelpers.BadRequestWithActivityTraceId(httpContext, "TOO_MANY_FILES", "Only a single uploaded file is permitted per stage request.");
                 }
 
                 IFormFile? file = form.Files.GetFile("file") ?? (form.Files.Count == 1 ? form.Files[0] : null);
                 if (file is null)
                 {
-                    return BadRequest(httpContext, "FILE_REQUIRED", "A multipart form file named 'file' is required.");
+                    return EndpointRequestHelpers.BadRequestWithActivityTraceId(httpContext, "FILE_REQUIRED", "A multipart form file named 'file' is required.");
                 }
 
                 string? resolvedSchoolYear = ReadQueryOrForm(httpContext.Request.Query, form, "schoolYear")
                     ?? NormalizeOptional(requestContext.SelectedSchoolYear);
                 if (string.IsNullOrWhiteSpace(resolvedSchoolYear))
                 {
-                    return BadRequest(httpContext, "SCHOOL_YEAR_REQUIRED", "SchoolYear is required.");
+                    return EndpointRequestHelpers.BadRequestWithActivityTraceId(httpContext, "SCHOOL_YEAR_REQUIRED", "SchoolYear is required.");
                 }
 
                 string? resolvedTargetKind = ReadQueryOrForm(httpContext.Request.Query, form, "targetKind");
                 if (string.IsNullOrWhiteSpace(resolvedTargetKind))
                 {
-                    return BadRequest(httpContext, "TARGET_KIND_REQUIRED", "TargetKind is required.");
+                    return EndpointRequestHelpers.BadRequestWithActivityTraceId(httpContext, "TARGET_KIND_REQUIRED", "TargetKind is required.");
                 }
 
                 string originalFileName = !string.IsNullOrWhiteSpace(file.FileName)
@@ -121,13 +120,13 @@ public static class ImportStagingEndpoints
                     ?? NormalizeOptional(requestContext.SelectedSchoolYear);
                 if (string.IsNullOrWhiteSpace(resolvedSchoolYear))
                 {
-                    return BadRequest(httpContext, "SCHOOL_YEAR_REQUIRED", "SchoolYear is required.");
+                    return EndpointRequestHelpers.BadRequestWithActivityTraceId(httpContext, "SCHOOL_YEAR_REQUIRED", "SchoolYear is required.");
                 }
 
                 string? resolvedTargetKind = ReadQueryValue(httpContext.Request.Query, "targetKind");
                 if (string.IsNullOrWhiteSpace(resolvedTargetKind))
                 {
-                    return BadRequest(httpContext, "TARGET_KIND_REQUIRED", "TargetKind is required.");
+                    return EndpointRequestHelpers.BadRequestWithActivityTraceId(httpContext, "TARGET_KIND_REQUIRED", "TargetKind is required.");
                 }
 
                 if (httpContext.Request.ContentLength is long contentLength
@@ -141,7 +140,7 @@ public static class ImportStagingEndpoints
 
                 if (!httpContext.Request.Body.CanRead)
                 {
-                    return BadRequest(httpContext, "FILE_REQUIRED", "A readable request body stream is required.");
+                    return EndpointRequestHelpers.BadRequestWithActivityTraceId(httpContext, "FILE_REQUIRED", "A readable request body stream is required.");
                 }
 
                 string originalFileName = ReadQueryValue(httpContext.Request.Query, "fileName")
@@ -185,30 +184,30 @@ public static class ImportStagingEndpoints
 
         if (request is null)
         {
-            return BadRequest(httpContext, "INVALID_INPUT", "Request body is required.");
+            return EndpointRequestHelpers.BadRequestWithActivityTraceId(httpContext, "INVALID_INPUT", "Request body is required.");
         }
 
         if (request.AttemptId <= 0)
         {
-            return BadRequest(httpContext, "INVALID_ATTEMPT_ID", "AttemptId must be a positive integer.");
+            return EndpointRequestHelpers.BadRequestWithActivityTraceId(httpContext, "INVALID_ATTEMPT_ID", "AttemptId must be a positive integer.");
         }
 
         string? resolvedSchoolYear = NormalizeOptional(request.SchoolYear)
             ?? NormalizeOptional(requestContext.SelectedSchoolYear);
         if (string.IsNullOrWhiteSpace(resolvedSchoolYear))
         {
-            return BadRequest(httpContext, "SCHOOL_YEAR_REQUIRED", "SchoolYear is required.");
+            return EndpointRequestHelpers.BadRequestWithActivityTraceId(httpContext, "SCHOOL_YEAR_REQUIRED", "SchoolYear is required.");
         }
 
         if (string.IsNullOrWhiteSpace(request.TargetKind))
         {
-            return BadRequest(httpContext, "TARGET_KIND_REQUIRED", "TargetKind is required.");
+            return EndpointRequestHelpers.BadRequestWithActivityTraceId(httpContext, "TARGET_KIND_REQUIRED", "TargetKind is required.");
         }
 
         if (request.LeaseDurationSeconds < DbImportLeaseManager.MinLeaseDurationSeconds
             || request.LeaseDurationSeconds > DbImportLeaseManager.MaxLeaseDurationSeconds)
         {
-            return BadRequest(
+            return EndpointRequestHelpers.BadRequestWithActivityTraceId(
                 httpContext,
                 "INVALID_LEASE_DURATION",
                 $"LeaseDurationSeconds must be between {DbImportLeaseManager.MinLeaseDurationSeconds} and {DbImportLeaseManager.MaxLeaseDurationSeconds}.");
@@ -246,23 +245,23 @@ public static class ImportStagingEndpoints
 
         if (request is null)
         {
-            return BadRequest(httpContext, "INVALID_INPUT", "Request body is required.");
+            return EndpointRequestHelpers.BadRequestWithActivityTraceId(httpContext, "INVALID_INPUT", "Request body is required.");
         }
 
         if (string.IsNullOrWhiteSpace(request.LeaseId))
         {
-            return BadRequest(httpContext, "LEASE_ID_REQUIRED", "LeaseId is required.");
+            return EndpointRequestHelpers.BadRequestWithActivityTraceId(httpContext, "LEASE_ID_REQUIRED", "LeaseId is required.");
         }
 
         if (request.FencingToken <= 0)
         {
-            return BadRequest(httpContext, "INVALID_FENCING_TOKEN", "FencingToken must be a positive integer.");
+            return EndpointRequestHelpers.BadRequestWithActivityTraceId(httpContext, "INVALID_FENCING_TOKEN", "FencingToken must be a positive integer.");
         }
 
         if (request.ExtensionSeconds < DbImportLeaseManager.MinLeaseDurationSeconds
             || request.ExtensionSeconds > DbImportLeaseManager.MaxLeaseDurationSeconds)
         {
-            return BadRequest(
+            return EndpointRequestHelpers.BadRequestWithActivityTraceId(
                 httpContext,
                 "INVALID_LEASE_DURATION",
                 $"ExtensionSeconds must be between {DbImportLeaseManager.MinLeaseDurationSeconds} and {DbImportLeaseManager.MaxLeaseDurationSeconds}.");
@@ -302,17 +301,17 @@ public static class ImportStagingEndpoints
 
         if (request is null)
         {
-            return BadRequest(httpContext, "INVALID_INPUT", "Request body is required.");
+            return EndpointRequestHelpers.BadRequestWithActivityTraceId(httpContext, "INVALID_INPUT", "Request body is required.");
         }
 
         if (string.IsNullOrWhiteSpace(request.LeaseId))
         {
-            return BadRequest(httpContext, "LEASE_ID_REQUIRED", "LeaseId is required.");
+            return EndpointRequestHelpers.BadRequestWithActivityTraceId(httpContext, "LEASE_ID_REQUIRED", "LeaseId is required.");
         }
 
         if (request.FencingToken <= 0)
         {
-            return BadRequest(httpContext, "INVALID_FENCING_TOKEN", "FencingToken must be a positive integer.");
+            return EndpointRequestHelpers.BadRequestWithActivityTraceId(httpContext, "INVALID_FENCING_TOKEN", "FencingToken must be a positive integer.");
         }
 
         try
@@ -420,9 +419,6 @@ public static class ImportStagingEndpoints
 
         return candidate.Trim().Trim('"');
     }
-
-    private static IResult BadRequest(HttpContext httpContext, string code, string message) =>
-        Results.BadRequest(new ApiErrorResponse(code, message, "Validation", GetTraceId(httpContext)));
 
     private static IResult Conflict(HttpContext httpContext, string code, string message) =>
         Results.Conflict(new ApiErrorResponse(code, message, "Conflict", GetTraceId(httpContext)));

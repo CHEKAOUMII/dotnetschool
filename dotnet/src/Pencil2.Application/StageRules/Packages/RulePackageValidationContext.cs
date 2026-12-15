@@ -75,9 +75,9 @@ internal static class RulePackageContextGuard
                 nameof(context));
         }
 
-        CheckCatalog(context.LevelCodes, nameof(context.LevelCodes), context);
-        CheckCatalog(context.StreamCodes, nameof(context.StreamCodes), context);
-        CheckCatalog(context.SubjectCodes, nameof(context.SubjectCodes), context);
+        CheckCatalog(context.LevelCodes, nameof(context.LevelCodes), nameof(context));
+        CheckCatalog(context.StreamCodes, nameof(context.StreamCodes), nameof(context));
+        CheckCatalog(context.SubjectCodes, nameof(context.SubjectCodes), nameof(context));
         ArgumentNullException.ThrowIfNull(context.LevelStreams);
         foreach (RulePackageLevelStreamAssociation pair in context.LevelStreams)
         {
@@ -102,7 +102,7 @@ internal static class RulePackageContextGuard
         }
     }
 
-    private static void CheckCatalog(IReadOnlyCollection<string>? catalog, string name, RulePackageValidationContext context)
+    private static void CheckCatalog(IReadOnlyCollection<string>? catalog, string name, string contextParameterName)
     {
         ArgumentNullException.ThrowIfNull(catalog, name);
         var seen = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
@@ -110,19 +110,19 @@ internal static class RulePackageContextGuard
         {
             if (string.IsNullOrWhiteSpace(entry))
             {
-                throw new ArgumentException($"The '{name}' catalog contains a blank code.", nameof(context));
+                throw new ArgumentException($"The '{name}' catalog contains a blank code.", contextParameterName);
             }
 
             if (entry.Contains(RulePackageFormat.Wildcard, StringComparison.Ordinal))
             {
                 throw new ArgumentException(
                     $"The '{name}' catalog contains the '*' sentinel; the codec owns wildcard handling and catalogs carry real codes only.",
-                    nameof(context));
+                    contextParameterName);
             }
 
             if (entry != entry.Trim() || !seen.Add(entry))
             {
-                throw new ArgumentException($"The '{name}' catalog contains an untrimmed or duplicate code.", nameof(context));
+                throw new ArgumentException($"The '{name}' catalog contains an untrimmed or duplicate code.", contextParameterName);
             }
         }
     }

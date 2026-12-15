@@ -98,7 +98,10 @@ namespace Pencil2.Infrastructure.PostgreSql.Migrations
                         .IsUnique()
                         .HasFilter("deleted_at IS NULL");
 
-                    b.ToTable("absences", (string)null);
+                    b.ToTable("absences", null, t =>
+                        {
+                            t.HasCheckConstraint("ck_absences_values", "hours >= 0 AND hours < 'Infinity'::double precision AND absence_type IN ('justified', 'unjustified') AND days >= 0 AND days < 'Infinity'::double precision");
+                        });
                 });
 
             modelBuilder.Entity("Pencil2.Domain.Absences.AbsenceDay", b =>
@@ -179,7 +182,10 @@ namespace Pencil2.Infrastructure.PostgreSql.Migrations
                         .IsUnique()
                         .HasFilter("deleted_at IS NULL");
 
-                    b.ToTable("absence_days", (string)null);
+                    b.ToTable("absence_days", null, t =>
+                        {
+                            t.HasCheckConstraint("ck_absence_days_values", "hours >= 0 AND hours < 'Infinity'::double precision AND absence_type IN ('justified', 'unjustified')");
+                        });
                 });
 
             modelBuilder.Entity("Pencil2.Domain.Absences.ClassSessionStatus", b =>
@@ -1179,6 +1185,8 @@ namespace Pencil2.Infrastructure.PostgreSql.Migrations
                     b.ToTable("grades", null, t =>
                         {
                             t.HasCheckConstraint("CK_grades_mark_absence", "(grade IS NULL OR (grade BETWEEN 0 AND CASE WHEN cycle_code = 'primary' THEN 10 ELSE 20 END)) AND (absence IS NULL OR (absence = 'justified' AND grade IS NULL))");
+
+                            t.HasCheckConstraint("ck_grades_assessment_key", "subject_code IS NULL OR (subject_code ~ '[^[:space:]]' AND assessment IS NOT NULL AND assessment ~ '[^[:space:]]')");
                         });
                 });
 
@@ -1277,6 +1285,11 @@ namespace Pencil2.Infrastructure.PostgreSql.Migrations
                         .HasColumnType("text")
                         .HasColumnName("email");
 
+                    b.Property<string>("FullName")
+                        .IsRequired()
+                        .HasColumnType("text")
+                        .HasColumnName("full_name");
+
                     b.Property<string>("LastLoginAt")
                         .HasColumnType("TEXT")
                         .HasColumnName("last_login_at");
@@ -1296,10 +1309,18 @@ namespace Pencil2.Infrastructure.PostgreSql.Migrations
                         .HasColumnName("password_hash")
                         .HasAnnotation("Audit:Redacted", true);
 
+                    b.Property<long>("Revision")
+                        .HasColumnType("bigint")
+                        .HasColumnName("revision");
+
                     b.Property<string>("Role")
                         .IsRequired()
                         .HasColumnType("text")
                         .HasColumnName("role");
+
+                    b.Property<string>("TemporaryPasswordExpiresAtUtc")
+                        .HasColumnType("TEXT")
+                        .HasColumnName("temporary_password_expires_at_utc");
 
                     b.HasKey("Id");
 
@@ -1309,7 +1330,10 @@ namespace Pencil2.Infrastructure.PostgreSql.Migrations
                     b.HasIndex("Name")
                         .IsUnique();
 
-                    b.ToTable("users", (string)null);
+                    b.ToTable("users", null, t =>
+                        {
+                            t.HasCheckConstraint("CK_users_role", "role IN ('directeur', 'censeur', 'surveillant', 'specialiste')");
+                        });
                 });
 
             modelBuilder.Entity("Pencil2.Domain.Identity.UserCycleAccessRow", b =>
@@ -2290,6 +2314,10 @@ namespace Pencil2.Infrastructure.PostgreSql.Migrations
                         .IsUnique()
                         .HasFilter("deleted_at IS NULL");
 
+                    b.HasIndex(new[] { "SchoolYear" }, "ux_stage_rule_sets_active_year")
+                        .IsUnique()
+                        .HasFilter("status = 'active' AND deleted_at IS NULL");
+
                     b.ToTable("stage_rule_sets", null, t =>
                         {
                             t.HasCheckConstraint("CK_stage_rule_sets_status", "status IN ('draft','active','closed')");
@@ -2794,6 +2822,12 @@ namespace Pencil2.Infrastructure.PostgreSql.Migrations
                     b.HasIndex("Section", "CycleCode", "SchoolYear");
 
                     b.HasIndex("CycleCode", "SchoolYear", "Confidence", "IsActive");
+
+                    b.HasIndex("TeacherId", "SchoolYear", "CycleCode", "LevelCode", "Section", "SubjectCode")
+                        .IsUnique()
+                        .HasDatabaseName("ix_teacher_teaching_assignments_unique_scope");
+
+                    NpgsqlIndexBuilderExtensions.AreNullsDistinct(b.HasIndex("TeacherId", "SchoolYear", "CycleCode", "LevelCode", "Section", "SubjectCode"), false);
 
                     b.ToTable("teacher_teaching_assignments", null, t =>
                         {
@@ -3512,6 +3546,10 @@ namespace Pencil2.Infrastructure.PostgreSql.Migrations
                     b.HasIndex("SchoolYear", "CycleCode", "Status");
 
                     b.HasIndex("Section", "CycleCode", "SchoolYear");
+
+                    b.HasIndex("Id", "SchoolYear", "CycleCode", "Code")
+                        .IsUnique()
+                        .HasDatabaseName("ux_students_annual_owner");
 
                     b.ToTable("students", (string)null);
                 });

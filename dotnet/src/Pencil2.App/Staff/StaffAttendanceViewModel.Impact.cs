@@ -1,7 +1,6 @@
 using Pencil2.App.Common.Errors;
 using Pencil2.Application.Staff;
 using Pencil2.Domain.Staff;
-using Pencil2.Domain.Teachers;
 
 namespace Pencil2.App.Staff;
 

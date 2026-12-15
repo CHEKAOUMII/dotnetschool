@@ -127,7 +127,7 @@ public sealed class PilotStudentManagementGateway : IPilotStudentManagementGatew
     private readonly PilotIdempotentOperationRunner _idempotency;
     private readonly IStudentManagementClient? _injectedClient;
     private readonly Func<Uri, HttpClient>? _httpClientFactory;
-    private readonly object _sync = new();
+    private readonly Lock _sync = new();
     private HttpClient? _httpClient;
     private IStudentManagementClient? _client;
     private Uri? _baseUri;
@@ -308,6 +308,11 @@ public sealed class PilotStudentManagementGateway : IPilotStudentManagementGatew
             ct);
     }
 
+    internal static StudentMovementRecordRequest MovementPayload(AddMovementRequest request) => new(
+        RequireYear(request.SchoolYear), request.StudentCode?.Trim() ?? string.Empty,
+        request.MovementType?.Trim() ?? string.Empty, request.FromSection?.Trim(), request.ToSection?.Trim(),
+        request.MovementDate?.Trim() ?? string.Empty, request.Notes?.Trim());
+
     public Task RecordMovementAsync(
         AddMovementRequest request,
         CancellationToken ct = default)
@@ -317,14 +322,7 @@ public sealed class PilotStudentManagementGateway : IPilotStudentManagementGatew
         PilotSessionState.RequestScope scope = PilotAcademicScope.Capture(_sessionState, year);
         StudentManagementCallScope callScope = BuildCallScope(scope);
 
-        StudentMovementRecordRequest payload = new(
-            year,
-            request.StudentCode?.Trim() ?? string.Empty,
-            request.MovementType?.Trim() ?? string.Empty,
-            request.FromSection?.Trim(),
-            request.ToSection?.Trim(),
-            request.MovementDate?.Trim() ?? string.Empty,
-            request.Notes?.Trim());
+        StudentMovementRecordRequest payload = MovementPayload(request);
 
         return ExecuteIdempotentAsync(
             MovementRecordOperationKey,
@@ -619,7 +617,7 @@ public sealed class PilotStudentManagementGateway : IPilotStudentManagementGatew
         }
         finally
         {
-            PublishConfigVersion(client);
+            PublishConfigVersion(client, scope);
         }
     }
 
@@ -651,7 +649,7 @@ public sealed class PilotStudentManagementGateway : IPilotStudentManagementGatew
         }
         finally
         {
-            PublishConfigVersion(client);
+            PublishConfigVersion(client, scope);
         }
     }
 
@@ -685,7 +683,7 @@ public sealed class PilotStudentManagementGateway : IPilotStudentManagementGatew
         }
         finally
         {
-            PublishConfigVersion(client);
+            PublishConfigVersion(client, scope);
         }
     }
 
@@ -710,10 +708,7 @@ public sealed class PilotStudentManagementGateway : IPilotStudentManagementGatew
 
             _httpClient?.Dispose();
             HttpClient httpClient = _httpClientFactory?.Invoke(baseUri) ?? CreateHttpClient(baseUri);
-            if (httpClient.BaseAddress is null)
-            {
-                httpClient.BaseAddress = baseUri;
-            }
+            httpClient.BaseAddress ??= baseUri;
 
             _httpClient = httpClient;
             _baseUri = baseUri;
@@ -729,11 +724,11 @@ public sealed class PilotStudentManagementGateway : IPilotStudentManagementGatew
             Timeout = TimeSpan.FromSeconds(Math.Clamp(_sessionState.Options.RequestTimeoutSeconds, 5, 120)),
         };
 
-    private void PublishConfigVersion(IStudentManagementClient client)
+    private void PublishConfigVersion(IStudentManagementClient client, PilotSessionState.RequestScope scope)
     {
         if (client.HasObservedConfigVersion)
         {
-            _sessionState.ObserveConfigVersion(client.LastObservedConfigVersion);
+            _sessionState.ObserveConfigVersion(scope, client.LastObservedConfigVersion);
         }
     }
 
@@ -742,7 +737,10 @@ public sealed class PilotStudentManagementGateway : IPilotStudentManagementGatew
         string appVersion = string.IsNullOrWhiteSpace(scope.Client.AppVersion)
             ? ServerPilotOptions.ResolveClientAppVersion()
             : scope.Client.AppVersion.Trim();
-        return new StudentManagementCallScope(scope.Token, scope.CycleCode, scope.SchoolYear, appVersion);
+        return new StudentManagementCallScope(scope.Token, scope.CycleCode, scope.SchoolYear, appVersion)
+        {
+            SchoolCode = scope.SchoolCode,
+        };
     }
 
     private static string RequireYear(string schoolYear)

@@ -3,11 +3,9 @@
 // transaction. The single-file flow stays available for every other card and for
 // the view-model tests that preset a review.
 using System.Collections.ObjectModel;
-using System.Diagnostics.CodeAnalysis;
 using System.Windows.Input;
 using CommunityToolkit.Mvvm.Input;
 using Pencil2.App.Common.Errors;
-using Pencil2.App.Common.Session;
 using Pencil2.App.Services;
 using Pencil2.Application.ImportCenter;
 using Pencil2.Application.ImportCenter.Fet;
@@ -118,9 +116,17 @@ public sealed partial class ImportCenterViewModel
         get => _changesConfirmed;
         set
         {
+            if (!CanEditPilotQueueConfirmation)
+            {
+                return;
+            }
+
             if (SetProperty(ref _changesConfirmed, value))
             {
-                _pendingCommitOperationId = null;
+                // A changed confirmation is changed input: abandon any
+                // pending pilot operation id instead of replaying it.
+                _pilotCommitCoordinator.ClearPending();
+                IsCommitOutcomeUncertain = false;
                 OnPropertyChanged(nameof(CanCommit));
                 OnPropertyChanged(nameof(CanCommitBatch));
                 _commitCommand.NotifyCanExecuteChanged();
@@ -137,7 +143,9 @@ public sealed partial class ImportCenterViewModel
 
     public bool RequiresChangeConfirmation =>
         (HasBatch ? BatchChangedCount : Review?.PprSummary?.Changed ?? Review?.Diff?.Changed ?? 0) > 0
-        || (!HasBatch && Review?.Warnings.Any(IsExplicitReviewAcknowledgement) == true);
+        || (!HasBatch && (_destinationConfirmation is not null
+            || string.Equals(_pilotDestinationStatus, "ConfirmationRequired", StringComparison.OrdinalIgnoreCase)
+            || Review?.Warnings.Any(IsExplicitReviewAcknowledgement) == true));
 
     public string ConfirmationText
     {
@@ -154,7 +162,11 @@ public sealed partial class ImportCenterViewModel
                 confirmations.Add(_localizer.GetString("Import_ConfirmFetReplacement"));
             }
 
-            if (Review?.Warnings.Any(warning =>
+            if (_destinationConfirmation is not null)
+            {
+                confirmations.Add(_destinationConfirmation);
+            }
+            else if (Review?.Warnings.Any(warning =>
                     string.Equals(warning.Code, ImportErrorCodes.InstitutionCodeMismatch, StringComparison.Ordinal)) == true)
             {
                 confirmations.Add(_localizer.GetString("Import_ConfirmInstitutionMismatch"));
@@ -227,10 +239,27 @@ public sealed partial class ImportCenterViewModel
 
         if (IsPilotMode)
         {
+            if (!CanEditPilotQueueConfirmation || _committingSingle)
+            {
+                return;
+            }
+
+            if (paths.Count > 1 && IsPilotQueueCard)
+            {
+                await LoadPilotQueueAsync(paths, ct).ConfigureAwait(true);
+                return;
+            }
+
             if (paths.Count > 1)
             {
                 FailUnsupportedPilotOperation("استيراد الدفعات متعددة الملفات غير مدعوم في الوضع التجريبي للخادم المركزي.");
                 return;
+            }
+
+            if (HasPilotQueue)
+            {
+                ClearPilotQueue();
+                ClearActivePilotPreview();
             }
 
             FilePath = paths[0];
@@ -923,11 +952,6 @@ public sealed partial class ImportCenterViewModel
         UnmappableCodes.Clear();
         if (item.Review is not null)
         {
-            foreach (RowReject reject in item.Review.Rejects)
-            {
-                Rejects.Add(reject);
-            }
-
             foreach (RowReject warning in item.Review.Warnings)
             {
                 ReviewWarnings.Add(warning);
@@ -939,7 +963,9 @@ public sealed partial class ImportCenterViewModel
             }
         }
 
-        ApplyRejectFilter();
+        // For a committed file the shared report reads the item's actual
+        // commit rejects; before commit it reads the preview rejects.
+        RefreshReportRejectList();
         FailureMessage = item.Status is BatchFileStatus.Blocked or BatchFileStatus.Failed
             ? item.ErrorMessage
             : null;
@@ -1014,6 +1040,11 @@ public sealed partial class ImportCenterViewModel
                                 "Import_Batch_PerFileSaved",
                                 result.CommittedRows,
                                 result.SkippedRows), result.ImportBatchId));
+                        if (ReferenceEquals(SelectedBatchFile, item))
+                        {
+                            RefreshReportRejectList();
+                        }
+
                         committed++;
                     }
                     else if (failure is not null)
@@ -1149,6 +1180,8 @@ public sealed partial class ImportCenterViewModel
 
     public override void Dispose()
     {
+        ClearStudentAccessHandoffOnDispose();
+        CancelPilotQueueOnDispose();
         InvalidatePendingPreview();
         _batchCts?.Cancel();
         _batchCts?.Dispose();

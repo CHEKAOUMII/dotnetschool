@@ -1,6 +1,8 @@
+using System.Net;
 using Microsoft.AspNetCore.Hosting;
 using Microsoft.AspNetCore.Mvc.Testing;
 using Microsoft.EntityFrameworkCore;
+using Microsoft.EntityFrameworkCore.Storage;
 using Microsoft.Extensions.DependencyInjection;
 using Npgsql;
 using Pencil2.Application.Auth;
@@ -17,6 +19,8 @@ using Pencil2.Domain.Lookups;
 using Pencil2.Domain.Students;
 using Pencil2.Domain.Teachers;
 using Pencil2.Infrastructure.Data;
+using Pencil2.Server.ImportCenter;
+using Pencil2.Server.Persistence;
 using Xunit;
 
 namespace Pencil2.Server.Tests;
@@ -36,6 +40,52 @@ public sealed class Phase2PostgreSqlAcceptanceTests : IClassFixture<Phase2Postgr
     public Phase2PostgreSqlAcceptanceTests(Phase2PostgreSqlAcceptanceFixture fixture)
     {
         _fixture = fixture;
+    }
+
+    [PostgreSql19Fact]
+    public async Task ImportFenceStaysLockedUntilCommitAndRejectsAnExpiredWorker()
+    {
+        var session = Assert.IsType<Phase2AcceptanceSession>(_fixture.Session);
+        var clock = new LeaseClock();
+        var manager = new DbImportLeaseManager(new LeaseContextFactory(session), clock);
+        const long attemptId = 70001;
+        ImportLeaseResponse lease = await manager.AcquireLeaseAsync(
+            attemptId, session.PrincipalUserId, CycleCodes.Collegial, session.CurrentSchoolYear,
+            "massar-roster", TimeSpan.FromMinutes(2));
+        await using var data = session.CreateDbContext();
+        await using (var transaction = await data.Database.BeginTransactionAsync())
+        {
+            Assert.True(await manager.VerifyAndLockFencingTokenInTransactionAsync(
+                data.Database.GetDbConnection(), transaction.GetDbTransaction(), attemptId,
+                lease.FencingToken, session.PrincipalUserId, CycleCodes.Collegial, session.CurrentSchoolYear));
+
+            // A second connection cannot take the fence even after wall-clock expiry.
+            clock.Advance(TimeSpan.FromMinutes(3));
+            await using var recovery = session.CreateOperationalDbContext();
+            PostgresException blocked = await Assert.ThrowsAsync<PostgresException>(() =>
+                recovery.Database.ExecuteSqlInterpolatedAsync(
+                    $"SELECT 1 FROM public.server_import_attempt_fences WHERE attempt_id = {attemptId} FOR UPDATE NOWAIT"));
+            Assert.Equal(PostgresErrorCodes.LockNotAvailable, blocked.SqlState);
+            await transaction.CommitAsync();
+        }
+
+        Assert.True(await manager.FenceAndMarkExpiredAttemptInterruptedAsync(attemptId));
+        await using var retry = await data.Database.BeginTransactionAsync();
+        Assert.False(await manager.VerifyAndLockFencingTokenInTransactionAsync(
+            data.Database.GetDbConnection(), retry.GetDbTransaction(), attemptId, lease.FencingToken,
+            session.PrincipalUserId, CycleCodes.Collegial, session.CurrentSchoolYear));
+    }
+
+    private sealed class LeaseContextFactory(Phase2AcceptanceSession session) : IDbContextFactory<ServerOperationalDbContext>
+    {
+        public ServerOperationalDbContext CreateDbContext() => session.CreateOperationalDbContext();
+    }
+
+    private sealed class LeaseClock : TimeProvider
+    {
+        private DateTimeOffset _now = DateTimeOffset.UtcNow;
+        public override DateTimeOffset GetUtcNow() => _now;
+        public void Advance(TimeSpan elapsed) => _now += elapsed;
     }
 
     [PostgreSql19Fact]
@@ -100,6 +150,7 @@ public sealed class Phase2PostgreSqlAcceptanceTests : IClassFixture<Phase2Postgr
         Assert.True((await client.GetInspectorStatsAsync(year)).Total > 0);
         Assert.True(await client.RemoveInspectorAsync(new(year, entry.Id), Guid.NewGuid().ToString()));
         Assert.Empty((await client.QueryInspectorsAsync(new(year, "اصطناعي", null, null))).Rows);
+        await client.LogoutAsync();
     }
 
     [PostgreSql19Fact]
@@ -129,7 +180,7 @@ public sealed class Phase2PostgreSqlAcceptanceTests : IClassFixture<Phase2Postgr
                 session.CurrentSchoolYear,
                 TimetableReadScopeKinds.Room,
                 " LAB   1 ",
-                new TimetableReadSliceCallScope(login.SessionToken, CycleCodes.Collegial, session.CurrentSchoolYear, "0.1.0"));
+                new TimetableReadSliceCallScope(login.SessionToken, CycleCodes.Collegial, session.CurrentSchoolYear, client.AppVersion));
 
             Assert.Equal(new TimetableRoomOptionDto("lab 1", "Lab 1"), Assert.Single(screen.AvailableRooms));
             Assert.Equal("lab 1", screen.ResolvedKey);
@@ -139,6 +190,187 @@ public sealed class Phase2PostgreSqlAcceptanceTests : IClassFixture<Phase2Postgr
         {
             await client.LogoutAsync();
         }
+    }
+
+    [PostgreSql19Fact]
+    public async Task PostgreSql19TwoHostsCannotBothRemoveTheLastDirecteur()
+    {
+        Phase2AcceptanceSession session = _fixture.Session
+            ?? throw new InvalidOperationException("The PostgreSQL acceptance fixture did not initialize.");
+        using Phase2PostgreSqlServerFactory secondHost = _fixture.CreateSecondHost();
+
+        string stamp = Guid.NewGuid().ToString("N")[..8];
+        string hash = _fixture.PasswordHasher.Hash(Pencil2ServerTestFactory.TestPassword);
+        UserAccount MakeDirecteur(string suffix) => new()
+        {
+            Name = $"race-dir-{suffix}-{stamp}",
+            FullName = $"race-dir-{suffix}-{stamp}",
+            Email = $"race-dir-{suffix}-{stamp}@pencil2.test",
+            Role = Roles.Directeur,
+            PasswordHash = hash,
+            Disabled = false,
+            MustChangePassword = false,
+            CreatedAt = DateTime.UtcNow,
+        };
+
+        UserAccount directorA = MakeDirecteur("a");
+        UserAccount directorB = MakeDirecteur("b");
+        await using (Pencil2DbContext db = session.CreateDbContext())
+        {
+            db.Users.AddRange(directorA, directorB);
+            await db.SaveChangesAsync();
+        }
+
+        try
+        {
+            // Leave only A and B as active Directeurs, one per host.
+            await using (Pencil2DbContext db = session.CreateDbContext())
+            {
+                UserAccount principal = await db.Users.SingleAsync(u => u.Id == session.PrincipalUserId);
+                principal.Disabled = true;
+                await db.SaveChangesAsync();
+            }
+
+            var clientA = new Pencil2HttpPilotClient(session.CreateHttpClient(null));
+            await clientA.LoginAsync(new LoginRequest(directorA.Name, Pencil2ServerTestFactory.TestPassword));
+            clientA.SetDestination(CycleCodes.Collegial, session.CurrentSchoolYear);
+
+            var clientB = new Pencil2HttpPilotClient(secondHost.CreateClient());
+            await clientB.LoginAsync(new LoginRequest(directorB.Name, Pencil2ServerTestFactory.TestPassword));
+            clientB.SetDestination(CycleCodes.Collegial, session.CurrentSchoolYear);
+
+            // Each host tries to demote the other host's signed-in Directeur.
+            (UserAdminDto? Updated, Pencil2ApiException? Error)[] results = await Task.WhenAll(
+                UserLifecycleTestSupport.AttemptAsync(() => clientA.SetUserRoleAsync(
+                    directorB.Id, new ChangeUserRoleRequest(Roles.Censeur, 0), Guid.NewGuid().ToString("N"))),
+                UserLifecycleTestSupport.AttemptAsync(() => clientB.SetUserRoleAsync(
+                    directorA.Id, new ChangeUserRoleRequest(Roles.Censeur, 0), Guid.NewGuid().ToString("N"))));
+
+            UserAdminDto updated = Assert.Single(results, r => r.Updated is not null).Updated!;
+            Pencil2ApiException loser = Assert.Single(results, r => r.Error is not null).Error!;
+            // The winning commit changes the role and revokes the session atomically.
+            // Which check rejects the loser depends on how far its request has progressed.
+            Assert.Contains((loser.StatusCode, loser.ErrorCode), new[]
+            {
+                (HttpStatusCode.Unauthorized, "UNAUTHENTICATED"), // Revoked before token validation.
+                (HttpStatusCode.Unauthorized, "ACCOUNT_DISABLED"), // Role changed before the live account read.
+                (HttpStatusCode.Forbidden, AuthorizationErrorCodes.Forbidden), // Actor re-read under the lock.
+            });
+
+            await using Pencil2DbContext verify = session.CreateDbContext();
+            List<UserAccount> directors = await verify.Users.AsNoTracking()
+                .Where(u => u.Id == directorA.Id || u.Id == directorB.Id)
+                .ToListAsync();
+            Assert.Single(directors, u => u.Role == Roles.Directeur && !u.Disabled);
+            UserAccount demoted = Assert.Single(directors, u => u.Role == Roles.Censeur);
+            Assert.Equal(results[0].Updated is not null ? directorB.Id : directorA.Id, demoted.Id);
+            Assert.Equal((demoted.Id, demoted.Role, demoted.Revision), (updated.Id, updated.Role, updated.Revision));
+
+            // After both requests complete there is no race: the old session must be revoked.
+            Pencil2HttpPilotClient demotedClient = demoted.Id == directorA.Id ? clientA : clientB;
+            Pencil2ApiException revoked = await Assert.ThrowsAsync<Pencil2ApiException>(() => demotedClient.GetMeAsync());
+            Assert.Equal(HttpStatusCode.Unauthorized, revoked.StatusCode);
+            Assert.Equal("UNAUTHENTICATED", revoked.ErrorCode);
+
+            // The survivor is now the last Directeur and cannot demote themselves.
+            UserAccount survivor = directors.Single(u => u.Role == Roles.Directeur);
+            Pencil2HttpPilotClient survivorClient = survivor.Id == directorA.Id ? clientA : clientB;
+            Pencil2ApiException lastDirecteur = await Assert.ThrowsAsync<Pencil2ApiException>(() =>
+                survivorClient.SetUserRoleAsync(
+                    survivor.Id, new ChangeUserRoleRequest(Roles.Surveillant, survivor.Revision),
+                    Guid.NewGuid().ToString("N")));
+            Assert.Equal(UserAdminException.LastDirecteurCode, lastDirecteur.ErrorCode);
+        }
+        finally
+        {
+            await using Pencil2DbContext db = session.CreateDbContext();
+            UserAccount principal = await db.Users.SingleAsync(u => u.Id == session.PrincipalUserId);
+            principal.Disabled = false;
+            await db.SaveChangesAsync();
+        }
+    }
+
+    [PostgreSql19Fact]
+    public async Task PostgreSql19TwoHostsCannotClaimTheSameIdentifierAcrossFields()
+    {
+        Phase2AcceptanceSession session = _fixture.Session
+            ?? throw new InvalidOperationException("The PostgreSQL acceptance fixture did not initialize.");
+        using Phase2PostgreSqlServerFactory secondHost = _fixture.CreateSecondHost();
+
+        var clientA = new Pencil2HttpPilotClient(session.CreateHttpClient(null));
+        await clientA.LoginAsync(new LoginRequest(
+            Pencil2ServerTestFactory.PrincipalUserName, Pencil2ServerTestFactory.TestPassword));
+        clientA.SetDestination(CycleCodes.Collegial, session.CurrentSchoolYear);
+
+        var clientB = new Pencil2HttpPilotClient(secondHost.CreateClient());
+        await clientB.LoginAsync(new LoginRequest(
+            Pencil2ServerTestFactory.PrincipalUserName, Pencil2ServerTestFactory.TestPassword));
+        clientB.SetDestination(CycleCodes.Collegial, session.CurrentSchoolYear);
+
+        string shared = $"shared-{Guid.NewGuid():N}@pencil2.test";
+        (AdminCreateUserResponse? Created, Pencil2ApiException? Error)[] results = await Task.WhenAll(
+            UserLifecycleTestSupport.AttemptAsync(() => clientA.CreateUserAsync(
+                new CreateUserRequest("سباق المعرف", shared, Roles.Censeur, "Temp#2026Pass"),
+                Guid.NewGuid().ToString("N"))),
+            UserLifecycleTestSupport.AttemptAsync(() => clientB.CreateUserAsync(
+                new CreateUserRequest(
+                    "سباق المعرف", $"other-{Guid.NewGuid():N}", Roles.Surveillant, "Temp#2026Pass",
+                    shared.ToUpperInvariant()),
+                Guid.NewGuid().ToString("N"))));
+
+        Assert.Single(results, r => r.Created is not null);
+        Pencil2ApiException loser = Assert.Single(results, r => r.Error is not null).Error!;
+        Assert.Contains(loser.ErrorCode, new[] { UserAdminException.IdentifierTakenCode, "DB_DUPLICATE" });
+
+        await using Pencil2DbContext db = session.CreateDbContext();
+        List<(string Name, string? Email)> identifiers = await db.Users.AsNoTracking()
+            .Select(u => new ValueTuple<string, string?>(u.Name, u.Email))
+            .ToListAsync();
+        Assert.Equal(1, identifiers.Count(row =>
+            string.Equals(row.Name, shared, StringComparison.OrdinalIgnoreCase)
+            || string.Equals(row.Email, shared, StringComparison.OrdinalIgnoreCase)));
+        await clientA.LogoutAsync();
+        await clientB.LogoutAsync();
+    }
+
+    [PostgreSql19Fact]
+    public async Task PostgreSql19StaleEditFromTheSecondHostConflictsAfterTheFirstHostSaves()
+    {
+        Phase2AcceptanceSession session = _fixture.Session
+            ?? throw new InvalidOperationException("The PostgreSQL acceptance fixture did not initialize.");
+        using Phase2PostgreSqlServerFactory secondHost = _fixture.CreateSecondHost();
+
+        var clientA = new Pencil2HttpPilotClient(session.CreateHttpClient(null));
+        await clientA.LoginAsync(new LoginRequest(
+            Pencil2ServerTestFactory.PrincipalUserName, Pencil2ServerTestFactory.TestPassword));
+        clientA.SetDestination(CycleCodes.Collegial, session.CurrentSchoolYear);
+
+        var clientB = new Pencil2HttpPilotClient(secondHost.CreateClient());
+        await clientB.LoginAsync(new LoginRequest(
+            Pencil2ServerTestFactory.PrincipalUserName, Pencil2ServerTestFactory.TestPassword));
+        clientB.SetDestination(CycleCodes.Collegial, session.CurrentSchoolYear);
+
+        string userName = $"stale-{Guid.NewGuid():N}";
+        AdminCreateUserResponse created = await clientA.CreateUserAsync(
+            new CreateUserRequest("حساب متقادم", userName, Roles.Surveillant, "Temp#2026Pass"),
+            Guid.NewGuid().ToString("N"));
+        UserAdminDto loaded = await clientA.GetUserByIdAsync(created.Id)
+            ?? throw new InvalidOperationException("Created user was not returned.");
+
+        UserAdminDto savedBySecondHost = await clientB.UpdateUserProfileAsync(
+            created.Id,
+            new UpdateUserProfileRequest("حساب محدث من المضيف الثاني", userName, null, loaded.Revision),
+            Guid.NewGuid().ToString("N"));
+        Assert.Equal(loaded.Revision + 1, savedBySecondHost.Revision);
+
+        Pencil2ApiException stale = await Assert.ThrowsAsync<Pencil2ApiException>(() =>
+            clientA.SetUserRoleAsync(
+                created.Id, new ChangeUserRoleRequest(Roles.Censeur, loaded.Revision),
+                Guid.NewGuid().ToString("N")));
+        Assert.Equal(UserAdminException.RevisionConflictCode, stale.ErrorCode);
+        Assert.Equal(Roles.Surveillant, (await clientA.GetUserByIdAsync(created.Id))!.Role);
+        await clientA.LogoutAsync();
+        await clientB.LogoutAsync();
     }
 
     private static TimetableDataRow RoomTimetable(string year, string cycle, string activityId, string roomLabel) => new()
@@ -195,10 +427,19 @@ public sealed class Phase2PostgreSqlAcceptanceFixture : IAsyncLifetime, IDisposa
 
     private readonly string _databaseName = "pencil2_phase2_" + Guid.NewGuid().ToString("N");
     private string? _adminConnectionString;
+    private string? _testConnectionString;
     private Phase2PostgreSqlServerFactory? _factory;
     private int _disposed;
 
     public Phase2AcceptanceSession? Session { get; private set; }
+
+    /// <summary>A second, independent server host over the same disposable database.</summary>
+    internal Phase2PostgreSqlServerFactory CreateSecondHost() =>
+        new(_testConnectionString ?? throw new InvalidOperationException("The PostgreSQL acceptance fixture did not initialize."));
+
+    public IPasswordHasher PasswordHasher =>
+        (_factory ?? throw new InvalidOperationException("The PostgreSQL acceptance fixture did not initialize."))
+        .Services.GetRequiredService<IPasswordHasher>();
 
     public async Task InitializeAsync()
     {
@@ -222,12 +463,13 @@ public sealed class Phase2PostgreSqlAcceptanceFixture : IAsyncLifetime, IDisposa
             string testConnectionString = await Phase2NpgsqlAdmin.CreateDisposableDatabaseAsync(
                 maintenanceConnectionString, _databaseName);
             _adminConnectionString = maintenanceConnectionString;
+            _testConnectionString = testConnectionString;
             await Phase2NpgsqlAdmin.RequireDeterministicCollationAsync(testConnectionString);
 
             Pencil2DbContextFactory schemaFactory = Pencil2DbContextFactory.CreatePostgreSql(testConnectionString);
             await using (Pencil2DbContext schema = schemaFactory.CreateDbContext())
             {
-                await schema.Database.EnsureCreatedAsync();
+                await schema.Database.MigrateAsync();
             }
 
             _factory = new Phase2PostgreSqlServerFactory(testConnectionString);
@@ -393,8 +635,9 @@ internal static class SyntheticSchoolSeed
         UserAccount principal = new()
         {
             Name = Pencil2ServerTestFactory.PrincipalUserName,
+            FullName = Pencil2ServerTestFactory.PrincipalUserName,
             Email = "principal@school.local",
-            Role = Roles.Principal,
+            Role = Roles.Directeur,
             PasswordHash = passwordHash,
             Disabled = false,
             MustChangePassword = false,
@@ -403,8 +646,9 @@ internal static class SyntheticSchoolSeed
         UserAccount supervisor = new()
         {
             Name = Pencil2ServerTestFactory.SupervisorUserName,
+            FullName = Pencil2ServerTestFactory.SupervisorUserName,
             Email = "supervisor@school.local",
-            Role = Roles.Supervisor,
+            Role = Roles.Censeur,
             PasswordHash = passwordHash,
             Disabled = false,
             MustChangePassword = false,
@@ -413,8 +657,9 @@ internal static class SyntheticSchoolSeed
         UserAccount guardian = new()
         {
             Name = Pencil2ServerTestFactory.GuardianUserName,
+            FullName = Pencil2ServerTestFactory.GuardianUserName,
             Email = "guardian@school.local",
-            Role = Roles.ExternalGuardian,
+            Role = Roles.Surveillant,
             PasswordHash = passwordHash,
             Disabled = false,
             MustChangePassword = false,
@@ -422,12 +667,6 @@ internal static class SyntheticSchoolSeed
         };
         db.Users.AddRange(principal, supervisor, guardian);
         await db.SaveChangesAsync();
-
-        db.UserCycleAccess.AddRange(
-            new UserCycleAccessRow { UserId = principal.Id, CycleCode = CycleCodes.Collegial },
-            new UserCycleAccessRow { UserId = principal.Id, CycleCode = CycleCodes.Qualifiant },
-            new UserCycleAccessRow { UserId = supervisor.Id, CycleCode = CycleCodes.Collegial },
-            new UserCycleAccessRow { UserId = guardian.Id, CycleCode = CycleCodes.Collegial });
         db.Students.AddRange(
             SyntheticStudent(
                 Pencil2ServerTestFactory.CollegialStudent1Code,
@@ -507,7 +746,7 @@ internal sealed class Phase2PostgreSqlServerFactory : WebApplicationFactory<Prog
         builder.UseSetting("Database:Provider", nameof(DatabaseProvider.PostgreSql));
         builder.UseSetting("Database:ConnectionString", _connectionString);
         builder.UseSetting("Database:AutoCreateOperationalSchema", "true");
-        builder.UseSetting("Server:MinClientVersion", "0.1.0");
+        builder.UseSetting("Server:MinClientVersion", "0.2.0");
         builder.UseSetting("Server:AuthRateLimitPermitLimit", "10000");
         builder.UseSetting("StagedUploads:RootDirectory", _stagedUploadsDir);
     }
@@ -566,6 +805,9 @@ internal static class Phase2NpgsqlAdmin
         await using NpgsqlConnection connection = new(maintenance.ConnectionString);
         await connection.OpenAsync();
         await using NpgsqlCommand command = connection.CreateCommand();
+        // Concurrent PostgreSQL 19 database drops can wait for a checkpoint on Windows.
+        // Allow that maintenance work to finish without changing any workload timeout.
+        command.CommandTimeout = Math.Max(120, command.CommandTimeout);
         command.CommandText = $"DROP DATABASE IF EXISTS {databaseName} WITH (FORCE);";
         await command.ExecuteNonQueryAsync();
     }

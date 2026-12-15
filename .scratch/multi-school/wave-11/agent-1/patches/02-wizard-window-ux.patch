@@ -1,0 +1,231 @@
+From: Wave 11 agent-1 (review draft — DO NOT APPLY until coordinator merges after Wave 10)
+Subject: [PATCH 02] FirstSetup wizard window: busy + live error, resume/reset
+ affordances the texts already promise, scrollable bounded height, focus on
+ step change, Enter-to-preview, retire the fabricated import recording
+
+Notes for the merger:
+- Depends on patch 01 (BusyLabel, PreviewExpiresLabel, distinct unavailable
+  messages). File-local Arabic literals added here follow the file's existing
+  pattern (35 hardcoded attrs today); moving them to resx is the separate
+  product decision logged as P2-4 in the report — do not block this patch on it.
+- P0-4 (quiet first-open resume) is intentionally NOT in this patch: it needs
+  an owner decision on message semantics. See scenarios S-first-open.
+- The import button becomes disabled+unbound until the coordinator wires the
+  real approved import OperationId from the import center (seam documented
+  in the original PROVISIONAL comment). Recording a fabricated Guid made the
+  step read complete without any import.
+
+diff --git a/dotnet/src/Pencil2.App/Startup/FirstSetupWizardWindow.xaml b/dotnet/src/Pencil2.App/Startup/FirstSetupWizardWindow.xaml
+--- a/dotnet/src/Pencil2.App/Startup/FirstSetupWizardWindow.xaml
++++ b/dotnet/src/Pencil2.App/Startup/FirstSetupWizardWindow.xaml
+@@ -7,7 +7,8 @@
+         Style="{StaticResource Ui.Window}"
+         FlowDirection="RightToLeft"
+         Background="{DynamicResource Pencil.Surface}" Foreground="{DynamicResource Pencil.TextMain}">
+-  <StackPanel Margin="24">
++  <ScrollViewer VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled">
++  <StackPanel Margin="24">
+     <TextBlock Text="{Binding WindowTitleLabel, FallbackValue='تفعيل مؤسسة جديدة وإعدادها الأول'}"
+                Style="{StaticResource Ui.Text.Display}" Margin="0,0,0,4" />
+     <TextBlock Text="{Binding StepProgressLabel}"
+@@ -21,9 +22,27 @@
+     <TextBlock x:Name="ErrorText" Text="{Binding ErrorMessage}"
+                Style="{StaticResource Ui.Text.Body}"
+                Foreground="{DynamicResource Pencil.Danger}" TextWrapping="Wrap"
++               AutomationProperties.LiveSetting="Polite"
+                Visibility="{Binding HasError, Converter={StaticResource Ui.BoolToVisibility}, FallbackValue=Collapsed}"
+                Margin="0,0,0,12" />
+ 
++    <StackPanel Orientation="Horizontal" Margin="0,0,0,8"
++                Visibility="{Binding IsBusy, Converter={StaticResource Ui.BoolToVisibility}, FallbackValue=Collapsed}">
++      <ProgressBar Width="120" Height="8" IsIndeterminate="True" Margin="0,0,8,0" VerticalAlignment="Center" />
++      <TextBlock Text="{Binding BusyLabel}" Style="{StaticResource Ui.Text.Caption}" />
++    </StackPanel>
++    <TextBlock Text="{Binding PreviewExpiresLabel}" Style="{StaticResource Ui.Text.Caption}"
++               Foreground="{DynamicResource Pencil.Warning}" TextWrapping="Wrap"
++               Visibility="{Binding HasPreview, Converter={StaticResource Ui.BoolToVisibility}, FallbackValue=Collapsed}"
++               Margin="0,0,0,8" AutomationProperties.LiveSetting="Polite" />
++
++    <!-- The 409 text already instructs "resume the saved progress first";
++         this button is the affordance that instruction needs. -->
++    <Button Content="استئناف التقدم المحفوظ" Style="{StaticResource Ui.Button.Secondary.Large}"
++            Click="ResumeProgress_Click" Margin="0,0,0,12"
++            Visibility="{Binding HasProgressConflict, Converter={StaticResource Ui.BoolToVisibility}, FallbackValue=Collapsed}"
++            AutomationProperties.Name="استئناف التقدم المحفوظ وإعادة تحميله" />
++
+     <!-- التحقق من المؤسسة وتفعيل مدير المؤسسة -->
+     <StackPanel x:Name="VerifyPanel"
+                 Visibility="{Binding IsVerifyStep, Converter={StaticResource Ui.BoolToVisibility}, FallbackValue=Visible}">
+@@ -31,11 +51,15 @@
+       <TextBlock Text="رمز دخول المؤسسة" Style="{StaticResource Ui.Text.Label}" Margin="0,0,0,4" />
+       <TextBox x:Name="LoginCodeBox" Height="{DynamicResource Pencil.ControlHeightLarge}"
+                FlowDirection="LeftToRight" Margin="0,0,0,12" AutomationProperties.Name="رمز دخول المؤسسة" />
+       <TextBlock Text="رمز الدعوة" Style="{StaticResource Ui.Text.Label}" Margin="0,0,0,4" />
+-      <PasswordBox x:Name="TokenBox" Height="{DynamicResource Pencil.ControlHeightLarge}"
++      <PasswordBox x:Name="TokenBox" KeyDown="TokenBox_KeyDown" Height="{DynamicResource Pencil.ControlHeightLarge}"
+                    Margin="0,0,0,12" AutomationProperties.Name="رمز الدعوة" />
+       <StackPanel Orientation="Horizontal" Margin="0,0,0,12">
+         <Button Content="التحقق من المؤسسة" Style="{StaticResource Ui.Button.Primary.Large}"
+                 Margin="0,0,8,0" Click="Preview_Click" AutomationProperties.Name="التحقق من المؤسسة" />
++        <Button Content="بدء إعداد مؤسسة أخرى" Style="{StaticResource Ui.Button.Secondary.Large}"
++                Margin="0,0,8,0" Click="Reset_Click"
++                Visibility="{Binding HasPin, Converter={StaticResource Ui.BoolToVisibility}, FallbackValue=Collapsed}"
++                AutomationProperties.Name="بدء إعداد مؤسسة أخرى" />
+         <Button Content="خروج" IsCancel="True" Style="{StaticResource Ui.Button.Secondary.Large}" />
+       </StackPanel>
+@@ -61,8 +81,8 @@
+     <!-- هوية الوثائق -->
+     <StackPanel x:Name="DocumentPanel"
+                 Visibility="{Binding IsDocumentIdentityStep, Converter={StaticResource Ui.BoolToVisibility}, FallbackValue=Collapsed}">
+       <TextBlock Text="الأكاديمية" Style="{StaticResource Ui.Text.Label}" Margin="0,0,0,4" />
+-      <TextBox Text="{Binding DocumentAcademy, UpdateSourceTrigger=PropertyChanged}"
++      <TextBox x:Name="DocumentAcademyBox" Text="{Binding DocumentAcademy, UpdateSourceTrigger=PropertyChanged}"
+                Height="{DynamicResource Pencil.ControlHeightLarge}" Margin="0,0,0,12" AutomationProperties.Name="الأكاديمية" />
+       <TextBlock Text="المديرية" Style="{StaticResource Ui.Text.Label}" Margin="0,0,0,4" />
+       <TextBox Text="{Binding DocumentDirectorate, UpdateSourceTrigger=PropertyChanged}"
+@@ -83,8 +103,8 @@
+     <!-- التقويم والأسلاك -->
+     <StackPanel x:Name="CalendarPanel"
+                 Visibility="{Binding IsCalendarStep, Converter={StaticResource Ui.BoolToVisibility}, FallbackValue=Collapsed}">
+       <TextBlock Text="السنة الدراسية الحالية" Style="{StaticResource Ui.Text.Label}" Margin="0,0,0,4" />
+-      <TextBox Text="{Binding CurrentSchoolYear, UpdateSourceTrigger=PropertyChanged}"
++      <TextBox x:Name="CurrentSchoolYearBox" Text="{Binding CurrentSchoolYear, UpdateSourceTrigger=PropertyChanged}"
+                Height="{DynamicResource Pencil.ControlHeightLarge}" FlowDirection="LeftToRight"
+                Margin="0,0,0,12" AutomationProperties.Name="السنة الدراسية الحالية" />
+       <TextBlock Text="الأسلاك التعليمية المدعومة" Style="{StaticResource Ui.Text.Label}" Margin="0,0,0,8" />
+@@ -102,7 +122,7 @@
+       <TextBlock Text="أضف الناظر والحارس العام والمختص. تُسجّل الإضافة مرة واحدة لكل عملية، وتُستكمل بقية الحسابات لاحقاً من إدارة المستخدمين."
+                  Style="{StaticResource Ui.Text.Body}" TextWrapping="Wrap" Margin="0,0,0,12" />
+       <TextBlock Text="الاسم الكامل" Style="{StaticResource Ui.Text.Label}" Margin="0,0,0,4" />
+-      <TextBox Text="{Binding NewTeamFullName, UpdateSourceTrigger=PropertyChanged}"
++      <TextBox x:Name="NewTeamFullNameBox" Text="{Binding NewTeamFullName, UpdateSourceTrigger=PropertyChanged}"
+                Height="{DynamicResource Pencil.ControlHeightLarge}" Margin="0,0,0,12" AutomationProperties.Name="الاسم الكامل لعضو الفريق" />
+       <TextBlock Text="اسم المستخدم" Style="{StaticResource Ui.Text.Label}" Margin="0,0,0,4" />
+       <TextBox Text="{Binding NewTeamUserName, UpdateSourceTrigger=PropertyChanged}"
+@@ -131,10 +151,12 @@
+       <TextBlock Text="يمكن تأجيل الاستيراد صراحة واستكماله لاحقاً من مركز الاستيراد. التأجيل لا يعتمد أي استيراد."
+                  Style="{StaticResource Ui.Text.Body}" TextWrapping="Wrap" Margin="0,0,0,16" />
++      <TextBlock Text="تسجيل استيراد معتمد سيُفعَّل عند ربطه بعملية استيراد حقيقية من مركز الاستيراد؛ حتى ذلك لا تُسجَّل أي عملية استيراد من هذه الخطوة."
++                 Style="{StaticResource Ui.Text.Caption}" TextWrapping="Wrap" Margin="0,0,0,12" />
+       <StackPanel Orientation="Horizontal">
+-        <Button Content="تأجيل الاستيراد ومتابعة" IsDefault="True" Style="{StaticResource Ui.Button.Primary.Large}"
++        <Button x:Name="DeferImportButton" Content="تأجيل الاستيراد ومتابعة" IsDefault="True" Style="{StaticResource Ui.Button.Primary.Large}"
+                 Margin="0,0,8,0" Click="DeferImport_Click" AutomationProperties.Name="تأجيل استيراد البيانات" />
+-        <Button Content="تسجيل الاستيراد المعتمد" Style="{StaticResource Ui.Button.Secondary.Large}"
+-                Click="RecordImport_Click" AutomationProperties.Name="تسجيل عملية الاستيراد المعتمدة" />
++        <Button Content="تسجيل الاستيراد المعتمد" Style="{StaticResource Ui.Button.Secondary.Large}"
++                IsEnabled="False" AutomationProperties.Name="تسجيل عملية الاستيراد المعتمدة" />
+       </StackPanel>
+     </StackPanel>
+ 
+@@ -156,5 +180,6 @@
+       <Button Content="فتح لوحة القيادة" IsDefault="True" Style="{StaticResource Ui.Button.Primary.Large}"
+               Click="Finish_Click" AutomationProperties.Name="إنهاء الإعداد الأول وفتح لوحة القيادة" />
+     </StackPanel>
+   </StackPanel>
++  </ScrollViewer>
+ </Window>
+diff --git a/dotnet/src/Pencil2.App/Startup/FirstSetupWizardWindow.xaml.cs b/dotnet/src/Pencil2.App/Startup/FirstSetupWizardWindow.xaml.cs
+--- a/dotnet/src/Pencil2.App/Startup/FirstSetupWizardWindow.xaml.cs
++++ b/dotnet/src/Pencil2.App/Startup/FirstSetupWizardWindow.xaml.cs
+@@ -7,6 +7,7 @@
+ 
+ using System.ComponentModel;
+ using System.Windows;
++using System.Windows.Input;
+ using Pencil2.App.Common.Mvvm;
+ using Pencil2.App.Services;
+ using Pencil2.App.Services.Pilot;
+@@ -79,6 +80,10 @@ public partial class FirstSetupWizardWindow : Window, IDisposable
+ 
+     private async void OnWindowLoadedAsync(object sender, RoutedEventArgs e)
+     {
++        // NoResize + SizeToContent must never push the verify panel's bottom
++        // actions off a short work area: bound the height, the ScrollViewer
++        // in the markup provides the rest.
++        MaxHeight = System.Math.Max(320, SystemParameters.WorkArea.Height - 48);
+         try
+         {
+             if (_resumeTenantId is { } tenantId && !string.IsNullOrWhiteSpace(_resumeLoginCode))
+@@ -110,9 +115,9 @@ public partial class FirstSetupWizardWindow : Window, IDisposable
+         }
+ 
+-        if (e.PropertyName == nameof(FirstSetupWizardViewModel.CurrentStep)
+-            && _viewModel.CurrentStep == FirstSetupStep.Completed)
++        if (e.PropertyName == nameof(FirstSetupWizardViewModel.CurrentStep))
+         {
+-            // Stay open on the completed panel; Finish_Click closes the dialog.
++            FocusFirstFieldForStep(_viewModel.CurrentStep);
++            // Completed stays open on its panel; Finish_Click closes the dialog.
+         }
+     }
+ 
+@@ -165,10 +171,64 @@ public partial class FirstSetupWizardWindow : Window, IDisposable
+     private async void DeferImport_Click(object sender, RoutedEventArgs e) =>
+         await _viewModel.DeferImportCommand.ExecuteAsync(Guid.NewGuid().ToString("N"));
+ 
+-    private async void RecordImport_Click(object sender, RoutedEventArgs e) =>
+-        // PROVISIONAL (coordinator seam): the real window driver passes the last
+-        // approved import attempt's operation id from the import center here.
+-        await _viewModel.RecordApprovedImportCommand.ExecuteAsync(Guid.NewGuid().ToString("N"));
++    // RecordImport_Click is intentionally inert and unbound: the button is
++    // disabled in markup until the coordinator wires the real approved import
++    // attempt OperationId from the import center. This handler must never
++    // invent an operation id — a fabricated id marked the import step
++    // complete without any import having happened (review P0-1).
++    private void RecordImport_Click(object sender, RoutedEventArgs e)
++    {
++    }
++
++    private async void ResumeProgress_Click(object sender, RoutedEventArgs e)
++    {
++        if (_viewModel.PinnedTenantId is { } tenantId && _viewModel.PinnedLoginCode is { } code)
++        {
++            await _viewModel.ResumeAsync(tenantId, code);
++        }
++        else if (_viewModel.PinnedLoginCode is { } loginCode)
++        {
++            await _viewModel.ResumeByLoginCodeAsync(loginCode);
++        }
++    }
++
++    private void Reset_Click(object sender, RoutedEventArgs e)
++    {
++        _viewModel.Reset();
++        LoginCodeBox.Text = string.Empty;
++        LoginCodeBox.Focus();
++    }
++
++    private void TokenBox_KeyDown(object sender, KeyEventArgs e)
++    {
++        if (e.Key == Key.Enter)
++        {
++            e.Handled = true;
++            Preview_Click(sender, e);
++        }
++    }
++
++    private void FocusFirstFieldForStep(FirstSetupStep step)
++    {
++        switch (step)
++        {
++            case FirstSetupStep.VerifyAndActivate:
++                LoginCodeBox.Focus();
++                break;
++            case FirstSetupStep.DocumentIdentity:
++                DocumentAcademyBox.Focus();
++                break;
++            case FirstSetupStep.CalendarAndCycles:
++                CurrentSchoolYearBox.Focus();
++                break;
++            case FirstSetupStep.Team:
++                NewTeamFullNameBox.Focus();
++                break;
++            case FirstSetupStep.Import:
++                DeferImportButton.Focus();
++                break;
++        }
++    }
+ 
+     private async void AddTeam_Click(object sender, RoutedEventArgs e) =>
+         await _viewModel.AddTeamMemberCommand.ExecuteAsync(null);

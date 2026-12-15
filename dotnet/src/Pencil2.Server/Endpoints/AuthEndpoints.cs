@@ -1,15 +1,14 @@
-using Microsoft.AspNetCore.RateLimiting;
-using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Primitives;
 using Pencil2.Application.Auth;
 using Pencil2.Application.Calendar;
+using Pencil2.Application.Data;
 using Pencil2.Contracts;
 using Pencil2.Domain.Calendar;
 using Pencil2.Domain.Grading;
-using Pencil2.Infrastructure.Data;
 using Pencil2.Server.Reliability;
 using Pencil2.Server.Security;
+using Pencil2.Server.Tenancy;
 
 namespace Pencil2.Server.Endpoints;
 
@@ -31,11 +30,44 @@ public static class AuthEndpoints
         ArgumentNullException.ThrowIfNull(app);
 
         RouteGroupBuilder group = app.MapGroup("/api/v1/auth");
-        group.MapPost("/login", LoginAsync).RequireRateLimiting(AuthEndpointProtection.PolicyName);
-        group.MapPost("/change-password", ChangePasswordAsync).RequireRateLimiting(AuthEndpointProtection.PolicyName);
+        group.MapPost("/login", LoginAsync)
+            .RequireRateLimiting(AuthEndpointProtection.PolicyName)
+            .AddEndpointFilter(AuthenticateInTransactionAsync);
+        group.MapPost("/change-password", ChangePasswordAsync)
+            .RequireRateLimiting(AuthEndpointProtection.PolicyName)
+            .AddEndpointFilter(AuthenticateInTransactionAsync);
         group.MapPost("/logout", LogoutAsync);
         group.MapGet("/me", GetMe);
         return group;
+    }
+
+    // Keep credential verification, password updates and session issuance atomic.
+    // Login refusals still commit their failed-attempt counters.
+    private static async ValueTask<object?> AuthenticateInTransactionAsync(
+        EndpointFilterInvocationContext context, EndpointFilterDelegate next)
+    {
+        if (context.HttpContext.GetTenantBinding() is { } binding)
+        {
+            string? name = context.Arguments[1] switch
+            {
+                LoginRequest login => login.UserName,
+                ChangePasswordRequest change => change.UserName,
+                _ => null
+            };
+            if (!string.IsNullOrWhiteSpace(name) && !context.HttpContext.RequestServices
+                .GetRequiredService<TenantLoginLimits>().Admit(binding.TenantId, name))
+            {
+                return Results.StatusCode(StatusCodes.Status429TooManyRequests);
+            }
+        }
+        var unit = context.HttpContext.RequestServices.GetRequiredService<IUnitOfWork>();
+        object? result = await unit.ExecuteAsync(_ => next(context).AsTask(), context.HttpContext.RequestAborted);
+        if (result is IValueHttpResult { Value: LoginResponse { Session.School: not null } response })
+        {
+            context.HttpContext.Response.Headers[Pencil2HttpHeaders.ConfigVersion] =
+                response.Session.ConfigVersion.ToString(System.Globalization.CultureInfo.InvariantCulture);
+        }
+        return result;
     }
 
     private static async Task<IResult> LoginAsync(
@@ -43,7 +75,6 @@ public static class AuthEndpoints
         LoginRequest request,
         IPasswordHasher passwordHasher,
         IUserCredentialStore credentialStore,
-        IDbContextFactory<Pencil2DbContext> dbFactory,
         IOpaqueSessionStore sessionStore,
         IConfigVersionService configVersion,
         CancellationToken ct)
@@ -69,24 +100,22 @@ public static class AuthEndpoints
 
         if (!result.Succeeded || result.User is null)
         {
-            return MapLoginFailure(result, httpContext.TraceIdentifier);
+            return await MapLoginFailureAsync(httpContext, result, ct).ConfigureAwait(false);
         }
 
         SessionUser user = result.User;
-        IReadOnlyList<string> allowedCycles = await LoadAllowedCyclesAsync(dbFactory, user, ct)
-            .ConfigureAwait(false);
 
         ISchoolCalendar? calendar = httpContext.RequestServices.GetService<ISchoolCalendar>();
         (string rawToken, OpaqueSessionRecord session) = await sessionStore
-            .CreateAsync(user.Id, user.Name, user.Email, user.Role, allowedCycles, ct)
+            .CreateAsync(user.Id, user.Name, user.Email, user.Role, FullAccessCycles, ct)
             .ConfigureAwait(false);
 
-        SessionInfoDto sessionInfo = BuildSessionInfo(session, calendar, clock, configVersion);
+        SessionInfoDto sessionInfo = BuildSessionInfo(session, calendar, clock, configVersion, ResolveSchool(httpContext));
 
         LoginResponse response = new(
             rawToken,
             session.AbsoluteExpiresAtUtc,
-            sessionInfo);
+            sessionInfo) { OfficeTelemetryEnabled = OfficeTelemetryEndpoint.Enabled(httpContext) };
 
         return Results.Ok(response);
     }
@@ -96,7 +125,6 @@ public static class AuthEndpoints
         ChangePasswordRequest request,
         IPasswordHasher passwordHasher,
         IUserCredentialStore credentialStore,
-        IDbContextFactory<Pencil2DbContext> dbFactory,
         IOpaqueSessionStore sessionStore,
         IConfigVersionService configVersion,
         CancellationToken ct)
@@ -131,7 +159,57 @@ public static class AuthEndpoints
                     httpContext.TraceIdentifier));
             }
 
-            return MapLoginFailure(authentication, httpContext.TraceIdentifier);
+            return await MapLoginFailureAsync(httpContext, authentication, ct).ConfigureAwait(false);
+        }
+
+        // Multi-school mode: the password change must present the one-use reference
+        // issued for this tenant and account at sign-in. It is consumed inside this
+        // request's unit of work, atomically with the password update below, so a
+        // reference from another school (or a replay) changes nothing. Validation of
+        // the new password runs first so a weak or reused choice does not burn it.
+        TenantRequestBinding? tenantBinding = httpContext.GetTenantBinding();
+        if (tenantBinding is not null)
+        {
+            if (string.IsNullOrWhiteSpace(request.PasswordChangeReference))
+            {
+                return Results.BadRequest(new ApiErrorResponse(
+                    "PASSWORD_CHANGE_REFERENCE_REQUIRED",
+                    "A password-change reference is required.",
+                    "Authentication",
+                    httpContext.TraceIdentifier));
+            }
+
+            if (request.NewPassword.Length < 8)
+            {
+                return Results.BadRequest(new ApiErrorResponse(
+                    LoginService.WeakPasswordCode,
+                    "كلمة المرور الجديدة يجب أن تكون 8 أحرف على الأقل",
+                    "Validation",
+                    httpContext.TraceIdentifier));
+            }
+
+            if (string.Equals(request.NewPassword, request.CurrentPassword, StringComparison.Ordinal))
+            {
+                return Results.BadRequest(new ApiErrorResponse(
+                    LoginService.PasswordReusedCode,
+                    "لا يمكن إعادة استخدام كلمة المرور الحالية",
+                    "Validation",
+                    httpContext.TraceIdentifier));
+            }
+
+            IPasswordChangeReferenceStore references =
+                httpContext.RequestServices.GetRequiredService<IPasswordChangeReferenceStore>();
+            bool consumed = await references
+                .TryConsumeAsync(request.PasswordChangeReference, authentication.UserId, tenantBinding.TenantId, ct)
+                .ConfigureAwait(false);
+            if (!consumed)
+            {
+                return Results.BadRequest(new ApiErrorResponse(
+                    "PASSWORD_CHANGE_REFERENCE_INVALID",
+                    "مرجع تغيير كلمة المرور غير صالح أو منتهٍ.",
+                    "Authentication",
+                    httpContext.TraceIdentifier));
+            }
         }
 
         LoginResult changed = await loginService
@@ -143,23 +221,20 @@ public static class AuthEndpoints
             .ConfigureAwait(false);
         if (!changed.Succeeded || changed.User is null)
         {
-            return MapPasswordChangeFailure(changed, httpContext.TraceIdentifier);
+            return await MapPasswordChangeFailureAsync(httpContext, changed, ct).ConfigureAwait(false);
         }
 
         SessionUser user = changed.User;
-        // Finish invalidation even if the client disconnects after the password has changed.
-        await sessionStore.RevokeAllForUserAsync(user.Id, CancellationToken.None).ConfigureAwait(false);
-        IReadOnlyList<string> allowedCycles = await LoadAllowedCyclesAsync(dbFactory, user, ct)
-            .ConfigureAwait(false);
         (string rawToken, OpaqueSessionRecord session) = await sessionStore
-            .CreateAsync(user.Id, user.Name, user.Email, user.Role, allowedCycles, ct)
+            .ReplaceAllAsync(user.Id, user.Name, user.Email, user.Role, FullAccessCycles, ct)
             .ConfigureAwait(false);
 
         ISchoolCalendar? calendar = httpContext.RequestServices.GetService<ISchoolCalendar>();
         LoginResponse response = new(
             rawToken,
             session.AbsoluteExpiresAtUtc,
-            BuildSessionInfo(session, calendar, clock, configVersion));
+            BuildSessionInfo(session, calendar, clock, configVersion, ResolveSchool(httpContext)))
+            { OfficeTelemetryEnabled = OfficeTelemetryEndpoint.Enabled(httpContext) };
         return Results.Ok(response);
     }
 
@@ -193,7 +268,7 @@ public static class AuthEndpoints
         OpaqueSessionRecord session = requestContext.Session;
         TimeProvider clock = httpContext.RequestServices.GetService<TimeProvider>() ?? TimeProvider.System;
         ISchoolCalendar? calendar = httpContext.RequestServices.GetService<ISchoolCalendar>();
-        SessionInfoDto response = BuildSessionInfo(session, calendar, clock, configVersion);
+        SessionInfoDto response = BuildSessionInfo(session, calendar, clock, configVersion, ResolveSchool(httpContext));
 
         return Results.Ok(response);
     }
@@ -202,7 +277,8 @@ public static class AuthEndpoints
         OpaqueSessionRecord session,
         ISchoolCalendar? calendar,
         TimeProvider clock,
-        IConfigVersionService configVersion)
+        IConfigVersionService configVersion,
+        SchoolSessionIdentity? school)
     {
         string defaultSchoolYear = ResolveDefaultSchoolYear(calendar, clock);
         return new SessionInfoDto(
@@ -213,11 +289,26 @@ public static class AuthEndpoints
             MustChangePassword: false,
             session.AllowedCycles,
             defaultSchoolYear,
-            configVersion.CurrentVersion);
+            configVersion.CurrentVersion)
+        {
+            // Null in the single-school pattern: the property is omitted from JSON.
+            School = school,
+        };
     }
 
-    private static IResult MapLoginFailure(LoginResult result, string traceId)
+    /// <summary>School identity proven by tenant routing; null outside multi-school mode.</summary>
+    private static SchoolSessionIdentity? ResolveSchool(HttpContext httpContext)
     {
+        TenantRequestBinding? binding = httpContext.GetTenantBinding();
+        return binding is null
+            ? null
+            : new SchoolSessionIdentity(binding.TenantId, binding.LoginCode, binding.AccessGeneration)
+                { TenantKind = binding.TenantKind };
+    }
+
+    private static async Task<IResult> MapLoginFailureAsync(HttpContext httpContext, LoginResult result, CancellationToken ct)
+    {
+        string traceId = httpContext.TraceIdentifier;
         if (string.Equals(result.ErrorCode, "LOCKED_OUT", StringComparison.Ordinal))
         {
             ApiErrorResponse lockedError = new(
@@ -242,6 +333,20 @@ public static class AuthEndpoints
                 "Authentication",
                 traceId);
 
+            // Multi-school mode: issue the one-use reference bound to this tenant and
+            // account. No work session is created. Single-school mode is unchanged and
+            // the optional property stays absent.
+            TenantRequestBinding? binding = httpContext.GetTenantBinding();
+            if (binding is not null && result.UserId > 0)
+            {
+                IPasswordChangeReferenceStore references =
+                    httpContext.RequestServices.GetRequiredService<IPasswordChangeReferenceStore>();
+                string rawReference = await references
+                    .IssueAsync(result.UserId, binding.TenantId, ct)
+                    .ConfigureAwait(false);
+                passwordChangeError = passwordChangeError with { PasswordChangeReference = rawReference };
+            }
+
             return Results.Json(passwordChangeError, statusCode: StatusCodes.Status403Forbidden);
         }
 
@@ -254,12 +359,13 @@ public static class AuthEndpoints
         return Results.Json(invalidCredentialsError, statusCode: StatusCodes.Status401Unauthorized);
     }
 
-    private static IResult MapPasswordChangeFailure(LoginResult result, string traceId)
+    private static async Task<IResult> MapPasswordChangeFailureAsync(HttpContext httpContext, LoginResult result, CancellationToken ct)
     {
+        string traceId = httpContext.TraceIdentifier;
         if (string.Equals(result.ErrorCode, "LOCKED_OUT", StringComparison.Ordinal)
             || string.Equals(result.ErrorCode, "INVALID_CREDENTIALS", StringComparison.Ordinal))
         {
-            return MapLoginFailure(result, traceId);
+            return await MapLoginFailureAsync(httpContext, result, ct).ConfigureAwait(false);
         }
 
         ApiErrorResponse error = new(
@@ -268,30 +374,6 @@ public static class AuthEndpoints
             "Validation",
             traceId);
         return Results.BadRequest(error);
-    }
-
-    private static async Task<IReadOnlyList<string>> LoadAllowedCyclesAsync(
-        IDbContextFactory<Pencil2DbContext> dbFactory,
-        SessionUser user,
-        CancellationToken ct)
-    {
-        if (CycleAccess.HasFullCycleAccess(user.Role))
-        {
-            return FullAccessCycles;
-        }
-
-        await using Pencil2DbContext db = await dbFactory.CreateDbContextAsync(ct).ConfigureAwait(false);
-        List<string> rows = await db.UserCycleAccess
-            .AsNoTracking()
-            .Where(a => a.UserId == user.Id)
-            .Select(a => a.CycleCode)
-            .ToListAsync(ct)
-            .ConfigureAwait(false);
-
-        return rows
-            .Where(CycleCodes.IsKnown)
-            .Distinct(StringComparer.Ordinal)
-            .ToArray();
     }
 
     private static string ResolveDefaultSchoolYear(ISchoolCalendar? calendar, TimeProvider clock)

@@ -48,10 +48,10 @@ internal sealed record MassarStudentValidationPayload(
     StudentRosterScopeSummary Scope,
     IReadOnlyList<string> FileCodes) : IScopedValidationPayload;
 
-internal static class MassarStudentRosterPolicy
+internal static partial class MassarStudentRosterPolicy
 {
-    private static readonly Regex StudentCodeFormat =
-        new(@"^[A-Za-z0-9\-_]{5,20}$", RegexOptions.Compiled);
+    [GeneratedRegex(@"^[A-Za-z0-9\-_]{5,20}$")]
+    private static partial Regex StudentCodeFormat { get; }
 
     public static bool IsValidStudentCode(string code) => StudentCodeFormat.IsMatch(code);
 

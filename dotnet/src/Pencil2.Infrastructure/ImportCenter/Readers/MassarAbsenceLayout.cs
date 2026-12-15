@@ -18,7 +18,7 @@ public enum MassarAbsenceLayoutKind
     L4
 }
 
-public static class MassarAbsenceLayout
+public static partial class MassarAbsenceLayout
 {
     public const string SheetName = "Data";
 
@@ -29,17 +29,20 @@ public static class MassarAbsenceLayout
 
     public const int EmptyCodeLookaheadRows = 4; // current + 4 = 5 consecutive empty rows
 
-    public static readonly Regex StudentCodeRegex = new(
-        @"^[A-Z]\d{9}$",
-        RegexOptions.Compiled | RegexOptions.CultureInvariant);
+    public static readonly Regex StudentCodeRegex = GetStudentCodeRegex();
 
-    public static readonly Regex GuidRegex = new(
-        @"([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12})",
-        RegexOptions.Compiled);
+    [GeneratedRegex(@"^[A-Z]\d{9}$", RegexOptions.CultureInvariant)]
+    private static partial Regex GetStudentCodeRegex();
 
-    public static readonly Regex MonthFileNameRegex = new(
-        @"_mois_(\d+)",
-        RegexOptions.Compiled | RegexOptions.IgnoreCase);
+    public static readonly Regex GuidRegex = GetGuidRegex();
+
+    [GeneratedRegex(@"([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12})")]
+    private static partial Regex GetGuidRegex();
+
+    public static readonly Regex MonthFileNameRegex = GetMonthFileNameRegex();
+
+    [GeneratedRegex(@"_mois_(\d+)", RegexOptions.IgnoreCase)]
+    private static partial Regex GetMonthFileNameRegex();
 
     public static class MetadataKeys
     {

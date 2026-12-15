@@ -501,7 +501,7 @@ public sealed class StaffAttendanceMutationIntegrationTests
 
     private sealed class Actor : IActorProvider
     {
-        public ActorContext Current { get; } = new(1, CycleCodes.Collegial, new HashSet<string> { Roles.Principal });
+        public ActorContext Current { get; } = new(1, CycleCodes.Collegial, new HashSet<string> { Roles.Directeur });
     }
 
     private sealed class Clock : TimeProvider

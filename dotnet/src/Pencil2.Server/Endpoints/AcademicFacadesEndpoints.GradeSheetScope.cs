@@ -19,15 +19,16 @@ public static partial class AcademicFacadesEndpoints
         IDbContextFactory<Pencil2DbContext> dbFactory,
         CancellationToken ct)
     {
-        ServerRequestContext requestContext = RequireActiveContext(requestContextAccessor);
-        await ServerPageAccessGuard.RequirePageAccessAsync(
-            dbFactory, requestContext.Session.Role, "grades-sheets", ct).ConfigureAwait(false);
+        ServerRequestContext requestContext = EndpointRequestHelpers.RequireActiveContext(requestContextAccessor);
+        ServerPageAccessGuard.RequirePageAccess(
+            requestContext.Session.Role,
+            "grades-sheets");
 
         string cycleCode = requestContext.ActiveCycleCode!.Trim();
         string? resolvedSchoolYear = ResolveSchoolYear(schoolYear, requestContext);
         if (string.IsNullOrWhiteSpace(resolvedSchoolYear))
         {
-            return BadRequest(httpContext, "SCHOOL_YEAR_REQUIRED", "The schoolYear query parameter is required.");
+            return EndpointRequestHelpers.BadRequest(httpContext, "SCHOOL_YEAR_REQUIRED", "The schoolYear query parameter is required.");
         }
 
         await using Pencil2DbContext db = await dbFactory.CreateDbContextAsync(ct).ConfigureAwait(false);

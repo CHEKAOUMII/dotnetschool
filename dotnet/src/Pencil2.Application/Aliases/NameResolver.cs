@@ -342,8 +342,5 @@ public sealed class NameResolver
         return normalized;
     }
 
-    /// <summary>JS whitespace class, no unicode flag: ASCII blanks plus the listed Unicode spaces.</summary>
-    private static bool IsJsWhitespace(int code) => LookupNormalizer.IsJsWhitespace(code);
-
     private static string CollapseWhitespace(string value) => LookupNormalizer.CollapseWhitespace(value);
 }

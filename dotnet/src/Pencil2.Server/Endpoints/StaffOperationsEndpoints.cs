@@ -111,7 +111,6 @@ public static class StaffOperationsEndpoints
         int? pageSize,
         bool? seed,
         ServerRequestContextAccessor accessor,
-        IDbContextFactory<Pencil2DbContext> factory,
         ICompensationService compensationService,
         ITeacherRepository teachers,
         IActorProvider actor,
@@ -120,7 +119,10 @@ public static class StaffOperationsEndpoints
         CancellationToken ct)
     {
         ServerRequestContext scope = await ServerPageAccessGuard.RequireAcademicPageAsync(
-            accessor, factory, schoolYear, StaffOperationsClient.CompensationPageId, ct).ConfigureAwait(false);
+            accessor,
+            schoolYear,
+            StaffOperationsClient.CompensationPageId,
+            ct).ConfigureAwait(false);
         string year = scope.SelectedSchoolYear!;
         string cycle = scope.ActiveCycleCode!.Trim();
 
@@ -129,17 +131,17 @@ public static class StaffOperationsEndpoints
         DateOnly parsedTo = today;
         if (!string.IsNullOrWhiteSpace(from) && !TryParseDate(from, out parsedFrom))
         {
-            return BadRequest(httpContext, "INVALID_DATE", "The 'from' query parameter must be formatted as yyyy-MM-dd.");
+            return EndpointRequestHelpers.BadRequest(httpContext, "INVALID_DATE", "The 'from' query parameter must be formatted as yyyy-MM-dd.");
         }
 
         if (!string.IsNullOrWhiteSpace(to) && !TryParseDate(to, out parsedTo))
         {
-            return BadRequest(httpContext, "INVALID_DATE", "The 'to' query parameter must be formatted as yyyy-MM-dd.");
+            return EndpointRequestHelpers.BadRequest(httpContext, "INVALID_DATE", "The 'to' query parameter must be formatted as yyyy-MM-dd.");
         }
 
         if (parsedTo < parsedFrom)
         {
-            return BadRequest(httpContext, "INVALID_DATE_RANGE", "The 'to' date must be on or after 'from'.");
+            return EndpointRequestHelpers.BadRequest(httpContext, "INVALID_DATE_RANGE", "The 'to' date must be on or after 'from'.");
         }
 
         bool? doneFilter;
@@ -155,7 +157,7 @@ public static class StaffOperationsEndpoints
                 doneFilter = null;
                 break;
             default:
-                return BadRequest(httpContext, "INVALID_STATUS", "Status must be 'pending', 'done', or 'all'.");
+                return EndpointRequestHelpers.BadRequest(httpContext, "INVALID_STATUS", "Status must be 'pending', 'done', or 'all'.");
         }
 
         string? resolvedTeacherName = NullIfBlank(teacherName) ?? NullIfBlank(search);
@@ -216,7 +218,6 @@ public static class StaffOperationsEndpoints
     private static async Task<IResult> ToggleCompensationAsync(
         CompensationToggleRequest request,
         ServerRequestContextAccessor accessor,
-        IDbContextFactory<Pencil2DbContext> factory,
         AmbientDbScope dbScope,
         ICompensationService compensationService,
         IActorProvider actor,
@@ -225,7 +226,10 @@ public static class StaffOperationsEndpoints
     {
         ArgumentNullException.ThrowIfNull(request);
         ServerRequestContext scope = await ServerPageAccessGuard.RequireAcademicPageAsync(
-            accessor, factory, request.SchoolYear, StaffOperationsClient.CompensationPageId, ct).ConfigureAwait(false);
+            accessor,
+            request.SchoolYear,
+            StaffOperationsClient.CompensationPageId,
+            ct).ConfigureAwait(false);
         string year = scope.SelectedSchoolYear!;
         AccessPolicy.Require(actor.Current, Capability.StaffWrite);
         string cycle = guard.Require(AcademicWriteIntent.ForYear(Capability.StaffWrite, year));
@@ -271,19 +275,21 @@ public static class StaffOperationsEndpoints
         string date,
         bool? isAdministrative,
         ServerRequestContextAccessor accessor,
-        IDbContextFactory<Pencil2DbContext> factory,
         IDailyReportService dailyReportService,
         IAcademicWriteGuard guard,
         CancellationToken ct)
     {
         ServerRequestContext scope = await ServerPageAccessGuard.RequireAcademicPageAsync(
-            accessor, factory, schoolYear, StaffOperationsClient.DailyReportPageId, ct).ConfigureAwait(false);
+            accessor,
+            schoolYear,
+            StaffOperationsClient.DailyReportPageId,
+            ct).ConfigureAwait(false);
         string year = scope.SelectedSchoolYear!;
         string cycle = scope.ActiveCycleCode!.Trim();
 
         if (!TryParseDate(date, out DateOnly day))
         {
-            return BadRequest(httpContext, "INVALID_DATE", "The 'date' query parameter must be formatted as yyyy-MM-dd.");
+            return EndpointRequestHelpers.BadRequest(httpContext, "INVALID_DATE", "The 'date' query parameter must be formatted as yyyy-MM-dd.");
         }
 
         DailyReportDto report = await dailyReportService
@@ -300,12 +306,14 @@ public static class StaffOperationsEndpoints
         string? type,
         int? limit,
         ServerRequestContextAccessor accessor,
-        IDbContextFactory<Pencil2DbContext> factory,
         IMentionIndex mentionIndex,
         CancellationToken ct)
     {
         ServerRequestContext scope = await ServerPageAccessGuard.RequireAcademicPageAsync(
-            accessor, factory, schoolYear, StaffOperationsClient.DailyReportPageId, ct).ConfigureAwait(false);
+            accessor,
+            schoolYear,
+            StaffOperationsClient.DailyReportPageId,
+            ct).ConfigureAwait(false);
         string year = scope.SelectedSchoolYear!;
         string cycle = scope.ActiveCycleCode!.Trim();
 
@@ -317,7 +325,7 @@ public static class StaffOperationsEndpoints
             if (trimmedType is not (MentionIndex.Teacher or MentionIndex.Inspector
                 or MentionIndex.Student or MentionIndex.Subject or MentionIndex.Section))
             {
-                return BadRequest(httpContext, "INVALID_MENTION_TYPE", "Unknown mention entity type.");
+                return EndpointRequestHelpers.BadRequest(httpContext, "INVALID_MENTION_TYPE", "Unknown mention entity type.");
             }
 
             int clampedLimit = limit is > 0 ? Math.Clamp(limit.Value, 1, 200) : 20;
@@ -344,7 +352,6 @@ public static class StaffOperationsEndpoints
     private static async Task<IResult> CreateDailyReportNoteAsync(
         DailyReportNoteSaveHttpRequest request,
         ServerRequestContextAccessor accessor,
-        IDbContextFactory<Pencil2DbContext> factory,
         ITagNoteService tagNoteService,
         IActorProvider actor,
         IAcademicWriteGuard guard,
@@ -352,7 +359,10 @@ public static class StaffOperationsEndpoints
     {
         ArgumentNullException.ThrowIfNull(request);
         ServerRequestContext scope = await ServerPageAccessGuard.RequireAcademicPageAsync(
-            accessor, factory, request.SchoolYear, StaffOperationsClient.DailyReportPageId, ct).ConfigureAwait(false);
+            accessor,
+            request.SchoolYear,
+            StaffOperationsClient.DailyReportPageId,
+            ct).ConfigureAwait(false);
         string year = scope.SelectedSchoolYear!;
         AccessPolicy.Require(actor.Current, Capability.StaffWrite);
         guard.Require(AcademicWriteIntent.ForYear(Capability.StaffWrite, year));
@@ -367,7 +377,6 @@ public static class StaffOperationsEndpoints
         string noteKey,
         DailyReportNoteSaveHttpRequest request,
         ServerRequestContextAccessor accessor,
-        IDbContextFactory<Pencil2DbContext> factory,
         AmbientDbScope dbScope,
         ITagNoteService tagNoteService,
         IActorProvider actor,
@@ -376,7 +385,10 @@ public static class StaffOperationsEndpoints
     {
         ArgumentNullException.ThrowIfNull(request);
         ServerRequestContext scope = await ServerPageAccessGuard.RequireAcademicPageAsync(
-            accessor, factory, request.SchoolYear, StaffOperationsClient.DailyReportPageId, ct).ConfigureAwait(false);
+            accessor,
+            request.SchoolYear,
+            StaffOperationsClient.DailyReportPageId,
+            ct).ConfigureAwait(false);
         string year = scope.SelectedSchoolYear!;
         AccessPolicy.Require(actor.Current, Capability.StaffWrite);
         guard.Require(AcademicWriteIntent.ForYear(Capability.StaffWrite, year));
@@ -394,7 +406,6 @@ public static class StaffOperationsEndpoints
         string noteKey,
         string schoolYear,
         ServerRequestContextAccessor accessor,
-        IDbContextFactory<Pencil2DbContext> factory,
         AmbientDbScope dbScope,
         ITagNoteService tagNoteService,
         IActorProvider actor,
@@ -402,7 +413,10 @@ public static class StaffOperationsEndpoints
         CancellationToken ct)
     {
         ServerRequestContext scope = await ServerPageAccessGuard.RequireAcademicPageAsync(
-            accessor, factory, schoolYear, StaffOperationsClient.DailyReportPageId, ct).ConfigureAwait(false);
+            accessor,
+            schoolYear,
+            StaffOperationsClient.DailyReportPageId,
+            ct).ConfigureAwait(false);
         string year = scope.SelectedSchoolYear!;
         AccessPolicy.Require(actor.Current, Capability.StaffWrite);
         guard.Require(AcademicWriteIntent.ForYear(Capability.StaffWrite, year));
@@ -418,12 +432,14 @@ public static class StaffOperationsEndpoints
     private static async Task<IResult> GetWorkCertificatesAsync(
         string schoolYear,
         ServerRequestContextAccessor accessor,
-        IDbContextFactory<Pencil2DbContext> factory,
         WorkCertificateService service,
         CancellationToken ct)
     {
         ServerRequestContext scope = await ServerPageAccessGuard.RequireAcademicPageAsync(
-            accessor, factory, schoolYear, StaffOperationsClient.WorkCertificatesPageId, ct).ConfigureAwait(false);
+            accessor,
+            schoolYear,
+            StaffOperationsClient.WorkCertificatesPageId,
+            ct).ConfigureAwait(false);
         string year = scope.SelectedSchoolYear!;
         string cycle = scope.ActiveCycleCode!.Trim();
 
@@ -445,14 +461,16 @@ public static class StaffOperationsEndpoints
     private static async Task<IResult> IssueWorkCertificateAsync(
         WorkCertificateIssueHttpRequest request,
         ServerRequestContextAccessor accessor,
-        IDbContextFactory<Pencil2DbContext> factory,
         WorkCertificateService service,
         IActorProvider actor,
         CancellationToken ct)
     {
         ArgumentNullException.ThrowIfNull(request);
         ServerRequestContext scope = await ServerPageAccessGuard.RequireAcademicPageAsync(
-            accessor, factory, request.SchoolYear, StaffOperationsClient.WorkCertificatesPageId, ct).ConfigureAwait(false);
+            accessor,
+            request.SchoolYear,
+            StaffOperationsClient.WorkCertificatesPageId,
+            ct).ConfigureAwait(false);
         string year = scope.SelectedSchoolYear!;
         AccessPolicy.Require(actor.Current, Capability.StaffWrite);
 
@@ -472,14 +490,16 @@ public static class StaffOperationsEndpoints
     private static async Task<IResult> RemoveWorkCertificatesAsync(
         WorkCertificateRemoveHttpRequest request,
         ServerRequestContextAccessor accessor,
-        IDbContextFactory<Pencil2DbContext> factory,
         WorkCertificateService service,
         IActorProvider actor,
         CancellationToken ct)
     {
         ArgumentNullException.ThrowIfNull(request);
         ServerRequestContext scope = await ServerPageAccessGuard.RequireAcademicPageAsync(
-            accessor, factory, request.SchoolYear, StaffOperationsClient.WorkCertificatesPageId, ct).ConfigureAwait(false);
+            accessor,
+            request.SchoolYear,
+            StaffOperationsClient.WorkCertificatesPageId,
+            ct).ConfigureAwait(false);
         string year = scope.SelectedSchoolYear!;
         AccessPolicy.Require(actor.Current, Capability.StaffWrite);
 
@@ -505,12 +525,14 @@ public static class StaffOperationsEndpoints
         string schoolYear,
         string? kind,
         ServerRequestContextAccessor accessor,
-        IDbContextFactory<Pencil2DbContext> factory,
         StaffMinutesService service,
         CancellationToken ct)
     {
         ServerRequestContext scope = await ServerPageAccessGuard.RequireAcademicPageAsync(
-            accessor, factory, schoolYear, StaffOperationsClient.StaffMinutesPageId, ct).ConfigureAwait(false);
+            accessor,
+            schoolYear,
+            StaffOperationsClient.StaffMinutesPageId,
+            ct).ConfigureAwait(false);
         string year = scope.SelectedSchoolYear!;
         string cycle = scope.ActiveCycleCode!.Trim();
 
@@ -524,7 +546,7 @@ public static class StaffOperationsEndpoints
             if (!Enum.TryParse(kind.Trim(), ignoreCase: true, out StaffMinutesKind parsedKind)
                 || !RosterMinutesKinds.Contains(parsedKind))
             {
-                return BadRequest(httpContext, "INVALID_MINUTES_KIND", "Unknown staff minutes kind.");
+                return EndpointRequestHelpers.BadRequest(httpContext, "INVALID_MINUTES_KIND", "Unknown staff minutes kind.");
             }
 
             targetKinds = [parsedKind];
@@ -550,14 +572,16 @@ public static class StaffOperationsEndpoints
     private static async Task<IResult> SaveStaffMinutesLayoutAsync(
         StaffMinutesSaveLayoutHttpRequest request,
         ServerRequestContextAccessor accessor,
-        IDbContextFactory<Pencil2DbContext> factory,
         StaffMinutesService service,
         IActorProvider actor,
         CancellationToken ct)
     {
         ArgumentNullException.ThrowIfNull(request);
         ServerRequestContext scope = await ServerPageAccessGuard.RequireAcademicPageAsync(
-            accessor, factory, request.SchoolYear, StaffOperationsClient.StaffMinutesPageId, ct).ConfigureAwait(false);
+            accessor,
+            request.SchoolYear,
+            StaffOperationsClient.StaffMinutesPageId,
+            ct).ConfigureAwait(false);
         string year = scope.SelectedSchoolYear!;
         AccessPolicy.Require(actor.Current, Capability.StaffWrite);
 
@@ -584,12 +608,14 @@ public static class StaffOperationsEndpoints
         string? teacherKey,
         string? teacherId,
         ServerRequestContextAccessor accessor,
-        IDbContextFactory<Pencil2DbContext> factory,
         ITeacherPerformanceService performanceService,
         CancellationToken ct)
     {
         ServerRequestContext scope = await ServerPageAccessGuard.RequireAcademicPageAsync(
-            accessor, factory, schoolYear, StaffOperationsClient.PerformancePageId, ct).ConfigureAwait(false);
+            accessor,
+            schoolYear,
+            StaffOperationsClient.PerformancePageId,
+            ct).ConfigureAwait(false);
         string year = scope.SelectedSchoolYear!;
         string cycle = scope.ActiveCycleCode!.Trim();
 
@@ -758,7 +784,4 @@ public static class StaffOperationsEndpoints
 
     private static string? NullIfBlank(string? value) =>
         string.IsNullOrWhiteSpace(value) ? null : value.Trim();
-
-    private static IResult BadRequest(HttpContext httpContext, string code, string message) =>
-        Results.BadRequest(new ApiErrorResponse(code, message, "Validation", httpContext.TraceIdentifier));
 }

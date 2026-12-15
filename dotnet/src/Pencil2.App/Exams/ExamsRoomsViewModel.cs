@@ -3,21 +3,22 @@
 using System.Collections.ObjectModel;
 using System.ComponentModel;
 using System.Windows.Input;
+using CommunityToolkit.Mvvm.ComponentModel;
 using CommunityToolkit.Mvvm.Input;
 using Pencil2.App.Common.Mvvm;
-using Pencil2.App.Common.Session;
 using Pencil2.App.Navigation;
 using Pencil2.Application.Exams;
 
 namespace Pencil2.App.Exams;
 
-public sealed class ExamsRoomsViewModel : PageViewModel, IPageActivation
+public sealed partial class ExamsRoomsViewModel : PageViewModel, IPageActivation
 {
     private readonly IExamScheduleService _schedule;
     private readonly ISchoolYearProvider? _schoolYears;
     private readonly IAsyncRelayCommand _loadCommand;
-    private ExamSession? _selectedSession;
-    private string _schoolYear = string.Empty;
+
+    [ObservableProperty] private ExamSession? _selectedSession;
+    [ObservableProperty] private string _schoolYear = string.Empty;
 
     public ExamsRoomsViewModel(
         IExamScheduleService schedule,
@@ -39,21 +40,9 @@ public sealed class ExamsRoomsViewModel : PageViewModel, IPageActivation
         }
     }
 
-    public ObservableCollection<ProctorInvitation> Invitations { get; } = new();
+    public ObservableCollection<ProctorInvitation> Invitations { get; } = [];
 
     public bool IsEmpty => Invitations.Count == 0;
-
-    public string SchoolYear
-    {
-        get => _schoolYear;
-        set => SetProperty(ref _schoolYear, value);
-    }
-
-    public ExamSession? SelectedSession
-    {
-        get => _selectedSession;
-        set => SetProperty(ref _selectedSession, value);
-    }
 
     public ICommand LoadCommand { get; }
 

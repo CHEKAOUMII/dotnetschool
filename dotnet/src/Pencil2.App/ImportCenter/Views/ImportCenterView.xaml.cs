@@ -12,14 +12,20 @@ public partial class ImportCenterView : UserControl
         InitializeComponent();
     }
 
-    private void RevealFileChooser(object sender, RoutedEventArgs e)
+    private void ImportOverlay_IsVisibleChanged(object sender, DependencyPropertyChangedEventArgs e)
     {
-        // Let the button command update the selected import type before moving focus.
-        Dispatcher.InvokeAsync(() =>
+        if (ImportOverlay.IsVisible)
         {
-            FileDropZone.BringIntoView();
-            PickImportFileButton.Focus();
-        }, DispatcherPriority.Input);
+            ImportScroll.ScrollToTop();
+            Dispatcher.InvokeAsync(() =>
+            {
+                if (ImportOverlay.IsVisible)
+                {
+                    ImportOverlay.MoveFocus(new System.Windows.Input.TraversalRequest(
+                        System.Windows.Input.FocusNavigationDirection.First));
+                }
+            }, DispatcherPriority.Input);
+        }
     }
 
     private void DropZone_DragEnter(object sender, DragEventArgs e)

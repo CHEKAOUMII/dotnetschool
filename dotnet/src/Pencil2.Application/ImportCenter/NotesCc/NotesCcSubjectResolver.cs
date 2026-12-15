@@ -2,7 +2,6 @@
 // Massar subject code; O11 is only a fallback and a cross-check. The embedded JSON
 // keeps new Massar codes data-only (no code change).
 
-using System.Globalization;
 using System.Text.Json;
 using Pencil2.Domain.Grading;
 

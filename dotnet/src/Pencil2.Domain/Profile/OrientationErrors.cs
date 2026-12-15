@@ -23,7 +23,6 @@ public sealed record OrientationErrorDefinition(
 public static class OrientationErrors
 {
     public const int MaxSkipReasons = 40;
-    public const int HardMaxSkipReasons = 80;
     public const string UnknownMessage = "حدث خطأ داخلي";
     public const string InternalErrorCode = "INTERNAL_ERROR";
 
@@ -96,22 +95,6 @@ public static class OrientationErrors
                 "تعذر رسم المخططات. الجداول والإحصائيات النصية ما زالت متاحة.",
                 OrientationSeverity.Warning, true, "display", "pageOnly", false),
         };
-
-    public static OrientationErrorDefinition? GetDefinition(string? code)
-    {
-        if (string.IsNullOrEmpty(code))
-        {
-            return null;
-        }
-
-        return Shared.TryGetValue(code, out var shared)
-            ? shared
-            : PageOnly.TryGetValue(code, out var page) ? page : null;
-    }
-
-    public static bool IsShared(string? code) => code is not null && Shared.ContainsKey(code);
-
-    public static bool IsPageOnly(string? code) => code is not null && PageOnly.ContainsKey(code);
 }
 
 /// <summary>Orientation record for bulkUpsert/list (M9).</summary>

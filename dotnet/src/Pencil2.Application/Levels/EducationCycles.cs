@@ -57,19 +57,34 @@ public sealed record EducationCycleEvidence(
 /// Ports inferCycleFromSection, inferCycleFromLevel and inferEducationPlacement.
 /// Unknown or conflicting placements return null (fail closed, never guessed).
 /// </summary>
-public static class EducationCycles
+public static partial class EducationCycles
 {
     private const int UnicodeDashFirst = 0x2010;
     private const int UnicodeDashLast = 0x2015;
 
-    private static readonly Regex ApicSection = new(@"^[123]APIC(?:-|$)", RegexOptions.Compiled);
-    private static readonly Regex PrimarySection = new(@"^[1-6]AP(?:-|$)", RegexOptions.Compiled);
-    private static readonly Regex QualifiantSection = new(@"^(?:[123]BAC|TCS|TCL)(?:[A-Z0-9-]*|$)", RegexOptions.Compiled);
-    private static readonly Regex QualifiantLevelPrefix = new(@"^(?:[123]BAC|TCS|TCL)", RegexOptions.Compiled);
-    private static readonly Regex CollegialLevelName = new(@"(?:الأولى|الثانية|الثالثة)\s*إعدادي", RegexOptions.Compiled);
-    private static readonly Regex PrimaryLevelName = new(@"(?:الأولى|الثانية|الثالثة|الرابعة|الخامسة|السادسة)\s*ابتدائي", RegexOptions.Compiled);
-    private static readonly Regex QualifiantLevelName = new(@"باكالوريا|باك|الجذع\s*المشترك", RegexOptions.Compiled);
-    private static readonly Regex WhitespaceOrUnderscore = new(@"[\s_]+", RegexOptions.Compiled);
+    [GeneratedRegex(@"^[123]APIC(?:-|$)")]
+    private static partial Regex ApicSection { get; }
+
+    [GeneratedRegex(@"^[1-6]AP(?:-|$)")]
+    private static partial Regex PrimarySection { get; }
+
+    [GeneratedRegex(@"^(?:[123]BAC|TCS|TCL)(?:[A-Z0-9-]*|$)")]
+    private static partial Regex QualifiantSection { get; }
+
+    [GeneratedRegex(@"^(?:[123]BAC|TCS|TCL)")]
+    private static partial Regex QualifiantLevelPrefix { get; }
+
+    [GeneratedRegex(@"(?:الأولى|الثانية|الثالثة)\s*إعدادي")]
+    private static partial Regex CollegialLevelName { get; }
+
+    [GeneratedRegex(@"(?:الأولى|الثانية|الثالثة|الرابعة|الخامسة|السادسة)\s*ابتدائي")]
+    private static partial Regex PrimaryLevelName { get; }
+
+    [GeneratedRegex(@"باكالوريا|باك|الجذع\s*المشترك")]
+    private static partial Regex QualifiantLevelName { get; }
+
+    [GeneratedRegex(@"[\s_]+")]
+    private static partial Regex WhitespaceOrUnderscore { get; }
 
     /// <summary>
     /// Canonicalizes a cycle code or alias (<c>2A</c>/<c>00</c>/<c>10</c>,

@@ -1,0 +1,208 @@
+-- Wave 9 (feature 15) subscription ledger migration — Wave9SubscriptionLedger.
+--
+-- Status: coordinator-owned integration artifact, proposed here by the
+-- wave-9 subscription-ledger track. This file is NOT applied by
+-- RegistrySchema.MigrateAsync and changes no production behaviour by
+-- itself: subscription enforcement stays behind the disabled-by-default
+-- gate (Tenancy:SubscriptionEnforcementEnabled) until the coordinator
+-- applies this migration, seeds explicit contracts, and folds this SQL into
+-- the registry schema owner (RegistrySchema.MigrateAsync is coordinator
+-- territory; see the wave-9 agent-4 report for the exact binding points).
+-- No contractual period, grace length, retention length, price or export
+-- destination is decided here: all contract dates stay NULL-able and a
+-- missing/partial contract remains the fail-closed Unknown state.
+--
+-- What this adds over the wave-7 proposal
+-- (subscription-registry-migration.sql.txt):
+--   * registry.subscription_ledger — append-only, hash-chained history of
+--     every applied contract change (established / renewed / extended /
+--     subscription-suspended / background state-advanced). Entries are
+--     appended by RegistrySubscriptionStore in the SAME transaction as the
+--     contract write, with revision_after = the revision that write
+--     produced and entry_fingerprint chaining to the tenant's previous
+--     entry (prev_fingerprint NULL only for the first entry).
+--   * The tenant_subscriptions DDL is repeated verbatim (IF NOT EXISTS) so
+--     this file is standalone on a fresh registry and a no-op for that
+--     table where the wave-7 text was already applied.
+--
+-- Apply (coordinator only, with the registry owner/operator role, never
+-- PUBLIC; synthetic lab for tests):
+--   psql "<registry-connection>" -v ON_ERROR_STOP=1 -f wave9-subscription-ledger-migration.sql.txt
+-- The script is repeatable: every statement is idempotent, mirroring
+-- RegistrySchema.MigrateAsync. Advisory lock key (134546, 3019) is distinct
+-- from registry schema (3001) and the wave-7 subscription text (3015).
+--
+-- Privilege template for the coordinator (role names are deployment
+-- specific and must be substituted; none are hardcoded here):
+--   GRANT SELECT, INSERT, UPDATE ON registry.tenant_subscriptions
+--       TO <platform-subscription-service-role>;
+--   GRANT SELECT, INSERT ON registry.subscription_ledger
+--       TO <platform-subscription-service-role>;
+--   GRANT REFERENCES (tenant_id) ON registry.tenants
+--       TO <platform-subscription-service-role>;  -- FK checks below
+--   -- the audit appender role already holds INSERT on registry.audit_events.
+--   -- The ledger is append-only at the trigger level for EVERY role
+--   -- (including owner-run operational SQL): UPDATE/DELETE/TRUNCATE raise
+--   -- 42501. There is deliberately no UPDATE/DELETE grant template above.
+--
+-- This migration never touches registry.tenants.status or
+-- access_generation: renewing, suspending or advancing a subscription does
+-- not reactivate a tenant and never revives sessions (spec section 6.2).
+
+SELECT pg_advisory_xact_lock(134546, 3019);
+
+CREATE SCHEMA IF NOT EXISTS registry;
+
+CREATE TABLE IF NOT EXISTS registry.tenant_subscriptions (
+    tenant_id uuid NOT NULL,
+    stored_state text NOT NULL DEFAULT 'Unknown',
+    period_start_utc timestamptz NULL,
+    period_end_utc timestamptz NULL,
+    grace_end_utc timestamptz NULL,
+    retention_end_utc timestamptz NULL,
+    last_renewal_operation_id text NULL,
+    last_suspension_operation_id text NULL,
+    revision bigint NOT NULL DEFAULT 1,
+    updated_at_utc timestamptz NOT NULL DEFAULT now(),
+    CONSTRAINT pk_tenant_subscriptions PRIMARY KEY (tenant_id),
+    CONSTRAINT fk_tenant_subscriptions_tenant
+        FOREIGN KEY (tenant_id) REFERENCES registry.tenants (tenant_id)
+        ON DELETE RESTRICT,
+    CONSTRAINT ck_tenant_subscriptions_stored_state
+        CHECK (stored_state IN ('Unknown', 'Active', 'Grace', 'ReadOnly', 'Expired', 'NotStarted')),
+    CONSTRAINT ck_tenant_subscriptions_period_pair
+        CHECK ((period_start_utc IS NULL) = (period_end_utc IS NULL)),
+    CONSTRAINT ck_tenant_subscriptions_period_order
+        CHECK (period_end_utc IS NULL OR period_end_utc > period_start_utc),
+    CONSTRAINT ck_tenant_subscriptions_grace_requires_period
+        CHECK (grace_end_utc IS NULL OR period_end_utc IS NOT NULL),
+    -- Wave-7 security finding S4: a stored Grace without a grace end is an
+    -- incomplete contract and must never derive Active (fail-closed Unknown).
+    CONSTRAINT ck_tenant_subscriptions_grace_state_requires_end
+        CHECK (stored_state <> 'Grace' OR grace_end_utc IS NOT NULL),
+    CONSTRAINT ck_tenant_subscriptions_grace_order
+        CHECK (grace_end_utc IS NULL OR grace_end_utc > period_end_utc),
+    CONSTRAINT ck_tenant_subscriptions_retention_requires_period
+        CHECK (retention_end_utc IS NULL OR period_start_utc IS NOT NULL),
+    CONSTRAINT ck_tenant_subscriptions_retention_order
+        CHECK (retention_end_utc IS NULL OR retention_end_utc >= period_start_utc),
+    CONSTRAINT ck_tenant_subscriptions_renewal_operation
+        CHECK (last_renewal_operation_id IS NULL OR btrim(last_renewal_operation_id) <> ''),
+    CONSTRAINT ck_tenant_subscriptions_suspension_operation
+        CHECK (last_suspension_operation_id IS NULL OR btrim(last_suspension_operation_id) <> ''),
+    CONSTRAINT ck_tenant_subscriptions_revision CHECK (revision >= 1)
+);
+
+CREATE INDEX IF NOT EXISTS ix_tenant_subscriptions_stored_state
+    ON registry.tenant_subscriptions (stored_state);
+
+CREATE OR REPLACE FUNCTION registry.tenant_subscriptions_before_update_guard()
+RETURNS trigger
+LANGUAGE plpgsql
+AS $guard$
+BEGIN
+    IF NEW.tenant_id IS DISTINCT FROM OLD.tenant_id THEN
+        RAISE EXCEPTION 'registry.tenant_subscriptions.tenant_id is immutable'
+            USING ERRCODE = '42501';
+    END IF;
+    IF NEW.revision < OLD.revision THEN
+        RAISE EXCEPTION 'registry.tenant_subscriptions.revision cannot decrease'
+            USING ERRCODE = '42501';
+    END IF;
+    NEW.revision := OLD.revision + 1;
+    NEW.updated_at_utc := clock_timestamp();
+    RETURN NEW;
+END
+$guard$;
+
+DROP TRIGGER IF EXISTS tenant_subscriptions_before_update ON registry.tenant_subscriptions;
+CREATE TRIGGER tenant_subscriptions_before_update
+    BEFORE UPDATE ON registry.tenant_subscriptions
+    FOR EACH ROW EXECUTE FUNCTION registry.tenant_subscriptions_before_update_guard();
+
+REVOKE ALL ON registry.tenant_subscriptions FROM PUBLIC;
+
+-- Append-only, hash-chained subscription ledger. The application computes
+-- prev/entry fingerprints in the appending transaction (contract row lock
+-- serializes each tenant's chain); SQL enforces shape, vocabulary, unique
+-- operation ids and append-only behaviour. Chain continuity itself is
+-- verified by SubscriptionLedgerChain (export/tests), not by a trigger.
+CREATE TABLE IF NOT EXISTS registry.subscription_ledger (
+    seq bigint GENERATED ALWAYS AS IDENTITY,
+    tenant_id uuid NOT NULL,
+    operation_id uuid NOT NULL,
+    kind text NOT NULL,
+    from_state text NOT NULL,
+    to_state text NOT NULL,
+    period_start_utc timestamptz NULL,
+    period_end_utc timestamptz NULL,
+    grace_end_utc timestamptz NULL,
+    retention_end_utc timestamptz NULL,
+    revision_after bigint NOT NULL,
+    actor text NOT NULL,
+    reason text NOT NULL,
+    occurred_at_utc timestamptz NOT NULL,
+    prev_fingerprint text NULL,
+    entry_fingerprint text NOT NULL,
+    CONSTRAINT pk_subscription_ledger PRIMARY KEY (seq),
+    CONSTRAINT fk_subscription_ledger_tenant
+        FOREIGN KEY (tenant_id) REFERENCES registry.tenants (tenant_id)
+        ON DELETE RESTRICT,
+    CONSTRAINT uq_subscription_ledger_operation UNIQUE (operation_id),
+    CONSTRAINT ck_subscription_ledger_kind
+        CHECK (kind IN ('ContractEstablished', 'ContractRenewed', 'ContractExtended',
+                        'SubscriptionSuspended', 'StateAdvanced')),
+    CONSTRAINT ck_subscription_ledger_from_state
+        CHECK (from_state IN ('Unknown', 'Active', 'Grace', 'ReadOnly', 'Expired', 'NotStarted')),
+    CONSTRAINT ck_subscription_ledger_to_state
+        CHECK (to_state IN ('Unknown', 'Active', 'Grace', 'ReadOnly', 'Expired', 'NotStarted')),
+    CONSTRAINT ck_subscription_ledger_period_pair
+        CHECK ((period_start_utc IS NULL) = (period_end_utc IS NULL)),
+    CONSTRAINT ck_subscription_ledger_period_order
+        CHECK (period_end_utc IS NULL OR period_end_utc > period_start_utc),
+    CONSTRAINT ck_subscription_ledger_grace_requires_period
+        CHECK (grace_end_utc IS NULL OR period_end_utc IS NOT NULL),
+    CONSTRAINT ck_subscription_ledger_grace_order
+        CHECK (grace_end_utc IS NULL OR grace_end_utc > period_end_utc),
+    CONSTRAINT ck_subscription_ledger_retention_requires_period
+        CHECK (retention_end_utc IS NULL OR period_start_utc IS NOT NULL),
+    CONSTRAINT ck_subscription_ledger_retention_order
+        CHECK (retention_end_utc IS NULL OR retention_end_utc >= period_start_utc),
+    CONSTRAINT ck_subscription_ledger_revision_after CHECK (revision_after >= 1),
+    CONSTRAINT ck_subscription_ledger_actor CHECK (btrim(actor) <> ''),
+    CONSTRAINT ck_subscription_ledger_reason CHECK (btrim(reason) <> ''),
+    CONSTRAINT ck_subscription_ledger_prev_fingerprint
+        CHECK (prev_fingerprint IS NULL OR prev_fingerprint ~ '^[0-9a-f]{64}$'),
+    CONSTRAINT ck_subscription_ledger_entry_fingerprint
+        CHECK (entry_fingerprint ~ '^[0-9a-f]{64}$')
+);
+
+CREATE INDEX IF NOT EXISTS ix_subscription_ledger_tenant_seq
+    ON registry.subscription_ledger (tenant_id, seq);
+
+CREATE OR REPLACE FUNCTION registry.subscription_ledger_append_only_guard()
+RETURNS trigger
+LANGUAGE plpgsql
+AS $guard$
+BEGIN
+    RAISE EXCEPTION 'registry.subscription_ledger is append-only'
+        USING ERRCODE = '42501';
+END
+$guard$;
+
+DROP TRIGGER IF EXISTS subscription_ledger_no_update ON registry.subscription_ledger;
+CREATE TRIGGER subscription_ledger_no_update
+    BEFORE UPDATE ON registry.subscription_ledger
+    FOR EACH ROW EXECUTE FUNCTION registry.subscription_ledger_append_only_guard();
+
+DROP TRIGGER IF EXISTS subscription_ledger_no_delete ON registry.subscription_ledger;
+CREATE TRIGGER subscription_ledger_no_delete
+    BEFORE DELETE ON registry.subscription_ledger
+    FOR EACH ROW EXECUTE FUNCTION registry.subscription_ledger_append_only_guard();
+
+DROP TRIGGER IF EXISTS subscription_ledger_no_truncate ON registry.subscription_ledger;
+CREATE TRIGGER subscription_ledger_no_truncate
+    BEFORE TRUNCATE ON registry.subscription_ledger
+    FOR EACH STATEMENT EXECUTE FUNCTION registry.subscription_ledger_append_only_guard();
+
+REVOKE ALL ON registry.subscription_ledger FROM PUBLIC;

@@ -1,5 +1,4 @@
 using System.Collections.ObjectModel;
-using System.Globalization;
 using CommunityToolkit.Mvvm.ComponentModel;
 using CommunityToolkit.Mvvm.Input;
 using Pencil2.App.Common.Mvvm;
@@ -42,6 +41,8 @@ public sealed class ClassCouncilRowViewModel : ObservableObject
     public string GeneralText => Dto.GeneralText;
     public string ClassRankText => ClassCouncilIndividualPdfDocument.FormatRank(Dto.ClassRank, Dto.ClassCohortSize, Dto.IsClassTie);
     public string LevelRankText => ClassCouncilIndividualPdfDocument.FormatRank(Dto.LevelRank, Dto.LevelCohortSize, Dto.IsLevelTie);
+    public string ClassTieText => Dto.IsClassTie ? "تعادل" : "—";
+    public string LevelTieText => Dto.IsLevelTie ? "تعادل" : "—";
     public bool IsTie => Dto.IsClassTie || Dto.IsLevelTie;
     public string TieBadgeText => IsTie ? "تعادل" : string.Empty;
     public string MentionText => Dto.Mention ?? "—";

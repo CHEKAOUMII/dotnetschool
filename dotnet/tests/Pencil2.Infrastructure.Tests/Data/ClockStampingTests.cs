@@ -81,7 +81,7 @@ public sealed class ClockStampingTests
             await using (Pencil2DbContext context = factory.CreateDbContext())
             {
                 await context.Database.MigrateAsync();
-                context.Users.Add(new UserAccount { Name = "clock", Role = "admin" });
+                context.Users.Add(new UserAccount { Name = "clock", FullName = "clock", Role = "directeur" });
                 await context.SaveChangesAsync();
             }
 

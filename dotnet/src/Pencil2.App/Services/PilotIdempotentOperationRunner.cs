@@ -7,6 +7,19 @@ using Pencil2.Contracts.Client;
 
 namespace Pencil2.App.Services;
 
+/// <summary>How a failed pilot write should affect its pending operation id.</summary>
+public enum PilotOperationFailureKind
+{
+    /// <summary>The operation id was already used for a different payload; never replay it.</summary>
+    PayloadMismatch,
+
+    /// <summary>The outcome is uncertain or still in flight; retain the id for a manual replay.</summary>
+    Retryable,
+
+    /// <summary>A definitive permanent failure; the server abandoned the claim.</summary>
+    Permanent,
+}
+
 /// <summary>
 /// Coordinates <c>X-Operation-Id</c> stability and safe bounded retries for idempotent
 /// server writes. Reuses the same <c>OperationId</c> across transient/ambiguous failures
@@ -14,6 +27,19 @@ namespace Pencil2.App.Services;
 /// </summary>
 public sealed class PilotIdempotentOperationRunner
 {
+    // A UI checkpoint owns its immutable request across manual retries. Propagate its
+    // id through the existing service stack only for this async flow and route.
+    private static readonly AsyncLocal<(string Route, string Id)?> Checkpoint = new();
+
+    internal static async Task<TResult> SendCheckpointAsync<TResult>(
+        string route, string id, Func<Task<TResult>> send)
+    {
+        var previous = Checkpoint.Value;
+        Checkpoint.Value = (route, id);
+        try { return await send().ConfigureAwait(false); }
+        finally { Checkpoint.Value = previous; }
+    }
+
     private static readonly JsonSerializerOptions JsonOptions = new(JsonSerializerDefaults.Web);
 
     private readonly ConcurrentDictionary<string, PendingOperation> _pendingByKey = new(StringComparer.Ordinal);
@@ -64,10 +90,33 @@ public sealed class PilotIdempotentOperationRunner
     {
         ArgumentException.ThrowIfNullOrWhiteSpace(operationKey);
 
+        if (Checkpoint.Value is { } checkpoint && checkpoint.Route == operationKey)
+        {
+            // Never automatically replay an interactive checkpoint after a transport failure.
+            ct.ThrowIfCancellationRequested();
+            return await sendAsync(new PendingOperation(string.Empty, checkpoint.Id), ct).ConfigureAwait(false);
+        }
+
         string fingerprint = ComputeFingerprint(operationKey, cycleCode, schoolYear, payload);
         PendingOperation pending = GetOrRotateOperation(operationKey, fingerprint);
 
         int attempt = 0;
+        async Task<bool> CanRetryAsync()
+        {
+            if (attempt >= _maxTransientRetries)
+            {
+                return false;
+            }
+
+            attempt++;
+            await DelayAsync(ct).ConfigureAwait(false);
+            // A session reset, a replacement operation or a mutable form can invalidate
+            // the captured send delegate while the transport is unavailable.
+            return _pendingByKey.TryGetValue(operationKey, out var current)
+                && ReferenceEquals(current, pending)
+                && ComputeFingerprint(operationKey, cycleCode, schoolYear, payload) == fingerprint;
+        }
+
         while (true)
         {
             ct.ThrowIfCancellationRequested();
@@ -92,10 +141,8 @@ public sealed class PilotIdempotentOperationRunner
 
                 if (IsRetryableApiException(apiEx))
                 {
-                    if (attempt < _maxTransientRetries)
+                    if (await CanRetryAsync().ConfigureAwait(false))
                     {
-                        attempt++;
-                        await DelayAsync(ct).ConfigureAwait(false);
                         continue;
                     }
 
@@ -110,10 +157,8 @@ public sealed class PilotIdempotentOperationRunner
             }
             catch (Exception ex) when (IsTransientTransportException(ex, ct))
             {
-                if (attempt < _maxTransientRetries)
+                if (await CanRetryAsync().ConfigureAwait(false))
                 {
-                    attempt++;
-                    await DelayAsync(ct).ConfigureAwait(false);
                     continue;
                 }
 
@@ -178,20 +223,74 @@ public sealed class PilotIdempotentOperationRunner
     }
 
     private static bool IsPayloadMismatch(Pencil2ApiException apiEx) =>
-        apiEx.StatusCode == HttpStatusCode.Conflict
-        && string.Equals(apiEx.ErrorCode, "OPERATION_ID_PAYLOAD_MISMATCH", StringComparison.OrdinalIgnoreCase);
+        ClassifyApiException(apiEx) == PilotOperationFailureKind.PayloadMismatch;
 
     private static bool IsRetryableApiException(Pencil2ApiException apiEx) =>
-        (int)apiEx.StatusCode is >= 500 and < 600
-        || apiEx.StatusCode == HttpStatusCode.RequestTimeout
-        || (apiEx.StatusCode == HttpStatusCode.Conflict
-            && string.Equals(apiEx.ErrorCode, "OPERATION_IN_FLIGHT", StringComparison.OrdinalIgnoreCase))
-        || string.Equals(apiEx.ErrorCode, "DB_BUSY", StringComparison.OrdinalIgnoreCase);
+        ClassifyApiException(apiEx) == PilotOperationFailureKind.Retryable;
+
+    /// <summary>
+    /// Shared classification for pilot write failures. Desktop import screens
+    /// that call a gateway directly (outside <see cref="ExecuteAsync"/>) use
+    /// the same rules to decide whether a pending operation id is retained
+    /// for a replay, cleared because the id was reused for a different
+    /// payload, or cleared after a definitive permanent failure.
+    /// </summary>
+    internal static PilotOperationFailureKind ClassifyApiException(Pencil2ApiException apiEx)
+    {
+        ArgumentNullException.ThrowIfNull(apiEx);
+
+        if (apiEx.StatusCode == HttpStatusCode.Conflict
+            && string.Equals(apiEx.ErrorCode, "OPERATION_ID_PAYLOAD_MISMATCH", StringComparison.OrdinalIgnoreCase))
+        {
+            return PilotOperationFailureKind.PayloadMismatch;
+        }
+
+        // A 2xx response with a JSON null may follow a committed write. Keep its operation ID.
+        if (((int)apiEx.StatusCode is >= 200 and < 300 && apiEx.ErrorCode == "EMPTY_RESPONSE")
+            || (int)apiEx.StatusCode is >= 500 and < 600
+            || apiEx.StatusCode == HttpStatusCode.RequestTimeout
+            || (apiEx.StatusCode == HttpStatusCode.Conflict
+                && string.Equals(apiEx.ErrorCode, "OPERATION_IN_FLIGHT", StringComparison.OrdinalIgnoreCase))
+            || string.Equals(apiEx.ErrorCode, "DB_BUSY", StringComparison.OrdinalIgnoreCase))
+        {
+            return PilotOperationFailureKind.Retryable;
+        }
+
+        return PilotOperationFailureKind.Permanent;
+    }
+
+    internal static bool IsTransientTransportException(Exception ex, bool callerCancelled) =>
+        ex is HttpRequestException
+        || (ex is TaskCanceledException && !callerCancelled)
+        || ex is TimeoutException;
+
+    /// <summary>
+    /// The server outcome is not known, so the pending operation id must stay with the original payload.
+    /// A JSON null success body stays in this group via <c>EMPTY_RESPONSE</c>.
+    /// </summary>
+    internal static bool IsUnresolvedOutcome(Exception ex, bool callerCancelled)
+    {
+        ArgumentNullException.ThrowIfNull(ex);
+        if (ex is OperationCanceledException)
+        {
+            return true;
+        }
+
+        if (ex is JsonException)
+        {
+            return true;
+        }
+
+        if (ex is Pencil2ApiException apiEx)
+        {
+            return ClassifyApiException(apiEx) == PilotOperationFailureKind.Retryable;
+        }
+
+        return IsTransientTransportException(ex, callerCancelled);
+    }
 
     private static bool IsTransientTransportException(Exception ex, CancellationToken callerCt) =>
-        ex is HttpRequestException
-        || (ex is TaskCanceledException && !callerCt.IsCancellationRequested)
-        || ex is TimeoutException;
+        IsTransientTransportException(ex, callerCt.IsCancellationRequested);
 
     private async Task DelayAsync(CancellationToken ct)
     {
@@ -205,7 +304,7 @@ public sealed class PilotIdempotentOperationRunner
 
     private sealed class PendingOperation(string fingerprint, string operationId)
     {
-        private readonly object _sync = new();
+        private readonly Lock _sync = new();
         private Task<object>? _preparation;
 
         public string Fingerprint { get; } = fingerprint;

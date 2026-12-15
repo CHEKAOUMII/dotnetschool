@@ -2,6 +2,7 @@
 // stage switcher, theme toggle, toast area. ViewModels register their page
 // factories with INavigationService at module startup.
 using System.Collections.ObjectModel;
+using System.Net.Http;
 using System.Windows.Threading;
 using CommunityToolkit.Mvvm.ComponentModel;
 using CommunityToolkit.Mvvm.Input;
@@ -122,6 +123,8 @@ public sealed class ShellViewModel : PageViewModel, IDisposable
     private readonly AppSession? _appSession;
     private readonly Dictionary<ToastItem, ITimer> _toastTimers = [];
     private CancellationTokenSource? _activationCts;
+    private CancellationTokenSource? _pilotConnectionLifetime;
+    private PilotConnectionStatus _pilotConnectionStatus;
     // Opt-in perf instrumentation only: request timestamp/page of the most
     // recent NavigateAsync, consumed by the next OnNavigated view-turn marker.
     private long _perfNavigationRequestedAt;
@@ -154,7 +157,7 @@ public sealed class ShellViewModel : PageViewModel, IDisposable
         IModuleAvailability availability,
         ICycleProvider? cycles = null,
         ISchoolYearProvider? schoolYears = null,
-        string role = "viewer",
+        string role = "",
         TimeProvider? timeProvider = null,
         DatabaseLifecycle? databaseLifecycle = null,
         IDocumentPreviewPresentation? documentPreview = null,
@@ -212,6 +215,14 @@ public sealed class ShellViewModel : PageViewModel, IDisposable
             LogoutAsync,
             () => CanLogout && !IsShutdownBusy);
         RefreshPilotConfigCommand = GuardedCommand(RefreshPilotConfigAsync);
+        SelectPaletteCommand = GuardedSyncCommand<string>(name =>
+        {
+            if (Enum.TryParse(name, out AppPalette palette))
+            {
+                _themes.SetPalette(palette);
+                NotifyThemeChanged();
+            }
+        });
         ToggleThemeCommand = GuardedSyncCommand(() =>
         {
             _themes.Toggle();
@@ -257,7 +268,7 @@ public sealed class ShellViewModel : PageViewModel, IDisposable
     /// <summary>Home entry followed by the role-filtered accordion sections.</summary>
     public ObservableCollection<SidebarGroup> Groups { get; }
 
-    public const double SidebarExpandedWidth = 230;
+    public const double SidebarExpandedWidth = 248;
     public const double SidebarCollapsedWidth = 62;
 
     public bool IsSidebarCollapsed
@@ -299,13 +310,54 @@ public sealed class ShellViewModel : PageViewModel, IDisposable
 
     public bool CanLogout => IsPilotMode && (_pilotSession?.IsAuthenticated ?? false);
 
-    public string PilotStatusBanner => _localizer.GetString("Pilot.StatusBanner");
+    public string PilotStatusBanner => _localizer.GetString(_pilotConnectionStatus switch
+    {
+        PilotConnectionStatus.Connected => "Pilot.Connection.Connected",
+        PilotConnectionStatus.Unavailable => "Pilot.Connection.Unavailable",
+        _ => "Pilot.Connection.Checking",
+    });
+
+    public bool IsPilotConnected => _pilotConnectionStatus == PilotConnectionStatus.Connected;
+
+    public bool IsPilotUnavailable => _pilotConnectionStatus == PilotConnectionStatus.Unavailable;
+
+    internal async Task MonitorPilotConnectionAsync()
+    {
+        if (_pilotSession is not { IsPilotMode: true, ServerBaseUri: { } serverUri } pilot
+            || _pilotConnectionLifetime is not null)
+        {
+            return;
+        }
+
+        _pilotConnectionLifetime = new CancellationTokenSource();
+        using HttpClient client = PilotTransport.CreateHttpClient(pilot.Options, serverUri);
+        client.MaxResponseContentBufferSize = 4096;
+        await PilotConnectionMonitor.RunAsync(
+            client, _timeProvider, SetPilotConnectionStatus, _pilotConnectionLifetime.Token).ConfigureAwait(true);
+    }
+
+    private void SetPilotConnectionStatus(PilotConnectionStatus status)
+    {
+        if (SetProperty(ref _pilotConnectionStatus, status, nameof(PilotStatusBanner)))
+        {
+            OnPropertyChanged(nameof(IsPilotConnected));
+            OnPropertyChanged(nameof(IsPilotUnavailable));
+        }
+    }
 
     public string LogoutButtonLabel => _localizer.GetString("Pilot.LogoutButton");
 
     public string LogoutButtonTooltip => _localizer.GetString("Pilot.LogoutTooltip");
 
-    public string SchoolName => _pilotSession?.Bootstrap?.SchoolName ?? string.Empty;
+    public string SchoolName
+    {
+        get
+        {
+            string name = _pilotSession?.Bootstrap?.SchoolName ?? string.Empty;
+            string mark = PilotSchoolIdentityStore.TenantMark(_pilotSession?.School);
+            return mark.Length == 0 ? name : $"[{mark}] {name}";
+        }
+    }
 
     public string SchoolSubtitle
     {
@@ -415,6 +467,12 @@ public sealed class ShellViewModel : PageViewModel, IDisposable
     public IAsyncRelayCommand RetryDestinationRefreshCommand { get; }
 
     public IRelayCommand ToggleThemeCommand { get; }
+    public IRelayCommand<string> SelectPaletteCommand { get; }
+
+    public bool IsClassicPalette => _themes.Palette == AppPalette.Classic;
+    public bool IsBluePalette => _themes.Palette == AppPalette.Blue;
+    public bool IsAtlasPalette => _themes.Palette == AppPalette.Atlas;
+    public bool IsPlumPalette => _themes.Palette == AppPalette.Plum;
 
     public IRelayCommand SelectEyeCareThemeCommand { get; }
 
@@ -431,13 +489,16 @@ public sealed class ShellViewModel : PageViewModel, IDisposable
     private void NotifyThemeChanged()
     {
         OnPropertyChanged(nameof(ThemeGlyph));
+        OnPropertyChanged(nameof(IsClassicPalette));
+        OnPropertyChanged(nameof(IsBluePalette));
+        OnPropertyChanged(nameof(IsAtlasPalette));
+        OnPropertyChanged(nameof(IsPlumPalette));
         OnPropertyChanged(nameof(IsEyeCareTheme));
         OnPropertyChanged(nameof(IsWarmDarkTheme));
         OnPropertyChanged(nameof(IsStandardTheme));
     }
 
-    [System.Diagnostics.CodeAnalysis.SuppressMessage("Performance", "CA1822:Mark members as static", Justification = "WPF binding target")]
-    public string ThemeGlyph => Icons.Theme;
+    public string ThemeGlyph => IsWarmDarkTheme ? Icons.Theme : Icons.Moon;
 
     internal ThemeManager Themes => _themes;
 
@@ -792,7 +853,7 @@ public sealed class ShellViewModel : PageViewModel, IDisposable
         // view-model is built for the new year/cycle. The old content stays on screen
         // until the new one replaces it. The caller already passed CanLeaveAsync, so
         // go straight to navigation instead of asking the dirty page a second time.
-        if (CurrentPageId is not null && !await _navigation.RefreshAsync(ct).ConfigureAwait(true))
+        if (CurrentPageId is not null && !await _navigation.RefreshAfterLeaveAsync(ct).ConfigureAwait(true))
         {
             throw new InvalidOperationException("The current page could not be refreshed for the selected destination.");
         }
@@ -800,6 +861,9 @@ public sealed class ShellViewModel : PageViewModel, IDisposable
 
     public override void Dispose()
     {
+        _pilotConnectionLifetime?.Cancel();
+        _pilotConnectionLifetime?.Dispose();
+        _pilotConnectionLifetime = null;
         _navigation.Navigated -= OnNavigated;
         _messages.ToastRaised -= OnToastRaised;
         if (_schoolYears is not null)
@@ -1258,7 +1322,7 @@ public sealed class ShellViewModel : PageViewModel, IDisposable
 
         string? previousCycle = _appSession?.ActiveCycle;
         await _pilotSession.RefreshMeAsync(ct).ConfigureAwait(true);
-        _appSession?.SyncPilotAllowedCycles(_pilotSession.AllowedCycles);
+        _appSession?.RefreshCycleCatalog();
         await _pilotSession.RefreshBootstrapAsync(ct).ConfigureAwait(true);
         await _registry.LoadOverridesAsync(ct).ConfigureAwait(true);
         if (_schoolCalendar is not null)

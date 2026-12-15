@@ -1,0 +1,38 @@
+# PROPOSAL SKETCH — NOT APPLICABLE AS-IS. Requires human decision D04 first.
+# Problem (wave-11 agent-6, F-1): shipped client/assembly version is 0.2.0
+# (dotnet/Directory.Build.props <Version>0.2.0</Version>; client sends its
+# assembly version, Pencil2HttpPilotClient.cs:69) while the tenant-auth
+# synthetic floor is 0.3.0 (Pencil2HttpHeaders.cs:7) rejecting older clients
+# with 426 before any school data is read. The candidate multi-school host
+# therefore rejects every currently shipped desktop.
+#
+# Option A (RECOMMENDED to put to D04): raise the shipped version to the
+#   approved floor and distribute BEFORE enabling the candidate host.
+#   - Bump <Version> in dotnet/Directory.Build.props to the D04-approved value
+#     (>= the tenant floor). This changes every assembly version in the
+#     solution; rebuild the canonical desktop output afterwards
+#     (dotnet/src/Pencil2.App/Pencil2.App.csproj) per AGENTS.md.
+#   - Keep Pencil2.Server appsettings Server:MinClientVersion aligned with the
+#     single-school floor decision (today 0.2.0) — do NOT raise the single-school
+#     production floor until all offices run the new client (T20 evidence).
+#   - Rollout: distribute new client -> verify logins from two offices ->
+#     only then consider enabling CandidateMultiSchool in a prepared lab/stage.
+#   Sketch only (values are placeholders pending D04):
+--- a/dotnet/Directory.Build.props
++++ b/dotnet/Directory.Build.props
+@@
+-    <Version>0.2.0</Version>
++    <Version>0.3.0</Version>  <!-- PLACEHOLDER: use the exact D04-approved floor -->
+#
+# Option B (NOT recommended): lower the tenant floor (SyntheticTenantVersion)
+#   to 0.2.0. Rejected in this draft because the floor is already pinned by
+#   candidate-composition tests (ValidatorRejectsInvalidOrTooLowMinClientVersion,
+#   VersionAndSchoolCodeGatesRejectBeforeAnySchoolConnection) and lowering it
+#   silently widens the accepted-client surface without a D04 threat review.
+#   If D04 nevertheless chooses B, it must change the constant AND the pinned
+#   tests together, with a recorded rationale — never a silent constant tweak.
+#
+# AGENTS.md reminder attached to either option: after any Pencil2.App/UI edit,
+# rebuild Pencil2.App.csproj to its canonical output; after any server/shared
+# edit, notify the project owner that Pencil2.Server on
+# https://nibras.flashhub.net/ must be rebuilt/redeployed. Neither is done here.

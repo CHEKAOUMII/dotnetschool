@@ -1,7 +1,6 @@
 using System.Globalization;
 using CommunityToolkit.Mvvm.Input;
 using Pencil2.App.Common.Mvvm;
-using Pencil2.App.Common.Session;
 using Pencil2.App.Navigation;
 using Pencil2.Application.Grades;
 using Pencil2.Application.ImportCenter;

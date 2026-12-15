@@ -1,0 +1,27 @@
+--- a/dotnet/tests/Pencil2.Server.Tests/MultiSchool/HostTests.Wave4Auth.cs
++++ b/dotnet/tests/Pencil2.Server.Tests/MultiSchool/HostTests.Wave4Auth.cs
+@@ -384,12 +384,19 @@ public sealed partial class HostTests
+         var outcomes = await Task.WhenAll(
+             UserLifecycleTestSupport.AttemptAsync(() => directeurOne.SetUserDisabledAsync(2, new SetUserDisabledRequest(true, revisionOfTwo), "w4auth-disable-two")),
+             UserLifecycleTestSupport.AttemptAsync(() => directeurTwo.SetUserDisabledAsync(1, new SetUserDisabledRequest(true, revisionOfOne), "w4auth-disable-one")));
+         UserAdminDto disabled = Assert.Single(outcomes, outcome => outcome.Value is not null).Value!;
+         Pencil2ApiException loser = Assert.Single(outcomes, outcome => outcome.Error is not null).Error!;
+-        Assert.NotEqual(HttpStatusCode.InternalServerError, loser.StatusCode);
++        // Both attempts carried correct revisions and the account lock
++        // serializes them; the loser targets the survivor (revision
++        // untouched by the winner) and is refused by the last-Directeur
++        // guard deterministically — exact status and code, not "not 500".
++        Assert.Equal(HttpStatusCode.UnprocessableEntity, loser.StatusCode);
++        Assert.Equal(UserAdminException.LastDirecteurCode, loser.ErrorCode);
+ 
+         Pencil2HttpPilotClient removed = disabled.Id == 1 ? directeurOne : directeurTwo;
+         Pencil2HttpPilotClient survivor = disabled.Id == 1 ? directeurTwo : directeurOne;
+         long survivorId = disabled.Id == 1 ? 2L : 1L;
+ 
+-        await Assert.ThrowsAsync<Pencil2ApiException>(() => removed.GetMeAsync());
++        Pencil2ApiException removedError =
++            await Assert.ThrowsAsync<Pencil2ApiException>(() => removed.GetMeAsync());
++        Assert.Equal(HttpStatusCode.Unauthorized, removedError.StatusCode);
+         Assert.Equal(db.IdA, (await survivor.GetMeAsync()).School?.TenantId);
+         Assert.Equal(1L, await W4AuthActiveDirectorsAsync(db.AdminA));
+         Assert.Equal(2L, await W4AuthActiveDirectorsAsync(db.AdminB));

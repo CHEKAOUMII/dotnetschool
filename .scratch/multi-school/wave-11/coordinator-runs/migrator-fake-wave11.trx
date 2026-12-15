@@ -1,0 +1,82 @@
+﻿<?xml version="1.0" encoding="utf-8"?>
+<TestRun id="5d8c888c-08ed-4e9d-9a8e-68721a74cfab" name="cheka@LEGION052025 2026-12-14 21:27:09" runUser="LEGION052025\cheka" xmlns="http://microsoft.com/schemas/VisualStudio/TeamTest/2010">
+  <Times creation="2026-12-14T21:27:09.3385857+00:00" queuing="2026-12-14T21:27:09.3385862+00:00" start="2026-12-14T21:27:08.1856686+00:00" finish="2026-12-14T21:27:09.3473407+00:00" />
+  <TestSettings name="default" id="6baf66e2-f229-4e6f-a411-17a3f4d02474">
+    <Deployment runDeploymentRoot="cheka_LEGION052025_2026-12-14_21_27_09" />
+  </TestSettings>
+  <Results>
+    <UnitTestResult executionId="bbb01c14-5a46-4899-8a0d-b5fba1fa70cb" testId="8ff0aff9-c427-7bb3-e323-6cd1fc37aafe" testName="Pencil2.Migrator.Tests.SchoolDatabaseGrantAndVerifyTests.VerifyPassesForCorrectlyProvisionedAndGrantedDatabase" computerName="LEGION052025" duration="00:00:00.0015004" startTime="2026-12-14T21:27:09.1819399+00:00" endTime="2026-12-14T21:27:09.1821709+00:00" testType="13cdc9d9-ddb5-4fa4-a97d-d965ccfc6d4b" outcome="Passed" testListId="8c84fa94-04c1-424b-9868-57a2d4851a1d" relativeResultsDirectory="bbb01c14-5a46-4899-8a0d-b5fba1fa70cb" />
+    <UnitTestResult executionId="9f0f8b6c-f4bf-415f-8625-3505d4150ef6" testId="3f951776-44e0-fecc-0876-1e438eb76bd5" testName="Pencil2.Migrator.Tests.Wave11PostgresGrantMatrixTests.VerifyFailsWhenRuntimeCanUpdateAuditLog" computerName="LEGION052025" duration="00:00:00.0067274" startTime="2026-12-14T21:27:09.1777123+00:00" endTime="2026-12-14T21:27:09.1778415+00:00" testType="13cdc9d9-ddb5-4fa4-a97d-d965ccfc6d4b" outcome="Passed" testListId="8c84fa94-04c1-424b-9868-57a2d4851a1d" relativeResultsDirectory="9f0f8b6c-f4bf-415f-8625-3505d4150ef6" />
+    <UnitTestResult executionId="2703b25b-ee20-4e52-a6c7-2a6ef37c0c4d" testId="2086a288-8a9f-43eb-2334-9a09f82eb4a2" testName="Pencil2.Migrator.Tests.SchoolDatabaseGrantAndVerifyTests.VerifyFailsWhenPublicStillHasConnectOrRuntimeConnectMissing" computerName="LEGION052025" duration="00:00:00.0009464" startTime="2026-12-14T21:27:09.1887977+00:00" endTime="2026-12-14T21:27:09.1895070+00:00" testType="13cdc9d9-ddb5-4fa4-a97d-d965ccfc6d4b" outcome="Passed" testListId="8c84fa94-04c1-424b-9868-57a2d4851a1d" relativeResultsDirectory="2703b25b-ee20-4e52-a6c7-2a6ef37c0c4d" />
+    <UnitTestResult executionId="f7ea266e-360f-4acc-9e76-6b219bec692a" testId="ab7a128e-ba3b-cf10-26a7-bce8e5b92740" testName="Pencil2.Migrator.Tests.SchoolDatabaseGrantAndVerifyTests.GrantRefusedWhenAppliedHeadDiffersFromExpected" computerName="LEGION052025" duration="00:00:00.0063444" startTime="2026-12-14T21:27:09.1823939+00:00" endTime="2026-12-14T21:27:09.1885000+00:00" testType="13cdc9d9-ddb5-4fa4-a97d-d965ccfc6d4b" outcome="Passed" testListId="8c84fa94-04c1-424b-9868-57a2d4851a1d" relativeResultsDirectory="f7ea266e-360f-4acc-9e76-6b219bec692a" />
+    <UnitTestResult executionId="f9a5ad11-ace5-457f-a1e2-47b129b0cfb8" testId="23ffb51b-444d-3104-77ad-e6f9092b778b" testName="Pencil2.Migrator.Tests.SchoolDatabaseGrantAndVerifyTests.GrantAfterSchemaIssuesConnectAndRestrictedSchemaAccessUnderLock" computerName="LEGION052025" duration="00:00:00.0111610" startTime="2026-12-14T21:27:09.1796608+00:00" endTime="2026-12-14T21:27:09.1818076+00:00" testType="13cdc9d9-ddb5-4fa4-a97d-d965ccfc6d4b" outcome="Passed" testListId="8c84fa94-04c1-424b-9868-57a2d4851a1d" relativeResultsDirectory="f9a5ad11-ace5-457f-a1e2-47b129b0cfb8" />
+    <UnitTestResult executionId="6a2e7509-2bf7-4a6a-837c-760d5caadca4" testId="8d49d581-3600-e2f1-ccce-55bbaf584bb1" testName="Pencil2.Migrator.Tests.SchoolDatabaseGrantAndVerifyTests.VerifyFailsWhenSessionIsNotTheRuntimeRole" computerName="LEGION052025" duration="00:00:00.0009473" startTime="2026-12-14T21:27:09.1896599+00:00" endTime="2026-12-14T21:27:09.1905323+00:00" testType="13cdc9d9-ddb5-4fa4-a97d-d965ccfc6d4b" outcome="Passed" testListId="8c84fa94-04c1-424b-9868-57a2d4851a1d" relativeResultsDirectory="6a2e7509-2bf7-4a6a-837c-760d5caadca4" />
+    <UnitTestResult executionId="d2df8a90-dd63-4a89-80eb-33378044183f" testId="e39dadbc-b466-4b07-0432-cb098c00ea93" testName="Pencil2.Migrator.Tests.SchoolDatabaseGrantAndVerifyTests.VerifyFailsWhenRuntimeCanCreateTables" computerName="LEGION052025" duration="00:00:00.0420716" startTime="2026-12-14T21:27:09.1228232+00:00" endTime="2026-12-14T21:27:09.1793115+00:00" testType="13cdc9d9-ddb5-4fa4-a97d-d965ccfc6d4b" outcome="Passed" testListId="8c84fa94-04c1-424b-9868-57a2d4851a1d" relativeResultsDirectory="d2df8a90-dd63-4a89-80eb-33378044183f" />
+    <UnitTestResult executionId="a5547fc1-1e38-4904-92a1-31e06850e3b9" testId="e654bb88-fe9b-22c2-b6fc-085e3c67a6e7" testName="Pencil2.Migrator.Tests.SchoolDatabaseGrantAndVerifyTests.GrantRefusedWhenSchemaHistoryMissing" computerName="LEGION052025" duration="00:00:00.0012280" startTime="2026-12-14T21:27:09.1907235+00:00" endTime="2026-12-14T21:27:09.1918239+00:00" testType="13cdc9d9-ddb5-4fa4-a97d-d965ccfc6d4b" outcome="Passed" testListId="8c84fa94-04c1-424b-9868-57a2d4851a1d" relativeResultsDirectory="a5547fc1-1e38-4904-92a1-31e06850e3b9" />
+    <UnitTestResult executionId="0ea30cfc-1b0c-4d08-a3db-0f37167ee13d" testId="7b8a0285-b048-3ef2-861e-3123666f64d9" testName="Pencil2.Migrator.Tests.Wave11PostgresGrantMatrixTests.GrantIncludesAuditLogCarveOut" computerName="LEGION052025" duration="00:00:00.0301516" startTime="2026-12-14T21:27:09.1206371+00:00" endTime="2026-12-14T21:27:09.1614113+00:00" testType="13cdc9d9-ddb5-4fa4-a97d-d965ccfc6d4b" outcome="Passed" testListId="8c84fa94-04c1-424b-9868-57a2d4851a1d" relativeResultsDirectory="0ea30cfc-1b0c-4d08-a3db-0f37167ee13d" />
+  </Results>
+  <TestDefinitions>
+    <UnitTest name="Pencil2.Migrator.Tests.SchoolDatabaseGrantAndVerifyTests.GrantAfterSchemaIssuesConnectAndRestrictedSchemaAccessUnderLock" storage="d:\projects\dotnetschool\dotnet\tests\pencil2.migrator.tests\bin\debug\net10.0\pencil2.migrator.tests.dll" id="23ffb51b-444d-3104-77ad-e6f9092b778b">
+      <Execution id="f9a5ad11-ace5-457f-a1e2-47b129b0cfb8" />
+      <TestMethod codeBase="D:\Projects\dotnetschool\dotnet\tests\Pencil2.Migrator.Tests\bin\Debug\net10.0\Pencil2.Migrator.Tests.dll" adapterTypeName="executor://xunit/VsTestRunner3/netcore/" className="Pencil2.Migrator.Tests.SchoolDatabaseGrantAndVerifyTests" name="GrantAfterSchemaIssuesConnectAndRestrictedSchemaAccessUnderLock" />
+    </UnitTest>
+    <UnitTest name="Pencil2.Migrator.Tests.SchoolDatabaseGrantAndVerifyTests.GrantRefusedWhenAppliedHeadDiffersFromExpected" storage="d:\projects\dotnetschool\dotnet\tests\pencil2.migrator.tests\bin\debug\net10.0\pencil2.migrator.tests.dll" id="ab7a128e-ba3b-cf10-26a7-bce8e5b92740">
+      <Execution id="f7ea266e-360f-4acc-9e76-6b219bec692a" />
+      <TestMethod codeBase="D:\Projects\dotnetschool\dotnet\tests\Pencil2.Migrator.Tests\bin\Debug\net10.0\Pencil2.Migrator.Tests.dll" adapterTypeName="executor://xunit/VsTestRunner3/netcore/" className="Pencil2.Migrator.Tests.SchoolDatabaseGrantAndVerifyTests" name="GrantRefusedWhenAppliedHeadDiffersFromExpected" />
+    </UnitTest>
+    <UnitTest name="Pencil2.Migrator.Tests.SchoolDatabaseGrantAndVerifyTests.VerifyFailsWhenSessionIsNotTheRuntimeRole" storage="d:\projects\dotnetschool\dotnet\tests\pencil2.migrator.tests\bin\debug\net10.0\pencil2.migrator.tests.dll" id="8d49d581-3600-e2f1-ccce-55bbaf584bb1">
+      <Execution id="6a2e7509-2bf7-4a6a-837c-760d5caadca4" />
+      <TestMethod codeBase="D:\Projects\dotnetschool\dotnet\tests\Pencil2.Migrator.Tests\bin\Debug\net10.0\Pencil2.Migrator.Tests.dll" adapterTypeName="executor://xunit/VsTestRunner3/netcore/" className="Pencil2.Migrator.Tests.SchoolDatabaseGrantAndVerifyTests" name="VerifyFailsWhenSessionIsNotTheRuntimeRole" />
+    </UnitTest>
+    <UnitTest name="Pencil2.Migrator.Tests.SchoolDatabaseGrantAndVerifyTests.VerifyPassesForCorrectlyProvisionedAndGrantedDatabase" storage="d:\projects\dotnetschool\dotnet\tests\pencil2.migrator.tests\bin\debug\net10.0\pencil2.migrator.tests.dll" id="8ff0aff9-c427-7bb3-e323-6cd1fc37aafe">
+      <Execution id="bbb01c14-5a46-4899-8a0d-b5fba1fa70cb" />
+      <TestMethod codeBase="D:\Projects\dotnetschool\dotnet\tests\Pencil2.Migrator.Tests\bin\Debug\net10.0\Pencil2.Migrator.Tests.dll" adapterTypeName="executor://xunit/VsTestRunner3/netcore/" className="Pencil2.Migrator.Tests.SchoolDatabaseGrantAndVerifyTests" name="VerifyPassesForCorrectlyProvisionedAndGrantedDatabase" />
+    </UnitTest>
+    <UnitTest name="Pencil2.Migrator.Tests.SchoolDatabaseGrantAndVerifyTests.GrantRefusedWhenSchemaHistoryMissing" storage="d:\projects\dotnetschool\dotnet\tests\pencil2.migrator.tests\bin\debug\net10.0\pencil2.migrator.tests.dll" id="e654bb88-fe9b-22c2-b6fc-085e3c67a6e7">
+      <Execution id="a5547fc1-1e38-4904-92a1-31e06850e3b9" />
+      <TestMethod codeBase="D:\Projects\dotnetschool\dotnet\tests\Pencil2.Migrator.Tests\bin\Debug\net10.0\Pencil2.Migrator.Tests.dll" adapterTypeName="executor://xunit/VsTestRunner3/netcore/" className="Pencil2.Migrator.Tests.SchoolDatabaseGrantAndVerifyTests" name="GrantRefusedWhenSchemaHistoryMissing" />
+    </UnitTest>
+    <UnitTest name="Pencil2.Migrator.Tests.SchoolDatabaseGrantAndVerifyTests.VerifyFailsWhenRuntimeCanCreateTables" storage="d:\projects\dotnetschool\dotnet\tests\pencil2.migrator.tests\bin\debug\net10.0\pencil2.migrator.tests.dll" id="e39dadbc-b466-4b07-0432-cb098c00ea93">
+      <Execution id="d2df8a90-dd63-4a89-80eb-33378044183f" />
+      <TestMethod codeBase="D:\Projects\dotnetschool\dotnet\tests\Pencil2.Migrator.Tests\bin\Debug\net10.0\Pencil2.Migrator.Tests.dll" adapterTypeName="executor://xunit/VsTestRunner3/netcore/" className="Pencil2.Migrator.Tests.SchoolDatabaseGrantAndVerifyTests" name="VerifyFailsWhenRuntimeCanCreateTables" />
+    </UnitTest>
+    <UnitTest name="Pencil2.Migrator.Tests.SchoolDatabaseGrantAndVerifyTests.VerifyFailsWhenPublicStillHasConnectOrRuntimeConnectMissing" storage="d:\projects\dotnetschool\dotnet\tests\pencil2.migrator.tests\bin\debug\net10.0\pencil2.migrator.tests.dll" id="2086a288-8a9f-43eb-2334-9a09f82eb4a2">
+      <Execution id="2703b25b-ee20-4e52-a6c7-2a6ef37c0c4d" />
+      <TestMethod codeBase="D:\Projects\dotnetschool\dotnet\tests\Pencil2.Migrator.Tests\bin\Debug\net10.0\Pencil2.Migrator.Tests.dll" adapterTypeName="executor://xunit/VsTestRunner3/netcore/" className="Pencil2.Migrator.Tests.SchoolDatabaseGrantAndVerifyTests" name="VerifyFailsWhenPublicStillHasConnectOrRuntimeConnectMissing" />
+    </UnitTest>
+    <UnitTest name="Pencil2.Migrator.Tests.Wave11PostgresGrantMatrixTests.VerifyFailsWhenRuntimeCanUpdateAuditLog" storage="d:\projects\dotnetschool\dotnet\tests\pencil2.migrator.tests\bin\debug\net10.0\pencil2.migrator.tests.dll" id="3f951776-44e0-fecc-0876-1e438eb76bd5">
+      <Execution id="9f0f8b6c-f4bf-415f-8625-3505d4150ef6" />
+      <TestMethod codeBase="D:\Projects\dotnetschool\dotnet\tests\Pencil2.Migrator.Tests\bin\Debug\net10.0\Pencil2.Migrator.Tests.dll" adapterTypeName="executor://xunit/VsTestRunner3/netcore/" className="Pencil2.Migrator.Tests.Wave11PostgresGrantMatrixTests" name="VerifyFailsWhenRuntimeCanUpdateAuditLog" />
+    </UnitTest>
+    <UnitTest name="Pencil2.Migrator.Tests.Wave11PostgresGrantMatrixTests.GrantIncludesAuditLogCarveOut" storage="d:\projects\dotnetschool\dotnet\tests\pencil2.migrator.tests\bin\debug\net10.0\pencil2.migrator.tests.dll" id="7b8a0285-b048-3ef2-861e-3123666f64d9">
+      <Execution id="0ea30cfc-1b0c-4d08-a3db-0f37167ee13d" />
+      <TestMethod codeBase="D:\Projects\dotnetschool\dotnet\tests\Pencil2.Migrator.Tests\bin\Debug\net10.0\Pencil2.Migrator.Tests.dll" adapterTypeName="executor://xunit/VsTestRunner3/netcore/" className="Pencil2.Migrator.Tests.Wave11PostgresGrantMatrixTests" name="GrantIncludesAuditLogCarveOut" />
+    </UnitTest>
+  </TestDefinitions>
+  <TestEntries>
+    <TestEntry testId="8ff0aff9-c427-7bb3-e323-6cd1fc37aafe" executionId="bbb01c14-5a46-4899-8a0d-b5fba1fa70cb" testListId="8c84fa94-04c1-424b-9868-57a2d4851a1d" />
+    <TestEntry testId="3f951776-44e0-fecc-0876-1e438eb76bd5" executionId="9f0f8b6c-f4bf-415f-8625-3505d4150ef6" testListId="8c84fa94-04c1-424b-9868-57a2d4851a1d" />
+    <TestEntry testId="2086a288-8a9f-43eb-2334-9a09f82eb4a2" executionId="2703b25b-ee20-4e52-a6c7-2a6ef37c0c4d" testListId="8c84fa94-04c1-424b-9868-57a2d4851a1d" />
+    <TestEntry testId="ab7a128e-ba3b-cf10-26a7-bce8e5b92740" executionId="f7ea266e-360f-4acc-9e76-6b219bec692a" testListId="8c84fa94-04c1-424b-9868-57a2d4851a1d" />
+    <TestEntry testId="23ffb51b-444d-3104-77ad-e6f9092b778b" executionId="f9a5ad11-ace5-457f-a1e2-47b129b0cfb8" testListId="8c84fa94-04c1-424b-9868-57a2d4851a1d" />
+    <TestEntry testId="8d49d581-3600-e2f1-ccce-55bbaf584bb1" executionId="6a2e7509-2bf7-4a6a-837c-760d5caadca4" testListId="8c84fa94-04c1-424b-9868-57a2d4851a1d" />
+    <TestEntry testId="e39dadbc-b466-4b07-0432-cb098c00ea93" executionId="d2df8a90-dd63-4a89-80eb-33378044183f" testListId="8c84fa94-04c1-424b-9868-57a2d4851a1d" />
+    <TestEntry testId="e654bb88-fe9b-22c2-b6fc-085e3c67a6e7" executionId="a5547fc1-1e38-4904-92a1-31e06850e3b9" testListId="8c84fa94-04c1-424b-9868-57a2d4851a1d" />
+    <TestEntry testId="7b8a0285-b048-3ef2-861e-3123666f64d9" executionId="0ea30cfc-1b0c-4d08-a3db-0f37167ee13d" testListId="8c84fa94-04c1-424b-9868-57a2d4851a1d" />
+  </TestEntries>
+  <TestLists>
+    <TestList name="Results Not in a List" id="8c84fa94-04c1-424b-9868-57a2d4851a1d" />
+    <TestList name="All Loaded Results" id="19431567-8539-422a-85d7-44ee4e166bda" />
+  </TestLists>
+  <ResultSummary outcome="Completed">
+    <Counters total="9" executed="9" passed="9" failed="0" error="0" timeout="0" aborted="0" inconclusive="0" passedButRunAborted="0" notRunnable="0" notExecuted="0" disconnected="0" warning="0" completed="0" inProgress="0" pending="0" />
+    <Output>
+      <StdOut>[xUnit.net 00:00:00.00] xUnit.net VSTest Adapter v4.0.0+05679a7ab5 (64-bit .NET 10.0.16)&#xD;
+[xUnit.net 00:00:00.16]   Discovering: Pencil2.Migrator.Tests&#xD;
+[xUnit.net 00:00:00.28]   Discovered:  Pencil2.Migrator.Tests&#xD;
+[xUnit.net 00:00:00.32]   Starting:    Pencil2.Migrator.Tests&#xD;
+[xUnit.net 00:00:00.43]   Finished:    Pencil2.Migrator.Tests&#xD;
+</StdOut>
+    </Output>
+  </ResultSummary>
+</TestRun>

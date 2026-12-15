@@ -7,7 +7,7 @@
   <ui:PageScaffold Title="هوية المؤسسة"
                    Subtitle="بيانات المؤسسة والشعارات التي تظهر في الوثائق والتقارير الرسمية">
     <ui:PageScaffold.Actions>
-      <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
+      <WrapPanel VerticalAlignment="Center">
         <Border Style="{StaticResource Ui.Chip.Warning}"
                 Visibility="{Binding IsDirty, Converter={StaticResource Ui.BoolToVisibility}}"
                 Margin="0,0,8,0"
@@ -36,7 +36,7 @@
             <TextBlock Text="حفظ" VerticalAlignment="Center" />
           </StackPanel>
         </Button>
-      </StackPanel>
+      </WrapPanel>
     </ui:PageScaffold.Actions>
 
     <ui:StateView IsBusy="{Binding IsBusy}"
@@ -102,44 +102,90 @@
                   <RowDefinition Height="Auto" />
                   <RowDefinition Height="Auto" />
                   <RowDefinition Height="Auto" />
+                  <RowDefinition Height="Auto" />
+                  <RowDefinition Height="Auto" />
                 </Grid.RowDefinitions>
 
-                <ui:FormField Grid.Row="0" Grid.Column="0" Label="اسم المؤسسة" Margin="0,0,12,12">
-                  <TextBox Text="{Binding SchoolName, UpdateSourceTrigger=PropertyChanged}"
-                           IsReadOnly="{Binding IsReadOnly}"
-                           AutomationProperties.Name="اسم المؤسسة" />
+                <Border Grid.Row="0" Grid.Column="0" Grid.ColumnSpan="2"
+                        Style="{StaticResource Ui.Chip.Warning}"
+                        Visibility="{Binding IsSchoolNameUnset, Converter={StaticResource Ui.BoolToVisibility}}"
+                        Margin="0,0,0,12" Padding="12,8">
+                  <WrapPanel VerticalAlignment="Center">
+                    <TextBlock Text="{Binding SchoolNameDisplayLabel}"
+                               FontWeight="SemiBold"
+                               VerticalAlignment="Center"
+                               Margin="0,0,12,0"
+                               AutomationProperties.Name="حالة اسم المؤسسة للوثائق" />
+                    <Button Content="استيراد ملف"
+                            Style="{StaticResource Ui.Button.Toolbar}"
+                            Command="{Binding OpenImportCenterCommand}"
+                            Visibility="{Binding CanOpenImportCenter, Converter={StaticResource Ui.BoolToVisibility}}"
+                            Margin="0,0,8,0"
+                            AutomationProperties.Name="استيراد ملف لتحديد اسم المؤسسة" />
+                    <Button Content="استكمال البيانات يدوياً"
+                            Style="{StaticResource Ui.Button.Toolbar}"
+                            Command="{Binding FocusManualSchoolNameCommand}"
+                            Visibility="{Binding CanWrite, Converter={StaticResource Ui.BoolToVisibility}}"
+                            AutomationProperties.Name="استكمال البيانات يدوياً" />
+                  </WrapPanel>
+                </Border>
+
+                <ui:FormField Grid.Row="1" Grid.Column="0" Label="اسم المؤسسة"
+                              Hint="اسم المؤسسة للوثائق (اختياري؛ يُقترح تلقائياً عند استيراد ملف مطابق)"
+                              Margin="0,0,12,12">
+                  <StackPanel>
+                    <TextBox x:Name="SchoolNameTextBox"
+                             Text="{Binding SchoolName, UpdateSourceTrigger=PropertyChanged}"
+                             IsReadOnly="{Binding IsReadOnly}"
+                             AutomationProperties.Name="اسم المؤسسة" />
+                    <CheckBox Content="اسم مؤقت إلى حين التأكيد من ملف رسمي"
+                              IsChecked="{Binding IsSchoolNameProvisional}"
+                              IsEnabled="{Binding CanWrite}"
+                              Margin="0,8,0,0"
+                              AutomationProperties.Name="اسم مؤقت للوثائق" />
+                  </StackPanel>
                 </ui:FormField>
-                <ui:FormField Grid.Row="0" Grid.Column="1" Label="رمز المؤسسة"
-                              Hint="مثال: 123456" Margin="0,0,0,12">
+                <ui:FormField Grid.Row="1" Grid.Column="1" Label="رمز المؤسسة"
+                              Hint="{Binding SchoolCodeHint}" Margin="0,0,0,12">
                   <TextBox Text="{Binding SchoolCode, UpdateSourceTrigger=PropertyChanged}"
-                           IsReadOnly="{Binding IsReadOnly}"
+                           IsReadOnly="{Binding IsSchoolCodeFieldReadOnly}"
                            FlowDirection="LeftToRight"
                            AutomationProperties.Name="رمز المؤسسة" />
                 </ui:FormField>
 
-                <ui:FormField Grid.Row="1" Grid.Column="0" Label="اسم المدير" Margin="0,0,12,12">
+                <ui:FormField Grid.Row="2" Grid.Column="0" Grid.ColumnSpan="2"
+                              Label="الاسم الإداري / المرجعي"
+                              Hint="تسمية إدارية مرجعية منفصلة عن الاسم الظاهر في الوثائق"
+                              Visibility="{Binding HasAdministrativeName, Converter={StaticResource Ui.BoolToVisibility}}"
+                              Margin="0,0,0,12">
+                  <TextBox Text="{Binding AdministrativeName, Mode=OneWay}"
+                           IsReadOnly="True"
+                           AutomationProperties.Name="الاسم الإداري المرجعي" />
+                </ui:FormField>
+
+                <ui:FormField Grid.Row="3" Grid.Column="0" Label="اسم المدير" Margin="0,0,12,12">
                   <TextBox Text="{Binding DirectorName, UpdateSourceTrigger=PropertyChanged}"
                            IsReadOnly="{Binding IsReadOnly}"
                            AutomationProperties.Name="اسم المدير" />
                 </ui:FormField>
-                <ui:FormField Grid.Row="1" Grid.Column="1" Label="صفة المدير" Margin="0,0,0,12">
+                <ui:FormField Grid.Row="3" Grid.Column="1" Label="صفة المدير" Margin="0,0,0,12">
                   <TextBox Text="{Binding DirectorTitle, UpdateSourceTrigger=PropertyChanged}"
                            IsReadOnly="{Binding IsReadOnly}"
                            AutomationProperties.Name="صفة المدير" />
                 </ui:FormField>
 
-                <ui:FormField Grid.Row="2" Grid.Column="0" Label="المدينة" Margin="0,0,12,12">
+                <ui:FormField Grid.Row="4" Grid.Column="0" Label="المدينة" Margin="0,0,12,12">
                   <TextBox Text="{Binding City, UpdateSourceTrigger=PropertyChanged}"
                            IsReadOnly="{Binding IsReadOnly}"
                            AutomationProperties.Name="المدينة" />
                 </ui:FormField>
-                <ui:FormField Grid.Row="2" Grid.Column="1" Label="الجماعة" Margin="0,0,0,12">
+                <ui:FormField Grid.Row="4" Grid.Column="1" Label="الجماعة" Margin="0,0,0,12">
                   <TextBox Text="{Binding Commune, UpdateSourceTrigger=PropertyChanged}"
                            IsReadOnly="{Binding IsReadOnly}"
                            AutomationProperties.Name="الجماعة" />
                 </ui:FormField>
 
-                <ui:FormField Grid.Row="3" Grid.Column="0" Label="السنة الدراسية"
+                <ui:FormField Grid.Row="5" Grid.Column="0" Label="السنة الدراسية"
                               Hint="تعتمد الوثائق سنة البيانات نفسها وليس هذا الحقل"
                               Margin="0,0,12,0">
                   <TextBox Text="{Binding SchoolYear, Mode=OneWay}"
@@ -147,7 +193,7 @@
                            FlowDirection="LeftToRight"
                            AutomationProperties.Name="السنة الدراسية" />
                 </ui:FormField>
-                <ui:FormField Grid.Row="3" Grid.Column="1" Label="نص التذييل" Margin="0,0,0,0">
+                <ui:FormField Grid.Row="5" Grid.Column="1" Label="نص التذييل" Margin="0,0,0,0">
                   <TextBox Text="{Binding FooterText, UpdateSourceTrigger=PropertyChanged}"
                            IsReadOnly="{Binding IsReadOnly}"
                            AutomationProperties.Name="نص التذييل" />

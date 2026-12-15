@@ -7,7 +7,6 @@ using Pencil2.Application.Data;
 using Pencil2.Application.Grades;
 using Pencil2.Application.Staff;
 using Pencil2.Application.ImportCenter;
-using Pencil2.Application.ImportCenter.Fet;
 using Pencil2.Application.SettingsMin;
 using Pencil2.Application.Students;
 using Pencil2.Application.Teachers;
@@ -101,11 +100,48 @@ public static class Pencil2ServiceCollectionExtensions
         return services;
     }
 
-    private static void RegisterSharedRepositoriesAndServices(IServiceCollection services)
+    /// <summary>
+    /// Registers the clock, ambient user and transaction services for tenant hosting.
+    /// The context factory resolves the
+    /// verified destination of the current <see cref="TenantOperationScope"/>
+    /// operation on every creation instead of a startup connection string.
+    /// No database is contacted during registration.
+    /// </summary>
+    public static IServiceCollection AddPencil2TenantPostgreSqlData(
+        this IServiceCollection services)
     {
-        services.AddSingleton(sp =>
-            new AmbientDbScope(sp.GetRequiredService<IDbContextFactory<Pencil2DbContext>>()));
+        ArgumentNullException.ThrowIfNull(services);
+
+        services.TryAddSingleton(TimeProvider.System);
+        services.TryAddSingleton<AmbientCurrentUser>();
+        services.TryAddSingleton<ICurrentUser>(sp => sp.GetRequiredService<AmbientCurrentUser>());
+        services.TryAddSingleton<TenantOperationScope>();
+        services.AddSingleton<IDbContextFactory<Pencil2DbContext>>(sp =>
+        {
+            AmbientCurrentUser ambientUser = sp.GetRequiredService<AmbientCurrentUser>();
+            var scope = sp.GetRequiredService<TenantOperationScope>();
+            return new TenantPencil2DbContextFactory(
+                scope,
+                sp.GetService<TimeProvider>(),
+                () => ambientUser,
+                () => scope.RequireEntry().Calendar);
+        });
+        services.AddSingleton<AmbientDbScope>();
         services.AddTransient<IUnitOfWork, EfUnitOfWork>();
+        return services;
+    }
+
+    public static void AddTenantAcademicData(this IServiceCollection services) =>
+        RegisterSharedRepositoriesAndServices(services, tenant: true);
+
+    private static void RegisterSharedRepositoriesAndServices(IServiceCollection services, bool tenant = false)
+    {
+        if (!tenant)
+        {
+            services.AddSingleton(sp =>
+                new AmbientDbScope(sp.GetRequiredService<IDbContextFactory<Pencil2DbContext>>()));
+            services.AddTransient<IUnitOfWork, EfUnitOfWork>();
+        }
         // Repositories are transient: they hold the singleton ambient scope and lease
         // a short-lived DbContext per operation, or the unit's context inside a unit;
         // the WPF host has no request scope.
@@ -166,15 +202,22 @@ public static class Pencil2ServiceCollectionExtensions
         services.AddTransient<ISettingsStore, EfSettingsStore>();
         services.AddTransient<ISchoolIdentityStore, EfSchoolIdentityStore>();
         services.AddTransient<ISchoolYearCalendarRepository, EfSchoolYearCalendarRepository>();
-        services.AddSingleton<ISchoolCalendar>(sp =>
-            new SchoolCalendar(
-                () => sp.GetRequiredService<ISchoolYearCalendarRepository>(),
-                sp.GetService<TimeProvider>()));
+        if (tenant)
+        {
+            services.AddSingleton<ISchoolCalendar, TenantSchoolCalendar>();
+        }
+        else
+        {
+            services.AddSingleton<ISchoolCalendar>(sp =>
+                new SchoolCalendar(
+                    () => sp.GetRequiredService<ISchoolYearCalendarRepository>(),
+                    sp.GetService<TimeProvider>()));
+        }
         services.AddTransient<EfUserCredentialStore>();
         services.AddTransient<IUserCredentialStore>(sp => sp.GetRequiredService<EfUserCredentialStore>());
         services.AddTransient<IUserAdminStore, EfUserAdminStore>();
-        services.AddTransient<EfPageRoleAccessRepository>();
         services.AddTransient<IAuditReader, AuditReader>();
+        services.AddTransient<IUserAccountHistoryReader, EfUserAccountHistoryReader>();
         services.AddTransient<IImportAuditSink, EfImportAuditSink>();
         services.AddTransient<IImportLifecycleAuditSink, EfImportAuditSink>();
         services.AddTransient<EfImportBatchStore>();

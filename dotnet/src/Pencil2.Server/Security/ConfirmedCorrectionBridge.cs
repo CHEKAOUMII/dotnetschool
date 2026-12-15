@@ -1,3 +1,4 @@
+using System.Buffers.Text;
 using System.Collections.Concurrent;
 using System.Security.Cryptography;
 using System.Text.Json;
@@ -6,6 +7,7 @@ using Pencil2.Application.Auth;
 using Pencil2.Contracts;
 using Pencil2.Domain.Calendar;
 using Pencil2.Domain.Common;
+using Pencil2.Infrastructure.Data;
 
 namespace Pencil2.Server.Security;
 
@@ -32,11 +34,13 @@ public sealed class ServerCorrectionTokenService(
     ICorrectionSession correctionSession,
     ServerRequestContextAccessor requestAccessor,
     TimeProvider clock,
-    IOptions<ServerOptions> options) : IServerCorrectionTokenService
+    IOptions<ServerOptions> options,
+    TenantOperationScope? tenantScope = null) : IServerCorrectionTokenService
 {
     private static readonly JsonSerializerOptions JsonOptions = new(JsonSerializerDefaults.Web);
 
     private readonly ICorrectionSession _correctionSession = correctionSession ?? throw new ArgumentNullException(nameof(correctionSession));
+    private readonly TenantOperationScope? _tenantScope = tenantScope;
     private readonly ServerRequestContextAccessor _requestAccessor = requestAccessor ?? throw new ArgumentNullException(nameof(requestAccessor));
     private readonly TimeProvider _clock = clock ?? throw new ArgumentNullException(nameof(clock));
     private readonly IOptions<ServerOptions> _options = options ?? throw new ArgumentNullException(nameof(options));
@@ -74,6 +78,7 @@ public sealed class ServerCorrectionTokenService(
         DateTimeOffset expiresAtUtc = now.AddMinutes(_options.Value.CorrectionTokenLifetimeMinutes);
         string nonce = EncodeBase64Url(RandomNumberGenerator.GetBytes(24));
 
+        TenantDestination? tenant = _tenantScope?.RequireCurrent();
         CorrectionTokenPayload payload = new(
             SessionTokenHash: requestContext.Session.TokenHash,
             UserId: requestContext.Session.UserId,
@@ -85,7 +90,9 @@ public sealed class ServerCorrectionTokenService(
             Target: operation.Target,
             BoundReason: normalizedReason,
             Nonce: nonce,
-            ExpiresAtUtc: expiresAtUtc);
+            ExpiresAtUtc: expiresAtUtc,
+            TenantId: tenant?.TenantId,
+            AccessGeneration: tenant?.AccessGeneration);
 
         byte[] payloadBytes = JsonSerializer.SerializeToUtf8Bytes(payload, JsonOptions);
         byte[] signatureBytes = HMACSHA256.HashData(_signingKey, payloadBytes);
@@ -223,12 +230,24 @@ public sealed class ServerCorrectionTokenService(
         return payload;
     }
 
-    private static bool MatchesRequestAndOperation(
+    private bool MatchesRequestAndOperation(
         CorrectionTokenPayload payload,
         ServerRequestContext requestContext,
         CorrectionOperation expectedOperation,
         string reason)
     {
+        // In multi-school hosting a token minted for school A never matches school B,
+        // even for the same user/session values. The check runs before the nonce is
+        // consumed, so a refused cross-tenant attempt leaves the original token valid.
+        if (_tenantScope is not null)
+        {
+            TenantDestination destination = _tenantScope.RequireCurrent();
+            if (payload.TenantId != destination.TenantId || payload.AccessGeneration != destination.AccessGeneration)
+            {
+                return false;
+            }
+        }
+
         if (!string.Equals(payload.SessionTokenHash, requestContext.Session.TokenHash, StringComparison.Ordinal)
             || payload.UserId != requestContext.Session.UserId)
         {
@@ -270,43 +289,17 @@ public sealed class ServerCorrectionTokenService(
         }
     }
 
-    private static string EncodeBase64Url(byte[] bytes) =>
-        Convert.ToBase64String(bytes)
-            .Replace('+', '-')
-            .Replace('/', '_')
-            .TrimEnd('=');
+    private static string EncodeBase64Url(byte[] bytes) => Base64Url.EncodeToString(bytes);
 
     private static bool TryDecodeBase64Url(string input, out byte[] bytes)
     {
-        bytes = [];
-        if (string.IsNullOrWhiteSpace(input))
+        if (string.IsNullOrWhiteSpace(input) || !Base64Url.IsValid(input))
         {
+            bytes = [];
             return false;
         }
 
-        string padded = input.Replace('-', '+').Replace('_', '/');
-        int remainder = padded.Length % 4;
-        if (remainder == 1)
-        {
-            return false;
-        }
-
-        if (remainder == 2)
-        {
-            padded += "==";
-        }
-        else if (remainder == 3)
-        {
-            padded += "=";
-        }
-
-        byte[] buffer = new byte[(padded.Length / 4) * 3];
-        if (!Convert.TryFromBase64String(padded, buffer, out int bytesWritten))
-        {
-            return false;
-        }
-
-        bytes = buffer[..bytesWritten];
+        bytes = Base64Url.DecodeFromChars(input);
         return true;
     }
 
@@ -321,5 +314,7 @@ public sealed class ServerCorrectionTokenService(
         CorrectionTarget Target,
         string BoundReason,
         string Nonce,
-        DateTimeOffset ExpiresAtUtc);
+        DateTimeOffset ExpiresAtUtc,
+        Guid? TenantId = null,
+        long? AccessGeneration = null);
 }

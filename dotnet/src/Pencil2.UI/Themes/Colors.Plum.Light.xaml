@@ -1,0 +1,41 @@
+<ResourceDictionary xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+                    xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml">
+  <ResourceDictionary.MergedDictionaries>
+    <ResourceDictionary Source="Colors.Light.xaml" />
+  </ResourceDictionary.MergedDictionaries>
+
+  <SolidColorBrush x:Key="Pencil.Background" Color="#F8F4F6" />
+  <SolidColorBrush x:Key="Pencil.Surface" Color="#FFFFFF" />
+  <SolidColorBrush x:Key="Pencil.SurfaceAlt" Color="#F3EBF3" />
+  <SolidColorBrush x:Key="Pencil.Sidebar" Color="#FFFFFF" />
+  <SolidColorBrush x:Key="Pencil.Secondary" Color="#F3EBF3" />
+  <SolidColorBrush x:Key="Pencil.Border" Color="#EBE1EA" />
+  <SolidColorBrush x:Key="Pencil.TextMain" Color="#33213D" />
+  <SolidColorBrush x:Key="Pencil.TextMuted" Color="#705E76" />
+  <SolidColorBrush x:Key="Pencil.TextLight" Color="#705E76" />
+  <SolidColorBrush x:Key="Pencil.Neutral" Color="#705E76" />
+  <SolidColorBrush x:Key="Pencil.Primary" Color="#76398A" />
+  <SolidColorBrush x:Key="Pencil.PrimaryDark" Color="#5D2A70" />
+  <SolidColorBrush x:Key="Pencil.PrimaryLight" Color="#9955AA" />
+  <SolidColorBrush x:Key="Pencil.PrimaryMist" Color="#1676398A" />
+  <SolidColorBrush x:Key="Pencil.FocusRing" Color="#4576398A" />
+  <SolidColorBrush x:Key="Pencil.Chart.Primary" Color="#83489B" />
+  <SolidColorBrush x:Key="Pencil.Chart.Secondary" Color="#E78057" />
+  <SolidColorBrush x:Key="Pencil.Chart.SecondarySoft" Color="#FFEDE6" />
+  <SolidColorBrush x:Key="Pencil.Results.Background" Color="#F8F4F6" />
+  <SolidColorBrush x:Key="Pencil.Results.Surface" Color="#FFFFFF" />
+  <SolidColorBrush x:Key="Pencil.Results.Header" Color="#F3EBF3" />
+  <SolidColorBrush x:Key="Pencil.Results.Border" Color="#EBE1EA" />
+  <SolidColorBrush x:Key="Pencil.Results.Text" Color="#33213D" />
+  <SolidColorBrush x:Key="Pencil.Results.Muted" Color="#705E76" />
+  <SolidColorBrush x:Key="Pencil.Navigation.BookLeft" Color="#D7A1EF" />
+  <SolidColorBrush x:Key="Pencil.Navigation.BookRight" Color="#FFA77B" />
+  <SolidColorBrush x:Key="Pencil.Navigation.BookDot" Color="#95D4C3" />
+  <SolidColorBrush x:Key="Pencil.Navigation.Background" Color="#32213F" />
+  <SolidColorBrush x:Key="Pencil.Navigation.Surface" Color="#3C284A" />
+  <SolidColorBrush x:Key="Pencil.Navigation.Text" Color="#FFF8FF" />
+  <SolidColorBrush x:Key="Pencil.Navigation.Muted" Color="#D3BEDB" />
+  <SolidColorBrush x:Key="Pencil.Navigation.Active" Color="#FFD2B7" />
+  <SolidColorBrush x:Key="Pencil.Navigation.Highlight" Color="#54375F" />
+  <SolidColorBrush x:Key="Pencil.Navigation.Border" Color="#503859" />
+</ResourceDictionary>

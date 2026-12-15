@@ -38,7 +38,7 @@ public sealed class StudentFilesCorrectionUiTests
         public override TimeZoneInfo LocalTimeZone => TimeZoneInfo.Utc;
     }
 
-    private sealed class Session(string year, string cycle, string role = Roles.Admin)
+    private sealed class Session(string year, string cycle, string role = Roles.Directeur)
         : ICorrectionSession, ICorrectionSessionEvents, IActorProvider
     {
         public ActorContext Current { get; set; } = new(7, cycle, new HashSet<string> { role });
@@ -231,7 +231,7 @@ public sealed class StudentFilesCorrectionUiTests
 
     private sealed class Harness : IDisposable
     {
-        public Harness(string year = HistoricalYear, string role = Roles.Admin, string cycle = Cycle)
+        public Harness(string year = HistoricalYear, string role = Roles.Directeur, string cycle = Cycle)
         {
             Clock = new FixedClock();
             Actor = new Session(year, cycle, role);
@@ -606,12 +606,12 @@ public sealed class StudentFilesCorrectionUiTests
     }
 
     [Theory]
-    [InlineData(HistoricalYear, Roles.Viewer, Cycle, false)]
-    [InlineData(HistoricalYear, Roles.Teacher, Cycle, false)]
-    [InlineData(HistoricalYear, Roles.Admin, "collegial", false)]
-    [InlineData(CurrentYear, Roles.Admin, Cycle, false)]
-    [InlineData(FutureYear, Roles.Admin, Cycle, false)]
-    [InlineData(HistoricalYear, Roles.Admin, Cycle, true)]
+    [InlineData(HistoricalYear, Roles.Specialiste, Cycle, false)]
+    [InlineData(HistoricalYear, Roles.Censeur, Cycle, false)]
+    [InlineData(HistoricalYear, Roles.Directeur, "collegial", false)]
+    [InlineData(CurrentYear, Roles.Directeur, Cycle, false)]
+    [InlineData(FutureYear, Roles.Directeur, Cycle, false)]
+    [InlineData(HistoricalYear, Roles.Directeur, Cycle, true)]
     public async Task CanCorrectHistoricalFileGuardsPermissionsAndYears(
         string year, string role, string cycle, bool expected)
     {

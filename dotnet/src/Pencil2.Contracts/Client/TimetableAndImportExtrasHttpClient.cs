@@ -1,6 +1,5 @@
 using System.Globalization;
 using System.Net;
-using System.Net.Http;
 using System.Net.Http.Json;
 using System.Text.Json;
 
@@ -303,6 +302,7 @@ public sealed class TimetableAndImportExtrasHttpClient : ITimetableAndImportExtr
     {
         HttpRequestMessage request = new(method, new Uri(relativePath.TrimStart('/'), UriKind.Relative));
         AttachHeader(request, Pencil2HttpHeaders.SessionToken, scope.SessionToken);
+        AttachHeader(request, Pencil2HttpHeaders.SchoolCode, scope.SchoolCode);
         AttachHeader(request, Pencil2HttpHeaders.CycleCode, scope.CycleCode);
         AttachHeader(request, Pencil2HttpHeaders.SchoolYear, scope.SchoolYear);
         AttachHeader(request, Pencil2HttpHeaders.AppVersion, scope.AppVersion);

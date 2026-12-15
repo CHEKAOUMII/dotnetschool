@@ -1,5 +1,3 @@
-using System.IO;
-using System.Net;
 using System.Net.Http;
 using System.Printing;
 using System.Reflection;
@@ -25,154 +23,112 @@ public static class ErrorClassifier
     {
         ArgumentNullException.ThrowIfNull(exception);
 
-        Exception current = exception;
-        while (true)
+        Exception root = exception;
+        while (root is TargetInvocationException { InnerException: { } inner })
         {
-            if (current is AggregateException agg)
+            root = inner;
+        }
+
+        if (root is AggregateException agg)
+        {
+            return ClassifyAggregate(agg);
+        }
+
+        return root switch
+        {
+            TaskCanceledException { InnerException: TimeoutException timeout } => new(ErrorKind.Known, timeout, KnownFailureKeys.ServerTimeout),
+            OperationCanceledException => new(ErrorKind.Cancelled, root, null),
+            TimeoutException => new(ErrorKind.Known, root, KnownFailureKeys.ServerTimeout),
+            HttpRequestException => new(ErrorKind.Known, root, KnownFailureKeys.ServerConnectionFailed),
+            Pencil2ApiException apiEx => ClassifyApiException(apiEx),
+            UserFacingException => new(ErrorKind.Expected, root, null),
+            _ => ClassifyInnerChain(root),
+        };
+    }
+
+    private static ErrorClassification ClassifyAggregate(AggregateException agg)
+    {
+        AggregateException flat = agg.Flatten();
+        if (flat.InnerExceptions.Count == 0)
+        {
+            return new(ErrorKind.Unexpected, agg, null);
+        }
+
+        ErrorClassification? highest = null;
+        foreach (Exception inner in flat.InnerExceptions)
+        {
+            ErrorClassification candidate = Classify(inner);
+            if (candidate.Kind == ErrorKind.Cancelled)
             {
-                AggregateException flat = agg.Flatten();
-                if (flat.InnerExceptions.Count == 0)
-                {
-                    return new ErrorClassification(ErrorKind.Unexpected, agg, null);
-                }
-
-                ErrorClassification? highest = null;
-                foreach (Exception inner in flat.InnerExceptions)
-                {
-                    ErrorClassification candidate = Classify(inner);
-                    if (candidate.Kind == ErrorKind.Cancelled)
-                    {
-                        continue;
-                    }
-
-                    if (highest is null || candidate.Kind > highest.Kind)
-                    {
-                        highest = candidate;
-                        if (highest.Kind == ErrorKind.Unexpected)
-                        {
-                            break;
-                        }
-                    }
-                }
-
-                return highest ?? new ErrorClassification(ErrorKind.Cancelled, agg, null);
-            }
-
-            if (current is TargetInvocationException tie && tie.InnerException != null)
-            {
-                current = tie.InnerException;
                 continue;
             }
 
-            break;
-        }
-
-        Exception root = current;
-
-        if (root is OperationCanceledException)
-        {
-            if (root is TaskCanceledException && root.InnerException is TimeoutException timeoutEx)
+            if (highest is null || candidate.Kind > highest.Kind)
             {
-                return new ErrorClassification(ErrorKind.Known, timeoutEx, KnownFailureKeys.ServerTimeout);
-            }
-
-            return new ErrorClassification(ErrorKind.Cancelled, root, null);
-        }
-
-        if (root is TimeoutException)
-        {
-            return new ErrorClassification(ErrorKind.Known, root, KnownFailureKeys.ServerTimeout);
-        }
-
-        if (root is HttpRequestException)
-        {
-            return new ErrorClassification(ErrorKind.Known, root, KnownFailureKeys.ServerConnectionFailed);
-        }
-
-        if (root is Pencil2ApiException apiEx)
-        {
-            return ClassifyApiException(apiEx);
-        }
-
-        if (root is UserFacingException)
-        {
-            return new ErrorClassification(ErrorKind.Expected, root, null);
-        }
-
-        for (Exception? curr = root; curr != null; curr = curr.InnerException)
-        {
-            DbFailure dbFailure = DbFailureClassifier.Classify(curr);
-            string? key = dbFailure switch
-            {
-                DbFailure.Busy => KnownFailureKeys.DatabaseBusy,
-                DbFailure.ReadOnly => KnownFailureKeys.DatabaseReadOnly,
-                DbFailure.DiskFull => KnownFailureKeys.DiskFull,
-                DbFailure.Damaged => KnownFailureKeys.DatabaseDamaged,
-                DbFailure.Duplicate => KnownFailureKeys.DuplicateRecord,
-                DbFailure.RelatedRecord => KnownFailureKeys.RelatedRecordConflict,
-                DbFailure.InvalidData => KnownFailureKeys.InvalidData,
-                DbFailure.ConcurrentChange => KnownFailureKeys.ConcurrentChange,
-                _ => null,
-            };
-
-            if (key != null)
-            {
-                return new ErrorClassification(ErrorKind.Known, curr, key);
-            }
-
-            if (curr is UnauthorizedAccessException)
-            {
-                return new ErrorClassification(ErrorKind.Known, curr, KnownFailureKeys.FileAccessDenied);
-            }
-
-            if (curr is PrintSystemException)
-            {
-                return new ErrorClassification(ErrorKind.Known, curr, KnownFailureKeys.PrintFailed);
-            }
-
-            if (curr is FileNotFoundException or DirectoryNotFoundException or PathTooLongException)
-            {
-                return new ErrorClassification(ErrorKind.Known, curr, KnownFailureKeys.FileNotFound);
-            }
-
-            if (curr is IOException io
-                && (io.HResult & unchecked((int)0xFFFF0000)) == unchecked((int)0x80070000))
-            {
-                string? ioKey = (io.HResult & 0xFFFF) switch
+                highest = candidate;
+                if (highest.Kind == ErrorKind.Unexpected)
                 {
-                    2 or 3 or 206 => KnownFailureKeys.FileNotFound,
-                    5 or 19 => KnownFailureKeys.FileAccessDenied,
-                    32 or 33 => KnownFailureKeys.FileInUse,
-                    39 or 112 => KnownFailureKeys.DiskFull,
-                    _ => null,
-                };
-
-                if (ioKey != null)
-                {
-                    return new ErrorClassification(ErrorKind.Known, curr, ioKey);
+                    break;
                 }
             }
         }
 
-        return new ErrorClassification(ErrorKind.Unexpected, root, null);
+        return highest ?? new(ErrorKind.Cancelled, agg, null);
     }
 
-    private static ErrorClassification ClassifyApiException(Pencil2ApiException apiEx)
+    private static ErrorClassification ClassifyInnerChain(Exception root)
     {
-        if (string.Equals(apiEx.ErrorCode, "DB_BUSY", StringComparison.OrdinalIgnoreCase)
-            || apiEx.StatusCode == HttpStatusCode.ServiceUnavailable)
+        for (Exception? curr = root; curr is not null; curr = curr.InnerException)
         {
-            return new ErrorClassification(ErrorKind.Known, apiEx, KnownFailureKeys.DatabaseBusy);
+            string? key = MapDbFailure(DbFailureClassifier.Classify(curr)) ?? curr switch
+            {
+                UnauthorizedAccessException => KnownFailureKeys.FileAccessDenied,
+                PrintSystemException => KnownFailureKeys.PrintFailed,
+                FileNotFoundException or DirectoryNotFoundException or PathTooLongException => KnownFailureKeys.FileNotFound,
+                IOException io => MapWin32Io(io.HResult),
+                _ => null,
+            };
+
+            if (key is not null)
+            {
+                return new(ErrorKind.Known, curr, key);
+            }
         }
 
-        if ((int)apiEx.StatusCode >= 500)
-        {
-            return new ErrorClassification(ErrorKind.Known, apiEx, KnownFailureKeys.ServerUnavailable);
-        }
-
-        string? codeKey = !string.IsNullOrWhiteSpace(apiEx.ErrorCode)
-            ? $"Errors.{apiEx.ErrorCode}"
-            : null;
-        return new ErrorClassification(ErrorKind.Expected, apiEx, codeKey);
+        return new(ErrorKind.Unexpected, root, null);
     }
+
+    private static string? MapDbFailure(DbFailure failure) => failure switch
+    {
+        DbFailure.Busy => KnownFailureKeys.DatabaseBusy,
+        DbFailure.ReadOnly => KnownFailureKeys.DatabaseReadOnly,
+        DbFailure.DiskFull => KnownFailureKeys.DiskFull,
+        DbFailure.Damaged => KnownFailureKeys.DatabaseDamaged,
+        DbFailure.Duplicate => KnownFailureKeys.DuplicateRecord,
+        DbFailure.RelatedRecord => KnownFailureKeys.RelatedRecordConflict,
+        DbFailure.InvalidData => KnownFailureKeys.InvalidData,
+        DbFailure.ConcurrentChange => KnownFailureKeys.ConcurrentChange,
+        _ => null,
+    };
+
+    private static string? MapWin32Io(int hresult) =>
+        (hresult & unchecked((int)0xFFFF0000)) == unchecked((int)0x80070000)
+            ? (hresult & 0xFFFF) switch
+            {
+                2 or 3 or 206 => KnownFailureKeys.FileNotFound,
+                5 or 19 => KnownFailureKeys.FileAccessDenied,
+                32 or 33 => KnownFailureKeys.FileInUse,
+                39 or 112 => KnownFailureKeys.DiskFull,
+                _ => null,
+            }
+            : null;
+
+    private static ErrorClassification ClassifyApiException(Pencil2ApiException apiEx) => apiEx switch
+    {
+        _ when string.Equals(apiEx.ErrorCode, "DB_BUSY", StringComparison.OrdinalIgnoreCase) =>
+            new(ErrorKind.Known, apiEx, KnownFailureKeys.DatabaseBusy),
+        _ when (int)apiEx.StatusCode >= 500 =>
+            new(ErrorKind.Known, apiEx, KnownFailureKeys.ServerUnavailable),
+        _ => new(ErrorKind.Expected, apiEx, string.IsNullOrWhiteSpace(apiEx.ErrorCode) ? null : $"Errors.{apiEx.ErrorCode}"),
+    };
 }

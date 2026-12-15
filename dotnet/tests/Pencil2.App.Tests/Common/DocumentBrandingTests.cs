@@ -445,6 +445,33 @@ public sealed class DocumentBrandingTests
     }
 
     [Fact]
+    public void UnbrandedTeacherListKeepsCompactCellsAndDocumentYearInFooter()
+    {
+        WpfTestApp.Run(() =>
+        {
+            var request = new TeacherPrintRequest(
+                [new TeacherPrintRow("أستاذ أول", null, "الرياضيات", null, null, null, false)],
+                "2021/2022", "الرياضيات", new DateTime(2025, 10, 15, 9, 30, 0));
+
+            FlowDocument document = FlowDocumentTeacherListPrintService.BuildDocument(request);
+
+            Assert.Equal(FlowDirection.RightToLeft, document.FlowDirection);
+            Assert.Equal(new Thickness(42), document.PagePadding);
+            Table table = Assert.Single(document.Blocks.OfType<Table>());
+            Assert.Equal(new GridLength(1.6, GridUnitType.Star), table.Columns[2].Width);
+            TableCell heading = table.RowGroups[0].Rows[0].Cells[2];
+            TableCell name = table.RowGroups[1].Rows[0].Cells[2];
+            Assert.Equal(FontWeights.Bold, Assert.IsType<Paragraph>(heading.Blocks.FirstBlock).FontWeight);
+            Assert.Equal(new Thickness(3, 2, 3, 2), name.Padding);
+            Paragraph paragraph = Assert.IsType<Paragraph>(name.Blocks.FirstBlock);
+            Assert.Equal(9.5, paragraph.FontSize);
+            Assert.Equal(TextAlignment.Right, paragraph.TextAlignment);
+            Paragraph footer = Assert.IsType<Paragraph>(document.Blocks.LastBlock);
+            Assert.EndsWith(request.SchoolYear, new TextRange(footer.ContentStart, footer.ContentEnd).Text.Trim());
+        });
+    }
+
+    [Fact]
     public void Batch1AndBatch2FlowDocumentServicesApplyLetterheadSingleEndApprovalAndHistoricalSchoolYear()
     {
         WpfTestApp.Run(() =>

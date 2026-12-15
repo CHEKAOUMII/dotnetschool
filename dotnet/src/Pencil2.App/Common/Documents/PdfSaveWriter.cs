@@ -1,4 +1,3 @@
-using System.IO;
 using Pencil2.App.Common.Mvvm;
 using Serilog;
 

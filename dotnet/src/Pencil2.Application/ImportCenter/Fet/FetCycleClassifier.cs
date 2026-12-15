@@ -1,5 +1,4 @@
 using System.Text.RegularExpressions;
-using Pencil2.Application.ImportCenter;
 using Pencil2.Application.Levels;
 using Pencil2.Domain.Grading;
 
@@ -46,18 +45,16 @@ public sealed record FetCycleClassification(
 }
 
 /// <summary>Classifies a FET year/group label pair into a known education cycle.</summary>
-public static class FetCycleClassifier
+public static partial class FetCycleClassifier
 {
-    private static readonly Regex SubgroupSuffix = new(
-        @":G[0-9]+$",
-        RegexOptions.Compiled | RegexOptions.IgnoreCase | RegexOptions.CultureInvariant);
+    [GeneratedRegex(@":G[0-9]+$", RegexOptions.IgnoreCase | RegexOptions.CultureInvariant)]
+    private static partial Regex SubgroupSuffix { get; }
 
     // Massar year codes are `2A`/`3A` followed by eight level digits (2A31101110).
     // The shape check is required: a FET group like `3APIC-1` starts with `3A` but
     // is collegial, and the old prefix test misclassified it as qualifiant.
-    private static readonly Regex MassarYearCode = new(
-        @"^[23]A[0-9]{8}$",
-        RegexOptions.Compiled | RegexOptions.CultureInvariant);
+    [GeneratedRegex(@"^[23]A[0-9]{8}$", RegexOptions.CultureInvariant)]
+    private static partial Regex MassarYearCode { get; }
 
     /// <summary>
     /// Resolves a year/group pair to its single cycle, or null when the pair is

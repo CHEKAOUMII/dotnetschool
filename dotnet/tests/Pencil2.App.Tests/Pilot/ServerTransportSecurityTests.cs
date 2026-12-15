@@ -5,7 +5,6 @@ using System.Net.Http;
 using System.Net.Http.Json;
 using System.Net.Security;
 using System.Reflection;
-using System.Runtime.CompilerServices;
 using System.Security.AccessControl;
 using System.Security.Cryptography;
 using System.Security.Cryptography.X509Certificates;
@@ -342,7 +341,7 @@ public sealed class ServerTransportSecurityTests
         {
             if (request.RequestUri?.AbsolutePath == "/api/v1/auth/login")
             {
-                SessionInfoDto info = new(1, "admin", null, Roles.Admin, false, [CycleCodes.Collegial], "2026/2027", 1);
+                SessionInfoDto info = new(1, "admin", null, Roles.Directeur, false, [CycleCodes.Collegial], "2026/2027", 1);
                 return new HttpResponseMessage(HttpStatusCode.OK)
                 {
                     Content = JsonContent.Create(new LoginResponse("idle-token", start.AddHours(8), info)),
@@ -543,7 +542,7 @@ public sealed class ServerTransportSecurityTests
     [Fact]
     public void PackagingScriptSupportsProductionTransportAndPreinstalledSigning()
     {
-        string script = File.ReadAllText(PackagingScriptPath());
+        string script = File.ReadAllText(Path.Combine(SolutionPaths.Root, "package-win-x64.ps1"));
 
         Assert.Contains("AllowedServerOrigins", script);
         Assert.Contains("CertificateSpkiPinsSha256Base64", script);
@@ -572,10 +571,6 @@ public sealed class ServerTransportSecurityTests
 
         return Convert.ToBase64String(SHA256.HashData(writer.Encode().ToArray()));
     }
-
-    private static string PackagingScriptPath([CallerFilePath] string path = "") =>
-        Path.GetFullPath(Path.Combine(
-            Path.GetDirectoryName(path)!, "..", "..", "..", "package-win-x64.ps1"));
 
     private sealed class StubHttpHandler(Func<HttpRequestMessage, HttpResponseMessage> respond) : HttpMessageHandler
     {
@@ -625,7 +620,7 @@ public sealed class ServerTransportSecurityTests
                 1,
                 request.UserName,
                 null,
-                Roles.Admin,
+                Roles.Directeur,
                 MustChangePassword,
                 [CycleCodes.Collegial],
                 "2026/2027",

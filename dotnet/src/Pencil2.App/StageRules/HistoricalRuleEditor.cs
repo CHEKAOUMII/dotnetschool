@@ -2,7 +2,6 @@ using System.Globalization;
 using Pencil2.App.Services;
 using Pencil2.Application.Auth;
 using Pencil2.Application.StageRules;
-using Pencil2.Domain.Calendar;
 using Pencil2.Domain.Grading;
 
 namespace Pencil2.App.StageRules;

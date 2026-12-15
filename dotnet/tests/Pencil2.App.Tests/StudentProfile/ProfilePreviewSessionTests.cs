@@ -17,7 +17,7 @@ public sealed class ProfilePreviewSessionTests
     {
         public ActorContext Current => LoggedOut
             ? throw new AuthorizationException(AuthorizationErrorCodes.AuthRequired, "Signed out") : Identity;
-        public ActorContext Identity { get; set; } = new(7, CycleCodes.Qualifiant, new HashSet<string> { Roles.Admin });
+        public ActorContext Identity { get; set; } = new(7, CycleCodes.Qualifiant, new HashSet<string> { Roles.Directeur });
         public bool LoggedOut { get; set; }
         public CorrectionSessionStamp CorrectionStamp { get; set; } = new(1, 1, "2025/2026");
     }
@@ -57,7 +57,7 @@ public sealed class ProfilePreviewSessionTests
         {
             case "context": actor.CorrectionStamp = new(1, 3, "2025/2026"); break;
             case "login": actor.CorrectionStamp = new(2, 1, "2025/2026"); break;
-            case "role": actor.Identity = new(7, CycleCodes.Qualifiant, new HashSet<string> { Roles.Viewer }); break;
+            case "role": actor.Identity = new(7, CycleCodes.Qualifiant, new HashSet<string> { Roles.Specialiste }); break;
             case "logout": actor.LoggedOut = true; break;
         }
         identity.Completion.SetResult(SchoolIdentity.Defaults);
@@ -104,7 +104,7 @@ public sealed class ProfilePreviewSessionTests
     {
         var actor = new Actor
         {
-            Identity = new(7, CycleCodes.Collegial, new HashSet<string> { Roles.Admin }),
+            Identity = new(7, CycleCodes.Collegial, new HashSet<string> { Roles.Directeur }),
         };
         var identity = new DeferredIdentity();
         var service = new StudentProfilePrintService(identity, actor: actor);

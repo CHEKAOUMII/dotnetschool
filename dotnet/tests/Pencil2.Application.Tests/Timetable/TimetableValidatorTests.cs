@@ -505,7 +505,7 @@ public sealed class TimetableValidatorTests
         int candidateActivityCount = candidate.Activities.Count;
         int baselineActivityCount = baseline.Activities.Count;
 
-        var result = _validator.Validate(candidate, baseline: baseline);
+        _validator.Validate(candidate, baseline: baseline);
 
         Assert.Equal(candidateActivityCount, candidate.Activities.Count);
         Assert.Equal(baselineActivityCount, baseline.Activities.Count);

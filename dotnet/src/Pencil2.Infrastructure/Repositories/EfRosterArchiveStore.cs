@@ -18,17 +18,10 @@ internal sealed class EfRosterArchiveStore(AmbientDbScope db) : IRosterArchiveSt
         query = scope == RosterListScope.Archived
             ? query.Where(student => student.ArchivedAt != null)
             : query.Where(student => student.ArchivedAt == null);
-        List<Student> students = await query.OrderBy(student => student.FullName).ThenBy(student => student.Id)
+        List<RosterArchiveCandidate> students = await ProjectStudents(
+                query.OrderBy(student => student.FullName).ThenBy(student => student.Id))
             .ToListAsync(ct).ConfigureAwait(false);
-        return new RosterArchivePage(true, students.Select(student => new RosterArchiveCandidate(
-            student.Id,
-            RosterSubject.Student,
-            student.FullName,
-            student.Code,
-            student.SchoolYear,
-            student.CycleCode,
-            student.ArchivedAt,
-            student.Status == StudentStatus.Active)).ToList());
+        return new RosterArchivePage(true, students);
     }
 
     public async Task<RosterArchivePage> ListTeachersAsync(
@@ -36,52 +29,54 @@ internal sealed class EfRosterArchiveStore(AmbientDbScope db) : IRosterArchiveSt
     {
         await using DbContextLease lease = db.Lease();
         Pencil2DbContext context = lease.Context;
-        List<int> affiliated = await context.TeacherCycleAffiliations.AsNoTracking()
+        IQueryable<int> affiliated = context.TeacherCycleAffiliations
             .Where(row => row.SchoolYear == schoolYear && row.CycleCode == cycleCode)
-            .Select(row => row.TeacherId)
-            .ToListAsync(ct).ConfigureAwait(false);
+            .Select(row => row.TeacherId);
         IQueryable<Teacher> query = context.Teachers.AsNoTracking()
             .Where(teacher => teacher.SchoolYear == schoolYear && affiliated.Contains(teacher.Id));
         query = scope == RosterListScope.Archived
             ? query.Where(teacher => teacher.ArchivedAt != null)
             : query.Where(teacher => teacher.ArchivedAt == null);
-        List<Teacher> teachers = await query.OrderBy(teacher => teacher.FullName).ThenBy(teacher => teacher.Id)
+        List<RosterArchiveCandidate> teachers = await query
+            .OrderBy(teacher => teacher.FullName).ThenBy(teacher => teacher.Id)
+            .Select(teacher => new RosterArchiveCandidate(
+                teacher.Id,
+                RosterSubject.Teacher,
+                teacher.FullName,
+                teacher.Ppr,
+                teacher.SchoolYear,
+                cycleCode,
+                teacher.ArchivedAt,
+                teacher.Active))
             .ToListAsync(ct).ConfigureAwait(false);
-        return new RosterArchivePage(true, teachers.Select(teacher => new RosterArchiveCandidate(
-            teacher.Id,
-            RosterSubject.Teacher,
-            teacher.FullName,
-            teacher.Ppr,
-            teacher.SchoolYear,
-            cycleCode,
-            teacher.ArchivedAt,
-            teacher.Active)).ToList());
+        return new RosterArchivePage(true, teachers);
     }
 
     public async Task<RosterArchiveCandidate?> FindStudentByCodeAsync(
         string code, string schoolYear, string cycleCode, CancellationToken ct)
     {
         await using DbContextLease lease = db.Lease();
-        Student? student = await lease.Context.Students.AsNoTracking()
-            .FirstOrDefaultAsync(
-                row => row.Code == code
-                    && row.SchoolYear == schoolYear
-                    && row.CycleCode == cycleCode
-                    && row.ArchivedAt != null,
-                ct)
-            .ConfigureAwait(false);
-        return student is null
-            ? null
-            : new RosterArchiveCandidate(
-                student.Id,
-                RosterSubject.Student,
-                student.FullName,
-                student.Code,
-                student.SchoolYear,
-                student.CycleCode,
-                student.ArchivedAt,
-                student.Status == StudentStatus.Active);
+        IQueryable<Student> query = lease.Context.Students.AsNoTracking()
+            .Where(row => row.Code == code
+                && row.SchoolYear == schoolYear
+                && row.CycleCode == cycleCode
+                && row.ArchivedAt != null);
+        return await ProjectStudents(query).FirstOrDefaultAsync(ct).ConfigureAwait(false);
     }
+
+    private static IQueryable<RosterArchiveCandidate> ProjectStudents(IQueryable<Student> students) =>
+        students.Select(student => new RosterArchiveCandidate(
+            student.Id,
+            RosterSubject.Student,
+            student.FullName,
+            student.Code,
+            student.SchoolYear,
+            student.CycleCode,
+            student.ArchivedAt,
+            IsActive(student.Status)));
+
+    // The value converter trims legacy stored codes before this comparison.
+    private static bool IsActive(StudentStatus status) => status == StudentStatus.Active;
 
     public Task<RosterArchiveResult> ArchiveStudentAsync(
         RosterArchiveRequest request, DateTime archivedAt, long? actorUserId, CancellationToken ct) =>

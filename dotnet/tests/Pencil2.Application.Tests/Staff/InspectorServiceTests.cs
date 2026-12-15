@@ -17,9 +17,9 @@ public sealed class InspectorServiceTests
     private static readonly DateOnly Today = new(2026, 10, 14);
 
     private static readonly ActorContext PrincipalActor =
-        new(1, "collegial", new HashSet<string> { Roles.Principal });
+        new(1, "collegial", new HashSet<string> { Roles.Directeur });
     private static readonly ActorContext TeacherActor =
-        new(2, "collegial", new HashSet<string> { Roles.Teacher });
+        new(2, "collegial", new HashSet<string> { Roles.Specialiste });
 
     private sealed class FixedClock : TimeProvider
     {

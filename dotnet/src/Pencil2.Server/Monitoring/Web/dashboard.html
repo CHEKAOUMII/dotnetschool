@@ -1,0 +1,459 @@
+<!DOCTYPE html>
+<html lang="ar" dir="rtl">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="referrer" content="no-referrer">
+  <meta name="robots" content="noindex">
+  <meta name="color-scheme" content="light dark">
+  <meta name="theme-color" content="#eff4f6" media="(prefers-color-scheme: light)">
+  <meta name="theme-color" content="#101a26" media="(prefers-color-scheme: dark)">
+  <title>مراقبة نبراس</title>
+  <link rel="stylesheet" href="/monitor/styles.css">
+  <link rel="stylesheet" href="/monitor/pulse-shell.css">
+  <link rel="stylesheet" href="/monitor/pulse-resources.css">
+  <link rel="stylesheet" href="/monitor/pulse-activity.css">
+  <link rel="stylesheet" href="/monitor/pulse-recovery.css">
+  <link rel="stylesheet" href="/monitor/pulse-history.css">
+</head>
+<body class="page-dashboard">
+  <a class="skip" href="#main">تخطي إلى المحتوى</a>
+  <div class="shell">
+    <aside class="pulse-sidebar">
+      <div class="brand-block">
+        <svg id="brand-mark" width="32" height="32" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round" stroke-linecap="round" aria-hidden="true"><path d="M2 8 12 3 22 8 12 13Z M2 12 12 17 22 12 M2 16 12 21 22 16"/></svg>
+        <div class="brand-text">
+          <h1>مراقبة نبراس</h1>
+          <p class="brand-sub">الخادم الأساسي</p>
+        </div>
+      </div>
+      <details class="pulse-menu" open>
+        <summary class="pulse-menu-summary">
+          <svg class="pulse-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false"><path d="M4 7h16M4 12h16M4 17h16"/></svg>
+          <span>أقسام المراقبة</span>
+          <svg class="pulse-icon pulse-menu-chev" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false"><path d="m6 9 6 6 6-6"/></svg>
+        </summary>
+        <nav class="sections-nav" aria-label="أقسام المراقبة">
+          <button type="button" id="section-button-overview" aria-pressed="true"><svg class="pulse-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false"><path d="M3 3h7v7H3zM14 3h7v7h-7zM14 14h7v7h-7zM3 14h7v7H3z"/></svg><span>نظرة عامة</span></button>
+          <button type="button" id="section-button-server" aria-pressed="false"><svg class="pulse-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false"><path d="M3 3h18v7H3zM3 14h18v7H3zM6.5 6.5h.01M6.5 17.5h.01"/></svg><span>الخادم</span></button>
+          <button type="button" id="section-button-database" aria-pressed="false"><svg class="pulse-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false"><path d="M3 6a9 3.5 0 1 0 18 0 9 3.5 0 1 0-18 0M3 6v12a9 3.5 0 0 0 18 0V6M3 12a9 3.5 0 0 0 18 0"/></svg><span>التخزين وPostgreSQL</span></button>
+          <button type="button" id="section-button-charts" aria-pressed="false"><svg class="pulse-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false"><path d="M3 3v18h18M6 15l4-6 5 3 6-8"/></svg><span>الرسوم التاريخية</span></button>
+          <button type="button" id="section-button-performance" aria-pressed="false"><svg class="pulse-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false"><path d="M2 12h5l3-9 4 18 3-9h5"/></svg><span>أداء التطبيق</span></button>
+          <button type="button" id="section-button-offices" aria-pressed="false"><svg class="pulse-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false"><path d="M2 4h20v13H2zM12 17v4M8 21h8"/></svg><span>المكاتب المتصلة</span></button>
+          <button type="button" id="section-button-jobs" aria-pressed="false"><svg class="pulse-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false"><path d="M3 5l2 2 4-4M13 5h8M3 12l2 2 4-4M13 12h8M3 19l2 2 4-4M13 19h8"/></svg><span>المهام الخلفية</span></button>
+          <button type="button" id="section-button-backup" aria-pressed="false"><svg class="pulse-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false"><path d="M12 2 3 6v5q0 7 9 11 9-4 9-11V6zM8 12l3 3 5-6"/></svg><span>النسخ والاستعادة</span></button>
+          <button type="button" id="section-button-releases" aria-pressed="false"><svg class="pulse-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false"><path d="M3 7l9-5 9 5v10l-9 5-9-5zM3 7l9 5 9-5M12 12v10M7.5 4.5l9 5"/></svg><span>الإصدارات والنشر</span></button>
+          <button type="button" id="section-button-events" aria-pressed="false"><svg class="pulse-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false"><path d="M4 18h16l-2-4V9a6 6 0 0 0-12 0v5zM10 21q2 2 4 0M12 2v1"/></svg><span>التنبيهات والحوادث</span></button>
+        </nav>
+      </details>
+      <div class="pulse-host" aria-hidden="true">
+        <svg class="pulse-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false"><path d="M3 3h18v7H3zM3 14h18v7H3zM6.5 6.5h.01M6.5 17.5h.01"/></svg>
+        <div>
+          <span class="pulse-host-name">الخادم الأساسي</span>
+          <span class="pulse-host-sub" dir="ltr" lang="en">PostgreSQL</span>
+        </div>
+      </div>
+    </aside>
+    <div class="pulse-stage">
+    <header class="top">
+      <div class="top-row">
+        <h2 id="pulse-page-title">نظرة عامة</h2>
+        <div class="actions">
+          <button type="button" class="button primary" id="refresh-button" aria-controls="main">تحديث</button>
+          <label class="auto" for="auto-refresh">
+            <input id="auto-refresh" type="checkbox" checked>
+            كل دقيقة
+          </label>
+          <button type="button" class="button" id="theme-button" aria-pressed="false" aria-label="تبديل المظهر بين الداكن والفاتح">داكن</button>
+          <a class="button" aria-label="تنزيل القراءة" title="تنزيل القراءة" id="export-link" href="/monitor/export"><svg class="pulse-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false"><path d="M12 3v12m0 0 4-4m-4 4-4-4M4 21h16"/></svg><span>تنزيل القراءة</span></a>
+          <button type="button" class="button" id="logout-button"><svg class="pulse-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false"><path d="M9 21H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h4M16 17l5-5-5-5M21 12H9"/></svg><span>خروج</span></button>
+        </div>
+      </div>
+      <p id="alert-banner" class="alert" aria-live="assertive" aria-atomic="true"></p>
+      <p id="status-sentence" class="status" aria-live="polite" aria-atomic="true" data-tone="loading">لم تُقرأ المؤشرات بعد. لا تُستنتج السلامة من هذه الصفحة وحدها.</p>
+    </header>
+    <main id="main" tabindex="-1">
+
+      <section id="section-overview" aria-labelledby="overview-heading">
+        <div class="health-summary" id="health-summary" hidden>
+          <div class="health-lead">
+            <span id="health-symbol" aria-hidden="true"></span>
+            <div><h2 id="overview-heading"></h2><p id="database-state"></p><p id="external-state"></p></div>
+          </div>
+          <div id="pulse-strip" data-pulse-output></div>
+          <div class="assessment"><strong id="issue-total"></strong><span id="summary-time"></span></div>
+        </div>
+        <div id="pulse-overview">
+          <div class="ph-top">
+            <section class="ph-chart" aria-labelledby="pulse-title">
+              <div class="ph-heading">
+                <h2 id="pulse-title">زمن استجابة التطبيق</h2>
+                <select id="pulse-window" aria-label="فترة الرسم ونسبة نجاح العينات الداخلية">
+                  <option value="60">ساعة</option><option value="1440">24 ساعة</option>
+                  <option value="10080">7 أيام</option><option value="43200">30 يومًا</option>
+                </select>
+              </div>
+              <div id="pulse-values" data-pulse-output></div>
+              <div id="pulse-trace" data-pulse-output></div>
+            </section>
+            <div id="pulse-meters" data-pulse-output></div>
+          </div>
+          <div class="ph-pair">
+            <div id="pulse-db" data-pulse-output></div>
+            <div id="pulse-backup-mini" data-pulse-output></div>
+            <div id="pulse-office-mini" data-pulse-output></div>
+            <div id="pulse-perf-mini" data-pulse-output></div>
+          </div>
+        </div>
+        <div id="pulse-snapshot" class="metrics" aria-label="مؤشرات رئيسية">
+          <article class="metric">
+            <h3>زمن فحص قاعدة البيانات</h3>
+            <p class="metric-value" id="metric-response">بانتظار القراءة</p>
+            <div id="response-scale" aria-hidden="true"></div>
+          </article>
+          <article class="metric">
+            <h3>أخطاء الخادم <span dir="ltr" lang="en">5xx</span></h3>
+            <p class="metric-value" id="metric-errors">بانتظار القراءة</p>
+            <p class="note">منذ بدء العملية</p>
+          </article>
+          <article class="metric">
+            <h3>مدة تشغيل العملية</h3>
+            <p class="metric-value" id="metric-uptime" dir="ltr" lang="en">بانتظار القراءة</p>
+            <p class="note">ساعة ودقيقة وثانية</p>
+          </article>
+        </div>
+
+        <div class="lower">
+          <section class="queue" aria-labelledby="priorities-heading">
+            <div class="queue-head">
+              <h2 id="priorities-heading">أولويات المتابعة</h2>
+              <div class="priority-filters" role="group" aria-label="تصفية الأولويات">
+                <button type="button" id="priority-filter-issues" aria-pressed="true">للمراجعة</button>
+                <button type="button" id="priority-filter-all" aria-pressed="false">الكل</button>
+              </div>
+            </div>
+            <div id="priorities-log">
+              <p class="entry" data-status="unknown">بانتظار القراءة. لا تُعرض أولويات قبل وصول القراءة.</p>
+            </div>
+          </section>
+          <aside class="capacity" aria-labelledby="capacity-heading">
+            <h2 id="capacity-heading">التخزين المستخدم</h2>
+            <div id="storage-gauge">
+              <p class="note">بانتظار القراءة.</p>
+            </div>
+          </aside>
+        </div>
+
+        <details class="full-readings">
+          <summary>تفاصيل قراءات الخدمة</summary>
+          <p class="intro">القراءة تخص العملية الحالية على الخادم الأساسي.</p>
+          <ul class="log log-readings" id="readings-log">
+            <li class="entry" data-status="unknown">
+              <h3>بانتظار القراءة</h3>
+              <p class="value">لا قيمة</p>
+              <p class="note">لا تُعرض أرقام قبل وصول القراءة.</p>
+            </li>
+          </ul>
+        </details>
+      </section>
+
+      <section id="section-server" aria-labelledby="server-heading" hidden>
+        <h2 id="server-heading">الخادم</h2>
+        <details class="section-note">
+          <summary>كيف تقرأ هذه المؤشرات؟</summary>
+          <p class="intro">موارد المضيف والحاوية كما تبلّغها القراءة التفصيلية. تظهر القيم المحلية والتفصيلية بحسب مصدرها، ولا تُقدَّر قيمة غائبة.</p>
+        </details>
+        <div id="pulse-server" data-pulse-output></div>
+        <details class="full-readings">
+          <summary>تفاصيل موارد الخادم</summary>
+          <ul class="log log-facts" id="server-log">
+            <li class="entry" data-status="unknown">
+              <h3>بانتظار القراءة</h3>
+              <p class="value">لا قيمة</p>
+              <p class="note">لا تُعرض قياسات خادم قبل وصول القراءة.</p>
+            </li>
+          </ul>
+        </details>
+      </section>
+
+      <section id="section-database" aria-labelledby="database-heading" hidden>
+        <h2 id="database-heading">التخزين وPostgreSQL</h2>
+        <details class="section-note">
+          <summary>كيف تقرأ هذه المؤشرات؟</summary>
+          <p class="intro">جاهزية PostgreSQL وحجمها واتصالاتها بإحصاءات مجمعة من القراءة التفصيلية عند توفرها. مساحة القرص تخص المسار المضبوط في <span dir="ltr" lang="en">Monitoring:StoragePath</span> وقد لا تكون قرص المضيف الكلي. نمو اليوم وتوقع الامتلاء تقديران خطيان مشروطان باستمرار الاتجاه المرصود في الفترة المختارة.</p>
+        </details>
+        <div id="pulse-database" data-pulse-output></div>
+        <details class="full-readings">
+          <summary>تفاصيل قاعدة البيانات</summary>
+          <ul class="log log-facts" id="database-log">
+            <li class="entry" data-status="unknown">
+              <h3>بانتظار القراءة</h3>
+              <p class="value">لا قيمة</p>
+              <p class="note">لا تُعرض قياسات قاعدة بيانات قبل وصول القراءة.</p>
+            </li>
+          </ul>
+        </details>
+        <label class="period" for="storage-window">فترة قياس النمو
+          <select id="storage-window">
+            <option value="60">ساعة</option><option value="1440">24 ساعة</option>
+            <option value="10080">7 أيام</option><option value="43200">30 يومًا</option>
+          </select>
+        </label>
+        <ul class="log log-facts" id="storage-trend-log">
+          <li class="entry" data-status="unknown">
+            <h3>بانتظار القراءة</h3>
+            <p class="value">لا قيمة</p>
+            <p class="note">لا يُعرض نمو تخزين أو توقع امتلاء قبل وصول نقاط التاريخ.</p>
+          </li>
+        </ul>
+        <h3 id="insights-heading" class="insights-heading">تشخيص PostgreSQL وأداء الطلبات</h3>
+        <details class="section-note">
+          <summary>كيف أقرأ هذه المؤشرات؟</summary>
+          <p class="intro">قراءة تشخيصية محمية تُطلب عند فتح هذا القسم فقط، لأنها أثقل من بقية القراءات. الاستعلامات والجداول تراكمية منذ آخر إعادة ضبط لإحصاءات PostgreSQL، والأقفال والمعاملات لقطة حالية عند القراءة، وأزمنة الطلبات وأوامر EF Core تخص الطلبات المكتملة خلال آخر ساعة. قد تتداخل الأوامر المتوازية، لذلك قد يتجاوز مجموع أزمنتها زمن الطلبات. تُحدَّث الخطط النموذجية كل خمس دقائق عند الطلب. «غير متوفر» يعني غياب القياس لا صفرًا، ولا يُعرض نص SQL ولا قيم صفوف ولا معرّفات مستخدمين. المسح المتسلسل وحده لا يثبت الحاجة إلى فهرس.</p>
+        </details>
+        <label class="period" for="insights-filter">عرض التشخيص
+          <select id="insights-filter">
+            <option value="all">كل المؤشرات</option>
+            <option value="queries">الاستعلامات</option>
+            <option value="tables">الجداول والفهارس</option>
+            <option value="locks">الحظر والمعاملات الطويلة</option>
+            <option value="apm">أداء وحدات التطبيق</option>
+            <option value="plans">خطط التنفيذ النموذجية</option>
+          </select>
+        </label>
+        <ul class="log log-facts insights-log" id="insights-log" aria-labelledby="insights-heading">
+          <li class="entry" data-status="unknown">
+            <h3>بانتظار القراءة</h3>
+            <p class="value">لا قيمة</p>
+            <p class="note">تُطلب قراءة التشخيص عند فتح قسم التخزين وPostgreSQL، لا أثناء التحديث التلقائي وهو مخفي.</p>
+          </li>
+        </ul>
+      </section>
+
+      <section id="section-charts" aria-labelledby="charts-heading" hidden>
+        <h2 id="charts-heading">الرسوم التاريخية</h2>
+        <details class="section-note">
+          <summary>كيف تقرأ هذا الرسم؟</summary>
+          <p class="intro">اختر مؤشرًا لاستعراض قياسات الخادم. تشترك الرسوم ونمو التخزين وسجل الأحداث في الفترة نفسها.</p>
+        </details>
+        <div class="incident-filters" role="group" aria-label="خيارات الرسم التاريخي">
+          <label for="chart-window">الفترة
+            <select id="chart-window">
+              <option value="60">ساعة</option><option value="1440">24 ساعة</option><option value="10080">7 أيام</option><option value="43200">30 يومًا</option>
+            </select>
+          </label>
+          <label for="chart-metric">المؤشر
+            <select id="chart-metric">
+              <option value="responseMs">زمن فحص القاعدة</option>
+              <option value="databaseReady">جاهزية القاعدة الداخلية</option>
+              <option value="storageUsedPercent">نسبة التخزين المستخدم</option>
+              <option value="cpuPercent">المعالج</option>
+              <option value="memoryUsedBytes">الذاكرة المستخدمة</option>
+              <option value="dbSizeBytes">حجم PostgreSQL</option>
+              <option value="dbConnections">اتصالات القاعدة</option>
+              <option value="dbActive">اتصالات نشطة</option>
+              <option value="dbWaiting">اتصالات منتظرة</option>
+              <option value="dbBlocked">اتصالات محجوبة</option>
+              <option value="diskFreeBytes">المساحة الحرة</option>
+              <option value="diskUsedBytes">المساحة المستخدمة</option>
+              <option value="networkReceiveBytesPerSecond">الشبكة الواردة</option>
+              <option value="networkSendBytesPerSecond">الشبكة الصادرة</option>
+              <option value="httpRequestCount">طلبات آخر 60 دقيقة</option>
+              <option value="httpErrorCount">أخطاء آخر 60 دقيقة</option>
+              <option value="httpMeanMs">متوسط زمن طلبات آخر 60 دقيقة</option>
+              <option value="httpP95Ms">P95 طلبات آخر 60 دقيقة (تقديري)</option>
+              <option value="officeConnections">اتصالات المكاتب</option>
+              <option value="errorCount">أخطاء العملية التراكمية</option>
+            </select>
+          </label>
+        </div>
+        <div id="chart-stats" class="note">بانتظار قراءة التاريخ.</div>
+        <div id="chart-plot"></div>
+        <div id="chart-inspector" hidden>
+          <label for="chart-index">استعراض العينات</label>
+          <input type="range" id="chart-index" min="0" max="0" value="0" dir="ltr">
+          <output for="chart-index" id="chart-reading"></output>
+        </div>
+        <p id="chart-description" class="note" aria-live="polite">لا وصف متاحًا قبل وصول نقاط التاريخ.</p>
+      </section>
+
+      <section id="section-performance" aria-labelledby="performance-heading" hidden>
+        <h2 id="performance-heading">أداء التطبيق</h2>
+        <details class="section-note">
+          <summary>كيف تقرأ هذه المؤشرات؟</summary>
+          <p class="intro">طلبات النافذة الحالية وأخطاؤها وزمنها حسب الوحدة، منفصلة عن عدّاد أخطاء العملية منذ بدئها. المئينات (P50 وP95 وP99) تقديرية من مخطط أزمنة الطلبات، و60 ثانية فأكثر تعني فئة التجاوز العليا لا قراءة دقيقة عند 60 ثانية.</p>
+        </details>
+        <div id="pulse-performance" data-pulse-output></div>
+        <details class="full-readings">
+          <summary>تفاصيل أداء التطبيق</summary>
+          <ul class="log log-facts" id="performance-log">
+            <li class="entry" data-status="unknown">
+              <h3>بانتظار القراءة</h3>
+              <p class="value">لا قيمة</p>
+              <p class="note">لا تُعرض قياسات أداء قبل وصول القراءة.</p>
+            </li>
+          </ul>
+        </details>
+      </section>
+
+      <section id="section-offices" aria-labelledby="offices-heading" hidden>
+        <h2 id="offices-heading">المكاتب المتصلة</h2>
+        <details class="section-note">
+          <summary>كيف تُحسب المؤشرات؟</summary>
+          <p class="intro">نعدّ كل تثبيت أرسل تقريرًا خلال آخر خمس دقائق مرة واحدة، حتى لو فتح عدة شاشات. تعرض مؤشرات الحفظ والمزامنة بيانات آخر ساعة منذ بدء الخادم.</p>
+        </details>
+        <div id="pulse-offices" data-pulse-output></div>
+        <div class="priority-filters office-filters" role="group" aria-label="تصفية المكاتب">
+          <button type="button" id="office-filter-issues" aria-pressed="false">للمراجعة</button>
+          <button type="button" id="office-filter-all" aria-pressed="true">الكل</button>
+        </div>
+        <ul class="log log-facts" id="offices-log">
+          <li class="entry" data-status="unknown">
+            <h3>بانتظار القراءة</h3>
+            <p class="value">لا قيمة</p>
+            <p class="note">لا تُعرض قياسات مكاتب قبل وصول قراءة المكاتب.</p>
+          </li>
+        </ul>
+      </section>
+
+      <section id="section-jobs" aria-labelledby="jobs-heading" hidden>
+        <h2 id="jobs-heading">المهام الخلفية</h2>
+        <details class="section-note">
+          <summary>كيف تعمل هذه المهام؟</summary>
+          <p class="intro">يبدأ تنظيف الرفعات المنتهية عند تشغيل الخادم ويتكرر بعد 15 دقيقة من نهاية كل دورة. تنتظر ملفات الاستيراد مراجعة الموظف في المكتب قبل اعتمادها.</p>
+        </details>
+        <div id="pulse-jobs" data-pulse-output></div>
+        <div class="priority-filters office-filters" role="group" aria-label="تصفية المهام">
+          <button type="button" id="jobs-filter-issues" aria-pressed="false">للمراجعة</button>
+          <button type="button" id="jobs-filter-all" aria-pressed="true">الكل</button>
+        </div>
+        <ul class="log log-facts" id="jobs-log">
+          <li class="entry" data-status="unknown">
+            <h3>بانتظار القراءة</h3>
+            <p class="value">لا قيمة</p>
+            <p class="note">لا تُعرض قياسات مهام قبل وصول قراءة المهام.</p>
+          </li>
+        </ul>
+      </section>
+
+      <section id="section-backup" aria-labelledby="evidence-heading" hidden>
+        <h2 id="evidence-heading">النسخ الاحتياطي والاستعادة</h2>
+        <details class="section-note">
+          <summary>كيف تُثبت الحماية؟</summary>
+          <p id="evidence-intro" class="intro">كل دليل مستقل بوقته. نجاح النسخ المحلي لا يثبت النسخة الخارجية ولا تجربة الاستعادة.</p>
+        </details>
+        <div id="pulse-backup" data-pulse-output></div>
+        <details class="full-readings">
+          <summary>أدلة النسخ والاستعادة وتوقيتها</summary>
+          <ul class="log log-evidence" id="evidence-log">
+            <li class="entry" data-status="unknown">
+              <h3>بانتظار القراءة</h3>
+              <p class="state">لا حالة</p>
+              <p class="time">لا وقت</p>
+              <p class="note">لا تُعرض أدلة قبل وصول القراءة.</p>
+            </li>
+          </ul>
+          <ul class="log log-facts" id="backup-extra-log">
+            <li class="entry" data-status="unknown">
+              <h3>بانتظار القراءة</h3>
+              <p class="value">لا قيمة</p>
+              <p class="note">لا تُعرض تفاصيل نسخ إضافية قبل وصول القراءة التفصيلية.</p>
+            </li>
+          </ul>
+        </details>
+      </section>
+
+      <section id="section-releases" aria-labelledby="releases-heading" hidden>
+        <h2 id="releases-heading">الإصدارات والنشر</h2>
+        <details class="section-note">
+          <summary>كيف تُقرأ بيانات النشر؟</summary>
+          <p class="intro">إصدار تجميعة الخادم وبدء العملية والحد الأدنى لإصدار العميل، مع سجل زمني مختصر لنتائج تبديل الصورة. إعادة التشغيل وحدها لا تعني نشرًا، وغياب دليل النشر أو رفضه يُعرض صراحة دون إخفاء إصدار الخادم.</p>
+        </details>
+        <div id="pulse-releases" data-pulse-output></div>
+        <details class="full-readings">
+          <summary>تفاصيل النشر</summary>
+          <ul class="log log-facts" id="releases-log">
+            <li class="entry" data-status="unknown">
+              <h3>بانتظار القراءة</h3>
+              <p class="value">لا قيمة</p>
+              <p class="note">لا تُعرض بيانات إصدارات قبل وصول قراءة الإصدارات.</p>
+            </li>
+          </ul>
+        </details>
+      </section>
+
+      <section id="section-events" aria-labelledby="events-heading" hidden>
+        <h2 id="events-heading">التنبيهات والحوادث</h2>
+        <details class="section-note">
+          <summary>كيف تُفسَّر الحوادث والإشعارات؟</summary>
+          <p class="intro">ملخص الحوادث من المراقب المستقل وحده. قبول القناة للإشعار لا يضمن وصوله إلى المستقبِل، وغياب الملخص أو تقادمه لا يغلق حادثة مفتوحة. إعادة تشغيل العملية وحدها لا تعني انقطاع الخدمة. يسجّل الخادم أيضًا قياساته الداخلية أثناء تشغيله.</p>
+        </details>
+        <div id="pulse-events" data-pulse-output></div>
+        <p id="incidents-summary" class="note incidents-summary">بانتظار قراءة الحوادث.</p>
+        <div class="incident-filters" role="group" aria-label="تصفية الحوادث">
+          <label for="incident-status-filter">حالة الحادثة
+            <select id="incident-status-filter">
+              <option value="all">الكل</option><option value="open">جارية</option><option value="recovered">متعافية</option>
+            </select>
+          </label>
+          <label for="incident-component-filter">المكون
+            <select id="incident-component-filter">
+              <option value="all">كل المكونات</option>
+            </select>
+          </label>
+          <label for="incident-duration-filter">المدة
+            <select id="incident-duration-filter">
+              <option value="all">كل المدد</option><option value="under-hour">أقل من ساعة</option><option value="over-hour">ساعة فأكثر</option>
+            </select>
+          </label>
+        </div>
+        <ul class="log log-facts" id="incidents-log">
+          <li class="entry" data-status="unknown">
+            <h3>بانتظار القراءة</h3>
+            <p class="value">لا قيمة</p>
+            <p class="note">لا تُعرض حوادث قبل وصول ملخص المراقب المستقل.</p>
+          </li>
+        </ul>
+        <label class="period">مدة السجل الداخلي
+          <select id="history-window">
+            <option value="60">ساعة</option><option value="1440">24 ساعة</option>
+            <option value="10080">7 أيام</option><option value="43200">30 يومًا</option>
+          </select>
+        </label>
+        <div id="history-plot"></div>
+        <ul class="log log-facts" id="events-log">
+          <li class="entry" data-status="unknown">
+            <h3>بانتظار القراءة</h3>
+            <p class="value">لا قيمة</p>
+            <p class="note">لا تُعرض أحداث قبل وصول السجل.</p>
+          </li>
+        </ul>
+      </section>
+
+      <div class="time-bar"><dl class="times">
+        <div>
+          <dt>وقت هذه القراءة</dt>
+          <dd id="measured-at">بانتظار القراءة</dd>
+        </div>
+        <div>
+          <dt>بدء العملية</dt>
+          <dd id="started-at">بانتظار القراءة</dd>
+        </div>
+      </dl>
+      <p class="zone-row">
+        <button type="button" class="button" id="zone-button" aria-pressed="false" aria-label="التوقيت الحالي UTC. بدّل إلى توقيت الدار البيضاء">UTC</button>
+      </p></div>
+      <p class="scope">تخصّ هذه القراءة الخادم الأساسي وحده.</p>
+      <noscript>
+        <p class="scope">تشغيل السكربت المحلي مطلوب لقراءة المؤشرات. لا تُعرض حالة افتراضية.</p>
+      </noscript>
+    </main>
+    </div>
+  </div>
+  <script src="/monitor/pulse-resources.js"></script>
+  <script src="/monitor/pulse-activity.js"></script>
+  <script src="/monitor/pulse-recovery.js"></script>
+  <script src="/monitor/pulse-history.js"></script>
+  <script src="/monitor/dashboard.js"></script>
+</body>
+</html>

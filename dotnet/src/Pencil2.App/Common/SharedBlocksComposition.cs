@@ -5,6 +5,7 @@
 // Pages resolve PrintPreviewService directly (implicit concrete registration)
 // and fall back to NullStaffTimetableReader when no reader is registered.
 using Microsoft.Extensions.DependencyInjection;
+using Pencil2.App.Services.Pilot;
 using Pencil2.Application.Staff;
 
 namespace Pencil2.App.Common;
@@ -15,7 +16,12 @@ public static class SharedBlocksComposition
     {
         ArgumentNullException.ThrowIfNull(services);
         services.AddSingleton<IStaffTimetableReader>(_ => NullStaffTimetableReader.Instance);
-        services.AddTransient<PrintPreviewService>();
+        // Tenant pin (wave-3 batch 08): active pilot session school, when present.
+        services.AddTransient<PrintPreviewService>(sp => new PrintPreviewService(
+            sp.GetRequiredService<Pencil2.Infrastructure.Reporting.IReportRenderer>(),
+            sp.GetRequiredService<Pencil2.Application.SettingsMin.ISchoolIdentityStore>(),
+            sp.GetRequiredService<Pencil2.App.Common.Mvvm.ICommandErrorSink>(),
+            () => sp.GetService<PilotSessionState>()?.School));
         return services;
     }
 }

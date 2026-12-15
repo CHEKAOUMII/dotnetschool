@@ -11,7 +11,11 @@
     <PackageReference Include="SQLitePCLRaw.bundle_e_sqlcipher" />
   </ItemGroup>
   <ItemGroup>
+    <InternalsVisibleTo Include="Pencil2.Migrator.Tests" />
+  </ItemGroup>
+  <ItemGroup>
     <ProjectReference Include="..\Pencil2.Domain\Pencil2.Domain.csproj" />
+    <ProjectReference Include="..\Pencil2.Contracts\Pencil2.Contracts.csproj" />
     <ProjectReference Include="..\Pencil2.Application\Pencil2.Application.csproj" />
     <ProjectReference Include="..\Pencil2.Infrastructure\Pencil2.Infrastructure.csproj" />
     <ProjectReference Include="..\Pencil2.Infrastructure.PostgreSql\Pencil2.Infrastructure.PostgreSql.csproj" />

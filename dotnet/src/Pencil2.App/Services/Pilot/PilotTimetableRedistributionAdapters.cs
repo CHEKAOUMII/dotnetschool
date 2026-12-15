@@ -1,4 +1,3 @@
-using System.Globalization;
 using System.Net;
 using System.Net.Http;
 using Pencil2.Application.Auth;
@@ -67,7 +66,7 @@ public sealed class PilotTimetableRedistributionGateway : IPilotTimetableRedistr
     private readonly Func<Uri, ITimetableRedistributionClient> _clientFactory;
     private readonly List<HttpClient> _ownedHttpClients = [];
     private readonly Dictionary<string, ITimetableRedistributionClient> _clients = new(StringComparer.OrdinalIgnoreCase);
-    private readonly object _gate = new();
+    private readonly Lock _gate = new();
     private bool _disposed;
 
     public PilotTimetableRedistributionGateway(
@@ -105,6 +104,7 @@ public sealed class PilotTimetableRedistributionGateway : IPilotTimetableRedistr
             throw;
         }
 
+        PublishConfigVersion(client, activeScope);
         EnsureResponseScope(response.CycleCode, response.SchoolYear, trimmedCycle, trimmedYear);
 
         TimetableDocument doc;
@@ -173,6 +173,7 @@ public sealed class PilotTimetableRedistributionGateway : IPilotTimetableRedistr
             throw;
         }
 
+        PublishConfigVersion(client, activeScope);
         EnsureResponseScope(response.CycleCode, response.SchoolYear, trimmedCycle, trimmedYear);
 
         return response.Items
@@ -247,6 +248,7 @@ public sealed class PilotTimetableRedistributionGateway : IPilotTimetableRedistr
                     token),
                 ct).ConfigureAwait(false);
 
+            PublishConfigVersion(client, activeScope);
             return TimetableSaveResult.Saved(response.NewRevision, response.NewGenerationId);
         }
         catch (Pencil2ApiException api) when (api.StatusCode == HttpStatusCode.Unauthorized)
@@ -280,11 +282,6 @@ public sealed class PilotTimetableRedistributionGateway : IPilotTimetableRedistr
 
         foreach (ITimetableRedistributionClient client in redistributionClients)
         {
-            if (client is TimetableRedistributionClient httpRedistributionClient)
-            {
-                httpRedistributionClient.ConfigVersionChanged -= _sessionState.ObserveConfigVersion;
-            }
-
             if (client is IDisposable disposable)
             {
                 disposable.Dispose();
@@ -354,7 +351,10 @@ public sealed class PilotTimetableRedistributionGateway : IPilotTimetableRedistr
             activeScope.Token,
             trimmedCycle,
             trimmedYear,
-            appVersion);
+            appVersion)
+        {
+            SchoolCode = activeScope.SchoolCode,
+        };
 
         return (activeScope, callScope, trimmedYear, trimmedCycle);
     }
@@ -430,6 +430,14 @@ public sealed class PilotTimetableRedistributionGateway : IPilotTimetableRedistr
         };
     }
 
+    private void PublishConfigVersion(ITimetableRedistributionClient client, PilotSessionState.RequestScope activeScope)
+    {
+        if (client is TimetableRedistributionClient httpClient && httpClient.HasObservedConfigVersion)
+        {
+            _sessionState.ObserveConfigVersion(activeScope, httpClient.LastObservedConfigVersion);
+        }
+    }
+
     private ITimetableRedistributionClient GetOrCreateClient()
     {
         Uri baseUri = _sessionState.ServerBaseUri
@@ -442,11 +450,6 @@ public sealed class PilotTimetableRedistributionGateway : IPilotTimetableRedistr
             if (!_clients.TryGetValue(cacheKey, out ITimetableRedistributionClient? existing))
             {
                 existing = _clientFactory(baseUri);
-                if (existing is TimetableRedistributionClient httpClient)
-                {
-                    httpClient.ConfigVersionChanged += _sessionState.ObserveConfigVersion;
-                }
-
                 _clients[cacheKey] = existing;
             }
 

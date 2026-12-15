@@ -60,11 +60,22 @@ public sealed class OrientationEndpointsTests(Pencil2ServerTestFactory factory)
             Assert.Equal(HttpStatusCode.Forbidden, noCycleRes.StatusCode);
         }
 
-        // 3. Single-cycle viewer requesting forbidden Qualifiant cycle -> 403 CYCLE_FORBIDDEN
+        // 3. ADR 0004: every role may select every supported cycle without an
+        //    assignment row, so Qualifiant succeeds; an unsupported code is refused.
+        using (HttpRequestMessage otherCycleReq = CreateAuthedRequest(
+            $"/api/v1/orientation/screen?schoolYear={Uri.EscapeDataString(_factory.CurrentSchoolYear)}",
+            viewer.SessionToken,
+            CycleCodes.Qualifiant,
+            _factory.CurrentSchoolYear))
+        using (HttpResponseMessage otherCycleRes = await http.SendAsync(otherCycleReq))
+        {
+            Assert.Equal(HttpStatusCode.OK, otherCycleRes.StatusCode);
+        }
+
         using (HttpRequestMessage wrongCycleReq = CreateAuthedRequest(
             "/api/v1/orientation/screen",
             viewer.SessionToken,
-            CycleCodes.Qualifiant,
+            "cycle-inexistant",
             _factory.CurrentSchoolYear))
         using (HttpResponseMessage wrongCycleRes = await http.SendAsync(wrongCycleReq))
         {
@@ -99,7 +110,7 @@ public sealed class OrientationEndpointsTests(Pencil2ServerTestFactory factory)
             Assert.Equal("INVALID_SCHOOL_YEAR", err.Code);
         }
 
-        // 6. Teacher role lacks students-orientation page right -> 403 Forbidden
+        // 6. Spécialiste (the former teacher account) lacks students-orientation -> 403 Forbidden
         using (HttpRequestMessage teacherReq = CreateAuthedRequest(
             $"/api/v1/orientation/screen?schoolYear={Uri.EscapeDataString(_factory.CurrentSchoolYear)}",
             teacher.SessionToken,
@@ -171,13 +182,14 @@ public sealed class OrientationEndpointsTests(Pencil2ServerTestFactory factory)
             Assert.Contains(payload.StreamOptions, s => s.Code == "TCS" && s.LabelAr == "الجذع المشترك العلمي");
         }
 
-        // 8. DB page_role_access override denying Viewer takes immediate effect -> 403 Forbidden
+        // 8. Legacy page_role_access rows are inert: a row denying the Surveillant
+        //    role must not take effect; the fixed matrix still allows the read.
         await using (Pencil2DbContext db = _factory.CreateUnguardedDbContext())
         {
             db.PageRoleAccess.Add(new PageRoleAccessRow
             {
                 PageKey = OrientationService.OrientationPageId,
-                Role = Roles.Viewer,
+                Role = Roles.Surveillant,
                 Allowed = false,
             });
             await db.SaveChangesAsync();
@@ -191,7 +203,7 @@ public sealed class OrientationEndpointsTests(Pencil2ServerTestFactory factory)
                 CycleCodes.Collegial,
                 _factory.CurrentSchoolYear);
             using HttpResponseMessage deniedViewerRes = await http.SendAsync(deniedViewerReq);
-            Assert.Equal(HttpStatusCode.Forbidden, deniedViewerRes.StatusCode);
+            Assert.Equal(HttpStatusCode.OK, deniedViewerRes.StatusCode);
         }
         finally
         {
@@ -333,12 +345,15 @@ public sealed class OrientationEndpointsTests(Pencil2ServerTestFactory factory)
             });
         }
 
+        // Former teacher -> Spécialiste (no orientation page); former viewer ->
+        // Surveillant (orientation page kept). Usernames are preserved.
         UserAccount teacher = new()
         {
             Name = teacherUserName,
+            FullName = teacherUserName,
             Email = $"{teacherUserName}@pencil2.test",
             PasswordHash = hasher.Hash(Pencil2ServerTestFactory.TestPassword),
-            Role = Roles.Teacher,
+            Role = Roles.Specialiste,
             Disabled = false,
             MustChangePassword = false,
             CreatedAt = DateTime.UtcNow,
@@ -346,19 +361,16 @@ public sealed class OrientationEndpointsTests(Pencil2ServerTestFactory factory)
         UserAccount viewer = new()
         {
             Name = viewerUserName,
+            FullName = viewerUserName,
             Email = $"{viewerUserName}@pencil2.test",
             PasswordHash = hasher.Hash(Pencil2ServerTestFactory.TestPassword),
-            Role = Roles.Viewer,
+            Role = Roles.Surveillant,
             Disabled = false,
             MustChangePassword = false,
             CreatedAt = DateTime.UtcNow,
         };
         db.Users.AddRange(teacher, viewer);
         await db.SaveChangesAsync();
-
-        db.UserCycleAccess.AddRange(
-            new UserCycleAccessRow { UserId = teacher.Id, CycleCode = CycleCodes.Collegial },
-            new UserCycleAccessRow { UserId = viewer.Id, CycleCode = CycleCodes.Collegial });
 
         if (!await db.Sections.AnyAsync(s =>
             s.SectionCode == Pencil2ServerTestFactory.CollegialSection

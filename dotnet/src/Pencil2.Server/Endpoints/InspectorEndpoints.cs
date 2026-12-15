@@ -29,32 +29,32 @@ internal static class InspectorEndpoints
     }
 
     private static async Task<IResult> QueryAsync(InspectorFilter filter, ServerRequestContextAccessor accessor,
-        IDbContextFactory<Pencil2DbContext> factory, IInspectorService service, CancellationToken ct)
+        IInspectorService service, CancellationToken ct)
     {
-        ServerRequestContext scope = await ServerPageAccessGuard.RequireAcademicPageAsync(accessor, factory, filter.SchoolYear, PageId, ct).ConfigureAwait(false);
+        ServerRequestContext scope = await ServerPageAccessGuard.RequireAcademicPageAsync(accessor, filter.SchoolYear, PageId, ct).ConfigureAwait(false);
         return Results.Ok(await service.QueryAsync(filter with { SchoolYear = scope.SelectedSchoolYear!, PageSize = Math.Clamp(filter.PageSize, 1, 200) }, ct)
             .ConfigureAwait(false));
     }
 
     private static async Task<IResult> StatsAsync(string schoolYear, ServerRequestContextAccessor accessor,
-        IDbContextFactory<Pencil2DbContext> factory, IInspectorService service, CancellationToken ct)
+        IInspectorService service, CancellationToken ct)
     {
-        await ServerPageAccessGuard.RequireAcademicPageAsync(accessor, factory, schoolYear, PageId, ct).ConfigureAwait(false);
+        await ServerPageAccessGuard.RequireAcademicPageAsync(accessor, schoolYear, PageId, ct).ConfigureAwait(false);
         return Results.Ok(await service.GetStatsAsync(ct).ConfigureAwait(false));
     }
 
     private static async Task<IResult> SpecialtiesAsync(string schoolYear, ServerRequestContextAccessor accessor,
-        IDbContextFactory<Pencil2DbContext> factory, IInspectorService service, CancellationToken ct)
+        IInspectorService service, CancellationToken ct)
     {
-        await ServerPageAccessGuard.RequireAcademicPageAsync(accessor, factory, schoolYear, PageId, ct).ConfigureAwait(false);
+        await ServerPageAccessGuard.RequireAcademicPageAsync(accessor, schoolYear, PageId, ct).ConfigureAwait(false);
         return Results.Ok(await service.GetFilterSpecialtiesAsync(ct).ConfigureAwait(false));
     }
 
     private static async Task<IResult> SaveAsync(Inspector inspector, ServerRequestContextAccessor accessor,
-        IDbContextFactory<Pencil2DbContext> factory, IInspectorService service, IAcademicWriteGuard guard,
+        IInspectorService service, IAcademicWriteGuard guard,
         AmbientDbScope dbScope, CancellationToken ct)
     {
-        ServerRequestContext scope = await ServerPageAccessGuard.RequireAcademicPageAsync(accessor, factory, inspector.SchoolYear, PageId, ct).ConfigureAwait(false);
+        ServerRequestContext scope = await ServerPageAccessGuard.RequireAcademicPageAsync(accessor, inspector.SchoolYear, PageId, ct).ConfigureAwait(false);
         string year = scope.SelectedSchoolYear!;
         guard.Require(AcademicWriteIntent.ForYear(Capability.InspectorsWrite, year));
         if (inspector.Id == 0)
@@ -67,10 +67,10 @@ internal static class InspectorEndpoints
     }
 
     private static async Task<IResult> RemoveAsync(InspectorRemoveRequest request, ServerRequestContextAccessor accessor,
-        IDbContextFactory<Pencil2DbContext> factory, IInspectorService service, IAcademicWriteGuard guard,
+        IInspectorService service, IAcademicWriteGuard guard,
         AmbientDbScope dbScope, CancellationToken ct)
     {
-        ServerRequestContext scope = await ServerPageAccessGuard.RequireAcademicPageAsync(accessor, factory, request.SchoolYear, PageId, ct).ConfigureAwait(false);
+        ServerRequestContext scope = await ServerPageAccessGuard.RequireAcademicPageAsync(accessor, request.SchoolYear, PageId, ct).ConfigureAwait(false);
         string year = scope.SelectedSchoolYear!;
         guard.Require(AcademicWriteIntent.ForYear(Capability.InspectorsWrite, year));
         await RequireInspectorInYearAsync(dbScope, request.Id, year, ct).ConfigureAwait(false);

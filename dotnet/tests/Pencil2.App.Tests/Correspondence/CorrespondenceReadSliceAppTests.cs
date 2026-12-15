@@ -37,6 +37,60 @@ public sealed class CorrespondenceReadSliceAppTests
     private static readonly DateTimeOffset FixedNow = new(2026, 12, 8, 10, 0, 0, TimeSpan.Zero);
     private static readonly JsonSerializerOptions JsonOptions = new(JsonSerializerDefaults.Web);
 
+    [Theory]
+    [InlineData(HttpStatusCode.Conflict, "Revision conflict")]
+    [InlineData(HttpStatusCode.ServiceUnavailable, "API request failed with status 503.")]
+    public async Task FailedRequestsPreserveDiagnosticsAndOnlyExposeClientErrorMessages(
+        HttpStatusCode status, string expectedMessage)
+    {
+        using StubHttpMessageHandler handler = new(_ => new HttpResponseMessage(status)
+        {
+            Content = new StringContent(
+                """{"code":"REVISION","message":"Revision conflict","failureKind":"Conflict","traceId":"test-42"}"""),
+        });
+        using HttpClient http = new(handler) { BaseAddress = new Uri("https://staging.example.test/") };
+        CorrespondenceReadHttpClient client = new(http);
+        CorrespondenceCallScope scope = new("session", CycleCodes.Collegial, "2026/2027", "0.2.0");
+
+        var error = await Assert.ThrowsAsync<Pencil2ApiException>(() => client.ListLettersAsync("2026/2027", scope));
+
+        Assert.Equal(status, error.StatusCode);
+        Assert.Equal("REVISION", error.ErrorCode);
+        Assert.Equal(expectedMessage, error.Message);
+        Assert.Equal("Conflict", error.FailureKind);
+        Assert.Equal("test-42", error.TraceId);
+    }
+
+    [Fact]
+    public async Task ProxyErrorsObserveOnlyIncreasingVersionsAndKeepClientStateIndependent()
+    {
+        using StubHttpMessageHandler handler = new(_ =>
+        {
+            var response = new HttpResponseMessage(HttpStatusCode.BadGateway)
+            {
+                Content = new StringContent("<html>unavailable</html>"),
+            };
+            response.Headers.TryAddWithoutValidation(Pencil2HttpHeaders.ConfigVersion, ["bad", "7", "3", "7", "9"]);
+            return response;
+        });
+        using HttpClient http = new(handler) { BaseAddress = new Uri("https://staging.example.test/") };
+        CorrespondenceReadHttpClient client = new(http);
+        CorrespondenceReadHttpClient other = new(http);
+        CorrespondenceCallScope scope = new("session", CycleCodes.Collegial, "2026/2027", "0.2.0");
+        List<long> observed = [];
+        client.ConfigVersionChanged += observed.Add;
+
+        var error = await Assert.ThrowsAsync<Pencil2ApiException>(() => client.ListLettersAsync("2026/2027", scope));
+
+        Assert.Equal("HTTP_502", error.ErrorCode);
+        Assert.Equal("API request failed with status 502.", error.Message);
+        Assert.Equal([7L, 9L], observed);
+        Assert.True(client.HasObservedConfigVersion);
+        Assert.Equal(9, client.LastObservedConfigVersion);
+        Assert.False(other.HasObservedConfigVersion);
+        Assert.Equal(0, other.LastObservedConfigVersion);
+    }
+
     [Fact]
     public async Task OptInPilotModeLoadsViaHttpReaderAvoidsLocalDbAndDisablesWritesAndPrintActions()
     {
@@ -314,6 +368,9 @@ public sealed class CorrespondenceReadSliceAppTests
                     Button previewBtn = Assert.Single(
                         FindVisualChildren<Button>(view),
                         b => System.Windows.Automation.AutomationProperties.GetName(b) == "معاينة مراسلات المتغيبين");
+                    // Shared header style (Ui.Button.PreviewPdf) supplies the label;
+                    // print-plus-record stays the separate primary action below.
+                    Assert.Equal("معاينة PDF", previewBtn.Content as string);
                     Assert.False(previewBtn.IsEnabled);
 
                     Button printBtn = Assert.Single(
@@ -383,7 +440,7 @@ public sealed class CorrespondenceReadSliceAppTests
 
     private sealed class StubActorProvider(string cycleCode) : IActorProvider
     {
-        public ActorContext Current { get; } = new(1, cycleCode, new HashSet<string> { Roles.Principal }, "principal");
+        public ActorContext Current { get; } = new(1, cycleCode, new HashSet<string> { Roles.Directeur }, "principal");
     }
 
     private sealed class StubUnitOfWork : IUnitOfWork
@@ -551,7 +608,7 @@ public sealed class CorrespondenceReadSliceAppTests
                     1,
                     request.UserName,
                     $"{request.UserName}@school.ma",
-                    Roles.Principal,
+                    Roles.Directeur,
                     false,
                     [CycleCodes.Collegial, CycleCodes.Qualifiant],
                     "2026/2027",

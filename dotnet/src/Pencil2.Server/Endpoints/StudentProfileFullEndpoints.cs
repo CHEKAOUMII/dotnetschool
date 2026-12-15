@@ -1,6 +1,5 @@
 using System.Globalization;
 using Microsoft.EntityFrameworkCore;
-using Microsoft.Extensions.DependencyInjection;
 using Pencil2.Application.Absences;
 using Pencil2.Application.Auth;
 using Pencil2.Application.Data;
@@ -53,7 +52,7 @@ public static class StudentProfileFullEndpoints
         group.MapPost("/issuance/prepare", PrepareIssuanceAsync)
             .WithMetadata(new IdempotencyMetadata(
                 "student-profile.issuance.prepare",
-                Capability.ProfileWrite))
+                Capability.ProfileWrite, IdempotencyTransactionMode.Filter))
             .AddEndpointFilter<IdempotencyEndpointFilter>();
         group.MapPost("/issuance/{id:int}/submitted", MarkIssuanceSubmittedAsync);
         group.MapPost("/issuance/{id:int}/cancelled", MarkIssuanceCancelledAsync);
@@ -69,7 +68,6 @@ public static class StudentProfileFullEndpoints
         string? schoolYear,
         DateOnly? referenceDate,
         ServerRequestContextAccessor accessor,
-        IDbContextFactory<Pencil2DbContext> dbFactory,
         IActorProvider actor,
         IStudentRepository students,
         IGradeStore grades,
@@ -79,7 +77,7 @@ public static class StudentProfileFullEndpoints
         CancellationToken ct)
     {
         ServerRequestContext context = await RequireAcademicScopeAsync(
-            accessor, dbFactory, schoolYear, ct).ConfigureAwait(false);
+            accessor, schoolYear, ct).ConfigureAwait(false);
         string code = RequireStudentCode(studentCode);
         StudentProfileQuery query = new(
             actor,
@@ -117,12 +115,11 @@ public static class StudentProfileFullEndpoints
         string studentCode,
         string? schoolYear,
         ServerRequestContextAccessor accessor,
-        IDbContextFactory<Pencil2DbContext> dbFactory,
         IProfileRepository repository,
         CancellationToken ct)
     {
         ServerRequestContext context = await RequireAcademicScopeAsync(
-            accessor, dbFactory, schoolYear, ct).ConfigureAwait(false);
+            accessor, schoolYear, ct).ConfigureAwait(false);
         string code = RequireStudentCode(studentCode);
         IReadOnlyList<ProfileTabRow> tabs = await repository.ListTabsAsync(
             code, context.SelectedSchoolYear!, context.ActiveCycleCode!, ct).ConfigureAwait(false);
@@ -137,7 +134,6 @@ public static class StudentProfileFullEndpoints
     private static async Task<IResult> SaveTabAsync(
         StudentProfileSaveTabRequest request,
         ServerRequestContextAccessor accessor,
-        IDbContextFactory<Pencil2DbContext> dbFactory,
         IActorProvider actor,
         IAcademicWriteGuard guard,
         IProfileRepository repository,
@@ -146,7 +142,7 @@ public static class StudentProfileFullEndpoints
     {
         ArgumentNullException.ThrowIfNull(request);
         ServerRequestContext context = await RequireAcademicScopeAsync(
-            accessor, dbFactory, request.SchoolYear, ct).ConfigureAwait(false);
+            accessor, request.SchoolYear, ct).ConfigureAwait(false);
         string cycleCode = guard.Require(AcademicWriteIntent.ForYear(
             Capability.ProfileWrite, context.SelectedSchoolYear!));
         EnsureExpectedScope(request.ExpectedScope, request.SchoolYear, cycleCode, actor.Current.UserId);
@@ -156,16 +152,18 @@ public static class StudentProfileFullEndpoints
         var writeOutcome = context.WriteIdempotencyOutcome
             ?? throw new InvalidOperationException("Student profile tab saves require an idempotency claim.");
 
-        if (!sanitized.Ok)
-        {
-            IResult invalid = Results.Ok(new StudentProfileSaveTabResponse(
-                sanitized.Ok, sanitized.Error, sanitized.Code, sanitized.UpdatedAt));
-            await writeOutcome(invalid, ct).ConfigureAwait(false);
-            return invalid;
-        }
-
         return await unitOfWork.ExecuteAsync(async writeCt =>
         {
+            // Validation failures are 200 responses in this contract. Store their
+            // receipt in a transaction too, without writing a profile row.
+            if (!sanitized.Ok)
+            {
+                IResult invalid = Results.Ok(new StudentProfileSaveTabResponse(
+                    sanitized.Ok, sanitized.Error, sanitized.Code, sanitized.UpdatedAt));
+                await writeOutcome(invalid, writeCt).ConfigureAwait(false);
+                return invalid;
+            }
+
             SaveTabOutcome outcome = await repository.SaveTabAsync(
                 RequireStudentCode(request.StudentCode),
                 context.SelectedSchoolYear!,
@@ -198,7 +196,6 @@ public static class StudentProfileFullEndpoints
     private static async Task<IResult> SaveRiskSnapshotAsync(
         StudentProfileRiskSnapshotRequest request,
         ServerRequestContextAccessor accessor,
-        IDbContextFactory<Pencil2DbContext> dbFactory,
         IActorProvider actor,
         IAcademicWriteGuard guard,
         IProfileRepository repository,
@@ -207,7 +204,7 @@ public static class StudentProfileFullEndpoints
     {
         ArgumentNullException.ThrowIfNull(request);
         ServerRequestContext context = await RequireAcademicScopeAsync(
-            accessor, dbFactory, request.SchoolYear, ct).ConfigureAwait(false);
+            accessor, request.SchoolYear, ct).ConfigureAwait(false);
         string cycleCode = guard.Require(AcademicWriteIntent.ForYear(
             Capability.ProfileWrite, context.SelectedSchoolYear!));
         EnsureExpectedScope(request.ExpectedScope, request.SchoolYear, cycleCode, actor.Current.UserId);
@@ -239,12 +236,11 @@ public static class StudentProfileFullEndpoints
     private static async Task<IResult> GetActiveRulesAsync(
         string? schoolYear,
         ServerRequestContextAccessor accessor,
-        IDbContextFactory<Pencil2DbContext> dbFactory,
         IStageRuleSetStore rules,
         CancellationToken ct)
     {
         ServerRequestContext context = await RequireAcademicScopeAsync(
-            accessor, dbFactory, schoolYear, ct).ConfigureAwait(false);
+            accessor, schoolYear, ct).ConfigureAwait(false);
         RuleSetPayload? payload = await rules.GetActiveAsync(
             context.SelectedSchoolYear!, context.ActiveCycleCode!, ct).ConfigureAwait(false);
         return Results.Ok(new StudentProfileStageRulesResponse(
@@ -255,11 +251,10 @@ public static class StudentProfileFullEndpoints
         string? schoolYear,
         DateOnly referenceDate,
         ServerRequestContextAccessor accessor,
-        IDbContextFactory<Pencil2DbContext> dbFactory,
         IStageRuleSetStore rules,
         CancellationToken ct) =>
         GetDatedRulesAsync(
-            schoolYear, referenceDate, accessor, dbFactory, rules,
+            schoolYear, referenceDate, accessor, rules,
             (store, year, cycle, date, token) => store.GetForCalculationAsync(year, cycle, date, token),
             ct);
 
@@ -267,11 +262,10 @@ public static class StudentProfileFullEndpoints
         string? schoolYear,
         DateOnly referenceDate,
         ServerRequestContextAccessor accessor,
-        IDbContextFactory<Pencil2DbContext> dbFactory,
         IStageRuleSetStore rules,
         CancellationToken ct) =>
         GetDatedRulesAsync(
-            schoolYear, referenceDate, accessor, dbFactory, rules,
+            schoolYear, referenceDate, accessor, rules,
             (store, year, cycle, date, token) => store.GetForPreviewAsync(year, cycle, date, token),
             ct);
 
@@ -279,13 +273,12 @@ public static class StudentProfileFullEndpoints
         string? schoolYear,
         DateOnly referenceDate,
         ServerRequestContextAccessor accessor,
-        IDbContextFactory<Pencil2DbContext> dbFactory,
         IStageRuleSetStore rules,
         Func<IStageRuleSetStore, string, string, DateOnly, CancellationToken, Task<RuleSetPayload?>> load,
         CancellationToken ct)
     {
         ServerRequestContext context = await RequireAcademicScopeAsync(
-            accessor, dbFactory, schoolYear, ct).ConfigureAwait(false);
+            accessor, schoolYear, ct).ConfigureAwait(false);
         RuleSetPayload? payload = await load(
             rules, context.SelectedSchoolYear!, context.ActiveCycleCode!, referenceDate, ct).ConfigureAwait(false);
         return Results.Ok(new StudentProfileStageRulesResponse(
@@ -295,7 +288,6 @@ public static class StudentProfileFullEndpoints
     private static async Task<IResult> PrepareIssuanceAsync(
         StudentProfilePrepareIssuanceRequest request,
         ServerRequestContextAccessor accessor,
-        IDbContextFactory<Pencil2DbContext> dbFactory,
         IActorProvider actor,
         ICalculationIssuanceStore store,
         CalculationPreviewTokenService previewTokens,
@@ -307,7 +299,7 @@ public static class StudentProfileFullEndpoints
                 "A calculation issuance record is required.",
                 CalculationPreviewTokenService.PreviewMismatchCode);
         ServerRequestContext context = await RequireAcademicScopeAsync(
-            accessor, dbFactory, record.DocumentSchoolYear, ct).ConfigureAwait(false);
+            accessor, record.DocumentSchoolYear, ct).ConfigureAwait(false);
         ActorContext activeActor = actor.Current;
         IssuanceEntitlement.RequireWrite(activeActor, record.CycleCode);
         if (!string.Equals(record.CycleCode, context.ActiveCycleCode, StringComparison.Ordinal)
@@ -337,14 +329,13 @@ public static class StudentProfileFullEndpoints
         int id,
         StudentProfileIssuanceSubmittedRequest request,
         ServerRequestContextAccessor accessor,
-        IDbContextFactory<Pencil2DbContext> dbFactory,
         IActorProvider actor,
         ICalculationIssuanceStore store,
         CancellationToken ct)
     {
         ArgumentNullException.ThrowIfNull(request);
         CalculationIssuanceRecord? record = await RequireIssuanceAsync(
-            id, accessor, dbFactory, actor, store, ct).ConfigureAwait(false);
+            id, accessor, actor, store, ct).ConfigureAwait(false);
         if (record is null)
         {
             return Results.NotFound();
@@ -359,12 +350,11 @@ public static class StudentProfileFullEndpoints
     private static async Task<IResult> MarkIssuanceCancelledAsync(
         int id,
         ServerRequestContextAccessor accessor,
-        IDbContextFactory<Pencil2DbContext> dbFactory,
         IActorProvider actor,
         ICalculationIssuanceStore store,
         CancellationToken ct)
     {
-        if (await RequireIssuanceAsync(id, accessor, dbFactory, actor, store, ct).ConfigureAwait(false) is null)
+        if (await RequireIssuanceAsync(id, accessor, actor, store, ct).ConfigureAwait(false) is null)
         {
             return Results.NotFound();
         }
@@ -379,7 +369,6 @@ public static class StudentProfileFullEndpoints
         int id,
         StudentProfileIssuanceFailedRequest request,
         ServerRequestContextAccessor accessor,
-        IDbContextFactory<Pencil2DbContext> dbFactory,
         IActorProvider actor,
         ICalculationIssuanceStore store,
         CancellationToken ct)
@@ -394,7 +383,7 @@ public static class StudentProfileFullEndpoints
                 string.Empty));
         }
 
-        if (await RequireIssuanceAsync(id, accessor, dbFactory, actor, store, ct).ConfigureAwait(false) is null)
+        if (await RequireIssuanceAsync(id, accessor, actor, store, ct).ConfigureAwait(false) is null)
         {
             return Results.NotFound();
         }
@@ -408,20 +397,18 @@ public static class StudentProfileFullEndpoints
     private static async Task<IResult> GetIssuanceByIdAsync(
         int id,
         ServerRequestContextAccessor accessor,
-        IDbContextFactory<Pencil2DbContext> dbFactory,
         IActorProvider actor,
         ICalculationIssuanceStore store,
         CancellationToken ct)
     {
         CalculationIssuanceRecord? record = await RequireIssuanceReadAsync(
-            id, accessor, dbFactory, actor, store, ct).ConfigureAwait(false);
+            id, accessor, actor, store, ct).ConfigureAwait(false);
         return record is null ? Results.NotFound() : Results.Ok(record);
     }
 
     private static async Task<IResult> GetIssuanceByKeyAsync(
         string key,
         ServerRequestContextAccessor accessor,
-        IDbContextFactory<Pencil2DbContext> dbFactory,
         IActorProvider actor,
         ICalculationIssuanceStore store,
         CancellationToken ct)
@@ -433,7 +420,7 @@ public static class StudentProfileFullEndpoints
         }
 
         ServerRequestContext context = await RequireCurrentAcademicScopeAsync(
-            accessor, dbFactory, ct).ConfigureAwait(false);
+            accessor, ct).ConfigureAwait(false);
         IssuanceEntitlement.RequireRead(actor.Current, context.ActiveCycleCode);
         CalculationIssuanceRecord? record = await store
             .GetByKeyAsync(key.Trim(), context.ActiveCycleCode, ct)
@@ -447,13 +434,12 @@ public static class StudentProfileFullEndpoints
         string studentCode,
         string? documentSchoolYear,
         ServerRequestContextAccessor accessor,
-        IDbContextFactory<Pencil2DbContext> dbFactory,
         IActorProvider actor,
         ICalculationIssuanceStore store,
         CancellationToken ct)
     {
         ServerRequestContext context = await RequireAcademicScopeAsync(
-            accessor, dbFactory, documentSchoolYear, ct).ConfigureAwait(false);
+            accessor, documentSchoolYear, ct).ConfigureAwait(false);
         IssuanceEntitlement.RequireRead(actor.Current, context.ActiveCycleCode);
         IReadOnlyList<CalculationIssuanceRecord> rows = await store.ListByStudentAsync(
             RequireStudentCode(studentCode),
@@ -466,13 +452,12 @@ public static class StudentProfileFullEndpoints
     private static async Task<CalculationIssuanceRecord?> RequireIssuanceAsync(
         int id,
         ServerRequestContextAccessor accessor,
-        IDbContextFactory<Pencil2DbContext> dbFactory,
         IActorProvider actor,
         ICalculationIssuanceStore store,
         CancellationToken ct)
     {
         ServerRequestContext context = await RequireCurrentAcademicScopeAsync(
-            accessor, dbFactory, ct).ConfigureAwait(false);
+            accessor, ct).ConfigureAwait(false);
         CalculationIssuanceRecord? record = await store
             .GetByIdAsync(id, context.ActiveCycleCode, ct)
             .ConfigureAwait(false);
@@ -488,13 +473,12 @@ public static class StudentProfileFullEndpoints
     private static async Task<CalculationIssuanceRecord?> RequireIssuanceReadAsync(
         int id,
         ServerRequestContextAccessor accessor,
-        IDbContextFactory<Pencil2DbContext> dbFactory,
         IActorProvider actor,
         ICalculationIssuanceStore store,
         CancellationToken ct)
     {
         ServerRequestContext context = await RequireCurrentAcademicScopeAsync(
-            accessor, dbFactory, ct).ConfigureAwait(false);
+            accessor, ct).ConfigureAwait(false);
         IssuanceEntitlement.RequireRead(actor.Current, context.ActiveCycleCode);
         CalculationIssuanceRecord? record = await store
             .GetByIdAsync(id, context.ActiveCycleCode, ct)
@@ -510,7 +494,6 @@ public static class StudentProfileFullEndpoints
 
     private static async Task<ServerRequestContext> RequireAcademicScopeAsync(
         ServerRequestContextAccessor accessor,
-        IDbContextFactory<Pencil2DbContext> dbFactory,
         string? schoolYear,
         CancellationToken ct)
     {
@@ -524,14 +507,16 @@ public static class StudentProfileFullEndpoints
             ? current.SelectedSchoolYear?.Trim() ?? string.Empty
             : schoolYear.Trim();
         return await ServerPageAccessGuard.RequireAcademicPageAsync(
-            accessor, dbFactory, year, PageKey, ct).ConfigureAwait(false);
+            accessor,
+            year,
+            PageKey,
+            ct).ConfigureAwait(false);
     }
 
     private static Task<ServerRequestContext> RequireCurrentAcademicScopeAsync(
         ServerRequestContextAccessor accessor,
-        IDbContextFactory<Pencil2DbContext> dbFactory,
         CancellationToken ct) =>
-        RequireAcademicScopeAsync(accessor, dbFactory, schoolYear: null, ct);
+        RequireAcademicScopeAsync(accessor, schoolYear: null, ct);
 
     private static string RequireStudentCode(string studentCode)
     {

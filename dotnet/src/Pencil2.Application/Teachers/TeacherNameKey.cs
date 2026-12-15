@@ -4,7 +4,7 @@ using Pencil2.Application.ImportCenter;
 namespace Pencil2.Application.Teachers;
 
 /// <summary>Stable, order-independent identity keys for teacher names.</summary>
-public static class TeacherNameKey
+public static partial class TeacherNameKey
 {
     private static readonly string[] Titles =
     [
@@ -13,9 +13,8 @@ public static class TeacherNameKey
         "mr", "mme", "pr", "m",
     ];
 
-    private static readonly Regex TokenSeparators = new(
-        @"[^a-z0-9\u0600-\u06FF]+",
-        RegexOptions.Compiled | RegexOptions.CultureInvariant);
+    [GeneratedRegex(@"[^a-z0-9\u0600-\u06FF]+", RegexOptions.CultureInvariant)]
+    private static partial Regex TokenSeparators { get; }
     private static readonly HashSet<string> NormalizedTitles = Titles
         .SelectMany(TokenizeName)
         .ToHashSet(StringComparer.Ordinal);

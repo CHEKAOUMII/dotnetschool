@@ -1,5 +1,6 @@
 using Microsoft.EntityFrameworkCore;
 using Pencil2.Application.Students;
+using Pencil2.Domain.Lookups;
 using Pencil2.Domain.Students;
 using Pencil2.Infrastructure.Data;
 
@@ -7,13 +8,14 @@ namespace Pencil2.Infrastructure.Repositories;
 
 /// <summary>
 /// Students-list page reads. The default page is a projected Skip/Take of at
-/// most the requested size, ordered by section, full name, then id. Filter
-/// choices are distinct section/level pairs and one stored level per section,
-/// not the page and not the full student entities. Text, gender, derived
-/// level, Arabic sort, and age risk are not applied here; the application
-/// service owns those measured predicates.
+/// most the requested size, ordered by section, full name, then id. Roster
+/// status and search are applied before that count and page, ordered by full
+/// name, then id. Filter choices are distinct section/level pairs and one
+/// stored level per section, not the page and not the full student entities.
+/// Gender, derived level, Arabic sort, and age risk are not applied here; the
+/// application service owns those measured predicates.
 /// </summary>
-public sealed class EfStudentListPageStore : IStudentListPageStore
+public sealed partial class EfStudentListPageStore : IStudentListPageStore
 {
     private readonly AmbientDbScope _db;
 
@@ -41,8 +43,9 @@ public sealed class EfStudentListPageStore : IStudentListPageStore
                 && student.CycleCode == request.CycleCode
                 && student.ArchivedAt == null);
 
-        StudentListChoiceData choices = await ReadChoicesAsync(context, scope, request, ct)
-            .ConfigureAwait(false);
+        StudentListChoiceData choices = request.IncludeChoices
+            ? await ReadChoicesAsync(context, scope, request, ct).ConfigureAwait(false)
+            : EmptyChoices();
 
         if (!request.DatabasePage)
         {
@@ -58,20 +61,139 @@ public sealed class EfStudentListPageStore : IStudentListPageStore
         }
 
         IQueryable<Student> paged = ApplySection(scope, request.ClassName);
-        int total = await paged.CountAsync(ct).ConfigureAwait(false);
-        int size = Math.Max(1, request.PageSize);
-        int totalPages = total == 0 ? 1 : (int)Math.Ceiling(total / (double)size);
-        int page = Math.Min(Math.Max(1, request.Page <= 0 ? 1 : request.Page), totalPages);
-        // Skip/Take before the projection so the LIMIT applies to the roster
-        // query itself, not to an already-materialized list.
-        List<ProjectedStudent> rows = total == 0
-            ? []
-            : await SelectProjected(OrderRoster(paged).Skip((page - 1) * size).Take(size))
-                .ToListAsync(ct)
+        if (HasRosterFilter(request))
+        {
+            paged = ApplyStatus(paged, request.Status);
+            return await ReadFilteredPageAsync(context, paged, request, choices, ct).ConfigureAwait(false);
+        }
+
+        return await CompletePageAsync(OrderRoster(paged), request, choices, clampPage: true, ct)
+            .ConfigureAwait(false);
+    }
+
+    private static async Task<StudentListScopeReadResult> ReadFilteredPageAsync(
+        Pencil2DbContext context,
+        IQueryable<Student> scoped,
+        StudentListScopeRead request,
+        StudentListChoiceData choices,
+        CancellationToken ct)
+    {
+        string search = (request.Search ?? string.Empty).Trim();
+        if (search.Length == 0)
+        {
+            // Status-only keeps the roster list's name, then id order.
+            return await CompletePageAsync(OrderByName(scoped), request, choices, clampPage: false, ct)
                 .ConfigureAwait(false);
+        }
+
+        string normalizedQuery = LookupNormalizer.Normalize(search);
+        // LookupNormalizer also removes Arabic marks. Stream only the missing
+        // projections and let the database order and page the combined matches.
+        List<int> fallbackIds = [];
+        bool postgres = context.Database.IsNpgsql();
+        if (!postgres && search.Any(ch => ch > 127 && char.ToUpperInvariant(ch) != char.ToLowerInvariant(ch)))
+        {
+            // SQLite's test provider folds only ASCII in LIKE.
+            var names = scoped.Select(s => new { s.Id, s.Code, s.FullName, s.FamilyName, s.NormalizedFullName });
+            await foreach (var row in names.AsAsyncEnumerable().WithCancellation(ct).ConfigureAwait(false))
+            {
+                if (RosterSearchMatch.IsMatch(row.Code, row.FullName, row.FamilyName,
+                    row.NormalizedFullName, search, normalizedQuery))
+                {
+                    fallbackIds.Add(row.Id);
+                }
+            }
+
+            return await CompletePageAsync(OrderByName(scoped.Where(s => fallbackIds.Contains(s.Id))),
+                request, choices, clampPage: false, ct).ConfigureAwait(false);
+        }
+
+        if (normalizedQuery.Length != 0)
+        {
+            var missing = scoped.Where(s => s.NormalizedFullName == null || s.NormalizedFullName == "");
+            if (postgres || await missing.CountAsync(ct).ConfigureAwait(false) != 0)
+            {
+                await foreach (var row in missing.Select(s => new { s.Id, s.FullName })
+                    .AsAsyncEnumerable().WithCancellation(ct).ConfigureAwait(false))
+                {
+                    if (LookupNormalizer.Normalize(row.FullName)
+                        .Contains(normalizedQuery, StringComparison.OrdinalIgnoreCase))
+                    {
+                        fallbackIds.Add(row.Id);
+                    }
+                }
+            }
+        }
+
+        IQueryable<Student> matches = ApplySearch(scoped, search, normalizedQuery,
+            fallbackIds, postgres);
+        return await CompletePageAsync(OrderByName(matches), request, choices, clampPage: false, ct)
+            .ConfigureAwait(false);
+    }
+
+    private static async Task<StudentListScopeReadResult> CompletePageAsync(
+        IOrderedQueryable<Student> ordered,
+        StudentListScopeRead request,
+        StudentListChoiceData choices,
+        bool clampPage,
+        CancellationToken ct)
+    {
+        int total = await ordered.CountAsync(ct).ConfigureAwait(false);
+        int size = Math.Max(1, request.PageSize);
+        int requested = request.Page <= 0 ? 1 : request.Page;
+        int totalPages = total == 0 ? 1 : (int)Math.Ceiling(total / (double)size);
+        int page = clampPage ? Math.Min(requested, totalPages) : requested;
+        long start = (long)(page - 1) * size;
+        // Skip/Take before the projection so LIMIT applies to the roster query
+        // itself. An out-of-range filtered page returns no rows and keeps the
+        // requested page number; the unfiltered page still clamps.
+        List<ProjectedStudent> rows = start >= total
+            ? []
+            : await SelectProjected(ordered.Skip((int)start).Take(size)).ToListAsync(ct).ConfigureAwait(false);
         return new StudentListScopeReadResult(
             rows.Select(ToDto).ToList(), total, page, size, choices);
     }
+
+    private static bool HasRosterFilter(StudentListScopeRead request) =>
+        (request.Status ?? string.Empty).Trim().Length > 0
+        || (request.Search ?? string.Empty).Trim().Length > 0;
+
+    private static IQueryable<Student> ApplyStatus(IQueryable<Student> query, string? statusFilter)
+    {
+        string code = (statusFilter ?? string.Empty).Trim();
+        if (code.Length == 0)
+        {
+            return query;
+        }
+
+        if (!TryParseStatus(code, out StudentStatus status))
+        {
+            return query.Where(student => false);
+        }
+
+        return query.Where(student => student.Status == status);
+    }
+
+    private static bool TryParseStatus(string code, out StudentStatus status)
+    {
+        foreach (StudentStatus candidate in Enum.GetValues<StudentStatus>())
+        {
+            if (string.Equals(StudentStatusCodes.ToCode(candidate), code, StringComparison.OrdinalIgnoreCase))
+            {
+                status = candidate;
+                return true;
+            }
+        }
+
+        status = default;
+        return false;
+    }
+
+    private static IOrderedQueryable<Student> OrderByName(IQueryable<Student> query) =>
+        query.OrderBy(student => student.FullName).ThenBy(student => student.Id);
+
+    private static StudentListChoiceData EmptyChoices() =>
+        new([], new Dictionary<string, string>(StringComparer.Ordinal));
 
     private static IQueryable<Student> ApplySection(IQueryable<Student> query, string? className)
     {

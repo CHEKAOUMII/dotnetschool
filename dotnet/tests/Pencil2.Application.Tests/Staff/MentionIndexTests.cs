@@ -142,7 +142,7 @@ public sealed class MentionIndexTests
         sections.Sections.AddRange(["1AS", "2AS", "3AS"]);
 
         var actor = new ActorStub(new ActorContext(
-            1, CycleCodes.Collegial, new HashSet<string> { Roles.Admin }));
+            1, CycleCodes.Collegial, new HashSet<string> { Roles.Directeur }));
         return (new MentionIndex(teachers, inspectors, sections, actor, new FakeSchoolYear(), students),
             teachers, inspectors, sections, students);
     }
@@ -169,7 +169,7 @@ public sealed class MentionIndexTests
         sections.Sections.AddRange(["1AS", "2AS", "3AS"]);
 
         var actor = new ActorStub(new ActorContext(
-            1, CycleCodes.Collegial, new HashSet<string> { Roles.Admin }));
+            1, CycleCodes.Collegial, new HashSet<string> { Roles.Directeur }));
         return (new MentionIndex(teachers, inspectors, sections, actor, new FakeSchoolYear()),
             teachers, inspectors, sections);
     }

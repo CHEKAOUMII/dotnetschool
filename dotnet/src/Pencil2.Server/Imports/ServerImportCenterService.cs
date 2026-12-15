@@ -1,11 +1,9 @@
 using System.Globalization;
 using System.Security.Cryptography;
 using System.Text.Json;
-using Microsoft.AspNetCore.Http;
 using Microsoft.EntityFrameworkCore;
 using Pencil2.Application.Absences;
 using Pencil2.Application.Auth;
-using Pencil2.Application.Calendar;
 using Pencil2.Application.Data;
 using Pencil2.Application.Grades;
 using Pencil2.Application.ImportCenter;
@@ -15,7 +13,6 @@ using Pencil2.Application.ImportCenter.Ppr;
 using Pencil2.Application.SettingsMin;
 using Pencil2.Application.Students;
 using Pencil2.Application.Teachers;
-using Pencil2.Application.Timetable;
 using Pencil2.Contracts;
 using Pencil2.Domain.Calendar;
 using Pencil2.Domain.Common;
@@ -26,6 +23,7 @@ using Pencil2.Infrastructure.Audit;
 using Pencil2.Infrastructure.Data;
 using Pencil2.Infrastructure.ImportCenter.Readers;
 using Pencil2.Server.Security;
+using Pencil2.Server.Tenancy.Resources;
 
 namespace Pencil2.Server.ImportCenter;
 
@@ -105,6 +103,9 @@ public sealed class ServerImportCenterService
     private readonly IAuditReader _auditReader;
     private readonly TimeProvider _clock;
     private readonly IServerCorrectionTokenService? _correctionTokens;
+    private readonly TenantFileLayout? _tenantFiles;
+    private readonly TenantOperationScope? _tenantScope;
+    private readonly TenantImportDestinationGuard? _tenantDestinationGuard;
 
     public ServerImportCenterService(
         IServerStagedUploadStore uploads,
@@ -137,8 +138,17 @@ public sealed class ServerImportCenterService
         IImportAuditSink importAuditSink,
         IAuditReader auditReader,
         TimeProvider? clock = null,
-        IServerCorrectionTokenService? correctionTokens = null)
+        IServerCorrectionTokenService? correctionTokens = null,
+        TenantFileLayout? tenantFiles = null,
+        TenantOperationScope? tenantScope = null,
+        TenantImportDestinationGuard? tenantDestinationGuard = null)
     {
+        if ((tenantFiles is null) != (tenantScope is null))
+        {
+            throw new ArgumentException(
+                "Tenant file layout and tenant operation scope must be supplied together.",
+                nameof(tenantFiles));
+        }
         _uploads = uploads ?? throw new ArgumentNullException(nameof(uploads));
         _leaseManager = leaseManager ?? throw new ArgumentNullException(nameof(leaseManager));
         _stages = stages ?? throw new ArgumentNullException(nameof(stages));
@@ -170,6 +180,9 @@ public sealed class ServerImportCenterService
         _auditReader = auditReader ?? throw new ArgumentNullException(nameof(auditReader));
         _clock = clock ?? TimeProvider.System;
         _correctionTokens = correctionTokens;
+        _tenantFiles = tenantFiles;
+        _tenantScope = tenantScope;
+        _tenantDestinationGuard = tenantDestinationGuard;
     }
 
     public static string PreviewRootDirectory { get; } =
@@ -265,7 +278,8 @@ public sealed class ServerImportCenterService
             return new ImportCenterStateResponse(
                 CycleCode: cycleCode,
                 SchoolYear: schoolYear,
-                InstitutionCode: string.IsNullOrWhiteSpace(identity.SchoolCode) ? null : identity.SchoolCode,
+                InstitutionCode: _tenantScope?.RequireCurrent().RegisteredSchoolCode
+                    ?? (string.IsNullOrWhiteSpace(identity.SchoolCode) ? null : identity.SchoolCode),
                 InstitutionName: string.IsNullOrWhiteSpace(identity.SchoolName) ? null : identity.SchoolName,
                 SchoolYearState: yearState,
                 ReopenUntilUtc: reopenUntilUtc,
@@ -318,7 +332,8 @@ public sealed class ServerImportCenterService
 
         string uploadId = request.UploadId.Trim();
         string targetKind = ImportTargetKinds.ForKind(request.Kind);
-        string workspace = CreateWorkspace(PreviewRootDirectory);
+        string workspaceRoot = ResolvePreviewWorkspaceRoot();
+        string workspace = CreateWorkspace(workspaceRoot);
         try
         {
             string materializedPath;
@@ -342,13 +357,32 @@ public sealed class ServerImportCenterService
                 request.Kind,
                 ct).ConfigureAwait(false);
 
+            // In multi-school hosting the destination identity is read from the
+            // current tenant's own school identity, never trusted from the request.
+            string institutionCode = request.InstitutionCode?.Trim() ?? string.Empty;
+            string institutionName = request.InstitutionName?.Trim() ?? string.Empty;
+            string? destinationCode = null;
+            string? destinationName = null;
+            SchoolIdentity? tenantIdentity = null;
+            if (_tenantScope is not null)
+            {
+                tenantIdentity = await _dbScope.ReadAsync(
+                    token => _schoolIdentityStore.GetAsync(token), ct).ConfigureAwait(false);
+                destinationCode = _tenantScope.RequireCurrent().RegisteredSchoolCode
+                    ?? (string.IsNullOrWhiteSpace(tenantIdentity.SchoolCode) ? null : tenantIdentity.SchoolCode.Trim());
+                string normalizedDestName = SchoolIdentity.NormalizeDocumentSchoolName(tenantIdentity.SchoolName);
+                destinationName = normalizedDestName.Length == 0 ? null : normalizedDestName;
+                institutionCode = destinationCode ?? string.Empty;
+                institutionName = destinationName ?? string.Empty;
+            }
+
             ImportContext context = new(
                 caller.SchoolYear.Trim(),
-                request.InstitutionCode?.Trim() ?? string.Empty,
+                institutionCode,
                 caller.CycleCode.Trim(),
                 caller.ActorUserId,
                 LastImportUtc: lastImportUtc,
-                InstitutionName: request.InstitutionName?.Trim() ?? string.Empty);
+                InstitutionName: institutionName);
 
             ImportPipeline pipeline = BuildPipeline(batchStore: null);
             ImportPreview preview = await _dbScope.ReadAsync(
@@ -370,6 +404,24 @@ public sealed class ServerImportCenterService
                     new ImportCenterRefusal(StatusCodes.Status422UnprocessableEntity, failure.Code, message, failure));
             }
 
+            string? destinationStatus = null;
+            bool? isProvisional = null;
+            SchoolNameSuggestionDto? schoolNameSuggestion = null;
+            if (_tenantDestinationGuard is not null && _tenantScope is not null)
+            {
+                ImportStage? staged = _stages.Peek(preview.Token);
+                if (staged is not null)
+                {
+                    TenantImportDestinationDecision decision =
+                        await _tenantDestinationGuard.EvaluateAsync(staged, ct).ConfigureAwait(false);
+                    destinationStatus = decision.Status.ToString();
+                    destinationCode = decision.DestinationInstitutionCode ?? destinationCode;
+                    destinationName = decision.DestinationInstitutionName ?? destinationName;
+                    isProvisional = tenantIdentity?.IsSchoolNameProvisional == true ? true : null;
+                    schoolNameSuggestion = BuildSchoolNameSuggestion(decision, tenantIdentity, _actor.Current);
+                }
+            }
+
             ImportReviewReport sanitizedReview = preview.Review with { ValidationPayload = null };
             ImportCenterStagedPreviewResponse response = new(
                 ImportCenterStagedPreviewResponse.PreviewOutcome,
@@ -381,12 +433,19 @@ public sealed class ServerImportCenterService
                 caller.SchoolYear.Trim(),
                 targetKind,
                 preview.Token.Id,
-                sanitizedReview);
+                sanitizedReview)
+            {
+                DestinationSchoolCode = destinationCode,
+                DestinationSchoolName = destinationName,
+                DestinationStatus = destinationStatus,
+                IsDestinationSchoolNameProvisional = isProvisional,
+                SchoolNameSuggestion = schoolNameSuggestion,
+            };
             return new ImportCenterPreviewWork(response, null);
         }
         finally
         {
-            DeleteWorkspace(workspace, PreviewRootDirectory);
+            DeleteWorkspace(workspace, workspaceRoot);
         }
     }
 
@@ -422,6 +481,11 @@ public sealed class ServerImportCenterService
             return new ImportCenterCommitWork(null, mismatch);
         }
 
+        if (ValidateSchoolNameDecisionInput(request.SchoolNameDecision) is { } inputRefusal)
+        {
+            return inputRefusal;
+        }
+
         ImportStageToken stageToken = new(request.StageToken.Trim());
         ImportStage? peeked = _stages.Claim(stageToken, out string? claimError);
         if (peeked is null)
@@ -433,63 +497,167 @@ public sealed class ServerImportCenterService
                 new ImportCenterRefusal(StatusCodes.Status422UnprocessableEntity, refusalCode, refusalCode, failure));
         }
 
+        string? targetSchoolNameToSave = null;
+        // Multi-school destination check (T26): a file that explicitly belongs to a
+        // different school is never committed here, and a file without verifiable
+        // school evidence needs the authorized user's explicit confirmation. The
+        // claim is released either way, so no tenant row changes on refusal.
+        if (_tenantDestinationGuard is not null && _tenantScope is not null)
+        {
+            TenantImportDestinationDecision decision;
+            try
+            {
+                decision = await _tenantDestinationGuard.EvaluateAsync(peeked, ct).ConfigureAwait(false);
+            }
+            catch
+            {
+                _stages.Release(stageToken);
+                throw;
+            }
+            if (decision.Status == TenantImportDestinationStatus.BlockedExplicitMismatch
+                || (decision.Status == TenantImportDestinationStatus.ConfirmationRequired && !request.ChangesConfirmed))
+            {
+                _stages.Release(stageToken);
+                ImportFailure failure = new(
+                    ImportErrorCodes.InstitutionCodeMismatch,
+                    ImportSaveState.NoneSaved,
+                    peeked.FileName,
+                    [decision.Message]);
+                return new ImportCenterCommitWork(
+                    null,
+                    new ImportCenterRefusal(
+                        StatusCodes.Status422UnprocessableEntity,
+                        ImportErrorCodes.InstitutionCodeMismatch,
+                        decision.Message,
+                        failure));
+            }
+
+            if (ResolveTargetSchoolName(request.SchoolNameDecision, decision, peeked.FileName, out targetSchoolNameToSave) is { } nameRefusal)
+            {
+                _stages.Release(stageToken);
+                return nameRefusal;
+            }
+        }
+        else if (request.SchoolNameDecision is { Action: not SchoolNameUpdateAction.KeepCurrent } nonTenantNameDecision)
+        {
+            SchoolIdentity currentIdentity = await _dbScope.ReadAsync(
+                token => _schoolIdentityStore.GetAsync(token), ct).ConfigureAwait(false);
+            TenantImportDestinationDecision localDecision = TenantImportDestinationGuard.Evaluate(peeked, currentIdentity);
+            if (ResolveTargetSchoolName(nonTenantNameDecision, localDecision, peeked.FileName, out targetSchoolNameToSave) is { } nameRefusal)
+            {
+                _stages.Release(stageToken);
+                return nameRefusal;
+            }
+        }
+
+        // Phase 1: staged-input preparation. Owns the peeked stage claim until
+        // it transfers ownership to the pipeline, plus any re-materialized file.
+        (PreparedImportCommit? prepared, ImportCenterCommitWork? preparationRefusal) =
+            await PrepareStagedCommitAsync(caller, request, stageToken, peeked, ct).ConfigureAwait(false);
+        if (preparationRefusal is not null || prepared is null)
+        {
+            return preparationRefusal ?? RefusedCommit(
+                StatusCodes.Status422UnprocessableEntity,
+                ImportErrorCodes.StageExpired,
+                ImportErrorCodes.StageExpired);
+        }
+
+        using PreparedImportCommit preparedCommit = prepared;
+        // Phase 2: transactional execution. The lease, the fencing check, the
+        // data writes, the audit/terminal attempt outcome, and the complete
+        // replay response (including departed students) share one transaction.
+        ImportCenterCommitWork work = await ExecuteTransactionalCommitAsync(
+            preparedCommit,
+            caller,
+            request,
+            targetSchoolNameToSave,
+            writeIdempotencyOutcome,
+            ct).ConfigureAwait(false);
+
+        // Phase 3: post-commit cleanup. Runs only after the data transaction
+        // committed, so a cleanup failure cannot lose the recorded response.
+        if (work.Commit is not null)
+        {
+            await CleanupAfterCommitAsync(preparedCommit, caller).ConfigureAwait(false);
+        }
+
+        return work;
+    }
+
+    /// <summary>
+    /// Validates the peeked stage against the commit request and re-materializes
+    /// a missing source file from the staged upload when needed. On success the
+    /// stage claim is released (ownership passes to the pipeline's own claim)
+    /// and the returned <see cref="PreparedImportCommit"/> owns the workspace.
+    /// </summary>
+    private async Task<(PreparedImportCommit? Prepared, ImportCenterCommitWork? Refusal)> PrepareStagedCommitAsync(
+        ImportCenterCaller caller,
+        ImportCenterCommitRequest request,
+        ImportStageToken stageToken,
+        ImportStage stage,
+        CancellationToken ct)
+    {
         string? materializedWorkspace = null;
         string? materializedParentRoot = null;
-        bool releaseStageOnExit = true;
         try
         {
-            if (peeked.Kind != request.Kind)
+            if (stage.Kind != request.Kind)
             {
-                return RefusedCommit(
+                _stages.Release(stageToken);
+                return (null, RefusedCommit(
                     StatusCodes.Status400BadRequest,
                     "IMPORT_KIND_MISMATCH",
-                    "The staged preview kind does not match the commit request.");
+                    "The staged preview kind does not match the commit request."));
             }
 
-            if (peeked.Context.ActorUserId != 0 && peeked.Context.ActorUserId != caller.ActorUserId)
+            if (stage.Context.ActorUserId != 0 && stage.Context.ActorUserId != caller.ActorUserId)
             {
-                return RefusedCommit(
+                _stages.Release(stageToken);
+                return (null, RefusedCommit(
                     StatusCodes.Status403Forbidden,
                     ImportErrorCodes.Forbidden,
-                    "The staged preview does not belong to the active user.");
+                    "The staged preview does not belong to the active user."));
             }
 
-            if (!string.Equals(peeked.Context.CycleCode?.Trim(), caller.CycleCode.Trim(), StringComparison.OrdinalIgnoreCase))
+            if (!string.Equals(stage.Context.CycleCode?.Trim(), caller.CycleCode.Trim(), StringComparison.OrdinalIgnoreCase))
             {
-                return RefusedCommit(
+                _stages.Release(stageToken);
+                return (null, RefusedCommit(
                     StatusCodes.Status400BadRequest,
                     ImportErrorCodes.CycleMismatch,
-                    "The staged preview education cycle does not match the active cycle.");
+                    "The staged preview education cycle does not match the active cycle."));
             }
 
-            if (!string.Equals(peeked.Context.SchoolYear?.Trim(), caller.SchoolYear.Trim(), StringComparison.Ordinal))
+            if (!string.Equals(stage.Context.SchoolYear?.Trim(), caller.SchoolYear.Trim(), StringComparison.Ordinal))
             {
-                return RefusedCommit(
+                _stages.Release(stageToken);
+                return (null, RefusedCommit(
                     StatusCodes.Status400BadRequest,
                     ImportErrorCodes.SchoolYearMismatch,
-                    "The staged preview school year does not match the active school year.");
+                    "The staged preview school year does not match the active school year."));
             }
 
             string? uploadId = string.IsNullOrWhiteSpace(request.UploadId) ? null : request.UploadId.Trim();
             string targetKind = ImportTargetKinds.ForKind(request.Kind);
 
-            if (!string.IsNullOrWhiteSpace(peeked.SourcePath) && !File.Exists(peeked.SourcePath))
+            if (!string.IsNullOrWhiteSpace(stage.SourcePath) && !File.Exists(stage.SourcePath))
             {
                 if (uploadId is null)
                 {
-                    ImportFailure sourceMissing = new(ImportErrorCodes.SourceChanged, ImportSaveState.NoneSaved, peeked.FileName, []);
-                    return new ImportCenterCommitWork(
+                    _stages.Release(stageToken);
+                    ImportFailure sourceMissing = new(ImportErrorCodes.SourceChanged, ImportSaveState.NoneSaved, stage.FileName, []);
+                    return (null, new ImportCenterCommitWork(
                         null,
                         new ImportCenterRefusal(
                             StatusCodes.Status422UnprocessableEntity,
                             ImportErrorCodes.SourceChanged,
                             ImportErrorCodes.SourceChanged,
-                            sourceMissing));
+                            sourceMissing)));
                 }
 
-                string targetPath = ValidateTempMaterializationPath(peeked.SourcePath);
+                string targetPath = ValidateTempMaterializationPath(stage.SourcePath);
                 materializedWorkspace = Path.GetDirectoryName(targetPath)!;
-                materializedParentRoot = Path.GetDirectoryName(materializedWorkspace);
+                materializedParentRoot = Path.GetDirectoryName(materializedWorkspace)!;
                 Directory.CreateDirectory(materializedWorkspace);
 
                 await using StagedUploadClaim claim = await _uploads.OpenVerifiedClaimAsync(
@@ -501,146 +669,215 @@ public sealed class ServerImportCenterService
                     targetKind,
                     ct).ConfigureAwait(false);
 
-                if (peeked.SourceSha256 is not null
-                    && !string.Equals(claim.ContentSha256, peeked.SourceSha256, StringComparison.OrdinalIgnoreCase))
+                if (stage.SourceSha256 is not null
+                    && !string.Equals(claim.ContentSha256, stage.SourceSha256, StringComparison.OrdinalIgnoreCase))
                 {
-                    ImportFailure digestMismatch = new(ImportErrorCodes.SourceChanged, ImportSaveState.NoneSaved, peeked.FileName, []);
-                    return new ImportCenterCommitWork(
+                    _stages.Release(stageToken);
+                    DeleteWorkspace(materializedWorkspace, materializedParentRoot);
+                    materializedWorkspace = null;
+                    ImportFailure digestMismatch = new(ImportErrorCodes.SourceChanged, ImportSaveState.NoneSaved, stage.FileName, []);
+                    return (null, new ImportCenterCommitWork(
                         null,
                         new ImportCenterRefusal(
                             StatusCodes.Status422UnprocessableEntity,
                             ImportErrorCodes.SourceChanged,
                             ImportErrorCodes.SourceChanged,
-                            digestMismatch));
+                            digestMismatch)));
                 }
 
                 await MaterializeAsync(claim, targetPath, ct).ConfigureAwait(false);
             }
 
             _stages.Release(stageToken);
-            releaseStageOnExit = false;
-
-            LeasedImportBatchStore leasedBatchStore = new(
-                _batchStore,
-                _leaseManager,
-                _clock,
-                caller.ActorUserId,
-                caller.CycleCode.Trim(),
-                caller.SchoolYear.Trim(),
-                targetKind);
-
-            // Massar notes (Grades) commits record their replay outcome inside the
-            // pipeline data transaction, so the grades, terminal attempt outcome and
-            // replay result commit or roll back together. The staged upload is still
-            // consumed only after that transaction commits (below).
-            Func<ImportCommitResult, CancellationToken, Task>? beforeDataCommitCallback = null;
-            if (request.Kind == ImportKind.Grades && writeIdempotencyOutcome is not null)
-            {
-                beforeDataCommitCallback = async (result, token) =>
-                {
-                    IResult response = Results.Ok(new ImportCenterCommitResponse(
-                        ImportCenterCommitResponse.CommittedOutcome,
-                        result,
-                        []));
-                    await writeIdempotencyOutcome(response, token).ConfigureAwait(false);
-                };
-            }
-
-            ImportPipeline pipeline = BuildPipeline(leasedBatchStore, beforeDataCommitCallback);
-            try
-            {
-                (ImportCommitResult? result, ImportFailure? failure) = await ExecuteCommitWithOptionalCorrectionAsync(
-                    pipeline,
-                    stageToken,
-                    request.Kind,
-                    caller,
-                    request.ChangesConfirmed,
-                    request.ConfirmedCorrection,
-                    ct).ConfigureAwait(false);
-
-                if (result is null)
-                {
-                    ImportFailure resolvedFailure = failure ?? new ImportFailure(
-                        ImportErrorCodes.Unknown,
-                        ImportSaveState.NoneSaved,
-                        peeked.FileName,
-                        []);
-                    string message = resolvedFailure.Details.Count == 0
-                        ? resolvedFailure.Code
-                        : string.Join(" ", resolvedFailure.Details);
-                    return new ImportCenterCommitWork(
-                        null,
-                        new ImportCenterRefusal(
-                            StatusCodes.Status422UnprocessableEntity,
-                            resolvedFailure.Code,
-                            message,
-                            resolvedFailure));
-                }
-
-                if (uploadId is not null)
-                {
-                    try
-                    {
-                        await _uploads.ConsumeAndDeleteAsync(
-                            uploadId,
-                            caller.ActorUserId,
-                            caller.SessionTokenHash.Trim(),
-                            CancellationToken.None).ConfigureAwait(false);
-                    }
-                    catch (StagedUploadAccessException)
-                    {
-                        // Upload may already be consumed or expired; commit already succeeded.
-                    }
-                }
-
-                IReadOnlyList<ImportDepartedStudentDto> departed = [];
-                if (request.Kind == ImportKind.MassarStudents
-                    && result.StudentCoverage is { FileCodes.Count: > 0 } coverage)
-                {
-                    IReadOnlyList<Student> activeStudents = await _dbScope.ReadAsync(
-                        token => _studentRepo.GetActiveCodesAsync(caller.SchoolYear.Trim(), caller.CycleCode.Trim(), token),
-                        ct).ConfigureAwait(false);
-                    departed = DepartedStudentsDetector.Find(coverage, activeStudents)
-                        .Select(static s => new ImportDepartedStudentDto(s.Id, s.Code, s.FullName, s.Section))
-                        .ToList();
-                }
-
-                return new ImportCenterCommitWork(
-                    new ImportCenterCommitResponse(
-                        ImportCenterCommitResponse.CommittedOutcome,
-                        result,
-                        departed),
-                    null);
-            }
-            finally
-            {
-                if (leasedBatchStore.ActiveLease is { } lease)
-                {
-                    try
-                    {
-                        await _leaseManager.ReleaseLeaseAsync(
-                            lease.LeaseId,
-                            lease.FencingToken,
-                            caller.ActorUserId,
-                            CancellationToken.None).ConfigureAwait(false);
-                    }
-                    catch (Exception ex) when (ex is ImportLeaseFencedException or ImportLeaseConflictException)
-                    {
-                        // Lease already released, expired, or fenced.
-                    }
-                }
-            }
+            PreparedImportCommit prepared = new(
+                stageToken,
+                stage,
+                uploadId,
+                targetKind,
+                materializedWorkspace,
+                materializedParentRoot);
+            materializedWorkspace = null;
+            return (prepared, null);
         }
-        finally
+        catch
         {
-            if (releaseStageOnExit)
-            {
-                _stages.Release(stageToken);
-            }
-
+            _stages.Release(stageToken);
             if (materializedWorkspace is not null && materializedParentRoot is not null)
             {
                 DeleteWorkspace(materializedWorkspace, materializedParentRoot);
+            }
+
+            throw;
+        }
+    }
+
+    /// <summary>
+    /// Runs the import pipeline inside its single data transaction. The leased
+    /// batch store owns the lease and heartbeat for the duration of this phase;
+    /// disposing it stops renewal and releases the lease
+    /// only after the transaction has committed or rolled back.
+    /// </summary>
+    private async Task<ImportCenterCommitWork> ExecuteTransactionalCommitAsync(
+        PreparedImportCommit prepared,
+        ImportCenterCaller caller,
+        ImportCenterCommitRequest request,
+        string? targetSchoolNameToSave,
+        Func<IResult, CancellationToken, Task>? writeIdempotencyOutcome,
+        CancellationToken ct)
+    {
+        ImportCenterCommitResponse? response = null;
+
+        await using LeasedImportBatchStore leasedBatchStore = new(
+            _batchStore,
+            _leaseManager,
+            _dbScope,
+            _clock,
+            caller.ActorUserId,
+            caller.CycleCode.Trim(),
+            caller.SchoolYear.Trim(),
+            prepared.TargetKind);
+        ImportPipeline pipeline = BuildPipeline(leasedBatchStore, CaptureResponseAsync);
+        (ImportCommitResult? result, ImportFailure? failure) = await ExecuteCommitWithOptionalCorrectionAsync(
+            pipeline,
+            prepared.StageToken,
+            request.Kind,
+            caller,
+            request.ChangesConfirmed,
+            request.ConfirmedCorrection,
+            ct).ConfigureAwait(false);
+
+        if (result is null)
+        {
+            ImportFailure resolvedFailure = failure ?? new ImportFailure(
+                ImportErrorCodes.Unknown,
+                ImportSaveState.NoneSaved,
+                prepared.Stage.FileName,
+                []);
+            string message = resolvedFailure.Details.Count == 0
+                ? resolvedFailure.Code
+                : string.Join(" ", resolvedFailure.Details);
+            return new ImportCenterCommitWork(
+                null,
+                new ImportCenterRefusal(
+                    StatusCodes.Status422UnprocessableEntity,
+                    resolvedFailure.Code,
+                    message,
+                    resolvedFailure));
+        }
+
+        return new ImportCenterCommitWork(
+            response ?? throw new InvalidOperationException("The import transaction did not produce a replay response."),
+            null);
+
+        // The original HTTP response and every replay use the same snapshot.
+        // A retried data transaction replaces the previous, rolled-back snapshot.
+        async Task CaptureResponseAsync(ImportCommitResult committed, CancellationToken token)
+        {
+            if (targetSchoolNameToSave is not null)
+            {
+                SchoolIdentity currentIdentity = await _schoolIdentityStore.GetAsync(token).ConfigureAwait(false);
+                await _schoolIdentityStore.SaveAsync(
+                    currentIdentity with
+                    {
+                        SchoolName = targetSchoolNameToSave,
+                        IsSchoolNameProvisional = false,
+                    },
+                    token).ConfigureAwait(false);
+            }
+
+            var departed = await ComputeDepartedStudentsInTransactionAsync(caller, request.Kind, committed, token)
+                .ConfigureAwait(false);
+            response = new ImportCenterCommitResponse(ImportCenterCommitResponse.CommittedOutcome, committed, departed)
+            {
+                UpdatedSchoolName = targetSchoolNameToSave,
+            };
+            if (writeIdempotencyOutcome is not null)
+            {
+                await writeIdempotencyOutcome(Results.Ok(response), token).ConfigureAwait(false);
+            }
+        }
+    }
+
+    /// <summary>
+    /// Computes departed students from the roster as written by this same
+    /// transaction, so the recorded replay response carries them even when the
+    /// HTTP response is lost after commit.
+    /// </summary>
+    private async Task<IReadOnlyList<ImportDepartedStudentDto>> ComputeDepartedStudentsInTransactionAsync(
+        ImportCenterCaller caller,
+        ImportKind kind,
+        ImportCommitResult result,
+        CancellationToken ct)
+    {
+        if (kind != ImportKind.MassarStudents
+            || result.StudentCoverage is not { FileCodes.Count: > 0 } coverage)
+        {
+            return [];
+        }
+
+        IReadOnlyList<Student> activeStudents = await _studentRepo
+            .GetActiveCodesAsync(caller.SchoolYear.Trim(), caller.CycleCode.Trim(), ct)
+            .ConfigureAwait(false);
+        return DepartedStudentsDetector.Find(coverage, activeStudents)
+            .Select(static s => new ImportDepartedStudentDto(s.Id, s.Code, s.FullName, s.Section))
+            .ToList();
+    }
+
+    /// <summary>
+    /// Post-commit cleanup only: consumes the staged upload after the data
+    /// transaction (and its recorded replay response) has committed. A cleanup
+    /// failure here must never affect the committed outcome.
+    /// </summary>
+    private async Task CleanupAfterCommitAsync(PreparedImportCommit prepared, ImportCenterCaller caller)
+    {
+        if (prepared.UploadId is not { } uploadId)
+        {
+            return;
+        }
+
+        try
+        {
+            await _uploads.ConsumeAndDeleteAsync(
+                uploadId,
+                caller.ActorUserId,
+                caller.SessionTokenHash.Trim(),
+                CancellationToken.None).ConfigureAwait(false);
+        }
+        catch (StagedUploadAccessException)
+        {
+            // Upload may already be consumed or expired; commit already succeeded.
+        }
+    }
+
+    /// <summary>
+    /// Owns the re-materialized source workspace for one commit. The stage
+    /// claim is owned by preparation until transfer, then by the pipeline.
+    /// </summary>
+    private sealed class PreparedImportCommit(
+        ImportStageToken stageToken,
+        ImportStage stage,
+        string? uploadId,
+        string targetKind,
+        string? workspace,
+        string? workspaceRoot) : IDisposable
+    {
+        public ImportStageToken StageToken { get; } = stageToken;
+
+        public ImportStage Stage { get; } = stage;
+
+        public string? UploadId { get; } = uploadId;
+
+        public string TargetKind { get; } = targetKind;
+
+        private string? Workspace { get; } = workspace;
+
+        private string? WorkspaceRoot { get; } = workspaceRoot;
+
+        public void Dispose()
+        {
+            if (Workspace is not null && WorkspaceRoot is not null)
+            {
+                DeleteWorkspace(Workspace, WorkspaceRoot);
             }
         }
     }
@@ -982,7 +1219,12 @@ public sealed class ServerImportCenterService
         return targetPath;
     }
 
-    private static string ValidateTempMaterializationPath(string candidatePath)
+    private string ResolvePreviewWorkspaceRoot() =>
+        _tenantScope is null
+            ? PreviewRootDirectory
+            : _tenantFiles!.ImportPreviewsDirectory(_tenantScope.RequireCurrent().TenantId);
+
+    private string ValidateTempMaterializationPath(string candidatePath)
     {
         string fullTarget = Path.GetFullPath(candidatePath);
         string tempRoot = Path.GetFullPath(Path.GetTempPath())
@@ -991,7 +1233,13 @@ public sealed class ServerImportCenterService
         StringComparison comparison = OperatingSystem.IsWindows()
             ? StringComparison.OrdinalIgnoreCase
             : StringComparison.Ordinal;
-        if (!fullTarget.StartsWith(tempRoot, comparison))
+        bool underTemp = fullTarget.StartsWith(tempRoot, comparison);
+        bool underTenantWorkspace = _tenantScope is not null
+            && _tenantScope.RequireCurrent() is { } tenant
+            && fullTarget.StartsWith(
+                _tenantFiles!.ImportPreviewsDirectory(tenant.TenantId) + Path.DirectorySeparatorChar,
+                comparison);
+        if (!underTemp && !underTenantWorkspace)
         {
             throw new StagedUploadAccessException(
                 StatusCodes.Status403Forbidden,
@@ -1057,6 +1305,131 @@ public sealed class ServerImportCenterService
         return name.Length <= 120 ? name : name[..120];
     }
 
+    internal static SchoolNameSuggestionDto? BuildSchoolNameSuggestion(
+        TenantImportDestinationDecision decision,
+        SchoolIdentity? identity,
+        ActorContext actor)
+    {
+        ArgumentNullException.ThrowIfNull(decision);
+        ArgumentNullException.ThrowIfNull(actor);
+
+        if (decision.Status != TenantImportDestinationStatus.Allowed
+            || !decision.HasMatchingOfficialCode
+            || string.IsNullOrWhiteSpace(decision.ConsistentFileSchoolName)
+            || SchoolIdentity.IsPlaceholderSchoolName(decision.ConsistentFileSchoolName)
+            || !AccessPolicy.IsAllowed(actor, Capability.SchoolSettingsWrite))
+        {
+            return null;
+        }
+
+        string extracted = decision.ConsistentFileSchoolName.Trim();
+        string current = SchoolIdentity.NormalizeDocumentSchoolName(identity?.SchoolName);
+        bool isProvisional = identity?.IsSchoolNameProvisional == true;
+        if (!isProvisional && string.Equals(extracted, current, StringComparison.Ordinal))
+        {
+            return null;
+        }
+
+        string sourceLabel = string.IsNullOrWhiteSpace(decision.FileSchoolNameSource)
+            ? "بيانات الملف المستورد"
+            : decision.FileSchoolNameSource;
+        return new SchoolNameSuggestionDto(current, extracted, sourceLabel, CanApply: true);
+    }
+
+    private ImportCenterCommitWork? ValidateSchoolNameDecisionInput(SchoolNameUpdateDecisionDto? decision)
+    {
+        if (decision is null || decision.Action == SchoolNameUpdateAction.KeepCurrent)
+        {
+            return null;
+        }
+
+        // Non-director importers cannot mutate document identity even via crafted requests.
+        AccessPolicy.Require(_actor.Current, Capability.SchoolSettingsWrite);
+
+        if (decision.Action == SchoolNameUpdateAction.AdoptExtracted)
+        {
+            return null;
+        }
+
+        if (decision.Action == SchoolNameUpdateAction.EditManually)
+        {
+            string normalized = SchoolIdentity.NormalizeDocumentSchoolName(decision.ManualSchoolName);
+            if (normalized.Length == 0)
+            {
+                return RefusedCommit(
+                    StatusCodes.Status400BadRequest,
+                    "INVALID_SCHOOL_NAME",
+                    "يرجى إدخال اسم مؤسسة صالح قبل اعتماد التعديل.");
+            }
+
+            return null;
+        }
+
+        return RefusedCommit(
+            StatusCodes.Status400BadRequest,
+            "INVALID_INPUT",
+            "إجراء تحديث اسم المؤسسة غير معروف.");
+    }
+
+    private static ImportCenterCommitWork? ResolveTargetSchoolName(
+        SchoolNameUpdateDecisionDto? requestDecision,
+        TenantImportDestinationDecision destinationDecision,
+        string? fileName,
+        out string? targetSchoolName)
+    {
+        targetSchoolName = null;
+        if (requestDecision is null || requestDecision.Action == SchoolNameUpdateAction.KeepCurrent)
+        {
+            return null;
+        }
+
+        if (requestDecision.Action == SchoolNameUpdateAction.AdoptExtracted)
+        {
+            string? extracted = SchoolIdentity.NormalizeDocumentSchoolName(destinationDecision.ConsistentFileSchoolName);
+            if (destinationDecision.Status != TenantImportDestinationStatus.Allowed
+                || !destinationDecision.HasMatchingOfficialCode
+                || string.IsNullOrEmpty(extracted))
+            {
+                const string message = "لا يمكن اعتماد اسم المؤسسة من الملف لغياب رمز المؤسسة المطابق أو لوجود تعارض في بيانات الملف.";
+                ImportFailure failure = new(
+                    ImportErrorCodes.InstitutionCodeMismatch,
+                    ImportSaveState.NoneSaved,
+                    fileName,
+                    [message]);
+                return new ImportCenterCommitWork(
+                    null,
+                    new ImportCenterRefusal(
+                        StatusCodes.Status422UnprocessableEntity,
+                        ImportErrorCodes.InstitutionCodeMismatch,
+                        message,
+                        failure));
+            }
+
+            targetSchoolName = extracted;
+            return null;
+        }
+
+        if (requestDecision.Action == SchoolNameUpdateAction.EditManually)
+        {
+            string manual = SchoolIdentity.NormalizeDocumentSchoolName(requestDecision.ManualSchoolName);
+            if (manual.Length == 0)
+            {
+                return RefusedCommit(
+                    StatusCodes.Status400BadRequest,
+                    "INVALID_SCHOOL_NAME",
+                    "يرجى إدخال اسم مؤسسة صالح قبل اعتماد التعديل.");
+            }
+
+            targetSchoolName = manual;
+            return null;
+        }
+
+        return RefusedCommit(
+            StatusCodes.Status400BadRequest,
+            "INVALID_INPUT",
+            "إجراء تحديث اسم المؤسسة غير معروف.");
+    }
+
     private static string? Normalize(string? value) =>
         string.IsNullOrWhiteSpace(value) ? null : value.Trim();
 
@@ -1112,73 +1485,4 @@ public sealed class ServerImportCenterService
         int UnresolvedSubjectCount,
         int UnresolvedSectionCount);
 
-    private sealed class LeasedImportBatchStore(
-        IImportBatchStore inner,
-        IImportLeaseManager leaseManager,
-        TimeProvider clock,
-        long actorUserId,
-        string cycleCode,
-        string schoolYear,
-        string targetKind) : IImportBatchStore
-    {
-        public ImportLeaseResponse? ActiveLease { get; private set; }
-
-        public async Task<long> CreateStartedAsync(ImportBatch batch, CancellationToken ct = default)
-        {
-            long batchId = await inner.CreateStartedAsync(batch, ct).ConfigureAwait(false);
-            try
-            {
-                ActiveLease = await leaseManager.AcquireLeaseAsync(
-                    batchId,
-                    actorUserId,
-                    cycleCode,
-                    schoolYear,
-                    targetKind,
-                    TimeSpan.FromSeconds(120),
-                    ct).ConfigureAwait(false);
-                return batchId;
-            }
-            catch
-            {
-                try
-                {
-                    await inner.CompleteAsync(
-                        batchId,
-                        new ImportBatchCompletion(
-                            ImportBatchStatus.Failed,
-                            clock.GetUtcNow().UtcDateTime,
-                            ErrorCode: ImportLeaseConflictException.DefaultErrorCode),
-                        CancellationToken.None).ConfigureAwait(false);
-                }
-                catch
-                {
-                    // Preserve original lease acquisition exception.
-                }
-
-                throw;
-            }
-        }
-
-        public async Task<bool> CompleteAsync(
-            long batchId,
-            ImportBatchCompletion completion,
-            CancellationToken ct = default)
-        {
-            if (ActiveLease is { } lease)
-            {
-                bool valid = await leaseManager.VerifyFencingTokenAsync(batchId, lease.FencingToken, ct)
-                    .ConfigureAwait(false);
-                if (!valid)
-                {
-                    throw new ImportLeaseFencedException(
-                        $"Import attempt {batchId} lease '{lease.LeaseId}' has been fenced.");
-                }
-            }
-
-            return await inner.CompleteAsync(batchId, completion, ct).ConfigureAwait(false);
-        }
-
-        public Task<ImportBatch?> FindAsync(long batchId, CancellationToken ct = default) =>
-            inner.FindAsync(batchId, ct);
-    }
 }

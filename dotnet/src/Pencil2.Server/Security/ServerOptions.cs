@@ -1,6 +1,8 @@
+using System.Globalization;
 using System.Security.Cryptography;
 using System.Text;
 using Npgsql;
+using Pencil2.Contracts;
 using Pencil2.Infrastructure.Data;
 
 namespace Pencil2.Server.Security;
@@ -12,7 +14,59 @@ public sealed class ServerOptions
 
     private byte[]? _ephemeralSigningKey;
 
-    public string MinClientVersion { get; set; } = "0.1.0";
+    public string MinClientVersion { get; set; } = "0.2.0";
+
+    /// <summary>
+    /// Multi-school floor: a tenant-routed request never accepts a client older
+    /// than the synthetic tenant pair version, whatever was configured.
+    /// Single-school mode is unaffected and keeps <see cref="MinClientVersion"/>
+    /// exactly as configured (default <c>0.2.0</c>).
+    /// </summary>
+    internal static Version TenantClientVersionFloor => Version.Parse(Pencil2HttpHeaders.SyntheticTenantVersion);
+
+    /// <summary>
+    /// The one place the effective tenant minimum is decided: the highest of
+    /// the multi-school floor and every parseable configured value supplied.
+    /// An operator may raise the minimum above the floor (including through
+    /// <c>Server:MinClientVersion</c> or the active composition key).
+    /// A configured value below the floor never lowers it,
+    /// and an unparseable value fails closed to the floor rather than
+    /// disabling the check. Both the pre-context tenant guard and the
+    /// <c>X-App-Min-Version</c> response header use this result so the
+    /// enforced minimum and the advertised minimum cannot drift apart.
+    /// </summary>
+    internal static Version ResolveTenantMinimumClientVersion(
+        string? configuredMinClientVersion, string? fallbackMinClientVersion = null,
+        string? compositionMinClientVersion = null)
+    {
+        Version minimum = TenantClientVersionFloor;
+        foreach (string? candidate in new[] { configuredMinClientVersion, fallbackMinClientVersion, compositionMinClientVersion })
+        {
+            if (Version.TryParse(candidate, out Version? parsed) && parsed is not null && parsed > minimum)
+            {
+                minimum = parsed;
+            }
+        }
+
+        return minimum;
+    }
+
+    /// <summary>
+    /// Formats a minimum version for headers and messages. The revision is
+    /// included only when non-zero; the desktop client declares three-part
+    /// versions, so a revision-only configured minimum cannot be satisfied
+    /// by a three-part client below the next build.
+    /// </summary>
+    internal static string FormatMinimumClientVersion(Version version)
+    {
+        ArgumentNullException.ThrowIfNull(version);
+        return version.Revision > 0
+            ? string.Create(CultureInfo.InvariantCulture, $"{version.Major}.{version.Minor}.{Math.Max(0, version.Build)}.{version.Revision}")
+            : string.Create(CultureInfo.InvariantCulture, $"{version.Major}.{version.Minor}.{Math.Max(0, version.Build)}");
+    }
+
+    public int TenantLoginLimit { get; set; } = 120;
+    public int TenantAccountLoginLimit { get; set; } = 10;
 
     public int SessionLifetimeHours { get; set; } = 12;
 

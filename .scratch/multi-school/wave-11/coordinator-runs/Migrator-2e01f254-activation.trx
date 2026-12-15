@@ -1,0 +1,137 @@
+﻿<?xml version="1.0" encoding="utf-8"?>
+<TestRun id="f147cb51-2c91-4777-91e0-80d28e807208" name="cheka@LEGION052025 2026-12-15 01:53:41" runUser="LEGION052025\cheka" xmlns="http://microsoft.com/schemas/VisualStudio/TeamTest/2010">
+  <Times creation="2026-12-15T01:53:41.1460004+00:00" queuing="2026-12-15T01:53:41.1460009+00:00" start="2026-12-15T01:53:13.2686028+00:00" finish="2026-12-15T01:53:54.6277921+00:00" />
+  <TestSettings name="default" id="25c71ca9-5c56-44b2-8511-1fd44e8f47e6">
+    <Deployment runDeploymentRoot="cheka_LEGION052025_2026-12-15_01_53_41" />
+  </TestSettings>
+  <Results>
+    <UnitTestResult executionId="6b107186-970f-4bb6-9c32-d5d1d6449554" testId="68e77abb-074d-4403-35f8-81447aae015c" testName="Pencil2.Migrator.Tests.SchoolProvisionAwaitingActivationTests.MissingForeignForgedOrNonEmptyEmptinessProofIsRejectedInTransaction" computerName="LEGION052025" duration="00:00:13.3557750" startTime="2026-12-15T01:53:41.1217708+00:00" endTime="2026-12-15T01:53:54.4739873+00:00" testType="13cdc9d9-ddb5-4fa4-a97d-d965ccfc6d4b" outcome="Failed" testListId="8c84fa94-04c1-424b-9868-57a2d4851a1d" relativeResultsDirectory="6b107186-970f-4bb6-9c32-d5d1d6449554">
+      <Output>
+        <ErrorInfo>
+          <Message>Microsoft.EntityFrameworkCore.DbUpdateException : An error occurred while saving the entity changes. See the inner exception for details.&#xD;
+---- Npgsql.PostgresException : 23503: insert or update on table "students" violates foreign key constraint "FK_students_sections_section_cycle_code_school_year"&#xD;
+&#xD;
+DETAIL: Detail redacted as it may contain sensitive data. Specify 'Include Error Detail' in the connection string to include this information.</Message>
+          <StackTrace>   at Microsoft.EntityFrameworkCore.Update.ReaderModificationCommandBatch.ExecuteAsync(IRelationalConnection connection, CancellationToken cancellationToken)&#xD;
+   at Microsoft.EntityFrameworkCore.Update.Internal.BatchExecutor.ExecuteAsync(IEnumerable`1 commandBatches, IRelationalConnection connection, CancellationToken cancellationToken)&#xD;
+   at Microsoft.EntityFrameworkCore.Update.Internal.BatchExecutor.ExecuteAsync(IEnumerable`1 commandBatches, IRelationalConnection connection, CancellationToken cancellationToken)&#xD;
+   at Microsoft.EntityFrameworkCore.Update.Internal.BatchExecutor.ExecuteAsync(IEnumerable`1 commandBatches, IRelationalConnection connection, CancellationToken cancellationToken)&#xD;
+   at Microsoft.EntityFrameworkCore.Storage.RelationalDatabase.SaveChangesAsync(IList`1 entries, CancellationToken cancellationToken)&#xD;
+   at Microsoft.EntityFrameworkCore.ChangeTracking.Internal.StateManager.SaveChangesAsync(IList`1 entriesToSave, CancellationToken cancellationToken)&#xD;
+   at Microsoft.EntityFrameworkCore.ChangeTracking.Internal.StateManager.SaveChangesAsync(StateManager stateManager, Boolean acceptAllChangesOnSuccess, CancellationToken cancellationToken)&#xD;
+   at Npgsql.EntityFrameworkCore.PostgreSQL.Storage.Internal.NpgsqlExecutionStrategy.ExecuteAsync[TState,TResult](TState state, Func`4 operation, Func`4 verifySucceeded, CancellationToken cancellationToken)&#xD;
+   at Microsoft.EntityFrameworkCore.DbContext.SaveChangesAsync(Boolean acceptAllChangesOnSuccess, CancellationToken cancellationToken)&#xD;
+   at Microsoft.EntityFrameworkCore.DbContext.SaveChangesAsync(Boolean acceptAllChangesOnSuccess, CancellationToken cancellationToken)&#xD;
+   at Pencil2.Infrastructure.Data.Pencil2DbContext.CompleteSaveChangesAsync(Boolean acceptAllChangesOnSuccess, CancellationToken cancellationToken) in D:\Projects\dotnetschool\dotnet\src\Pencil2.Infrastructure\Data\Pencil2DbContext.cs:line 314&#xD;
+   at Pencil2.Infrastructure.Data.Pencil2DbContext.SaveChangesAsync(Boolean acceptAllChangesOnSuccess, CancellationToken cancellationToken) in D:\Projects\dotnetschool\dotnet\src\Pencil2.Infrastructure\Data\Pencil2DbContext.cs:line 302&#xD;
+   at Pencil2.Infrastructure.Audit.AuditSaveChangesInterceptor.SaveWithAuditAsync(DbContext context, List`1 plans, DateTime stampedAtUtc, CancellationToken cancellationToken) in D:\Projects\dotnetschool\dotnet\src\Pencil2.Infrastructure\Audit\AuditSaveChangesInterceptor.cs:line 227&#xD;
+   at Pencil2.Infrastructure.Audit.AuditSaveChangesInterceptor.SaveWithAuditAsync(DbContext context, List`1 plans, DateTime stampedAtUtc, CancellationToken cancellationToken) in D:\Projects\dotnetschool\dotnet\src\Pencil2.Infrastructure\Audit\AuditSaveChangesInterceptor.cs:line 246&#xD;
+   at Pencil2.Infrastructure.Audit.AuditSaveChangesInterceptor.SaveWithAuditAsync(DbContext context, List`1 plans, DateTime stampedAtUtc, CancellationToken cancellationToken) in D:\Projects\dotnetschool\dotnet\src\Pencil2.Infrastructure\Audit\AuditSaveChangesInterceptor.cs:line 254&#xD;
+   at Pencil2.Infrastructure.Audit.AuditSaveChangesInterceptor.SavingChangesAsync(DbContextEventData eventData, InterceptionResult`1 result, CancellationToken cancellationToken) in D:\Projects\dotnetschool\dotnet\src\Pencil2.Infrastructure\Audit\AuditSaveChangesInterceptor.cs:line 164&#xD;
+   at Microsoft.EntityFrameworkCore.DbContext.SaveChangesAsync(Boolean acceptAllChangesOnSuccess, CancellationToken cancellationToken)&#xD;
+   at Pencil2.Infrastructure.Data.Pencil2DbContext.CompleteSaveChangesAsync(Boolean acceptAllChangesOnSuccess, CancellationToken cancellationToken) in D:\Projects\dotnetschool\dotnet\src\Pencil2.Infrastructure\Data\Pencil2DbContext.cs:line 314&#xD;
+   at Pencil2.Infrastructure.Data.Pencil2DbContext.SaveChangesAsync(Boolean acceptAllChangesOnSuccess, CancellationToken cancellationToken) in D:\Projects\dotnetschool\dotnet\src\Pencil2.Infrastructure\Data\Pencil2DbContext.cs:line 302&#xD;
+   at Pencil2.Migrator.Tests.SchoolProvisionAwaitingActivationTests.MissingForeignForgedOrNonEmptyEmptinessProofIsRejectedInTransaction() in D:\Projects\dotnetschool\dotnet\tests\Pencil2.Migrator.Tests\SchoolProvisionAwaitingActivationTests.cs:line 142&#xD;
+   at Pencil2.Migrator.Tests.SchoolProvisionAwaitingActivationTests.MissingForeignForgedOrNonEmptyEmptinessProofIsRejectedInTransaction() in D:\Projects\dotnetschool\dotnet\tests\Pencil2.Migrator.Tests\SchoolProvisionAwaitingActivationTests.cs:line 143&#xD;
+   at Pencil2.Migrator.Tests.SchoolProvisionAwaitingActivationTests.MissingForeignForgedOrNonEmptyEmptinessProofIsRejectedInTransaction() in D:\Projects\dotnetschool\dotnet\tests\Pencil2.Migrator.Tests\SchoolProvisionAwaitingActivationTests.cs:line 154&#xD;
+   at Pencil2.Migrator.Tests.SchoolProvisionAwaitingActivationTests.MissingForeignForgedOrNonEmptyEmptinessProofIsRejectedInTransaction() in D:\Projects\dotnetschool\dotnet\tests\Pencil2.Migrator.Tests\SchoolProvisionAwaitingActivationTests.cs:line 154&#xD;
+   at Pencil2.Migrator.Tests.SchoolProvisionAwaitingActivationTests.MissingForeignForgedOrNonEmptyEmptinessProofIsRejectedInTransaction() in D:\Projects\dotnetschool\dotnet\tests\Pencil2.Migrator.Tests\SchoolProvisionAwaitingActivationTests.cs:line 154&#xD;
+--- End of stack trace from previous location ---&#xD;
+----- Inner Stack Trace -----&#xD;
+   at Npgsql.Internal.NpgsqlConnector.ReadMessageLong(Boolean async, DataRowLoadingMode dataRowLoadingMode, Boolean readingNotifications, Boolean isReadingPrependedMessage)&#xD;
+   at System.Runtime.CompilerServices.PoolingAsyncValueTaskMethodBuilder`1.StateMachineBox`1.System.Threading.Tasks.Sources.IValueTaskSource&lt;TResult&gt;.GetResult(Int16 token)&#xD;
+   at Npgsql.NpgsqlDataReader.NextResult(Boolean async, Boolean isConsuming, CancellationToken cancellationToken)&#xD;
+   at Npgsql.NpgsqlDataReader.NextResult(Boolean async, Boolean isConsuming, CancellationToken cancellationToken)&#xD;
+   at Npgsql.NpgsqlCommand.ExecuteReader(Boolean async, CommandBehavior behavior, CancellationToken cancellationToken)&#xD;
+   at Npgsql.NpgsqlCommand.ExecuteReader(Boolean async, CommandBehavior behavior, CancellationToken cancellationToken)&#xD;
+   at Npgsql.NpgsqlCommand.ExecuteDbDataReaderAsync(CommandBehavior behavior, CancellationToken cancellationToken)&#xD;
+   at Microsoft.EntityFrameworkCore.Storage.RelationalCommand.ExecuteReaderAsync(RelationalCommandParameterObject parameterObject, CancellationToken cancellationToken)&#xD;
+   at Microsoft.EntityFrameworkCore.Storage.RelationalCommand.ExecuteReaderAsync(RelationalCommandParameterObject parameterObject, CancellationToken cancellationToken)&#xD;
+   at Microsoft.EntityFrameworkCore.Update.ReaderModificationCommandBatch.ExecuteAsync(IRelationalConnection connection, CancellationToken cancellationToken)</StackTrace>
+        </ErrorInfo>
+      </Output>
+    </UnitTestResult>
+    <UnitTestResult executionId="121fb983-8859-4832-b43b-f13e6b08fd1d" testId="a1553f5a-1468-894b-8497-b42068bed65b" testName="Pencil2.Migrator.Tests.SchoolProvisionAwaitingActivationTests.OneTimeDeliveryHandoffSeparatesLinkFromSecretAndRedactsToString" computerName="LEGION052025" duration="00:00:00.0103859" startTime="2026-12-15T01:53:54.4889278+00:00" endTime="2026-12-15T01:53:54.4890666+00:00" testType="13cdc9d9-ddb5-4fa4-a97d-d965ccfc6d4b" outcome="Passed" testListId="8c84fa94-04c1-424b-9868-57a2d4851a1d" relativeResultsDirectory="121fb983-8859-4832-b43b-f13e6b08fd1d" />
+    <UnitTestResult executionId="9105311d-ac40-4e9f-81b8-34945fb3fd66" testId="810dc5f4-d4f0-e624-7adc-4cacf0dcafaa" testName="Pencil2.Migrator.Tests.SchoolProvisionAwaitingActivationTests.ProvisionAwaitingActivationLeavesSchoolWithoutUsersThenInvitationActivatesDirector" computerName="LEGION052025" duration="00:00:26.5132982" startTime="2026-12-15T01:53:14.5688423+00:00" endTime="2026-12-15T01:53:41.0974982+00:00" testType="13cdc9d9-ddb5-4fa4-a97d-d965ccfc6d4b" outcome="Passed" testListId="8c84fa94-04c1-424b-9868-57a2d4851a1d" relativeResultsDirectory="9105311d-ac40-4e9f-81b8-34945fb3fd66" />
+  </Results>
+  <TestDefinitions>
+    <UnitTest name="Pencil2.Migrator.Tests.SchoolProvisionAwaitingActivationTests.OneTimeDeliveryHandoffSeparatesLinkFromSecretAndRedactsToString" storage="d:\projects\dotnetschool\dotnet\tests\pencil2.migrator.tests\bin\debug\net10.0\pencil2.migrator.tests.dll" id="a1553f5a-1468-894b-8497-b42068bed65b">
+      <Execution id="121fb983-8859-4832-b43b-f13e6b08fd1d" />
+      <TestMethod codeBase="D:\Projects\dotnetschool\dotnet\tests\Pencil2.Migrator.Tests\bin\Debug\net10.0\Pencil2.Migrator.Tests.dll" adapterTypeName="executor://xunit/VsTestRunner3/netcore/" className="Pencil2.Migrator.Tests.SchoolProvisionAwaitingActivationTests" name="OneTimeDeliveryHandoffSeparatesLinkFromSecretAndRedactsToString" />
+    </UnitTest>
+    <UnitTest name="Pencil2.Migrator.Tests.SchoolProvisionAwaitingActivationTests.ProvisionAwaitingActivationLeavesSchoolWithoutUsersThenInvitationActivatesDirector" storage="d:\projects\dotnetschool\dotnet\tests\pencil2.migrator.tests\bin\debug\net10.0\pencil2.migrator.tests.dll" id="810dc5f4-d4f0-e624-7adc-4cacf0dcafaa">
+      <Execution id="9105311d-ac40-4e9f-81b8-34945fb3fd66" />
+      <TestMethod codeBase="D:\Projects\dotnetschool\dotnet\tests\Pencil2.Migrator.Tests\bin\Debug\net10.0\Pencil2.Migrator.Tests.dll" adapterTypeName="executor://xunit/VsTestRunner3/netcore/" className="Pencil2.Migrator.Tests.SchoolProvisionAwaitingActivationTests" name="ProvisionAwaitingActivationLeavesSchoolWithoutUsersThenInvitationActivatesDirector" />
+    </UnitTest>
+    <UnitTest name="Pencil2.Migrator.Tests.SchoolProvisionAwaitingActivationTests.MissingForeignForgedOrNonEmptyEmptinessProofIsRejectedInTransaction" storage="d:\projects\dotnetschool\dotnet\tests\pencil2.migrator.tests\bin\debug\net10.0\pencil2.migrator.tests.dll" id="68e77abb-074d-4403-35f8-81447aae015c">
+      <Execution id="6b107186-970f-4bb6-9c32-d5d1d6449554" />
+      <TestMethod codeBase="D:\Projects\dotnetschool\dotnet\tests\Pencil2.Migrator.Tests\bin\Debug\net10.0\Pencil2.Migrator.Tests.dll" adapterTypeName="executor://xunit/VsTestRunner3/netcore/" className="Pencil2.Migrator.Tests.SchoolProvisionAwaitingActivationTests" name="MissingForeignForgedOrNonEmptyEmptinessProofIsRejectedInTransaction" />
+    </UnitTest>
+  </TestDefinitions>
+  <TestEntries>
+    <TestEntry testId="68e77abb-074d-4403-35f8-81447aae015c" executionId="6b107186-970f-4bb6-9c32-d5d1d6449554" testListId="8c84fa94-04c1-424b-9868-57a2d4851a1d" />
+    <TestEntry testId="a1553f5a-1468-894b-8497-b42068bed65b" executionId="121fb983-8859-4832-b43b-f13e6b08fd1d" testListId="8c84fa94-04c1-424b-9868-57a2d4851a1d" />
+    <TestEntry testId="810dc5f4-d4f0-e624-7adc-4cacf0dcafaa" executionId="9105311d-ac40-4e9f-81b8-34945fb3fd66" testListId="8c84fa94-04c1-424b-9868-57a2d4851a1d" />
+  </TestEntries>
+  <TestLists>
+    <TestList name="Results Not in a List" id="8c84fa94-04c1-424b-9868-57a2d4851a1d" />
+    <TestList name="All Loaded Results" id="19431567-8539-422a-85d7-44ee4e166bda" />
+  </TestLists>
+  <ResultSummary outcome="Failed">
+    <Counters total="3" executed="3" passed="2" failed="1" error="0" timeout="0" aborted="0" inconclusive="0" passedButRunAborted="0" notRunnable="0" notExecuted="0" disconnected="0" warning="0" completed="0" inProgress="0" pending="0" />
+    <Output>
+      <StdOut>[xUnit.net 00:00:00.01] xUnit.net VSTest Adapter v4.0.0+05679a7ab5 (64-bit .NET 10.0.16)&#xD;
+[xUnit.net 00:00:00.20]   Discovering: Pencil2.Migrator.Tests&#xD;
+[xUnit.net 00:00:00.41]   Discovered:  Pencil2.Migrator.Tests&#xD;
+[xUnit.net 00:00:00.45]   Starting:    Pencil2.Migrator.Tests&#xD;
+[xUnit.net 00:00:40.40]       Microsoft.EntityFrameworkCore.DbUpdateException : An error occurred while saving the entity changes. See the inner exception for details.&#xD;
+[xUnit.net 00:00:40.40]       ---- Npgsql.PostgresException : 23503: insert or update on table "students" violates foreign key constraint "FK_students_sections_section_cycle_code_school_year"&#xD;
+[xUnit.net 00:00:40.40]       &#xD;
+[xUnit.net 00:00:40.40]       DETAIL: Detail redacted as it may contain sensitive data. Specify 'Include Error Detail' in the connection string to include this information.&#xD;
+[xUnit.net 00:00:40.40]       Stack Trace:&#xD;
+[xUnit.net 00:00:40.40]            at Microsoft.EntityFrameworkCore.Update.ReaderModificationCommandBatch.ExecuteAsync(IRelationalConnection connection, CancellationToken cancellationToken)&#xD;
+[xUnit.net 00:00:40.40]            at Microsoft.EntityFrameworkCore.Update.Internal.BatchExecutor.ExecuteAsync(IEnumerable`1 commandBatches, IRelationalConnection connection, CancellationToken cancellationToken)&#xD;
+[xUnit.net 00:00:40.40]            at Microsoft.EntityFrameworkCore.Update.Internal.BatchExecutor.ExecuteAsync(IEnumerable`1 commandBatches, IRelationalConnection connection, CancellationToken cancellationToken)&#xD;
+[xUnit.net 00:00:40.40]            at Microsoft.EntityFrameworkCore.Update.Internal.BatchExecutor.ExecuteAsync(IEnumerable`1 commandBatches, IRelationalConnection connection, CancellationToken cancellationToken)&#xD;
+[xUnit.net 00:00:40.40]            at Microsoft.EntityFrameworkCore.Storage.RelationalDatabase.SaveChangesAsync(IList`1 entries, CancellationToken cancellationToken)&#xD;
+[xUnit.net 00:00:40.40]            at Microsoft.EntityFrameworkCore.ChangeTracking.Internal.StateManager.SaveChangesAsync(IList`1 entriesToSave, CancellationToken cancellationToken)&#xD;
+[xUnit.net 00:00:40.40]            at Microsoft.EntityFrameworkCore.ChangeTracking.Internal.StateManager.SaveChangesAsync(StateManager stateManager, Boolean acceptAllChangesOnSuccess, CancellationToken cancellationToken)&#xD;
+[xUnit.net 00:00:40.40]            at Npgsql.EntityFrameworkCore.PostgreSQL.Storage.Internal.NpgsqlExecutionStrategy.ExecuteAsync[TState,TResult](TState state, Func`4 operation, Func`4 verifySucceeded, CancellationToken cancellationToken)&#xD;
+[xUnit.net 00:00:40.40]            at Microsoft.EntityFrameworkCore.DbContext.SaveChangesAsync(Boolean acceptAllChangesOnSuccess, CancellationToken cancellationToken)&#xD;
+[xUnit.net 00:00:40.40]            at Microsoft.EntityFrameworkCore.DbContext.SaveChangesAsync(Boolean acceptAllChangesOnSuccess, CancellationToken cancellationToken)&#xD;
+[xUnit.net 00:00:40.40]         D:\Projects\dotnetschool\dotnet\src\Pencil2.Infrastructure\Data\Pencil2DbContext.cs(314,0): at Pencil2.Infrastructure.Data.Pencil2DbContext.CompleteSaveChangesAsync(Boolean acceptAllChangesOnSuccess, CancellationToken cancellationToken)&#xD;
+[xUnit.net 00:00:40.40]         D:\Projects\dotnetschool\dotnet\src\Pencil2.Infrastructure\Data\Pencil2DbContext.cs(302,0): at Pencil2.Infrastructure.Data.Pencil2DbContext.SaveChangesAsync(Boolean acceptAllChangesOnSuccess, CancellationToken cancellationToken)&#xD;
+[xUnit.net 00:00:40.40]         D:\Projects\dotnetschool\dotnet\src\Pencil2.Infrastructure\Audit\AuditSaveChangesInterceptor.cs(227,0): at Pencil2.Infrastructure.Audit.AuditSaveChangesInterceptor.SaveWithAuditAsync(DbContext context, List`1 plans, DateTime stampedAtUtc, CancellationToken cancellationToken)&#xD;
+[xUnit.net 00:00:40.40]         D:\Projects\dotnetschool\dotnet\src\Pencil2.Infrastructure\Audit\AuditSaveChangesInterceptor.cs(246,0): at Pencil2.Infrastructure.Audit.AuditSaveChangesInterceptor.SaveWithAuditAsync(DbContext context, List`1 plans, DateTime stampedAtUtc, CancellationToken cancellationToken)&#xD;
+[xUnit.net 00:00:40.40]         D:\Projects\dotnetschool\dotnet\src\Pencil2.Infrastructure\Audit\AuditSaveChangesInterceptor.cs(254,0): at Pencil2.Infrastructure.Audit.AuditSaveChangesInterceptor.SaveWithAuditAsync(DbContext context, List`1 plans, DateTime stampedAtUtc, CancellationToken cancellationToken)&#xD;
+[xUnit.net 00:00:40.40]         D:\Projects\dotnetschool\dotnet\src\Pencil2.Infrastructure\Audit\AuditSaveChangesInterceptor.cs(164,0): at Pencil2.Infrastructure.Audit.AuditSaveChangesInterceptor.SavingChangesAsync(DbContextEventData eventData, InterceptionResult`1 result, CancellationToken cancellationToken)&#xD;
+[xUnit.net 00:00:40.40]            at Microsoft.EntityFrameworkCore.DbContext.SaveChangesAsync(Boolean acceptAllChangesOnSuccess, CancellationToken cancellationToken)&#xD;
+[xUnit.net 00:00:40.40]         D:\Projects\dotnetschool\dotnet\src\Pencil2.Infrastructure\Data\Pencil2DbContext.cs(314,0): at Pencil2.Infrastructure.Data.Pencil2DbContext.CompleteSaveChangesAsync(Boolean acceptAllChangesOnSuccess, CancellationToken cancellationToken)&#xD;
+[xUnit.net 00:00:40.40]         D:\Projects\dotnetschool\dotnet\src\Pencil2.Infrastructure\Data\Pencil2DbContext.cs(302,0): at Pencil2.Infrastructure.Data.Pencil2DbContext.SaveChangesAsync(Boolean acceptAllChangesOnSuccess, CancellationToken cancellationToken)&#xD;
+[xUnit.net 00:00:40.40]         D:\Projects\dotnetschool\dotnet\tests\Pencil2.Migrator.Tests\SchoolProvisionAwaitingActivationTests.cs(142,0): at Pencil2.Migrator.Tests.SchoolProvisionAwaitingActivationTests.MissingForeignForgedOrNonEmptyEmptinessProofIsRejectedInTransaction()&#xD;
+[xUnit.net 00:00:40.40]         D:\Projects\dotnetschool\dotnet\tests\Pencil2.Migrator.Tests\SchoolProvisionAwaitingActivationTests.cs(143,0): at Pencil2.Migrator.Tests.SchoolProvisionAwaitingActivationTests.MissingForeignForgedOrNonEmptyEmptinessProofIsRejectedInTransaction()&#xD;
+[xUnit.net 00:00:40.40]         D:\Projects\dotnetschool\dotnet\tests\Pencil2.Migrator.Tests\SchoolProvisionAwaitingActivationTests.cs(154,0): at Pencil2.Migrator.Tests.SchoolProvisionAwaitingActivationTests.MissingForeignForgedOrNonEmptyEmptinessProofIsRejectedInTransaction()&#xD;
+[xUnit.net 00:00:40.40]         D:\Projects\dotnetschool\dotnet\tests\Pencil2.Migrator.Tests\SchoolProvisionAwaitingActivationTests.cs(154,0): at Pencil2.Migrator.Tests.SchoolProvisionAwaitingActivationTests.MissingForeignForgedOrNonEmptyEmptinessProofIsRejectedInTransaction()&#xD;
+[xUnit.net 00:00:40.40]         D:\Projects\dotnetschool\dotnet\tests\Pencil2.Migrator.Tests\SchoolProvisionAwaitingActivationTests.cs(154,0): at Pencil2.Migrator.Tests.SchoolProvisionAwaitingActivationTests.MissingForeignForgedOrNonEmptyEmptinessProofIsRejectedInTransaction()&#xD;
+[xUnit.net 00:00:40.40]         --- End of stack trace from previous location ---&#xD;
+[xUnit.net 00:00:40.40]         ----- Inner Stack Trace -----&#xD;
+[xUnit.net 00:00:40.40]            at Npgsql.Internal.NpgsqlConnector.ReadMessageLong(Boolean async, DataRowLoadingMode dataRowLoadingMode, Boolean readingNotifications, Boolean isReadingPrependedMessage)&#xD;
+[xUnit.net 00:00:40.40]            at System.Runtime.CompilerServices.PoolingAsyncValueTaskMethodBuilder`1.StateMachineBox`1.System.Threading.Tasks.Sources.IValueTaskSource&lt;TResult&gt;.GetResult(Int16 token)&#xD;
+[xUnit.net 00:00:40.40]            at Npgsql.NpgsqlDataReader.NextResult(Boolean async, Boolean isConsuming, CancellationToken cancellationToken)&#xD;
+[xUnit.net 00:00:40.40]            at Npgsql.NpgsqlDataReader.NextResult(Boolean async, Boolean isConsuming, CancellationToken cancellationToken)&#xD;
+[xUnit.net 00:00:40.40]            at Npgsql.NpgsqlCommand.ExecuteReader(Boolean async, CommandBehavior behavior, CancellationToken cancellationToken)&#xD;
+[xUnit.net 00:00:40.40]            at Npgsql.NpgsqlCommand.ExecuteReader(Boolean async, CommandBehavior behavior, CancellationToken cancellationToken)&#xD;
+[xUnit.net 00:00:40.40]            at Npgsql.NpgsqlCommand.ExecuteDbDataReaderAsync(CommandBehavior behavior, CancellationToken cancellationToken)&#xD;
+[xUnit.net 00:00:40.40]            at Microsoft.EntityFrameworkCore.Storage.RelationalCommand.ExecuteReaderAsync(RelationalCommandParameterObject parameterObject, CancellationToken cancellationToken)&#xD;
+[xUnit.net 00:00:40.40]            at Microsoft.EntityFrameworkCore.Storage.RelationalCommand.ExecuteReaderAsync(RelationalCommandParameterObject parameterObject, CancellationToken cancellationToken)&#xD;
+[xUnit.net 00:00:40.40]            at Microsoft.EntityFrameworkCore.Update.ReaderModificationCommandBatch.ExecuteAsync(IRelationalConnection connection, CancellationToken cancellationToken)&#xD;
+[xUnit.net 00:00:40.41]   Finished:    Pencil2.Migrator.Tests&#xD;
+</StdOut>
+    </Output>
+    <RunInfos>
+      <RunInfo computerName="LEGION052025" outcome="Error" timestamp="2026-12-15T01:53:54.4784455+00:00">
+        <Text>[xUnit.net 00:00:40.39]     Pencil2.Migrator.Tests.SchoolProvisionAwaitingActivationTests.MissingForeignForgedOrNonEmptyEmptinessProofIsRejectedInTransaction [FAIL]</Text>
+      </RunInfo>
+    </RunInfos>
+  </ResultSummary>
+</TestRun>

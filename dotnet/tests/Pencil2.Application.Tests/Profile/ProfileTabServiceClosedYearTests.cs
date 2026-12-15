@@ -62,7 +62,7 @@ public sealed class ProfileTabServiceClosedYearTests
         }
     }
 
-    private static ActorContext CreateActor(string role = Roles.Principal, string cycle = PrimaryCycle) =>
+    private static ActorContext CreateActor(string role = Roles.Directeur, string cycle = PrimaryCycle) =>
         new(1, cycle, new HashSet<string>(StringComparer.Ordinal) { role });
 
     private static (ProfileTabService Service, FakeProfileRepository Repo) CreateService(

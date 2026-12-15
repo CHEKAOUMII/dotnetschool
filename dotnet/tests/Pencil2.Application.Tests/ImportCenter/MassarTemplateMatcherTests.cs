@@ -120,4 +120,28 @@ public sealed class MassarTemplateMatcherTests
         Assert.Equal("الثانية باكالوريا آداب وعلوم إنسانية", MassarTemplateMatcher.NormalizeLevel("2BAC-SH-2"));
         Assert.Equal("الثانية باكالوريا آداب", MassarTemplateMatcher.NormalizeLevel("2BACLET-1"));
     }
+
+    private static readonly string[] SchoolCodeHeaderRow = ["رمز المؤسسة", "55443A", "", "المؤسسة", "ثانوية الفارابي"];
+    private static readonly string[] SchoolYearHeaderRow = ["السنة الدراسية", "2026/2027"];
+    private static readonly string[] TableHeaderRow = ["الرقم الترتيبي", "رمز مسار", "الاسم الكامل"];
+    private static readonly string[] SampleStudentRow = ["1", "D123", "تلميذ تجريبي"];
+
+    [Fact]
+    public void ExtractMetadataSeparatesSchoolCodeFromSchoolName()
+    {
+        var rows = new List<IReadOnlyList<string>>
+        {
+            SchoolCodeHeaderRow,
+            SchoolYearHeaderRow,
+            TableHeaderRow,
+            SampleStudentRow,
+        };
+
+        var template = MassarTemplateMatcher.GetStudentTemplate();
+        var (headerIdx, _) = MassarTemplateMatcher.FindHeaderRow(rows);
+        var metadata = MassarTemplateMatcher.ExtractMetadata(rows, headerIdx, template);
+
+        Assert.Equal("55443A", metadata.SchoolCode);
+        Assert.Equal("ثانوية الفارابي", metadata.SchoolName);
+    }
 }

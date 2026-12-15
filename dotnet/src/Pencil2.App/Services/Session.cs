@@ -1,16 +1,13 @@
 // Composition-root glue: session -> actor/cycle/audit-user adapters and the
 // prompts adapter that view-models use (IUserPrompts over IMessageService).
-using Pencil2.App.Navigation;
 using Pencil2.App.Students;
 using Pencil2.Application.Auth;
 using Pencil2.Application.Students;
 using Pencil2.Domain.Common;
 using Pencil2.Domain.Grading;
 using Pencil2.Domain.Students;
-using Pencil2.Infrastructure.Repositories;
 
 using Pencil2.Application.Calendar;
-using Pencil2.Application.SettingsMin;
 using Pencil2.App.Services.Pilot;
 using Pencil2.Domain.Calendar;
 using Serilog;
@@ -30,11 +27,13 @@ public sealed class AppSession : IActorProvider, ICycleProvider, ISchoolYearProv
         (CycleCodes.Primary, "الابتدائي", "preview"),
     ];
 
+    private static readonly string[] CycleCodesByDisplayOrder = Catalog.Select(c => c.Code).ToArray();
+    private static readonly string? DefaultCycle = Catalog.FirstOrDefault(c => c.Capability == "supported").Code;
+
     internal static string? GetCycleLabel(string? cycleCode) => Catalog
         .FirstOrDefault(cycle => string.Equals(cycle.Code, cycleCode, StringComparison.OrdinalIgnoreCase)).Label;
 
     private readonly SessionContext _session;
-    private readonly Func<long, Task<IReadOnlyList<string>>> _loadCycleAccess;
     // This type is a singleton; repositories are transient and must not be
     // captured for the process lifetime. The factories resolve one per use.
     private readonly Func<IStudentRepository>? _studentRepoFactory;
@@ -43,7 +42,7 @@ public sealed class AppSession : IActorProvider, ICycleProvider, ISchoolYearProv
     private readonly PilotSessionState? _pilotSession;
 
     private IReadOnlyList<string> _allowed = [];
-    private readonly object _destinationSync = new();
+    private readonly Lock _destinationSync = new();
     private SessionDestination _destination;
     private long _contextGeneration;
     // Serializes combined destination switches so a late completion can never
@@ -66,7 +65,6 @@ public sealed class AppSession : IActorProvider, ICycleProvider, ISchoolYearProv
 
     public AppSession(
         SessionContext session,
-        Func<long, Task<IReadOnlyList<string>>> loadCycleAccess,
         Func<IStudentRepository>? studentRepoFactory = null,
         TimeProvider? clock = null,
         ISchoolCalendar? calendar = null,
@@ -74,7 +72,6 @@ public sealed class AppSession : IActorProvider, ICycleProvider, ISchoolYearProv
     {
         _session = session;
         _session.Changed += NotifyContextChanged;
-        _loadCycleAccess = loadCycleAccess;
         _studentRepoFactory = studentRepoFactory;
         _clock = clock ?? TimeProvider.System;
         _calendar = calendar;
@@ -103,12 +100,11 @@ public sealed class AppSession : IActorProvider, ICycleProvider, ISchoolYearProv
     /// <summary>Resolves the cycles the signed-in user may use and picks the first supported one, plus resolves active school year.</summary>
     public async Task InitializeAfterLoginAsync(CancellationToken ct = default)
     {
-        SessionUser user = _session.Current ?? throw new InvalidOperationException("No signed-in user.");
-        IReadOnlyList<string> rows = await _loadCycleAccess(user.Id).ConfigureAwait(true);
-        _allowed = CycleAccess.HasFullCycleAccess(user.Role)
-            ? Catalog.Select(c => c.Code).ToList()
-            : rows.Where(CycleCodes.IsKnown).ToList();
-        string? activeCycle = _allowed.FirstOrDefault(c => Catalog.Any(k => k.Code == c && k.Capability == "supported"));
+        _ = _session.Current ?? throw new InvalidOperationException("No signed-in user.");
+        // ADR 0004: every stored role may select every supported education cycle;
+        // there are no per-account cycle assignments to load.
+        _allowed = CycleCodesByDisplayOrder;
+        string? activeCycle = DefaultCycle;
 
         string defaultYear = _pilotSession is { IsPilotMode: true }
             && !string.IsNullOrWhiteSpace(_pilotSession.DefaultSchoolYear)
@@ -129,24 +125,22 @@ public sealed class AppSession : IActorProvider, ICycleProvider, ISchoolYearProv
         PublishDestination(new SessionDestination(defaultYear, activeCycle));
     }
 
-    /// <summary>Updates allowed cycles from the refreshed pilot session without clearing destination unless required.</summary>
-    public void SyncPilotAllowedCycles(IReadOnlyList<string> allowedCycles)
+    /// <summary>
+    /// Refreshes the catalog for the current identity. Per-account assignments
+    /// are retired, so every stored role can select every supported cycle.
+    /// </summary>
+    public void RefreshCycleCatalog()
     {
-        SessionUser? user = _session.Current;
-        if (user is null)
+        if (_session.Current is null)
         {
             return;
         }
 
-        _allowed = CycleAccess.HasFullCycleAccess(user.Role)
-            ? Catalog.Select(c => c.Code).ToList()
-            : allowedCycles.Where(CycleCodes.IsKnown).Distinct(StringComparer.Ordinal).ToList();
+        _allowed = CycleCodesByDisplayOrder;
         if (ActiveCycle is { } activeCycle && !_allowed.Contains(activeCycle))
         {
-            string? newCycle = _allowed.FirstOrDefault(cycle =>
-                Catalog.Any(option => option.Code == cycle && option.Capability == "supported"));
-            _pilotSession?.SyncDestination(newCycle, ActiveSchoolYear);
-            PublishDestination(new SessionDestination(ActiveSchoolYear, newCycle));
+            _pilotSession?.SyncDestination(DefaultCycle, ActiveSchoolYear);
+            PublishDestination(new SessionDestination(ActiveSchoolYear, DefaultCycle));
         }
     }
 
@@ -501,20 +495,6 @@ public sealed class SessionCurrentUser : ICurrentUser
     public long? UserId => _session.Current?.Id;
 
     public string? UserName => _session.Current?.Name ?? "system";
-}
-
-public sealed class RepositoryPageAccessStore : IPageAccessStore
-{
-    private readonly Func<EfPageRoleAccessRepository> _repoFactory;
-
-    public RepositoryPageAccessStore(Func<EfPageRoleAccessRepository> repoFactory) =>
-        _repoFactory = repoFactory ?? throw new ArgumentNullException(nameof(repoFactory));
-
-    public Task<IReadOnlyList<string>?> GetPageRolesAsync(string pageId, CancellationToken ct = default) =>
-        _repoFactory().GetPageRolesAsync(pageId, ct);
-
-    public Task<IReadOnlyDictionary<string, IReadOnlyList<string>>> GetAllAsync(CancellationToken ct = default) =>
-        _repoFactory().GetAllAsync(ct);
 }
 
 public sealed class WpfUserPrompts : IUserPrompts

@@ -10,7 +10,6 @@ using Pencil2.App.Services;
 using Pencil2.App.Services.Pilot;
 using Pencil2.Application.Auth;
 using Pencil2.Application.Students;
-using Pencil2.Domain.Calendar;
 using Pencil2.Domain.Common;
 using Pencil2.Domain.Students;
 

@@ -31,6 +31,16 @@ services:
     profiles: ["app"]
     environment:
       ASPNETCORE_ENVIRONMENT: Staging
+      # Synthetic staging cannot opt into the production multi-school host.
+      MultiSchool__Enabled: "false"
+      CandidateMultiSchool__Enabled: "false"
+      Invitations__Enabled: "false"
+      OfficeBindings__RequireOfficeBinding: "false"
+      Tenancy__RequireOfficeBinding: "false"
+      PENCIL2_MULTISCHOOL_REGISTRY_READER_CS: ""
+      PENCIL2_MULTISCHOOL_INVITATION_ACTIVATION_CS: ""
+      PENCIL2_TENANT_SECRET_0: ""
+      PENCIL2_TENANT_SECRET_1: ""
     ports:
       # Loopback only. PostgreSQL stays unpublished; this is the app HTTP probe.
       - "127.0.0.1:18080:8080"
@@ -47,6 +57,8 @@ volumes:
     name: pencil2_staging_pg19_data
   staged_uploads:
     name: pencil2_staging_staged_uploads
+  multischool_storage:
+    name: pencil2_staging_multischool_storage
   caddy_data:
     name: pencil2_staging_caddy_data
   caddy_config:

@@ -1,0 +1,130 @@
+﻿<?xml version="1.0" encoding="utf-8"?>
+<TestRun id="5e0f3155-1bc0-43ca-bb70-161f29a0b6d3" name="cheka@LEGION052025 2026-12-14 21:48:29" runUser="LEGION052025\cheka" xmlns="http://microsoft.com/schemas/VisualStudio/TeamTest/2010">
+  <Times creation="2026-12-14T21:48:29.6109140+00:00" queuing="2026-12-14T21:48:29.6109145+00:00" start="2026-12-14T21:48:00.7724867+00:00" finish="2026-12-14T21:51:15.2781404+00:00" />
+  <TestSettings name="default" id="d8d52bb5-925c-4b34-8a24-234619886018">
+    <Deployment runDeploymentRoot="cheka_LEGION052025_2026-12-14_21_48_29" />
+  </TestSettings>
+  <Results>
+    <UnitTestResult executionId="df5d5388-0403-4cc0-8756-151a3afbb83f" testId="4643e4f2-c8ef-148e-9c2a-b505afa215fa" testName="Pencil2.Migrator.Tests.SchoolOperatorTests.O01ConcurrentResumeAfterEveryCheckpointDoesNotReplaceDirector" computerName="LEGION052025" duration="00:00:17.0459110" startTime="2026-12-14T21:48:34.4435091+00:00" endTime="2026-12-14T21:48:51.4880058+00:00" testType="13cdc9d9-ddb5-4fa4-a97d-d965ccfc6d4b" outcome="Passed" testListId="8c84fa94-04c1-424b-9868-57a2d4851a1d" relativeResultsDirectory="df5d5388-0403-4cc0-8756-151a3afbb83f" />
+    <UnitTestResult executionId="ca1eeebe-9420-4908-bea3-858f46d8f975" testId="b9826892-248e-86d5-fa0a-57f8e3f1bb5a" testName="Pencil2.Migrator.Tests.SchoolOperatorTests.ConcurrentProvisioningRejectsCrossSchoolConnectionsInBothDirections" computerName="LEGION052025" duration="00:00:27.7453991" startTime="2026-12-14T21:48:01.8045471+00:00" endTime="2026-12-14T21:48:29.5634890+00:00" testType="13cdc9d9-ddb5-4fa4-a97d-d965ccfc6d4b" outcome="Passed" testListId="8c84fa94-04c1-424b-9868-57a2d4851a1d" relativeResultsDirectory="ca1eeebe-9420-4908-bea3-858f46d8f975" />
+    <UnitTestResult executionId="1071048e-49af-4b1b-bb93-65663d51c00d" testId="5659b302-4a9e-1caa-8227-de7a28675f2a" testName="Pencil2.Migrator.Tests.Batch14WiredInvitationTests.ExpiredTokenIsRejectedAndCreatesNoAccount" computerName="LEGION052025" duration="00:00:10.7732406" startTime="2026-12-14T21:49:29.8000851+00:00" endTime="2026-12-14T21:49:40.5732775+00:00" testType="13cdc9d9-ddb5-4fa4-a97d-d965ccfc6d4b" outcome="Passed" testListId="8c84fa94-04c1-424b-9868-57a2d4851a1d" relativeResultsDirectory="1071048e-49af-4b1b-bb93-65663d51c00d" />
+    <UnitTestResult executionId="b66dbe9b-3387-44a4-af76-54e3309e5ebd" testId="a6383499-2cfe-3b94-5997-5328bd19eacc" testName="Pencil2.Migrator.Tests.Batch14WiredInvitationTests.DifferentOperationAfterInterruptionIsRejectedAndWinnerPasswordStands" computerName="LEGION052025" duration="00:00:11.6128655" startTime="2026-12-14T21:50:16.9101777+00:00" endTime="2026-12-14T21:50:28.5224950+00:00" testType="13cdc9d9-ddb5-4fa4-a97d-d965ccfc6d4b" outcome="Passed" testListId="8c84fa94-04c1-424b-9868-57a2d4851a1d" relativeResultsDirectory="b66dbe9b-3387-44a4-af76-54e3309e5ebd" />
+    <UnitTestResult executionId="50bd0f90-d4ab-4003-a3be-7f83c245a9b1" testId="af84a1eb-5baf-151e-d4bb-5ea1dbdca334" testName="Pencil2.Migrator.Tests.SchoolFleetPostgresTests.O09TwoCompatibleSchemasServeAndFleetMigratesOldToHead" computerName="LEGION052025" duration="00:00:10.7855902" startTime="2026-12-14T21:48:51.4916680+00:00" endTime="2026-12-14T21:49:02.2767341+00:00" testType="13cdc9d9-ddb5-4fa4-a97d-d965ccfc6d4b" outcome="Passed" testListId="8c84fa94-04c1-424b-9868-57a2d4851a1d" relativeResultsDirectory="50bd0f90-d4ab-4003-a3be-7f83c245a9b1" />
+    <UnitTestResult executionId="0899bd63-171c-4c77-8949-4785fe9984d2" testId="32363cc1-5f33-2950-f41f-0ca45af77936" testName="Pencil2.Migrator.Tests.Batch14WiredInvitationTests.MigrationSqlFileCarriesTheStoreSchema" computerName="LEGION052025" duration="00:00:00.0031076" startTime="2026-12-14T21:50:28.5231302+00:00" endTime="2026-12-14T21:50:28.5260563+00:00" testType="13cdc9d9-ddb5-4fa4-a97d-d965ccfc6d4b" outcome="Passed" testListId="8c84fa94-04c1-424b-9868-57a2d4851a1d" relativeResultsDirectory="0899bd63-171c-4c77-8949-4785fe9984d2" />
+    <UnitTestResult executionId="ecb63c8e-b018-4bb9-8443-f3231216bf99" testId="6f4b0b01-efe8-a879-f542-5f7717a972e0" testName="Pencil2.Migrator.Tests.SchoolFleetPostgresTests.UnknownNewerHistoryIsBlockedWithoutWrites" computerName="LEGION052025" duration="00:00:03.0065567" startTime="2026-12-14T21:49:02.2774345+00:00" endTime="2026-12-14T21:49:05.2838485+00:00" testType="13cdc9d9-ddb5-4fa4-a97d-d965ccfc6d4b" outcome="Passed" testListId="8c84fa94-04c1-424b-9868-57a2d4851a1d" relativeResultsDirectory="ecb63c8e-b018-4bb9-8443-f3231216bf99" />
+    <UnitTestResult executionId="52039d65-98e2-4e9d-863e-9d35dca6fa8b" testId="bd37636b-a3df-9933-b67e-fd691345a061" testName="Pencil2.Migrator.Tests.SchoolOperatorTests.O02UnrelatedDatabaseIsNotModified" computerName="LEGION052025" duration="00:00:04.8740738" startTime="2026-12-14T21:48:29.5850445+00:00" endTime="2026-12-14T21:48:34.4416587+00:00" testType="13cdc9d9-ddb5-4fa4-a97d-d965ccfc6d4b" outcome="Passed" testListId="8c84fa94-04c1-424b-9868-57a2d4851a1d" relativeResultsDirectory="52039d65-98e2-4e9d-863e-9d35dca6fa8b" />
+    <UnitTestResult executionId="6188a149-7277-415a-81c0-583b3d2ac948" testId="e32705b4-a7ea-9044-99d3-4c98e6013662" testName="Pencil2.Migrator.Tests.Batch14WiredInvitationTests.ManualProvisionerAccountConvergesWithNoSecondDirecteurAndNoPasswordReset" computerName="LEGION052025" duration="00:00:11.7874646" startTime="2026-12-14T21:50:05.1216258+00:00" endTime="2026-12-14T21:50:16.9094691+00:00" testType="13cdc9d9-ddb5-4fa4-a97d-d965ccfc6d4b" outcome="Passed" testListId="8c84fa94-04c1-424b-9868-57a2d4851a1d" relativeResultsDirectory="6188a149-7277-415a-81c0-583b3d2ac948" />
+    <UnitTestResult executionId="68a27965-1482-45c3-b3e6-3d6d6843ac36" testId="627e2d88-bb34-8315-7147-b1784fc5412a" testName="Pencil2.Migrator.Tests.Batch14WiredInvitationTests.Wave8BackendPreviewActivateAndSameOperationResume" computerName="LEGION052025" duration="00:00:11.9600456" startTime="2026-12-14T21:50:39.7999081+00:00" endTime="2026-12-14T21:50:51.7598382+00:00" testType="13cdc9d9-ddb5-4fa4-a97d-d965ccfc6d4b" outcome="Passed" testListId="8c84fa94-04c1-424b-9868-57a2d4851a1d" relativeResultsDirectory="68a27965-1482-45c3-b3e6-3d6d6843ac36" />
+    <UnitTestResult executionId="566213ed-fe05-4d93-a104-b54a32006e86" testId="270ed823-62c8-67c7-8e4a-4ffab713f7aa" testName="Pencil2.Migrator.Tests.Batch14WiredInvitationTests.CrossTenantReplayHasZeroEffectsInBothSchools" computerName="LEGION052025" duration="00:00:11.2727883" startTime="2026-12-14T21:50:28.5264310+00:00" endTime="2026-12-14T21:50:39.7993176+00:00" testType="13cdc9d9-ddb5-4fa4-a97d-d965ccfc6d4b" outcome="Passed" testListId="8c84fa94-04c1-424b-9868-57a2d4851a1d" relativeResultsDirectory="566213ed-fe05-4d93-a104-b54a32006e86" />
+    <UnitTestResult executionId="8c1a5f57-bd1c-42ac-80d6-2a1cd3187acb" testId="c4835153-e02c-bcec-fff4-480972bf9f33" testName="Pencil2.Migrator.Tests.Batch14WiredInvitationTests.ResumeWithSameOperationAfterInterruptionBetweenSchoolEffectAndRegistryConfirm" computerName="LEGION052025" duration="00:00:11.6686697" startTime="2026-12-14T21:51:03.5037186+00:00" endTime="2026-12-14T21:51:15.1723258+00:00" testType="13cdc9d9-ddb5-4fa4-a97d-d965ccfc6d4b" outcome="Passed" testListId="8c84fa94-04c1-424b-9868-57a2d4851a1d" relativeResultsDirectory="8c1a5f57-bd1c-42ac-80d6-2a1cd3187acb" />
+    <UnitTestResult executionId="59dc91c1-e5e7-4fa0-9390-4612fdea0c85" testId="45035a76-9c3a-0b8d-043a-97798b9c4328" testName="Pencil2.Migrator.Tests.Batch14WiredInvitationTests.ConcurrentActivationsCreateExactlyOneDirecteurAndLoserDoesNotChangeWinnerPassword" computerName="LEGION052025" duration="00:00:11.9633113" startTime="2026-12-14T21:49:40.5740021+00:00" endTime="2026-12-14T21:49:52.5371368+00:00" testType="13cdc9d9-ddb5-4fa4-a97d-d965ccfc6d4b" outcome="Passed" testListId="8c84fa94-04c1-424b-9868-57a2d4851a1d" relativeResultsDirectory="59dc91c1-e5e7-4fa0-9390-4612fdea0c85" />
+    <UnitTestResult executionId="bcb7f33d-b41a-4a00-86c9-26d2f62a2d87" testId="aa3da268-2967-c8d0-818e-05396902767d" testName="Pencil2.Migrator.Tests.Batch14WiredInvitationTests.ConcurrentReservationsHaveExactlyOneWinnerAndOnlyTheFingerprintIsStored" computerName="LEGION052025" duration="00:00:12.0180051" startTime="2026-12-14T21:49:17.7811834+00:00" endTime="2026-12-14T21:49:29.7993993+00:00" testType="13cdc9d9-ddb5-4fa4-a97d-d965ccfc6d4b" outcome="Passed" testListId="8c84fa94-04c1-424b-9868-57a2d4851a1d" relativeResultsDirectory="bcb7f33d-b41a-4a00-86c9-26d2f62a2d87" />
+    <UnitTestResult executionId="c3bb0493-6bf2-40ac-95d6-bac74244bde1" testId="c6118bd5-4129-9e9a-6c0a-334038de1c18" testName="Pencil2.Migrator.Tests.Batch14WiredInvitationTests.SupersededRevokedAndConsumedTokensAreRejected" computerName="LEGION052025" duration="00:00:11.7429104" startTime="2026-12-14T21:50:51.7603636+00:00" endTime="2026-12-14T21:51:03.5031855+00:00" testType="13cdc9d9-ddb5-4fa4-a97d-d965ccfc6d4b" outcome="Passed" testListId="8c84fa94-04c1-424b-9868-57a2d4851a1d" relativeResultsDirectory="c3bb0493-6bf2-40ac-95d6-bac74244bde1" />
+    <UnitTestResult executionId="b4eda6a7-4c5a-4188-a8e2-cceca45055c9" testId="b0ff82f3-831b-12ac-85d4-8c0a2711b84d" testName="Pencil2.Migrator.Tests.SchoolFleetPostgresTests.O03DriftBlocksFleetThenResumeAfterRepairCompletesOnlyMissingSteps" computerName="LEGION052025" duration="00:00:12.4961497" startTime="2026-12-14T21:49:05.2844330+00:00" endTime="2026-12-14T21:49:17.7803901+00:00" testType="13cdc9d9-ddb5-4fa4-a97d-d965ccfc6d4b" outcome="Passed" testListId="8c84fa94-04c1-424b-9868-57a2d4851a1d" relativeResultsDirectory="b4eda6a7-4c5a-4188-a8e2-cceca45055c9" />
+    <UnitTestResult executionId="45aa2abb-e862-4ee8-a169-fab80613de3c" testId="7c8f4b6d-5ae9-f06f-4c74-40359b1e0988" testName="Pencil2.Migrator.Tests.Batch14WiredInvitationTests.Wave8BackendConcurrentActivationsHaveOneWinnerAndUniformRejections" computerName="LEGION052025" duration="00:00:12.5833354" startTime="2026-12-14T21:49:52.5385144+00:00" endTime="2026-12-14T21:50:05.1210023+00:00" testType="13cdc9d9-ddb5-4fa4-a97d-d965ccfc6d4b" outcome="Passed" testListId="8c84fa94-04c1-424b-9868-57a2d4851a1d" relativeResultsDirectory="45aa2abb-e862-4ee8-a169-fab80613de3c" />
+  </Results>
+  <TestDefinitions>
+    <UnitTest name="Pencil2.Migrator.Tests.Batch14WiredInvitationTests.SupersededRevokedAndConsumedTokensAreRejected" storage="d:\projects\dotnetschool\dotnet\tests\pencil2.migrator.tests\bin\debug\net10.0\pencil2.migrator.tests.dll" id="c6118bd5-4129-9e9a-6c0a-334038de1c18">
+      <Execution id="c3bb0493-6bf2-40ac-95d6-bac74244bde1" />
+      <TestMethod codeBase="D:\Projects\dotnetschool\dotnet\tests\Pencil2.Migrator.Tests\bin\Debug\net10.0\Pencil2.Migrator.Tests.dll" adapterTypeName="executor://xunit/VsTestRunner3/netcore/" className="Pencil2.Migrator.Tests.Batch14WiredInvitationTests" name="SupersededRevokedAndConsumedTokensAreRejected" />
+    </UnitTest>
+    <UnitTest name="Pencil2.Migrator.Tests.SchoolFleetPostgresTests.O03DriftBlocksFleetThenResumeAfterRepairCompletesOnlyMissingSteps" storage="d:\projects\dotnetschool\dotnet\tests\pencil2.migrator.tests\bin\debug\net10.0\pencil2.migrator.tests.dll" id="b0ff82f3-831b-12ac-85d4-8c0a2711b84d">
+      <Execution id="b4eda6a7-4c5a-4188-a8e2-cceca45055c9" />
+      <TestMethod codeBase="D:\Projects\dotnetschool\dotnet\tests\Pencil2.Migrator.Tests\bin\Debug\net10.0\Pencil2.Migrator.Tests.dll" adapterTypeName="executor://xunit/VsTestRunner3/netcore/" className="Pencil2.Migrator.Tests.SchoolFleetPostgresTests" name="O03DriftBlocksFleetThenResumeAfterRepairCompletesOnlyMissingSteps" />
+    </UnitTest>
+    <UnitTest name="Pencil2.Migrator.Tests.SchoolFleetPostgresTests.O09TwoCompatibleSchemasServeAndFleetMigratesOldToHead" storage="d:\projects\dotnetschool\dotnet\tests\pencil2.migrator.tests\bin\debug\net10.0\pencil2.migrator.tests.dll" id="af84a1eb-5baf-151e-d4bb-5ea1dbdca334">
+      <Execution id="50bd0f90-d4ab-4003-a3be-7f83c245a9b1" />
+      <TestMethod codeBase="D:\Projects\dotnetschool\dotnet\tests\Pencil2.Migrator.Tests\bin\Debug\net10.0\Pencil2.Migrator.Tests.dll" adapterTypeName="executor://xunit/VsTestRunner3/netcore/" className="Pencil2.Migrator.Tests.SchoolFleetPostgresTests" name="O09TwoCompatibleSchemasServeAndFleetMigratesOldToHead" />
+    </UnitTest>
+    <UnitTest name="Pencil2.Migrator.Tests.Batch14WiredInvitationTests.CrossTenantReplayHasZeroEffectsInBothSchools" storage="d:\projects\dotnetschool\dotnet\tests\pencil2.migrator.tests\bin\debug\net10.0\pencil2.migrator.tests.dll" id="270ed823-62c8-67c7-8e4a-4ffab713f7aa">
+      <Execution id="566213ed-fe05-4d93-a104-b54a32006e86" />
+      <TestMethod codeBase="D:\Projects\dotnetschool\dotnet\tests\Pencil2.Migrator.Tests\bin\Debug\net10.0\Pencil2.Migrator.Tests.dll" adapterTypeName="executor://xunit/VsTestRunner3/netcore/" className="Pencil2.Migrator.Tests.Batch14WiredInvitationTests" name="CrossTenantReplayHasZeroEffectsInBothSchools" />
+    </UnitTest>
+    <UnitTest name="Pencil2.Migrator.Tests.Batch14WiredInvitationTests.DifferentOperationAfterInterruptionIsRejectedAndWinnerPasswordStands" storage="d:\projects\dotnetschool\dotnet\tests\pencil2.migrator.tests\bin\debug\net10.0\pencil2.migrator.tests.dll" id="a6383499-2cfe-3b94-5997-5328bd19eacc">
+      <Execution id="b66dbe9b-3387-44a4-af76-54e3309e5ebd" />
+      <TestMethod codeBase="D:\Projects\dotnetschool\dotnet\tests\Pencil2.Migrator.Tests\bin\Debug\net10.0\Pencil2.Migrator.Tests.dll" adapterTypeName="executor://xunit/VsTestRunner3/netcore/" className="Pencil2.Migrator.Tests.Batch14WiredInvitationTests" name="DifferentOperationAfterInterruptionIsRejectedAndWinnerPasswordStands" />
+    </UnitTest>
+    <UnitTest name="Pencil2.Migrator.Tests.Batch14WiredInvitationTests.ExpiredTokenIsRejectedAndCreatesNoAccount" storage="d:\projects\dotnetschool\dotnet\tests\pencil2.migrator.tests\bin\debug\net10.0\pencil2.migrator.tests.dll" id="5659b302-4a9e-1caa-8227-de7a28675f2a">
+      <Execution id="1071048e-49af-4b1b-bb93-65663d51c00d" />
+      <TestMethod codeBase="D:\Projects\dotnetschool\dotnet\tests\Pencil2.Migrator.Tests\bin\Debug\net10.0\Pencil2.Migrator.Tests.dll" adapterTypeName="executor://xunit/VsTestRunner3/netcore/" className="Pencil2.Migrator.Tests.Batch14WiredInvitationTests" name="ExpiredTokenIsRejectedAndCreatesNoAccount" />
+    </UnitTest>
+    <UnitTest name="Pencil2.Migrator.Tests.SchoolOperatorTests.O01ConcurrentResumeAfterEveryCheckpointDoesNotReplaceDirector" storage="d:\projects\dotnetschool\dotnet\tests\pencil2.migrator.tests\bin\debug\net10.0\pencil2.migrator.tests.dll" id="4643e4f2-c8ef-148e-9c2a-b505afa215fa">
+      <Execution id="df5d5388-0403-4cc0-8756-151a3afbb83f" />
+      <TestMethod codeBase="D:\Projects\dotnetschool\dotnet\tests\Pencil2.Migrator.Tests\bin\Debug\net10.0\Pencil2.Migrator.Tests.dll" adapterTypeName="executor://xunit/VsTestRunner3/netcore/" className="Pencil2.Migrator.Tests.SchoolOperatorTests" name="O01ConcurrentResumeAfterEveryCheckpointDoesNotReplaceDirector" />
+    </UnitTest>
+    <UnitTest name="Pencil2.Migrator.Tests.SchoolOperatorTests.ConcurrentProvisioningRejectsCrossSchoolConnectionsInBothDirections" storage="d:\projects\dotnetschool\dotnet\tests\pencil2.migrator.tests\bin\debug\net10.0\pencil2.migrator.tests.dll" id="b9826892-248e-86d5-fa0a-57f8e3f1bb5a">
+      <Execution id="ca1eeebe-9420-4908-bea3-858f46d8f975" />
+      <TestMethod codeBase="D:\Projects\dotnetschool\dotnet\tests\Pencil2.Migrator.Tests\bin\Debug\net10.0\Pencil2.Migrator.Tests.dll" adapterTypeName="executor://xunit/VsTestRunner3/netcore/" className="Pencil2.Migrator.Tests.SchoolOperatorTests" name="ConcurrentProvisioningRejectsCrossSchoolConnectionsInBothDirections" />
+    </UnitTest>
+    <UnitTest name="Pencil2.Migrator.Tests.SchoolFleetPostgresTests.UnknownNewerHistoryIsBlockedWithoutWrites" storage="d:\projects\dotnetschool\dotnet\tests\pencil2.migrator.tests\bin\debug\net10.0\pencil2.migrator.tests.dll" id="6f4b0b01-efe8-a879-f542-5f7717a972e0">
+      <Execution id="ecb63c8e-b018-4bb9-8443-f3231216bf99" />
+      <TestMethod codeBase="D:\Projects\dotnetschool\dotnet\tests\Pencil2.Migrator.Tests\bin\Debug\net10.0\Pencil2.Migrator.Tests.dll" adapterTypeName="executor://xunit/VsTestRunner3/netcore/" className="Pencil2.Migrator.Tests.SchoolFleetPostgresTests" name="UnknownNewerHistoryIsBlockedWithoutWrites" />
+    </UnitTest>
+    <UnitTest name="Pencil2.Migrator.Tests.Batch14WiredInvitationTests.ConcurrentReservationsHaveExactlyOneWinnerAndOnlyTheFingerprintIsStored" storage="d:\projects\dotnetschool\dotnet\tests\pencil2.migrator.tests\bin\debug\net10.0\pencil2.migrator.tests.dll" id="aa3da268-2967-c8d0-818e-05396902767d">
+      <Execution id="bcb7f33d-b41a-4a00-86c9-26d2f62a2d87" />
+      <TestMethod codeBase="D:\Projects\dotnetschool\dotnet\tests\Pencil2.Migrator.Tests\bin\Debug\net10.0\Pencil2.Migrator.Tests.dll" adapterTypeName="executor://xunit/VsTestRunner3/netcore/" className="Pencil2.Migrator.Tests.Batch14WiredInvitationTests" name="ConcurrentReservationsHaveExactlyOneWinnerAndOnlyTheFingerprintIsStored" />
+    </UnitTest>
+    <UnitTest name="Pencil2.Migrator.Tests.Batch14WiredInvitationTests.Wave8BackendConcurrentActivationsHaveOneWinnerAndUniformRejections" storage="d:\projects\dotnetschool\dotnet\tests\pencil2.migrator.tests\bin\debug\net10.0\pencil2.migrator.tests.dll" id="7c8f4b6d-5ae9-f06f-4c74-40359b1e0988">
+      <Execution id="45aa2abb-e862-4ee8-a169-fab80613de3c" />
+      <TestMethod codeBase="D:\Projects\dotnetschool\dotnet\tests\Pencil2.Migrator.Tests\bin\Debug\net10.0\Pencil2.Migrator.Tests.dll" adapterTypeName="executor://xunit/VsTestRunner3/netcore/" className="Pencil2.Migrator.Tests.Batch14WiredInvitationTests" name="Wave8BackendConcurrentActivationsHaveOneWinnerAndUniformRejections" />
+    </UnitTest>
+    <UnitTest name="Pencil2.Migrator.Tests.SchoolOperatorTests.O02UnrelatedDatabaseIsNotModified" storage="d:\projects\dotnetschool\dotnet\tests\pencil2.migrator.tests\bin\debug\net10.0\pencil2.migrator.tests.dll" id="bd37636b-a3df-9933-b67e-fd691345a061">
+      <Execution id="52039d65-98e2-4e9d-863e-9d35dca6fa8b" />
+      <TestMethod codeBase="D:\Projects\dotnetschool\dotnet\tests\Pencil2.Migrator.Tests\bin\Debug\net10.0\Pencil2.Migrator.Tests.dll" adapterTypeName="executor://xunit/VsTestRunner3/netcore/" className="Pencil2.Migrator.Tests.SchoolOperatorTests" name="O02UnrelatedDatabaseIsNotModified" />
+    </UnitTest>
+    <UnitTest name="Pencil2.Migrator.Tests.Batch14WiredInvitationTests.ConcurrentActivationsCreateExactlyOneDirecteurAndLoserDoesNotChangeWinnerPassword" storage="d:\projects\dotnetschool\dotnet\tests\pencil2.migrator.tests\bin\debug\net10.0\pencil2.migrator.tests.dll" id="45035a76-9c3a-0b8d-043a-97798b9c4328">
+      <Execution id="59dc91c1-e5e7-4fa0-9390-4612fdea0c85" />
+      <TestMethod codeBase="D:\Projects\dotnetschool\dotnet\tests\Pencil2.Migrator.Tests\bin\Debug\net10.0\Pencil2.Migrator.Tests.dll" adapterTypeName="executor://xunit/VsTestRunner3/netcore/" className="Pencil2.Migrator.Tests.Batch14WiredInvitationTests" name="ConcurrentActivationsCreateExactlyOneDirecteurAndLoserDoesNotChangeWinnerPassword" />
+    </UnitTest>
+    <UnitTest name="Pencil2.Migrator.Tests.Batch14WiredInvitationTests.ResumeWithSameOperationAfterInterruptionBetweenSchoolEffectAndRegistryConfirm" storage="d:\projects\dotnetschool\dotnet\tests\pencil2.migrator.tests\bin\debug\net10.0\pencil2.migrator.tests.dll" id="c4835153-e02c-bcec-fff4-480972bf9f33">
+      <Execution id="8c1a5f57-bd1c-42ac-80d6-2a1cd3187acb" />
+      <TestMethod codeBase="D:\Projects\dotnetschool\dotnet\tests\Pencil2.Migrator.Tests\bin\Debug\net10.0\Pencil2.Migrator.Tests.dll" adapterTypeName="executor://xunit/VsTestRunner3/netcore/" className="Pencil2.Migrator.Tests.Batch14WiredInvitationTests" name="ResumeWithSameOperationAfterInterruptionBetweenSchoolEffectAndRegistryConfirm" />
+    </UnitTest>
+    <UnitTest name="Pencil2.Migrator.Tests.Batch14WiredInvitationTests.MigrationSqlFileCarriesTheStoreSchema" storage="d:\projects\dotnetschool\dotnet\tests\pencil2.migrator.tests\bin\debug\net10.0\pencil2.migrator.tests.dll" id="32363cc1-5f33-2950-f41f-0ca45af77936">
+      <Execution id="0899bd63-171c-4c77-8949-4785fe9984d2" />
+      <TestMethod codeBase="D:\Projects\dotnetschool\dotnet\tests\Pencil2.Migrator.Tests\bin\Debug\net10.0\Pencil2.Migrator.Tests.dll" adapterTypeName="executor://xunit/VsTestRunner3/netcore/" className="Pencil2.Migrator.Tests.Batch14WiredInvitationTests" name="MigrationSqlFileCarriesTheStoreSchema" />
+    </UnitTest>
+    <UnitTest name="Pencil2.Migrator.Tests.Batch14WiredInvitationTests.ManualProvisionerAccountConvergesWithNoSecondDirecteurAndNoPasswordReset" storage="d:\projects\dotnetschool\dotnet\tests\pencil2.migrator.tests\bin\debug\net10.0\pencil2.migrator.tests.dll" id="e32705b4-a7ea-9044-99d3-4c98e6013662">
+      <Execution id="6188a149-7277-415a-81c0-583b3d2ac948" />
+      <TestMethod codeBase="D:\Projects\dotnetschool\dotnet\tests\Pencil2.Migrator.Tests\bin\Debug\net10.0\Pencil2.Migrator.Tests.dll" adapterTypeName="executor://xunit/VsTestRunner3/netcore/" className="Pencil2.Migrator.Tests.Batch14WiredInvitationTests" name="ManualProvisionerAccountConvergesWithNoSecondDirecteurAndNoPasswordReset" />
+    </UnitTest>
+    <UnitTest name="Pencil2.Migrator.Tests.Batch14WiredInvitationTests.Wave8BackendPreviewActivateAndSameOperationResume" storage="d:\projects\dotnetschool\dotnet\tests\pencil2.migrator.tests\bin\debug\net10.0\pencil2.migrator.tests.dll" id="627e2d88-bb34-8315-7147-b1784fc5412a">
+      <Execution id="68a27965-1482-45c3-b3e6-3d6d6843ac36" />
+      <TestMethod codeBase="D:\Projects\dotnetschool\dotnet\tests\Pencil2.Migrator.Tests\bin\Debug\net10.0\Pencil2.Migrator.Tests.dll" adapterTypeName="executor://xunit/VsTestRunner3/netcore/" className="Pencil2.Migrator.Tests.Batch14WiredInvitationTests" name="Wave8BackendPreviewActivateAndSameOperationResume" />
+    </UnitTest>
+  </TestDefinitions>
+  <TestEntries>
+    <TestEntry testId="4643e4f2-c8ef-148e-9c2a-b505afa215fa" executionId="df5d5388-0403-4cc0-8756-151a3afbb83f" testListId="8c84fa94-04c1-424b-9868-57a2d4851a1d" />
+    <TestEntry testId="b9826892-248e-86d5-fa0a-57f8e3f1bb5a" executionId="ca1eeebe-9420-4908-bea3-858f46d8f975" testListId="8c84fa94-04c1-424b-9868-57a2d4851a1d" />
+    <TestEntry testId="5659b302-4a9e-1caa-8227-de7a28675f2a" executionId="1071048e-49af-4b1b-bb93-65663d51c00d" testListId="8c84fa94-04c1-424b-9868-57a2d4851a1d" />
+    <TestEntry testId="a6383499-2cfe-3b94-5997-5328bd19eacc" executionId="b66dbe9b-3387-44a4-af76-54e3309e5ebd" testListId="8c84fa94-04c1-424b-9868-57a2d4851a1d" />
+    <TestEntry testId="af84a1eb-5baf-151e-d4bb-5ea1dbdca334" executionId="50bd0f90-d4ab-4003-a3be-7f83c245a9b1" testListId="8c84fa94-04c1-424b-9868-57a2d4851a1d" />
+    <TestEntry testId="32363cc1-5f33-2950-f41f-0ca45af77936" executionId="0899bd63-171c-4c77-8949-4785fe9984d2" testListId="8c84fa94-04c1-424b-9868-57a2d4851a1d" />
+    <TestEntry testId="6f4b0b01-efe8-a879-f542-5f7717a972e0" executionId="ecb63c8e-b018-4bb9-8443-f3231216bf99" testListId="8c84fa94-04c1-424b-9868-57a2d4851a1d" />
+    <TestEntry testId="bd37636b-a3df-9933-b67e-fd691345a061" executionId="52039d65-98e2-4e9d-863e-9d35dca6fa8b" testListId="8c84fa94-04c1-424b-9868-57a2d4851a1d" />
+    <TestEntry testId="e32705b4-a7ea-9044-99d3-4c98e6013662" executionId="6188a149-7277-415a-81c0-583b3d2ac948" testListId="8c84fa94-04c1-424b-9868-57a2d4851a1d" />
+    <TestEntry testId="627e2d88-bb34-8315-7147-b1784fc5412a" executionId="68a27965-1482-45c3-b3e6-3d6d6843ac36" testListId="8c84fa94-04c1-424b-9868-57a2d4851a1d" />
+    <TestEntry testId="270ed823-62c8-67c7-8e4a-4ffab713f7aa" executionId="566213ed-fe05-4d93-a104-b54a32006e86" testListId="8c84fa94-04c1-424b-9868-57a2d4851a1d" />
+    <TestEntry testId="c4835153-e02c-bcec-fff4-480972bf9f33" executionId="8c1a5f57-bd1c-42ac-80d6-2a1cd3187acb" testListId="8c84fa94-04c1-424b-9868-57a2d4851a1d" />
+    <TestEntry testId="45035a76-9c3a-0b8d-043a-97798b9c4328" executionId="59dc91c1-e5e7-4fa0-9390-4612fdea0c85" testListId="8c84fa94-04c1-424b-9868-57a2d4851a1d" />
+    <TestEntry testId="aa3da268-2967-c8d0-818e-05396902767d" executionId="bcb7f33d-b41a-4a00-86c9-26d2f62a2d87" testListId="8c84fa94-04c1-424b-9868-57a2d4851a1d" />
+    <TestEntry testId="c6118bd5-4129-9e9a-6c0a-334038de1c18" executionId="c3bb0493-6bf2-40ac-95d6-bac74244bde1" testListId="8c84fa94-04c1-424b-9868-57a2d4851a1d" />
+    <TestEntry testId="b0ff82f3-831b-12ac-85d4-8c0a2711b84d" executionId="b4eda6a7-4c5a-4188-a8e2-cceca45055c9" testListId="8c84fa94-04c1-424b-9868-57a2d4851a1d" />
+    <TestEntry testId="7c8f4b6d-5ae9-f06f-4c74-40359b1e0988" executionId="45aa2abb-e862-4ee8-a169-fab80613de3c" testListId="8c84fa94-04c1-424b-9868-57a2d4851a1d" />
+  </TestEntries>
+  <TestLists>
+    <TestList name="Results Not in a List" id="8c84fa94-04c1-424b-9868-57a2d4851a1d" />
+    <TestList name="All Loaded Results" id="19431567-8539-422a-85d7-44ee4e166bda" />
+  </TestLists>
+  <ResultSummary outcome="Completed">
+    <Counters total="17" executed="17" passed="17" failed="0" error="0" timeout="0" aborted="0" inconclusive="0" passedButRunAborted="0" notRunnable="0" notExecuted="0" disconnected="0" warning="0" completed="0" inProgress="0" pending="0" />
+    <Output>
+      <StdOut>[xUnit.net 00:00:00.00] xUnit.net VSTest Adapter v4.0.0+05679a7ab5 (64-bit .NET 10.0.16)&#xD;
+[xUnit.net 00:00:00.17]   Discovering: Pencil2.Migrator.Tests&#xD;
+[xUnit.net 00:00:00.31]   Discovered:  Pencil2.Migrator.Tests&#xD;
+[xUnit.net 00:00:00.36]   Starting:    Pencil2.Migrator.Tests&#xD;
+[xUnit.net 00:03:13.77]   Finished:    Pencil2.Migrator.Tests&#xD;
+</StdOut>
+    </Output>
+  </ResultSummary>
+</TestRun>

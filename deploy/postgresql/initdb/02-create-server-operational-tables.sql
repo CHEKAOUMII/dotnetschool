@@ -80,3 +80,14 @@ CREATE TABLE IF NOT EXISTS public.server_staged_uploads (
     consumed BOOLEAN NOT NULL DEFAULT FALSE
 );
 CREATE INDEX IF NOT EXISTS ix_server_staged_uploads_actor_session ON public.server_staged_uploads (actor_user_id, session_token_hash);
+
+-- Explicit PUBLIC revocation: owner-created tables carry no PUBLIC grants by
+-- default, and this keeps that fact true even if cluster defaults change.
+-- Runtime DML arrives through the default privileges set by 01-create-app-role.sh.
+REVOKE ALL ON public.server_sessions FROM PUBLIC;
+REVOKE ALL ON public.server_user_session_generations FROM PUBLIC;
+REVOKE ALL ON public.server_idempotency_outcomes FROM PUBLIC;
+REVOKE ALL ON public.server_config_state FROM PUBLIC;
+REVOKE ALL ON public.server_import_leases FROM PUBLIC;
+REVOKE ALL ON public.server_import_attempt_fences FROM PUBLIC;
+REVOKE ALL ON public.server_staged_uploads FROM PUBLIC;

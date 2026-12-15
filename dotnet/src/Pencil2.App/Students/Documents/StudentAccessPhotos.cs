@@ -1,4 +1,3 @@
-using System.IO;
 using System.Windows.Media.Imaging;
 
 namespace Pencil2.App.Students.Documents;

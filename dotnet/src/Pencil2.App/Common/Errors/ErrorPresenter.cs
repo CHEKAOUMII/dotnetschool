@@ -1,4 +1,3 @@
-using System.Linq;
 using System.Net;
 using Pencil2.App.Services;
 using Pencil2.Contracts.Client;

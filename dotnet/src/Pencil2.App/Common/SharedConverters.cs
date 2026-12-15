@@ -3,7 +3,6 @@
 // (DynamicResource equivalent); when no theme is loaded (unit tests) a frozen
 // fallback brush in the same hue is returned so converters never return null.
 using System.Globalization;
-using System.Windows;
 using System.Windows.Data;
 using System.Windows.Media;
 using Pencil2.Application.Students;

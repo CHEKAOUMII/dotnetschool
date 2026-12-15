@@ -1,5 +1,4 @@
 using Microsoft.EntityFrameworkCore;
-using Microsoft.Extensions.DependencyInjection;
 using Pencil2.Application.Absences;
 using Pencil2.Application.Auth;
 using Pencil2.Application.Grades;
@@ -43,7 +42,6 @@ public static class StudentReadSliceEndpoints
         HttpContext httpContext,
         string? schoolYear,
         ServerRequestContextAccessor requestContextAccessor,
-        IDbContextFactory<Pencil2DbContext> dbFactory,
         IStudentRepository students,
         TimeProvider clock,
         CancellationToken ct)
@@ -53,13 +51,14 @@ public static class StudentReadSliceEndpoints
             return error!;
         }
 
-        await ServerPageAccessGuard.RequirePageAccessAsync(
-            dbFactory, requestContextAccessor.Current!.Session.Role, DashboardPageKey, ct).ConfigureAwait(false);
+        ServerPageAccessGuard.RequirePageAccess(
+            requestContextAccessor.Current!.Session.Role,
+            DashboardPageKey);
 
-        IReadOnlyList<Student> rows = await students.ListByYearAsync(resolvedYear, cycleCode, ct).ConfigureAwait(false);
+        var rows = await students.ListDashboardRowsAsync(resolvedYear, cycleCode, ct).ConfigureAwait(false);
         MovementStats movements = await students.GetMovementStatsAsync(resolvedYear, cycleCode, ct).ConfigureAwait(false);
         DateOnly today = DateOnly.FromDateTime(clock.GetLocalNow().DateTime);
-        StudentDashboardSummary summary = StudentDashboardSummaryBuilder.Build(cycleCode, resolvedYear, rows, movements, today);
+        StudentDashboardSummary summary = StudentDashboardSummaryBuilder.BuildFromRows(cycleCode, resolvedYear, rows, movements, today);
         IReadOnlyList<StudentDashboardSubjectRatioDto> ratios = await BuildDashboardSubjectRatiosAsync(
             httpContext.RequestServices, resolvedYear, cycleCode, rows, ct).ConfigureAwait(false);
         return Results.Ok(ToResponse(summary, ratios));
@@ -70,7 +69,6 @@ public static class StudentReadSliceEndpoints
         string? studentCode,
         string? schoolYear,
         ServerRequestContextAccessor requestContextAccessor,
-        IDbContextFactory<Pencil2DbContext> dbFactory,
         IStudentRepository students,
         IActorProvider actor,
         CancellationToken ct)
@@ -83,11 +81,12 @@ public static class StudentReadSliceEndpoints
         string code = studentCode?.Trim() ?? string.Empty;
         if (code.Length == 0 || code.Length > 64)
         {
-            return BadRequest(httpContext, "STUDENT_CODE_REQUIRED", "A student code is required.");
+            return EndpointRequestHelpers.BadRequest(httpContext, "STUDENT_CODE_REQUIRED", "A student code is required.");
         }
 
-        await ServerPageAccessGuard.RequirePageAccessAsync(
-            dbFactory, requestContextAccessor.Current!.Session.Role, ProfilePageKey, ct).ConfigureAwait(false);
+        ServerPageAccessGuard.RequirePageAccess(
+            requestContextAccessor.Current!.Session.Role,
+            ProfilePageKey);
 
         StudentProfileQuery query = CreateProfileQuery(httpContext, actor, students);
         StudentProfileDto profile = await query.BuildAsync(code, resolvedYear, ct).ConfigureAwait(false);
@@ -125,7 +124,7 @@ public static class StudentReadSliceEndpoints
         IServiceProvider services,
         string schoolYear,
         string cycleCode,
-        IReadOnlyList<Student> rows,
+        IReadOnlyList<StudentDashboardRow> rows,
         CancellationToken ct)
     {
         if (rows.Count == 0)
@@ -164,7 +163,7 @@ public static class StudentReadSliceEndpoints
         }
 
         var sectionCounts = new Dictionary<string, (int Total, int Males, int Females)>(StringComparer.OrdinalIgnoreCase);
-        foreach (Student student in rows)
+        foreach (StudentDashboardRow student in rows)
         {
             string? sec = student.Section?.Trim();
             if (string.IsNullOrEmpty(sec))
@@ -185,9 +184,16 @@ public static class StudentReadSliceEndpoints
         }
 
         var assignments = new Dictionary<string, (HashSet<string> Sections, HashSet<string> Teachers)>(StringComparer.OrdinalIgnoreCase);
+        // Alias mappings belong to this cycle and can change on the next request.
+        var subjectNames = new Dictionary<SubjectIdentity, string>();
         foreach (TimetableActivity activity in doc.Activities)
         {
-            string subject = ResolveCanonicalSubjectName(activity.Subject, aliases);
+            if (!subjectNames.TryGetValue(activity.Subject, out string? subject))
+            {
+                subject = ResolveCanonicalSubjectName(activity.Subject, aliases);
+                subjectNames.Add(activity.Subject, subject);
+            }
+
             if (string.IsNullOrWhiteSpace(subject) || ExcludedRatioSubjects.Contains(subject))
             {
                 continue;
@@ -426,7 +432,7 @@ public static class StudentReadSliceEndpoints
         {
             cycleCode = string.Empty;
             schoolYear = string.Empty;
-            error = BadRequest(httpContext, AuthorizationErrorCodes.CycleRequired, "An active education cycle is required.");
+            error = EndpointRequestHelpers.BadRequest(httpContext, AuthorizationErrorCodes.CycleRequired, "An active education cycle is required.");
             return false;
         }
 
@@ -434,7 +440,7 @@ public static class StudentReadSliceEndpoints
         {
             cycleCode = string.Empty;
             schoolYear = string.Empty;
-            error = BadRequest(httpContext, "SCHOOL_YEAR_REQUIRED", "The session school year is required.");
+            error = EndpointRequestHelpers.BadRequest(httpContext, "SCHOOL_YEAR_REQUIRED", "The session school year is required.");
             return false;
         }
 
@@ -444,7 +450,7 @@ public static class StudentReadSliceEndpoints
         {
             cycleCode = string.Empty;
             schoolYear = string.Empty;
-            error = BadRequest(
+            error = EndpointRequestHelpers.BadRequest(
                 httpContext,
                 "SESSION_SCHOOL_YEAR_MISMATCH",
                 "The requested school year must match the session school year.");
@@ -456,7 +462,4 @@ public static class StudentReadSliceEndpoints
         error = null;
         return true;
     }
-
-    private static IResult BadRequest(HttpContext httpContext, string code, string message) =>
-        Results.BadRequest(new ApiErrorResponse(code, message, "Validation", httpContext.TraceIdentifier));
 }

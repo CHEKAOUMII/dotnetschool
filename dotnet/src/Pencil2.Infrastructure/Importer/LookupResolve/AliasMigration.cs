@@ -301,11 +301,6 @@ public sealed record AliasTableMigrationResult(
     IReadOnlyList<string> ReviewedSubjectAliases,
     IReadOnlyList<MappingReportEntry> Entries);
 
-public sealed record AliasGlobalsMigrationResult(
-    int SectionAliases,
-    NameAliasRetirementPlan NameAliasPlan,
-    IReadOnlyList<MappingReportEntry> Entries);
-
 public sealed record AliasSectionMigrationResult(
     int SectionAliases,
     IReadOnlyList<MappingReportEntry> Entries);
@@ -374,25 +369,6 @@ public sealed class AliasMigrationService
         }
 
         return new AliasTableMigrationResult(levels, subjects, teachers, rollover, reviewedSubjects, entries);
-    }
-
-    /// <summary>
-    /// Order-free subset for the resolve-stage hook: year-less section aliases
-    /// (target-only table, pure INSERTs) + name_aliases retirement (home-table
-    /// INSERTs with fresh ids, deduped against legacy teacher rows).
-    /// </summary>
-    public static async Task<AliasGlobalsMigrationResult> MigrateGlobalsAsync(
-        DbConnection source, IAliasWriter writer, LookupResolvePolicy policy,
-        CancellationToken ct = default)
-    {
-        var claimedSectionKeys = new HashSet<string>(StringComparer.Ordinal);
-        AliasSectionMigrationResult sections = await MigrateSectionAliasesAsync(
-            source, writer, policy, claimedSectionKeys, ct).ConfigureAwait(false);
-        AliasRetirementMigrationResult retirement = await MigrateRetirementAsync(
-            source, writer, policy, claimedSectionKeys, ct).ConfigureAwait(false);
-        return new AliasGlobalsMigrationResult(
-            sections.SectionAliases, retirement.NameAliasPlan,
-            sections.Entries.Concat(retirement.Entries).ToList());
     }
 
     /// <summary>

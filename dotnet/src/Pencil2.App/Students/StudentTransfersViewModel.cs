@@ -1,11 +1,11 @@
 using System.Globalization;
 using CommunityToolkit.Mvvm.ComponentModel;
 using CommunityToolkit.Mvvm.Input;
-using Pencil2.App.Common.Documents;
 using Pencil2.App.Common.Errors;
 using Pencil2.App.Common.Mvvm;
 using Pencil2.App.Navigation;
 using Pencil2.App.Services;
+using Pencil2.App.Services.Pilot;
 using Pencil2.Application.Auth;
 using Pencil2.Application.ImportCenter;
 using Pencil2.Application.SettingsMin;
@@ -16,13 +16,13 @@ namespace Pencil2.App.Students;
 
 public sealed class StudentArrivalsViewModel(
     IStudentTransferOperations transfers, AppSession session, ISchoolIdentityStore identity,
-    StudentMovementReports reports, INavigationService navigation, ICommandErrorSink errors)
-    : StudentTransfersViewModel(ImportKind.StudentArrivals, transfers, session, identity, reports, navigation, errors);
+    StudentMovementReports reports, INavigationService navigation, ICommandErrorSink errors, PilotSessionState? pilotSession = null)
+    : StudentTransfersViewModel(ImportKind.StudentArrivals, transfers, session, identity, reports, navigation, errors, pilotSession);
 
 public sealed class StudentDeparturesViewModel(
     IStudentTransferOperations transfers, AppSession session, ISchoolIdentityStore identity,
-    StudentMovementReports reports, INavigationService navigation, ICommandErrorSink errors)
-    : StudentTransfersViewModel(ImportKind.StudentDepartures, transfers, session, identity, reports, navigation, errors);
+    StudentMovementReports reports, INavigationService navigation, ICommandErrorSink errors, PilotSessionState? pilotSession = null)
+    : StudentTransfersViewModel(ImportKind.StudentDepartures, transfers, session, identity, reports, navigation, errors, pilotSession);
 
 public abstract partial class StudentTransfersViewModel : PageViewModel, IPageActivation, INavigationTarget
 {
@@ -55,7 +55,7 @@ public abstract partial class StudentTransfersViewModel : PageViewModel, IPageAc
     protected StudentTransfersViewModel(
         ImportKind kind, IStudentTransferOperations transfers, AppSession session,
         ISchoolIdentityStore identity, StudentMovementReports reports, INavigationService navigation,
-        ICommandErrorSink errors)
+        ICommandErrorSink errors, PilotSessionState? pilotSession = null)
         : base(errors)
     {
         _kind = kind;
@@ -80,6 +80,7 @@ public abstract partial class StudentTransfersViewModel : PageViewModel, IPageAc
         CorrespondenceCommand = GuardedCommand(ct => navigation.NavigateAsync(
             IsDeparture ? "school-file-send" : "school-file-request", SchoolFilter?.Institution, ct),
             () => !IsBusy && SchoolFilter?.Institution is not null);
+        PilotImportAccess.Observe(pilotSession, RefreshAccess, PageToken);
     }
 
     public IAsyncRelayCommand LoadCommand { get; }
@@ -121,6 +122,10 @@ public abstract partial class StudentTransfersViewModel : PageViewModel, IPageAc
     public bool IsEmpty => Rows.Count == 0;
     public bool CanWrite => _transfers.CanWrite(SchoolYear, Capability.StudentsWrite);
     private bool CanImport => CanWrite && _transfers.CanWrite(SchoolYear, Capability.ImportWrite);
+    // Header exposure: in server mode the pilot transfers adapter also requires
+    // settings-imports to be supported and allowed, so this stays false (button hidden)
+    // whenever ImportWrite or the import center is unavailable. Reports stay visible.
+    public bool ShowImport => CanImport;
     public int ShownCount => Rows.Count;
     public int TotalCount => _all.Count;
     public int PendingCount => Rows.Count(r => r.IsPending);
@@ -225,6 +230,8 @@ public abstract partial class StudentTransfersViewModel : PageViewModel, IPageAc
         OnPropertyChanged(nameof(Summary));
         OnPropertyChanged(nameof(RegionSummary));
         OnPropertyChanged(nameof(IsEmpty));
+        OnPropertyChanged(nameof(CanWrite));
+        OnPropertyChanged(nameof(ShowImport));
         NotifyCommands();
     }
 
@@ -233,6 +240,15 @@ public abstract partial class StudentTransfersViewModel : PageViewModel, IPageAc
 
     private static bool MatchesPlace(string value, string? configured) => !string.IsNullOrWhiteSpace(configured)
         && string.Equals(ImportNormalizer.FoldArabic(value), ImportNormalizer.FoldArabic(configured), StringComparison.Ordinal);
+
+    partial void OnSchoolYearChanged(string value) => RefreshAccess();
+
+    private void RefreshAccess()
+    {
+        OnPropertyChanged(nameof(CanWrite));
+        OnPropertyChanged(nameof(ShowImport));
+        NotifyCommands();
+    }
 
     partial void OnSearchChanged(string value) => Refresh();
     partial void OnLevelFilterChanged(string value) => Refresh();

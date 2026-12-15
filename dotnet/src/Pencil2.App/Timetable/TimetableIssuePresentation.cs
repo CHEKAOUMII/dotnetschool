@@ -1,6 +1,3 @@
-using System;
-using System.Collections.Generic;
-using System.Linq;
 using Pencil2.Application.Timetable;
 
 namespace Pencil2.App.Timetable;
@@ -34,7 +31,6 @@ public sealed class TimetableIssueItem
 
     public bool IsBlocking => Severity == ViolationSeverity.Blocking;
     public bool IsWarning => Severity == ViolationSeverity.Warning;
-    public bool IsInfo => Severity == ViolationSeverity.Info;
     public string StatusText => IsBaseline && !IsWorsened
         ? "ملاحظة موجودة في النسخة المحفوظة"
         : IsBlocking ? "مانع للحفظ — يتطلب التصحيح" : IsWarning ? "تنبيه للمراجعة" : "ملاحظة إعلامية";
@@ -48,7 +44,6 @@ public sealed class TimetableIssueReport
     public int SchoolClashCount { get; init; }
     public int SchoolRuleFailureCount { get; init; }
     public int SchoolNoticeCount { get; init; }
-    public int SchoolTotalIssueCount => SchoolClashCount + SchoolRuleFailureCount + SchoolNoticeCount;
     public bool HasSchoolClashes => SchoolClashCount > 0;
     public string SchoolClashSummaryText => SchoolClashCount == 0
         ? "لا توجد تعارضات جدولية في المؤسسة"
@@ -75,385 +70,258 @@ public sealed class TimetableIssueReport
             return Empty;
         }
 
-        var allItems = new List<TimetableIssueItem>();
-
-        foreach (var violation in validationResult.Violations)
-        {
-            allItems.Add(MapViolationToIssue(violation));
-        }
-
-        foreach (var diag in validationResult.Diagnostics)
-        {
-            allItems.Add(new TimetableIssueItem
-            {
-                Category = TimetableIssueCategory.MappingNotice,
-                Severity = diag.IsIncompleteCheck ? ViolationSeverity.Warning : ViolationSeverity.Info,
-                CategoryBadgeText = "ملاحظة",
-                Title = "تنبيه تشخيصي",
-                Message = "تعذر إتمام بعض فحوص توافر الأساتذة أو القاعات بسبب نقص البيانات المرجعية.",
-                ActionableAdvice = "يرجى مراجعة مركز الاستيراد لتأكيد المطابقة.",
-                ContextSummary = diag.Message,
-                ResourceKey = diag.TeacherKey ?? diag.Room,
-                TeacherKey = diag.TeacherKey,
-                RoomKey = diag.Room,
-            });
-        }
-
-        int schoolClashes = allItems.Count(i => i.Category == TimetableIssueCategory.SchedulingClash);
-        int schoolRules = allItems.Count(i => i.Category == TimetableIssueCategory.SchoolRule);
-        int schoolNotices = allItems.Count(i => i.Category == TimetableIssueCategory.MappingNotice);
-
-        // Filter for selected resource
-        string trimmedKey = selectedResourceKey?.Trim() ?? string.Empty;
-        var selectedIssues = new List<TimetableIssueItem>();
-
-        if (!string.IsNullOrWhiteSpace(trimmedKey))
-        {
-            Dictionary<string, TimetableActivity>? activitiesById = null;
-            if (document is not null)
-            {
-                activitiesById = new Dictionary<string, TimetableActivity>(document.Activities.Count, StringComparer.Ordinal);
-                foreach (TimetableActivity act in document.Activities)
-                {
-                    if (!string.IsNullOrWhiteSpace(act.Id))
-                    {
-                        activitiesById.TryAdd(act.Id, act);
-                    }
-                }
-            }
-
-            foreach (var item in allItems)
-            {
-                if (IsIssueRelevantToResource(item, activeTab, trimmedKey, activitiesById))
-                {
-                    selectedIssues.Add(item);
-                }
-            }
-        }
-
-        int selectedClashes = selectedIssues.Count(i => i.Category == TimetableIssueCategory.SchedulingClash);
-        int selectedRules = selectedIssues.Count(i => i.Category == TimetableIssueCategory.SchoolRule);
-        int selectedNotices = selectedIssues.Count(i => i.Category == TimetableIssueCategory.MappingNotice);
+        List<TimetableIssueItem> allItems = MapIssues(validationResult);
+        List<TimetableIssueItem> selectedIssues = SelectIssues(allItems, document, activeTab, selectedResourceKey);
+        var school = CountIssues(allItems);
+        var selected = CountIssues(selectedIssues);
 
         return new TimetableIssueReport
         {
-            SchoolClashCount = schoolClashes,
-            SchoolRuleFailureCount = schoolRules,
-            SchoolNoticeCount = schoolNotices,
-            SelectedResourceClashCount = selectedClashes,
-            SelectedResourceRuleFailureCount = selectedRules,
-            SelectedResourceNoticeCount = selectedNotices,
+            SchoolClashCount = school.Clashes,
+            SchoolRuleFailureCount = school.Rules,
+            SchoolNoticeCount = school.Notices,
+            SelectedResourceClashCount = selected.Clashes,
+            SelectedResourceRuleFailureCount = selected.Rules,
+            SelectedResourceNoticeCount = selected.Notices,
             SelectedResourceIssues = selectedIssues,
             AllSchoolIssues = allItems,
         };
     }
 
+    private static List<TimetableIssueItem> MapIssues(TimetableValidationResult validation)
+    {
+        List<TimetableIssueItem> issues = new(validation.Violations.Count + validation.Diagnostics.Count);
+        foreach (var violation in validation.Violations)
+        {
+            issues.Add(MapViolationToIssue(violation));
+        }
+
+        foreach (var diagnostic in validation.Diagnostics)
+        {
+            issues.Add(MapDiagnostic(diagnostic));
+        }
+
+        return issues;
+    }
+
+    private static TimetableIssueItem MapDiagnostic(TimetableValidationDiagnostic diag) =>
+        new()
+        {
+            Category = TimetableIssueCategory.MappingNotice,
+            Severity = diag.IsIncompleteCheck ? ViolationSeverity.Warning : ViolationSeverity.Info,
+            CategoryBadgeText = "ملاحظة",
+            Title = "تنبيه تشخيصي",
+            Message = "تعذر إتمام بعض فحوص توافر الأساتذة أو القاعات بسبب نقص البيانات المرجعية.",
+            ActionableAdvice = "يرجى مراجعة مركز الاستيراد لتأكيد المطابقة.",
+            ContextSummary = diag.Message,
+            ResourceKey = diag.TeacherKey ?? diag.Room,
+            TeacherKey = diag.TeacherKey,
+            RoomKey = diag.Room,
+        };
+
+    private static (int Clashes, int Rules, int Notices) CountIssues(List<TimetableIssueItem> issues)
+    {
+        int clashes = 0, rules = 0, notices = 0;
+        foreach (var issue in issues)
+        {
+            switch (issue.Category)
+            {
+                case TimetableIssueCategory.SchedulingClash: clashes++; break;
+                case TimetableIssueCategory.SchoolRule: rules++; break;
+                case TimetableIssueCategory.MappingNotice: notices++; break;
+            }
+        }
+
+        return (clashes, rules, notices);
+    }
+
     private static TimetableIssueItem MapViolationToIssue(TimetableViolation v)
     {
-        string periodDesc = v.Period == DayPeriod.Morning ? "صباحاً" : (v.Period == DayPeriod.Afternoon ? "مساءً" : string.Empty);
+        string periodDesc = v.Period switch { DayPeriod.Morning => "صباحاً", DayPeriod.Afternoon => "مساءً", _ => string.Empty };
         string timeContext = $"{v.Day} {periodDesc} {v.SlotKey}".Trim();
 
-        return v.Kind switch
+        (TimetableIssueCategory Category, string Title, string Message, string Advice, string ContextSummary,
+            string? ResourceKey, string? TeacherKey, string? ClassName, string? Subgroup, string? RoomKey, string? ConflictingId) spec =
+            v.Kind switch
+            {
+                TimetableViolationKind.TeacherOverlap => (
+                    TimetableIssueCategory.SchedulingClash,
+                    "تعارض أستاذ في نفس التوقيت",
+                    $"تمت برمجة أكثر من حصة لنفس الأستاذ في نفس التوقيت ({timeContext}).",
+                    "انقل إحدى الحصص المتعارضة إلى توقيت شاغر للأستاذ.",
+                    $"{timeContext} — {v.TargetDescription} / {v.ConflictingDescription}",
+                    v.TeacherKey, v.TeacherKey, null, null, null, v.ConflictingActivityId),
+
+                TimetableViolationKind.StudentGroupOverlap => (
+                    TimetableIssueCategory.SchedulingClash,
+                    "تعارض قسم أو فوج في نفس التوقيت",
+                    $"يوجد تعارض في حصص القسم أو الفوج '{v.ClassName}{(string.IsNullOrEmpty(v.Subgroup) ? "" : ":" + v.Subgroup)}' ({timeContext}).",
+                    "انقل إحدى الحصص المتعارضة للقسم أو الفوج لتفادي التداخل.",
+                    $"{timeContext} — {v.ClassName} ({v.Subgroup}) — {v.TargetDescription} / {v.ConflictingDescription}",
+                    v.ClassName, null, v.ClassName, v.Subgroup, null, v.ConflictingActivityId),
+
+                TimetableViolationKind.RoomOverlap => (
+                    TimetableIssueCategory.SchedulingClash,
+                    "تعارض قاعة في نفس التوقيت",
+                    $"القاعة '{v.Room}' محجوزة لأكثر من حصة في نفس التوقيت ({timeContext}).",
+                    "عيّن قاعة شاغرة أخرى لإحدى الحصص المتعارضة.",
+                    $"{timeContext} — القاعة: {v.Room} — {v.TargetDescription} / {v.ConflictingDescription}",
+                    v.Room, v.TeacherKey, null, null, v.Room, v.ConflictingActivityId),
+
+                TimetableViolationKind.UnresolvedIdentity => (
+                    TimetableIssueCategory.MappingNotice,
+                    "مطابقة هوية غير مكتملة",
+                    !string.IsNullOrWhiteSpace(v.TeacherKey)
+                        ? $"الأستاذ المرجعي '{v.TeacherKey}' غير مطابق مع قاعدة بيانات الأساتذة النشطة."
+                        : "عنصر مرجعي (أستاذ أو مادة) غير مكتمل المطابقة مع قاعدة البيانات.",
+                    "يرجى مراجعة مطابقة المواد والأساتذة في مركز الاستيراد.",
+                    v.TeacherKey ?? v.ClassName ?? string.Empty,
+                    v.TeacherKey, v.TeacherKey, v.ClassName, null, null, null),
+
+                TimetableViolationKind.DurationOverflow => (
+                    TimetableIssueCategory.SchoolRule,
+                    "تجاوز المدة القصوى لنصف اليوم",
+                    "مدة الحصة تتجاوز الفترة المحددة لنصف اليوم (أقصاها 4 حصص).",
+                    "قلّص مدة الحصة لتتلاءم مع فترة الصباح أو المساء.",
+                    $"{timeContext} — {v.TargetDescription}",
+                    v.TeacherKey ?? v.ClassName, v.TeacherKey, v.ClassName, null, null, null),
+
+                TimetableViolationKind.MiddayCrossing => (
+                    TimetableIssueCategory.SchoolRule,
+                    "تجاوز فترة الزوال",
+                    "الحصة تمتد عبر استراحة الزوال بين الصباح والمساء.",
+                    "قسّم الحصة بين الصباح والمساء أو انقلها لنصف يوم محدد.",
+                    $"{timeContext} — {v.TargetDescription}",
+                    v.TeacherKey ?? v.ClassName, v.TeacherKey, v.ClassName, null, null, null),
+
+                TimetableViolationKind.MaxDailyWorkloadExceeded => (
+                    TimetableIssueCategory.SchoolRule,
+                    "تجاوز الحد اليومي للحصص",
+                    $"تجاوز عدد الحصص اليومية للقسم '{v.ClassName}' الحد المسموح ({v.OccupiedCount} حصة).",
+                    "أعد توزيع بعض الحصص على أيام الأسبوع الأخرى لتفادي الإرهاق.",
+                    $"{v.Day} — {v.ClassName} ({v.OccupiedCount} حصص)",
+                    v.ClassName, null, v.ClassName, v.Subgroup, null, null),
+
+                TimetableViolationKind.InternalGap => (
+                    TimetableIssueCategory.SchoolRule,
+                    "فراغ داخل نصف اليوم",
+                    $"يوجد فراغ في جدول الحصص داخل نصف اليوم ({timeContext}).",
+                    "قرّب الحصص لتجنب ساعات الفراغ في نصف اليوم.",
+                    $"{timeContext} — {v.TargetDescription}",
+                    v.TeacherKey ?? v.ClassName, v.TeacherKey, v.ClassName, null, null, null),
+
+                TimetableViolationKind.DuplicateSubject => (
+                    TimetableIssueCategory.SchoolRule,
+                    "تكرار المادة في نفس اليوم",
+                    $"تمت برمجة نفس المادة أكثر من مرة في نفس اليوم للقسم '{v.ClassName}'.",
+                    "وزع حصص المادة على أيام مختلفة وفق المعايير التربوية.",
+                    $"{v.Day} — {v.ClassName} — {v.TargetDescription}",
+                    v.ClassName, null, v.ClassName, v.Subgroup, null, null),
+
+                _ => (
+                    TimetableIssueCategory.SchoolRule,
+                    "مخالفة معايير الجدولة",
+                    v.Kind == TimetableViolationKind.InvalidPosition
+                        ? "موضع الحصة غير صالح ضمن أيام وفترات الأسبوع الدراسي."
+                        : "بعض بيانات الحصة المطلوبة غير مكتملة؛ راجع المادة والأستاذ والقسم والتوقيت.",
+                    "تحقق من توزيع الحصص وفق المعايير المعتمدة.",
+                    $"{timeContext} — {v.TargetDescription}",
+                    v.TeacherKey ?? v.ClassName, v.TeacherKey, v.ClassName, null, null, null),
+            };
+
+        return new TimetableIssueItem
         {
-            TimetableViolationKind.TeacherOverlap => new TimetableIssueItem
+            Category = spec.Category,
+            Kind = v.Kind,
+            Severity = v.Severity,
+            CategoryBadgeText = spec.Category switch
             {
-                Category = TimetableIssueCategory.SchedulingClash,
-                Kind = v.Kind,
-                Severity = v.Severity,
-                CategoryBadgeText = "تعارض",
-                Title = "تعارض أستاذ في نفس التوقيت",
-                Message = $"تمت برمجة أكثر من حصة لنفس الأستاذ في نفس التوقيت ({timeContext}).",
-                ActionableAdvice = "انقل إحدى الحصص المتعارضة إلى توقيت شاغر للأستاذ.",
-                ContextSummary = $"{timeContext} — {v.TargetDescription} / {v.ConflictingDescription}",
-                ResourceKey = v.TeacherKey,
-                TeacherKey = v.TeacherKey,
-                ActivityId = v.ActivityId,
-                ConflictingActivityId = v.ConflictingActivityId,
-                IsBaseline = v.IsBaseline,
-                IsWorsened = v.IsWorsened,
+                TimetableIssueCategory.SchedulingClash => "تعارض",
+                TimetableIssueCategory.MappingNotice => "ملاحظة",
+                _ => "قاعدة",
             },
-
-            TimetableViolationKind.StudentGroupOverlap => new TimetableIssueItem
-            {
-                Category = TimetableIssueCategory.SchedulingClash,
-                Kind = v.Kind,
-                Severity = v.Severity,
-                CategoryBadgeText = "تعارض",
-                Title = "تعارض قسم أو فوج في نفس التوقيت",
-                Message = $"يوجد تعارض في حصص القسم أو الفوج '{v.ClassName}{(string.IsNullOrEmpty(v.Subgroup) ? "" : ":" + v.Subgroup)}' ({timeContext}).",
-                ActionableAdvice = "انقل إحدى الحصص المتعارضة للقسم أو الفوج لتفادي التداخل.",
-                ContextSummary = $"{timeContext} — {v.ClassName} ({v.Subgroup}) — {v.TargetDescription} / {v.ConflictingDescription}",
-                ResourceKey = v.ClassName,
-                ClassName = v.ClassName,
-                Subgroup = v.Subgroup,
-                ActivityId = v.ActivityId,
-                ConflictingActivityId = v.ConflictingActivityId,
-                IsBaseline = v.IsBaseline,
-                IsWorsened = v.IsWorsened,
-            },
-
-            TimetableViolationKind.RoomOverlap => new TimetableIssueItem
-            {
-                Category = TimetableIssueCategory.SchedulingClash,
-                Kind = v.Kind,
-                Severity = v.Severity,
-                CategoryBadgeText = "تعارض",
-                Title = "تعارض قاعة في نفس التوقيت",
-                Message = $"القاعة '{v.Room}' محجوزة لأكثر من حصة في نفس التوقيت ({timeContext}).",
-                ActionableAdvice = "عيّن قاعة شاغرة أخرى لإحدى الحصص المتعارضة.",
-                ContextSummary = $"{timeContext} — القاعة: {v.Room} — {v.TargetDescription} / {v.ConflictingDescription}",
-                ResourceKey = v.Room,
-                RoomKey = v.Room,
-                TeacherKey = v.TeacherKey,
-                ActivityId = v.ActivityId,
-                ConflictingActivityId = v.ConflictingActivityId,
-                IsBaseline = v.IsBaseline,
-                IsWorsened = v.IsWorsened,
-            },
-
-            TimetableViolationKind.UnresolvedIdentity => new TimetableIssueItem
-            {
-                Category = TimetableIssueCategory.MappingNotice,
-                Kind = v.Kind,
-                Severity = v.Severity,
-                CategoryBadgeText = "ملاحظة",
-                Title = "مطابقة هوية غير مكتملة",
-                Message = !string.IsNullOrWhiteSpace(v.TeacherKey)
-                    ? $"الأستاذ المرجعي '{v.TeacherKey}' غير مطابق مع قاعدة بيانات الأساتذة النشطة."
-                    : "عنصر مرجعي (أستاذ أو مادة) غير مكتمل المطابقة مع قاعدة البيانات.",
-                ActionableAdvice = "يرجى مراجعة مطابقة المواد والأساتذة في مركز الاستيراد.",
-                ContextSummary = v.TeacherKey ?? v.ClassName ?? string.Empty,
-                ResourceKey = v.TeacherKey,
-                TeacherKey = v.TeacherKey,
-                ClassName = v.ClassName,
-                ActivityId = v.ActivityId,
-                IsBaseline = v.IsBaseline,
-                IsWorsened = v.IsWorsened,
-            },
-
-            TimetableViolationKind.DurationOverflow => new TimetableIssueItem
-            {
-                Category = TimetableIssueCategory.SchoolRule,
-                Kind = v.Kind,
-                Severity = v.Severity,
-                CategoryBadgeText = "قاعدة",
-                Title = "تجاوز المدة القصوى لنصف اليوم",
-                Message = "مدة الحصة تتجاوز الفترة المحددة لنصف اليوم (أقصاها 4 حصص).",
-                ActionableAdvice = "قلّص مدة الحصة لتتلاءم مع فترة الصباح أو المساء.",
-                ContextSummary = $"{timeContext} — {v.TargetDescription}",
-                ResourceKey = v.TeacherKey ?? v.ClassName,
-                TeacherKey = v.TeacherKey,
-                ClassName = v.ClassName,
-                ActivityId = v.ActivityId,
-                IsBaseline = v.IsBaseline,
-                IsWorsened = v.IsWorsened,
-            },
-
-            TimetableViolationKind.MiddayCrossing => new TimetableIssueItem
-            {
-                Category = TimetableIssueCategory.SchoolRule,
-                Kind = v.Kind,
-                Severity = v.Severity,
-                CategoryBadgeText = "قاعدة",
-                Title = "تجاوز فترة الزوال",
-                Message = "الحصة تمتد عبر استراحة الزوال بين الصباح والمساء.",
-                ActionableAdvice = "قسّم الحصة بين الصباح والمساء أو انقلها لنصف يوم محدد.",
-                ContextSummary = $"{timeContext} — {v.TargetDescription}",
-                ResourceKey = v.TeacherKey ?? v.ClassName,
-                TeacherKey = v.TeacherKey,
-                ClassName = v.ClassName,
-                ActivityId = v.ActivityId,
-                IsBaseline = v.IsBaseline,
-                IsWorsened = v.IsWorsened,
-            },
-
-            TimetableViolationKind.MaxDailyWorkloadExceeded => new TimetableIssueItem
-            {
-                Category = TimetableIssueCategory.SchoolRule,
-                Kind = v.Kind,
-                Severity = v.Severity,
-                CategoryBadgeText = "قاعدة",
-                Title = "تجاوز الحد اليومي للحصص",
-                Message = $"تجاوز عدد الحصص اليومية للقسم '{v.ClassName}' الحد المسموح ({v.OccupiedCount} حصة).",
-                ActionableAdvice = "أعد توزيع بعض الحصص على أيام الأسبوع الأخرى لتفادي الإرهاق.",
-                ContextSummary = $"{v.Day} — {v.ClassName} ({v.OccupiedCount} حصص)",
-                ResourceKey = v.ClassName,
-                ClassName = v.ClassName,
-                Subgroup = v.Subgroup,
-                ActivityId = v.ActivityId,
-                IsBaseline = v.IsBaseline,
-                IsWorsened = v.IsWorsened,
-            },
-
-            TimetableViolationKind.InternalGap => new TimetableIssueItem
-            {
-                Category = TimetableIssueCategory.SchoolRule,
-                Kind = v.Kind,
-                Severity = v.Severity,
-                CategoryBadgeText = "قاعدة",
-                Title = "فراغ داخل نصف اليوم",
-                Message = $"يوجد فراغ في جدول الحصص داخل نصف اليوم ({timeContext}).",
-                ActionableAdvice = "قرّب الحصص لتجنب ساعات الفراغ في نصف اليوم.",
-                ContextSummary = $"{timeContext} — {v.TargetDescription}",
-                ResourceKey = v.TeacherKey ?? v.ClassName,
-                TeacherKey = v.TeacherKey,
-                ClassName = v.ClassName,
-                ActivityId = v.ActivityId,
-                IsBaseline = v.IsBaseline,
-                IsWorsened = v.IsWorsened,
-            },
-
-            TimetableViolationKind.DuplicateSubject => new TimetableIssueItem
-            {
-                Category = TimetableIssueCategory.SchoolRule,
-                Kind = v.Kind,
-                Severity = v.Severity,
-                CategoryBadgeText = "قاعدة",
-                Title = "تكرار المادة في نفس اليوم",
-                Message = $"تمت برمجة نفس المادة أكثر من مرة في نفس اليوم للقسم '{v.ClassName}'.",
-                ActionableAdvice = "وزع حصص المادة على أيام مختلفة وفق المعايير التربوية.",
-                ContextSummary = $"{v.Day} — {v.ClassName} — {v.TargetDescription}",
-                ResourceKey = v.ClassName,
-                ClassName = v.ClassName,
-                Subgroup = v.Subgroup,
-                ActivityId = v.ActivityId,
-                IsBaseline = v.IsBaseline,
-                IsWorsened = v.IsWorsened,
-            },
-
-            _ => new TimetableIssueItem
-            {
-                Category = TimetableIssueCategory.SchoolRule,
-                Kind = v.Kind,
-                Severity = v.Severity,
-                CategoryBadgeText = "قاعدة",
-                Title = "مخالفة معايير الجدولة",
-                Message = v.Kind == TimetableViolationKind.InvalidPosition
-                    ? "موضع الحصة غير صالح ضمن أيام وفترات الأسبوع الدراسي."
-                    : "بعض بيانات الحصة المطلوبة غير مكتملة؛ راجع المادة والأستاذ والقسم والتوقيت.",
-                ActionableAdvice = "تحقق من توزيع الحصص وفق المعايير المعتمدة.",
-                ContextSummary = $"{timeContext} — {v.TargetDescription}",
-                ResourceKey = v.TeacherKey ?? v.ClassName,
-                TeacherKey = v.TeacherKey,
-                ClassName = v.ClassName,
-                ActivityId = v.ActivityId,
-                IsBaseline = v.IsBaseline,
-                IsWorsened = v.IsWorsened,
-            },
+            Title = spec.Title,
+            Message = spec.Message,
+            ActionableAdvice = spec.Advice,
+            ContextSummary = spec.ContextSummary,
+            ResourceKey = spec.ResourceKey,
+            TeacherKey = spec.TeacherKey,
+            ClassName = spec.ClassName,
+            Subgroup = spec.Subgroup,
+            RoomKey = spec.RoomKey,
+            ActivityId = v.ActivityId,
+            ConflictingActivityId = spec.ConflictingId,
+            IsBaseline = v.IsBaseline,
+            IsWorsened = v.IsWorsened,
         };
     }
 
-    private static bool IsIssueRelevantToResource(
-        TimetableIssueItem item,
-        TimetableTab tab,
-        string selectedKey,
-        Dictionary<string, TimetableActivity>? activitiesById)
+    private static List<TimetableIssueItem> SelectIssues(
+        List<TimetableIssueItem> issues, TimetableDocument? document, TimetableTab tab, string selectedResourceKey)
     {
-        if (string.IsNullOrWhiteSpace(selectedKey))
+        if (string.IsNullOrWhiteSpace(selectedResourceKey))
         {
-            return false;
+            return [];
         }
 
-        string trimmedSelected = selectedKey.Trim();
-
-        switch (tab)
+        string key = selectedResourceKey.Trim();
+        var activities = IndexActivities(document);
+        return tab switch
         {
-            case TimetableTab.Teachers:
-            {
-                if (!string.IsNullOrWhiteSpace(item.TeacherKey) &&
-                    string.Equals(item.TeacherKey, trimmedSelected, StringComparison.OrdinalIgnoreCase))
-                {
-                    return true;
-                }
+            TimetableTab.Teachers => issues.FindAll(ForTeacher(key, activities)),
+            TimetableTab.Students => issues.FindAll(ForGroup(StudentGroupReference.Parse(key), activities)),
+            TimetableTab.Rooms => issues.FindAll(ForRoom(RoomIdentity.NormalizeRoomKey(key), activities)),
+            _ => [],
+        };
+    }
 
-                if (activitiesById is not null)
-                {
-                    if (item.ActivityId is not null
-                        && activitiesById.TryGetValue(item.ActivityId, out var act)
-                        && string.Equals(act.TeacherKey, trimmedSelected, StringComparison.OrdinalIgnoreCase))
-                    {
-                        return true;
-                    }
-
-                    if (item.ConflictingActivityId is not null
-                        && activitiesById.TryGetValue(item.ConflictingActivityId, out var confAct)
-                        && string.Equals(confAct.TeacherKey, trimmedSelected, StringComparison.OrdinalIgnoreCase))
-                    {
-                        return true;
-                    }
-                }
-
-                return false;
-            }
-
-            case TimetableTab.Students:
-            {
-                var targetGroup = StudentGroupReference.Parse(trimmedSelected);
-
-                if (!string.IsNullOrWhiteSpace(item.ClassName))
-                {
-                    var violationGroup = new StudentGroupReference(item.ClassName, item.Subgroup);
-                    if (targetGroup.Overlaps(violationGroup))
-                    {
-                        return true;
-                    }
-                }
-
-                if (activitiesById is not null)
-                {
-                    if (item.ActivityId is not null
-                        && activitiesById.TryGetValue(item.ActivityId, out var act)
-                        && act.StudentGroups.Any(g => g.Overlaps(targetGroup)))
-                    {
-                        return true;
-                    }
-
-                    if (item.ConflictingActivityId is not null
-                        && activitiesById.TryGetValue(item.ConflictingActivityId, out var confAct)
-                        && confAct.StudentGroups.Any(g => g.Overlaps(targetGroup)))
-                    {
-                        return true;
-                    }
-                }
-
-                return false;
-            }
-
-            case TimetableTab.Rooms:
-            {
-                string normSelected = RoomIdentity.NormalizeRoomKey(trimmedSelected);
-
-                if (!string.IsNullOrWhiteSpace(item.RoomKey) &&
-                    RoomIdentity.NormalizeRoomKey(item.RoomKey) == normSelected)
-                {
-                    return true;
-                }
-
-                if (activitiesById is not null)
-                {
-                    if (item.ActivityId is not null
-                        && activitiesById.TryGetValue(item.ActivityId, out var act)
-                        && !act.Room.IsEmpty
-                        && act.Room.NormalizedKey == normSelected)
-                    {
-                        return true;
-                    }
-
-                    if (item.ConflictingActivityId is not null
-                        && activitiesById.TryGetValue(item.ConflictingActivityId, out var confAct)
-                        && !confAct.Room.IsEmpty
-                        && confAct.Room.NormalizedKey == normSelected)
-                    {
-                        return true;
-                    }
-                }
-
-                return false;
-            }
-
-            default:
-                return false;
+    private static Dictionary<string, TimetableActivity>? IndexActivities(TimetableDocument? document)
+    {
+        if (document is null)
+        {
+            return null;
         }
+
+        Dictionary<string, TimetableActivity> activities = new(document.Activities.Count, StringComparer.Ordinal);
+        foreach (var activity in document.Activities)
+        {
+            if (!string.IsNullOrWhiteSpace(activity.Id))
+            {
+                activities.TryAdd(activity.Id, activity);
+            }
+        }
+
+        return activities;
+    }
+
+    private static Predicate<TimetableIssueItem> ForTeacher(
+        string key, Dictionary<string, TimetableActivity>? activities) =>
+        MatchResource(activities,
+            issue => string.Equals(issue.TeacherKey, key, StringComparison.OrdinalIgnoreCase),
+            activity => string.Equals(activity.TeacherKey, key, StringComparison.OrdinalIgnoreCase));
+
+    private static Predicate<TimetableIssueItem> ForGroup(
+        StudentGroupReference group, Dictionary<string, TimetableActivity>? activities) =>
+        MatchResource(activities,
+            issue => !string.IsNullOrWhiteSpace(issue.ClassName)
+                && group.Overlaps(new StudentGroupReference(issue.ClassName, issue.Subgroup)),
+            activity => activity.StudentGroups.Any(candidate => candidate.Overlaps(group)));
+
+    private static Predicate<TimetableIssueItem> ForRoom(
+        string key, Dictionary<string, TimetableActivity>? activities) =>
+        MatchResource(activities,
+            issue => !string.IsNullOrWhiteSpace(issue.RoomKey) && RoomIdentity.NormalizeRoomKey(issue.RoomKey) == key,
+            activity => !activity.Room.IsEmpty && activity.Room.NormalizedKey == key);
+
+    private static Predicate<TimetableIssueItem> MatchResource(
+        Dictionary<string, TimetableActivity>? activities,
+        Predicate<TimetableIssueItem> matchesIssue,
+        Predicate<TimetableActivity> matchesActivity)
+    {
+        bool MatchesId(string? id) => id is not null && activities is not null
+            && activities.TryGetValue(id, out var activity) && matchesActivity(activity);
+
+        return issue => matchesIssue(issue) || MatchesId(issue.ActivityId) || MatchesId(issue.ConflictingActivityId);
     }
 
     public static bool HasRoomOverlapClash(
@@ -468,7 +336,6 @@ public sealed class TimetableIssueReport
 
         string norm = RoomIdentity.NormalizeRoomKey(roomLabel);
 
-        // 1. Check if validation result has RoomOverlap for this room
         if (validationResult is not null && validationResult.Violations.Any(v =>
             v.Kind == TimetableViolationKind.RoomOverlap &&
             v.Room is not null &&
@@ -477,7 +344,6 @@ public sealed class TimetableIssueReport
             return true;
         }
 
-        // 2. Cross-check for overlapping activity spans between non-joint activities
         for (int i = 0; i < roomActivities.Count; i++)
         {
             for (int j = i + 1; j < roomActivities.Count; j++)

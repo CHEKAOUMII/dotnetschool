@@ -8,364 +8,413 @@
   <ui:StateView Mode="Overlay"
                 IsBusy="{Binding IsBusy}"
                 BusyText="{Binding BusyText}">
-    <ui:PageScaffold Title="معاينة لائحة التلاميذ (مسار)"
-                     Subtitle="فحص ملف مسار على الخادم قبل اعتماد الاستيراد"
-                     Badge="{Binding Review.SchoolYear, StringFormat='سنة البيانات: {0}', TargetNullValue='', FallbackValue=''}">
-      <ui:PageScaffold.Actions>
-        <Button Style="{StaticResource Ui.Button.Toolbar}"
-                Command="{Binding BackCommand}"
-                AutomationProperties.Name="العودة">
-          <StackPanel Orientation="Horizontal">
-            <TextBlock Text="{x:Static ui:Icons.Back}"
-                       Style="{StaticResource Ui.Icon}"
-                       FontSize="{DynamicResource Pencil.IconSize.Small}"
-                       Margin="0,0,8,0" />
-            <TextBlock Text="العودة" VerticalAlignment="Center" />
+    <Grid x:Name="PilotRosterOverlay"
+          Background="{DynamicResource Pencil.Overlay}"
+          KeyboardNavigation.TabNavigation="Cycle">
+      <Grid.InputBindings>
+        <KeyBinding Key="Escape" Command="{Binding BackCommand}" />
+      </Grid.InputBindings>
+      <Border Style="{StaticResource Ui.Card}"
+              MaxWidth="650"
+              HorizontalAlignment="Center"
+              VerticalAlignment="Center"
+              Margin="16"
+              Padding="24"
+              AutomationProperties.Name="معاينة لائحة التلاميذ (مسار)">
+        <DockPanel>
+          <StackPanel DockPanel.Dock="Top">
+            <TextBlock Text="معاينة لائحة التلاميذ (مسار)"
+                       Style="{StaticResource Ui.Text.Title}"
+                       HorizontalAlignment="Center"
+                       TextAlignment="Center"
+                       TextWrapping="Wrap"
+                       AutomationProperties.HeadingLevel="Level1" />
+            <TextBlock Text="فحص ملف مسار على الخادم قبل اعتماد الاستيراد"
+                       Style="{StaticResource Ui.Text.Caption}"
+                       HorizontalAlignment="Center"
+                       TextAlignment="Center"
+                       TextWrapping="Wrap"
+                       Margin="0,8,0,0" />
+            <TextBlock Text="{Binding Review.SchoolYear, StringFormat='سنة البيانات: {0}', TargetNullValue='', FallbackValue=''}"
+                       Style="{StaticResource Ui.Text.Caption}"
+                       HorizontalAlignment="Center"
+                       Margin="0,8,0,16" />
           </StackPanel>
-        </Button>
-      </ui:PageScaffold.Actions>
 
-      <ScrollViewer VerticalScrollBarVisibility="Auto">
-        <StackPanel>
-          <ui:InfoBar Severity="Info"
-                      IsClosable="False"
-                      Title="معاينة قبل الاعتماد"
-                      Message="قم بمعاينة الملف على الخادم ثم اضغط «اعتماد المعاينة» لحفظ السجلات المقبولة في قاعدة البيانات المركزية."
-                      Visibility="{Binding IsCommitted, Converter={StaticResource Ui.InverseBoolToVisibility}}"
-                      Margin="0,0,0,16" />
+          <WrapPanel DockPanel.Dock="Bottom"
+                     KeyboardNavigation.TabIndex="10"
+                     HorizontalAlignment="Center"
+                     Margin="0,16,0,0">
+            <Button Content="إعادة المعاينة" Command="{Binding PreviewCommand}" Margin="0,0,8,0"
+                    Visibility="{Binding FailureMessage, Converter={StaticResource Ui.NullOrEmptyToVisibility}}" />
+            <Button Content="اختيار ملف آخر" Command="{Binding ChooseFileCommand}" Margin="0,0,8,0"
+                    Visibility="{Binding HasFile, Converter={StaticResource Ui.BoolToVisibility}}" />
+            <Button Style="{StaticResource Ui.Button.Toolbar}"
+                    Command="{Binding BackCommand}"
+                    AutomationProperties.Name="العودة">
+              <StackPanel Orientation="Horizontal">
+                <TextBlock Text="{x:Static ui:Icons.Back}"
+                           Style="{StaticResource Ui.Icon}"
+                           FontSize="{DynamicResource Pencil.IconSize.Small}"
+                           Margin="0,0,8,0" />
+                <TextBlock Text="العودة" VerticalAlignment="Center" />
+              </StackPanel>
+            </Button>
+          </WrapPanel>
 
-          <ui:InfoBar Severity="Success"
-                      IsClosable="False"
-                      Title="تم اعتماد الاستيراد"
-                      Message="{Binding CommitSuccessMessage}"
-                      Visibility="{Binding CommitSuccessMessage, Converter={StaticResource Ui.NullOrEmptyToVisibility}}"
-                      Margin="0,0,0,16" />
-
-          <Border Style="{StaticResource Ui.Card}" Margin="0,0,0,16">
+          <ScrollViewer x:Name="PilotRosterScroll"
+                        VerticalScrollBarVisibility="Auto"
+                        HorizontalScrollBarVisibility="Disabled">
             <StackPanel>
-              <TextBlock Text="ملف لائحة التلاميذ"
-                         Style="{StaticResource Ui.Text.Subtitle}"
-                         AutomationProperties.HeadingLevel="Level2"
-                         Margin="0,0,0,8" />
-
-              <Grid Margin="0,0,0,12" AutomationProperties.LiveSetting="Polite">
-                <WrapPanel Visibility="{Binding HasFile, Converter={StaticResource Ui.BoolToVisibility}}">
-                  <TextBlock Text="الملف المحدد: "
-                             Style="{StaticResource Ui.Text.Muted}"
-                             VerticalAlignment="Center" />
-                  <TextBlock Text="{Binding FileName}"
-                             Style="{StaticResource Ui.Text.BodyStrong}"
-                             FlowDirection="LeftToRight"
-                             TextTrimming="CharacterEllipsis"
-                             MaxWidth="560"
-                             ToolTip="{Binding FileName}"
-                             VerticalAlignment="Center"
-                             AutomationProperties.Name="{Binding FileName, StringFormat='الملف المحدد: {0}'}" />
-                </WrapPanel>
-                <TextBlock Text="لم يُختر أي ملف بعد. اختر ملف لائحة التلاميذ من مسار ثم ابدأ المعاينة على الخادم."
-                           Style="{StaticResource Ui.Text.Muted}"
-                           TextWrapping="Wrap"
-                           Visibility="{Binding HasFile, Converter={StaticResource Ui.InverseBoolToVisibility}}" />
-              </Grid>
-
-              <WrapPanel>
-                <Button Style="{StaticResource Ui.Button.Secondary}"
-                        Command="{Binding ChooseFileCommand}"
-                        AutomationProperties.Name="اختيار ملف لائحة التلاميذ"
-                        Margin="0,0,8,4">
-                  <StackPanel Orientation="Horizontal">
-                    <TextBlock Text="{x:Static ui:Icons.Document}"
-                               Style="{StaticResource Ui.Icon}"
-                               Margin="0,0,8,0" />
-                    <TextBlock Text="اختيار ملف…" VerticalAlignment="Center" />
-                  </StackPanel>
-                </Button>
-                <Button Style="{StaticResource Ui.Button.Primary}"
-                        Command="{Binding PreviewCommand}"
-                        AutomationProperties.Name="معاينة على الخادم"
-                        Margin="0,0,0,4">
-                  <StackPanel Orientation="Horizontal">
-                    <TextBlock Text="{x:Static ui:Icons.Preview}"
-                               Style="{StaticResource Ui.Icon}"
-                               Margin="0,0,8,0" />
-                    <TextBlock Text="معاينة على الخادم" VerticalAlignment="Center" />
-                  </StackPanel>
-                </Button>
-              </WrapPanel>
+              <ui:InfoBar Severity="Success"
+                          IsClosable="False"
+                          Title="تم اعتماد الاستيراد"
+                          Message="{Binding CommitSuccessMessage}"
+                          Visibility="{Binding CommitSuccessMessage, Converter={StaticResource Ui.NullOrEmptyToVisibility}}"
+                          Margin="0,0,0,16" />
+              <ItemsControl ItemsSource="{Binding CommitResult.Rejects}"
+                            Visibility="{Binding IsCommitted, Converter={StaticResource Ui.BoolToVisibility}}">
+                <ItemsControl.ItemTemplate>
+                  <DataTemplate>
+                    <TextBlock TextWrapping="Wrap" Margin="0,0,0,8">
+                      <Run Text="{Binding RowNumber, Mode=OneWay}" FontWeight="Bold" />
+                      <Run Text="{Binding Code, Mode=OneWay}" />
+                      <Run Text="{Binding Detail, Mode=OneWay}" />
+                    </TextBlock>
+                  </DataTemplate>
+                </ItemsControl.ItemTemplate>
+              </ItemsControl>
 
               <ui:InfoBar Severity="Danger"
                           IsClosable="False"
-                          Title="تعذّر إتمام المعاينة"
                           Message="{Binding FailureMessage}"
                           Visibility="{Binding FailureMessage, Converter={StaticResource Ui.NullOrEmptyToVisibility}}"
-                          Margin="0,12,0,0" />
-            </StackPanel>
-          </Border>
+                          Margin="0,0,0,16" />
+              <ui:InfoBar Severity="Warning" IsClosable="False" Message="{Binding UncertainCommitMessage}"
+                          Visibility="{Binding IsCommitOutcomeUncertain, Converter={StaticResource Ui.BoolToVisibility}}"
+                          Margin="0,0,0,16" />
 
-          <ContentControl x:Name="ReviewSection">
-            <ContentControl.Resources>
-              <DataTemplate x:Key="PilotReviewTemplate">
-                <Border Style="{StaticResource Ui.Card}" Margin="0,0,0,16">
-                  <StackPanel AutomationProperties.LiveSetting="Polite">
-                    <TextBlock Text="نتائج المعاينة"
-                               Style="{StaticResource Ui.Text.Subtitle}"
-                               AutomationProperties.HeadingLevel="Level2"
-                               Margin="0,0,0,8" />
-
-                    <WrapPanel Margin="0,0,0,12">
-                      <TextBlock Style="{StaticResource Ui.Text.Caption}"
-                                 Margin="0,0,16,4"
-                                 Visibility="{Binding FileName, Converter={StaticResource Ui.NullOrEmptyToVisibility}}">
-                        <Run Text="الملف: " />
-                        <Run Text="{Binding FileName, Mode=OneWay}" FontWeight="SemiBold" />
-                      </TextBlock>
-                      <TextBlock Style="{StaticResource Ui.Text.Caption}"
-                                 Margin="0,0,16,4"
-                                 Visibility="{Binding SchoolYear, Converter={StaticResource Ui.NullOrEmptyToVisibility}}">
-                        <Run Text="سنة البيانات: " />
-                        <Run Text="{Binding SchoolYear, Mode=OneWay}" FontWeight="SemiBold" />
-                      </TextBlock>
-                      <TextBlock Style="{StaticResource Ui.Text.Caption}"
-                                 Margin="0,0,0,4"
-                                 Visibility="{Binding Scope, Converter={StaticResource Ui.NullOrEmptyToVisibility}}">
-                        <Run Text="عدد الرموز المقروءة: " />
-                        <Run Text="{Binding Scope.FileCodeCount, Mode=OneWay}" FontWeight="SemiBold" />
-                      </TextBlock>
-                    </WrapPanel>
-
-                    <ui:InfoBar IsClosable="False" Margin="0,0,0,12">
-                      <ui:InfoBar.Style>
-                        <Style TargetType="ui:InfoBar">
-                          <Setter Property="Severity" Value="Danger" />
-                          <Setter Property="Title" Value="تحتوي اللائحة على صفوف مرفوضة" />
-                          <Setter Property="Message" Value="راجع جدول الصفوف المرفوضة أدناه لمعالجة الأخطاء في ملف المصدر وإعادة المعاينة." />
-                          <Style.Triggers>
-                            <DataTrigger Binding="{Binding RejectedRows}" Value="0">
-                              <Setter Property="Severity" Value="Warning" />
-                              <Setter Property="Title" Value="تمت المعاينة مع وجود تنبيهات" />
-                              <Setter Property="Message" Value="لا توجد صفوف مرفوضة؛ راجع التنبيهات المسجلة أدناه." />
-                            </DataTrigger>
-                            <MultiDataTrigger>
-                              <MultiDataTrigger.Conditions>
-                                <Condition Binding="{Binding RejectedRows}" Value="0" />
-                                <Condition Binding="{Binding WarningCount}" Value="0" />
-                              </MultiDataTrigger.Conditions>
-                              <Setter Property="Severity" Value="Success" />
-                              <Setter Property="Title" Value="اكتملت المعاينة" />
-                              <Setter Property="Message" Value="لم تُسجّل أخطاء أو تنبيهات في الصفوف التي شملها الفحص." />
-                            </MultiDataTrigger>
-                          </Style.Triggers>
-                        </Style>
-                      </ui:InfoBar.Style>
-                    </ui:InfoBar>
-
-                    <WrapPanel Margin="0,0,0,12">
-                      <Border Style="{StaticResource Ui.Chip.Neutral}" Margin="0,0,8,4">
-                        <TextBlock Style="{StaticResource Ui.Chip.Text}" Typography.NumeralAlignment="Tabular">
-                          <Run Text="الإجمالي: " />
-                          <Run Text="{Binding TotalRows, Mode=OneWay}" FontWeight="Bold" />
-                        </TextBlock>
-                      </Border>
-                      <Border Style="{StaticResource Ui.Chip.Success}" Margin="0,0,8,4">
-                        <TextBlock Style="{StaticResource Ui.Chip.Text}" Typography.NumeralAlignment="Tabular">
-                          <Run Text="المقبولة: " />
-                          <Run Text="{Binding AcceptedRows, Mode=OneWay}" FontWeight="Bold" />
-                        </TextBlock>
-                      </Border>
-                      <Border Style="{StaticResource Ui.Chip.Danger}" Margin="0,0,8,4">
-                        <TextBlock Style="{StaticResource Ui.Chip.Text}" Typography.NumeralAlignment="Tabular">
-                          <Run Text="المرفوضة: " />
-                          <Run Text="{Binding RejectedRows, Mode=OneWay}" FontWeight="Bold" />
-                        </TextBlock>
-                      </Border>
-                      <Border Style="{StaticResource Ui.Chip.Warning}" Margin="0,0,0,4">
-                        <TextBlock Style="{StaticResource Ui.Chip.Text}" Typography.NumeralAlignment="Tabular">
-                          <Run Text="التنبيهات: " />
-                          <Run Text="{Binding WarningCount, Mode=OneWay}" FontWeight="Bold" />
-                        </TextBlock>
-                      </Border>
-                    </WrapPanel>
-
-                    <StackPanel Margin="0,0,0,12"
-                                Visibility="{Binding DataContext.IsConfirmationRequired, RelativeSource={RelativeSource AncestorType=UserControl}, Converter={StaticResource Ui.BoolToVisibility}}">
-                      <CheckBox IsChecked="{Binding DataContext.ChangesConfirmed, RelativeSource={RelativeSource AncestorType=UserControl}, UpdateSourceTrigger=PropertyChanged}"
-                                AutomationProperties.Name="{Binding DataContext.ConfirmationText, RelativeSource={RelativeSource AncestorType=UserControl}}">
-                        <TextBlock Text="{Binding DataContext.ConfirmationText, RelativeSource={RelativeSource AncestorType=UserControl}}"
-                                   Style="{StaticResource Ui.Text.BodyStrong}"
-                                   TextWrapping="Wrap" />
-                      </CheckBox>
+              <StackPanel Margin="0,0,0,16" Visibility="{Binding HasFile, Converter={StaticResource Ui.InverseBoolToVisibility}}">
+                <TextBlock Text="اختيار الملف"
+                           Style="{StaticResource Ui.Text.Subtitle}"
+                           AutomationProperties.HeadingLevel="Level2"
+                           Margin="0,0,0,12" />
+                <StackPanel HorizontalAlignment="Center">
+                  <TextBlock Text="{x:Static ui:Icons.Document}"
+                             Style="{StaticResource Ui.Icon}"
+                             FontSize="{DynamicResource Pencil.IconSize.Hero}"
+                             Foreground="{DynamicResource Pencil.Primary}"
+                             HorizontalAlignment="Center" />
+                  <TextBlock Text="اختر ملف Excel الخاص بلائحة التلاميذ من مسار." TextWrapping="Wrap"
+                             TextAlignment="Center" Margin="0,0,0,12" />
+                  <Button x:Name="PilotPickFileButton"
+                          Style="{StaticResource Ui.Button.Primary.Large}"
+                          Command="{Binding ChooseFileCommand}"
+                          AutomationProperties.Name="اختيار ملف لائحة التلاميذ"
+                          HorizontalAlignment="Center"
+                          MinWidth="290"
+                          MinHeight="50">
+                    <StackPanel Orientation="Horizontal">
+                      <TextBlock Text="{x:Static ui:Icons.Document}"
+                                 Style="{StaticResource Ui.Icon}"
+                                 Margin="0,0,8,0" />
+                      <TextBlock Text="اختيار ملف لائحة التلاميذ" VerticalAlignment="Center" />
                     </StackPanel>
+                  </Button>
+                </StackPanel>
+              </StackPanel>
 
-                    <WrapPanel Margin="0,0,0,12">
-                      <Button Style="{StaticResource Ui.Button.Primary}"
-                              Command="{Binding DataContext.CommitCommand, RelativeSource={RelativeSource AncestorType=UserControl}}"
-                              AutomationProperties.Name="اعتماد المعاينة"
-                              Margin="0,0,8,4">
-                        <StackPanel Orientation="Horizontal">
-                          <TextBlock Text="{x:Static ui:Icons.CheckMark}"
-                                     Style="{StaticResource Ui.Icon}"
-                                     Margin="0,0,8,0" />
-                          <TextBlock Text="اعتماد المعاينة" VerticalAlignment="Center" />
-                        </StackPanel>
-                      </Button>
-                    </WrapPanel>
+              <TextBlock Text="{Binding FileName}" TextTrimming="CharacterEllipsis" ToolTip="{Binding FileName}"
+                         HorizontalAlignment="Center" Margin="0,0,0,8" />
+              <StackPanel Margin="0,0,0,16">
+                <StackPanel.Style>
+                  <Style TargetType="StackPanel">
+                    <Setter Property="Visibility" Value="Collapsed" />
+                    <Style.Triggers>
+                      <MultiDataTrigger>
+                        <MultiDataTrigger.Conditions>
+                          <Condition Binding="{Binding HasFile}" Value="True" />
+                          <Condition Binding="{Binding Review}" Value="{x:Null}" />
+                        </MultiDataTrigger.Conditions>
+                        <Setter Property="Visibility" Value="Visible" />
+                      </MultiDataTrigger>
+                    </Style.Triggers>
+                  </Style>
+                </StackPanel.Style>
+                <TextBlock Text="المعاينة على الخادم"
+                           Style="{StaticResource Ui.Text.Subtitle}"
+                           AutomationProperties.HeadingLevel="Level2"
+                           Margin="0,0,0,8" />
+                <TextBlock Text="ارفع الملف المحدد إلى الخادم لفحصه قبل أي اعتماد."
+                           Style="{StaticResource Ui.Text.Caption}"
+                           TextWrapping="Wrap"
+                           Margin="0,0,0,12" />
+                <WrapPanel HorizontalAlignment="Center">
+                  <Button Style="{StaticResource Ui.Button.Primary.Large}" MinWidth="290" MinHeight="50"
+                          Command="{Binding PreviewCommand}"
+                          AutomationProperties.Name="معاينة على الخادم">
+                    <StackPanel Orientation="Horizontal">
+                      <TextBlock Text="{x:Static ui:Icons.Preview}"
+                                 Style="{StaticResource Ui.Icon}"
+                                 Margin="0,0,8,0" />
+                      <TextBlock Text="معاينة على الخادم" VerticalAlignment="Center" />
+                    </StackPanel>
+                  </Button>
+                </WrapPanel>
+              </StackPanel>
 
-                    <StackPanel Margin="0,0,0,12"
-                                Visibility="{Binding Scope.CoveredSections, Converter={StaticResource Ui.NullOrEmptyToVisibility}}">
-                      <TextBlock Text="الأقسام المشمولة:"
-                                 Style="{StaticResource Ui.Text.Label}"
-                                 Margin="0,0,0,6" />
-                      <ItemsControl ItemsSource="{Binding Scope.CoveredSections}"
-                                    AutomationProperties.Name="الأقسام المشمولة">
-                        <ItemsControl.ItemsPanel>
-                          <ItemsPanelTemplate>
-                            <WrapPanel />
-                          </ItemsPanelTemplate>
-                        </ItemsControl.ItemsPanel>
+              <ContentControl x:Name="ReviewSection">
+                <ContentControl.Resources>
+                  <DataTemplate x:Key="PilotReviewTemplate">
+                    <StackPanel Margin="0,0,0,16" AutomationProperties.LiveSetting="Polite">
+                      <TextBlock Text="مراجعة البيانات"
+                                 Style="{StaticResource Ui.Text.Caption}"
+                                 Margin="0,0,0,4" />
+                      <TextBlock Text="نتائج المعاينة"
+                                 Style="{StaticResource Ui.Text.Subtitle}"
+                                 AutomationProperties.HeadingLevel="Level2"
+                                 Margin="0,0,0,8" />
+                      <WrapPanel Margin="0,0,0,8">
+                        <TextBlock Style="{StaticResource Ui.Text.Caption}" Margin="0,0,16,4">
+                          <Run Text="رموز مسار المقروءة: " /><Run Text="{Binding Scope.FileCodeCount, Mode=OneWay}" />
+                        </TextBlock>
+                        <TextBlock Style="{StaticResource Ui.Text.Caption}"
+                                   Margin="0,0,0,4"
+                                   Visibility="{Binding Scope, Converter={StaticResource Ui.NullOrEmptyToVisibility}}">
+                          <Run Text="عدد الأقسام: " />
+                          <Run Text="{Binding Scope.CoveredSections.Count, Mode=OneWay}" FontWeight="SemiBold" />
+                        </TextBlock>
+                      </WrapPanel>
+
+                      <WrapPanel HorizontalAlignment="Center" Margin="0,0,0,12">
+                        <Border Style="{StaticResource Ui.Chip.Neutral}" Margin="0,0,8,4">
+                          <TextBlock Style="{StaticResource Ui.Chip.Text}" Typography.NumeralAlignment="Tabular">
+                            <Run Text="الإجمالي: " />
+                            <Run Text="{Binding TotalRows, Mode=OneWay}" FontWeight="Bold" />
+                          </TextBlock>
+                        </Border>
+                        <Border Style="{StaticResource Ui.Chip.Success}" Margin="0,0,8,4">
+                          <TextBlock Style="{StaticResource Ui.Chip.Text}" Typography.NumeralAlignment="Tabular">
+                            <Run Text="المقبولة: " />
+                            <Run Text="{Binding AcceptedRows, Mode=OneWay}" FontWeight="Bold" />
+                          </TextBlock>
+                        </Border>
+                        <Border Style="{StaticResource Ui.Chip.Danger}" Margin="0,0,8,4">
+                          <TextBlock Style="{StaticResource Ui.Chip.Text}" Typography.NumeralAlignment="Tabular">
+                            <Run Text="المرفوضة: " />
+                            <Run Text="{Binding RejectedRows, Mode=OneWay}" FontWeight="Bold" />
+                          </TextBlock>
+                        </Border>
+                        <Border Style="{StaticResource Ui.Chip.Warning}" Margin="0,0,0,4">
+                          <TextBlock Style="{StaticResource Ui.Chip.Text}" Typography.NumeralAlignment="Tabular">
+                            <Run Text="التنبيهات: " />
+                            <Run Text="{Binding WarningCount, Mode=OneWay}" FontWeight="Bold" />
+                          </TextBlock>
+                        </Border>
+                      </WrapPanel>
+                      <ItemsControl ItemsSource="{Binding Scope.ExcludedCycles}"
+                                    Margin="0,0,0,12"
+                                    Visibility="{Binding Scope.ExcludedCycles, Converter={StaticResource Ui.NullOrEmptyToVisibility}}">
                         <ItemsControl.ItemTemplate>
                           <DataTemplate>
-                            <Border Style="{StaticResource Ui.Chip.Neutral}" Margin="0,0,6,6">
-                              <TextBlock Text="{Binding}" Style="{StaticResource Ui.Chip.Text}" />
-                            </Border>
+                            <ui:InfoBar Severity="Info" IsClosable="False" Margin="0,0,0,8">
+                              <ui:InfoBar.Message>
+                                <MultiBinding StringFormat="تم استبعاد نطاق «{0}» من المعاينة: {1} صف، {2} قسم.">
+                                  <Binding Path="CycleCode" Mode="OneWay" />
+                                  <Binding Path="RowCount" Mode="OneWay" />
+                                  <Binding Path="SectionCount" Mode="OneWay" />
+                                </MultiBinding>
+                              </ui:InfoBar.Message>
+                            </ui:InfoBar>
                           </DataTemplate>
                         </ItemsControl.ItemTemplate>
                       </ItemsControl>
-                    </StackPanel>
 
-                    <ItemsControl ItemsSource="{Binding Scope.ExcludedCycles}"
-                                  Margin="0,0,0,12"
-                                  Visibility="{Binding Scope.ExcludedCycles, Converter={StaticResource Ui.NullOrEmptyToVisibility}}">
-                      <ItemsControl.ItemTemplate>
-                        <DataTemplate>
-                          <ui:InfoBar Severity="Info" IsClosable="False" Margin="0,0,0,6">
-                            <ui:InfoBar.Message>
-                              <MultiBinding StringFormat="تم استبعاد نطاق «{0}» من المعاينة: {1} صف، {2} قسم.">
-                                <Binding Path="CycleCode" Mode="OneWay" />
-                                <Binding Path="RowCount" Mode="OneWay" />
-                                <Binding Path="SectionCount" Mode="OneWay" />
-                              </MultiBinding>
-                            </ui:InfoBar.Message>
-                          </ui:InfoBar>
-                        </DataTemplate>
-                      </ItemsControl.ItemTemplate>
-                    </ItemsControl>
+                      <Border Style="{StaticResource Ui.Card}"
+                              Margin="0,0,0,12"
+                              Padding="12"
+                              Visibility="{Binding DataContext.HasSchoolNameSuggestion, RelativeSource={RelativeSource AncestorType=UserControl}, Converter={StaticResource Ui.BoolToVisibility}}">
+                        <StackPanel>
+                          <TextBlock Text="{Binding DataContext.SchoolNameSuggestionSummary, RelativeSource={RelativeSource AncestorType=UserControl}}"
+                                     Style="{StaticResource Ui.Text.BodyStrong}"
+                                     TextWrapping="Wrap"
+                                     Margin="0,0,0,8" />
+                          <RadioButton GroupName="PilotMassarRosterSchoolNameDecision"
+                                       IsChecked="{Binding DataContext.IsKeepCurrentSchoolName, RelativeSource={RelativeSource AncestorType=UserControl}}"
+                                       Content="{Binding DataContext.KeepCurrentSchoolNameLabel, RelativeSource={RelativeSource AncestorType=UserControl}}"
+                                       Margin="0,0,0,4"
+                                       AutomationProperties.Name="الإبقاء على اسم المؤسسة الحالي" />
+                          <RadioButton GroupName="PilotMassarRosterSchoolNameDecision"
+                                       IsChecked="{Binding DataContext.IsAdoptExtractedSchoolName, RelativeSource={RelativeSource AncestorType=UserControl}}"
+                                       Content="{Binding DataContext.AdoptExtractedSchoolNameLabel, RelativeSource={RelativeSource AncestorType=UserControl}}"
+                                       Margin="0,0,0,4"
+                                       AutomationProperties.Name="اعتماد اسم المؤسسة المستخرج من الملف" />
+                          <RadioButton GroupName="PilotMassarRosterSchoolNameDecision"
+                                       IsChecked="{Binding DataContext.IsEditManualSchoolName, RelativeSource={RelativeSource AncestorType=UserControl}}"
+                                       Content="تعديل الاسم يدوياً الآن"
+                                       Margin="0,0,0,8"
+                                       AutomationProperties.Name="تعديل اسم المؤسسة يدوياً" />
+                          <TextBox Text="{Binding DataContext.ManualSchoolNameInput, RelativeSource={RelativeSource AncestorType=UserControl}, UpdateSourceTrigger=PropertyChanged}"
+                                   Visibility="{Binding DataContext.IsManualSchoolNameInputVisible, RelativeSource={RelativeSource AncestorType=UserControl}, Converter={StaticResource Ui.BoolToVisibility}}"
+                                   Margin="16,0,0,4"
+                                   AutomationProperties.Name="الاسم اليدوي للمؤسسة للوثائق" />
+                        </StackPanel>
+                      </Border>
 
-                    <StackPanel Margin="0,0,0,12"
-                                Visibility="{Binding Rejects, Converter={StaticResource Ui.NullOrEmptyToVisibility}}">
-                      <WrapPanel Margin="0,0,0,8">
-                        <TextBlock Text="الصفوف المرفوضة"
-                                   Style="{StaticResource Ui.Text.BodyStrong}"
-                                   AutomationProperties.HeadingLevel="Level3"
-                                   VerticalAlignment="Center"
-                                   Margin="0,0,8,0" />
-                        <Border Style="{StaticResource Ui.Chip.Danger}">
-                          <TextBlock Text="{Binding RejectedRows, Mode=OneWay}"
-                                     Style="{StaticResource Ui.Chip.Text}"
-                                     Typography.NumeralAlignment="Tabular" />
-                        </Border>
+                      <StackPanel Margin="0,0,0,12"
+                                  Visibility="{Binding DataContext.IsConfirmationRequired, RelativeSource={RelativeSource AncestorType=UserControl}, Converter={StaticResource Ui.BoolToVisibility}}">
+                        <CheckBox IsChecked="{Binding DataContext.ChangesConfirmed, RelativeSource={RelativeSource AncestorType=UserControl}, UpdateSourceTrigger=PropertyChanged}"
+                                  AutomationProperties.Name="{Binding DataContext.ConfirmationText, RelativeSource={RelativeSource AncestorType=UserControl}}">
+                          <TextBlock Text="{Binding DataContext.ConfirmationText, RelativeSource={RelativeSource AncestorType=UserControl}}"
+                                     Style="{StaticResource Ui.Text.BodyStrong}"
+                                     TextWrapping="Wrap" />
+                        </CheckBox>
+                      </StackPanel>
+
+                      <WrapPanel HorizontalAlignment="Center" Margin="0,0,0,12">
+                        <Button Style="{StaticResource Ui.Button.ImportCommit}"
+                                Command="{Binding DataContext.CommitCommand, RelativeSource={RelativeSource AncestorType=UserControl}}"
+                                AutomationProperties.Name="{Binding AcceptedRows, StringFormat='اعتماد استيراد {0} تلميذًا'}">
+                          <StackPanel Orientation="Horizontal">
+                            <TextBlock Text="{x:Static ui:Icons.CheckMark}"
+                                       Style="{StaticResource Ui.Icon}"
+                                       Foreground="{DynamicResource Pencil.OnPrimary}"
+                                       Margin="0,0,8,0" />
+                            <TextBlock Text="{Binding AcceptedRows, StringFormat='اعتماد استيراد {0} تلميذًا'}"
+                                       VerticalAlignment="Center" />
+                          </StackPanel>
+                        </Button>
                       </WrapPanel>
 
-                      <ui:InfoBar Severity="Warning"
-                                  IsClosable="False"
-                                  Message="تم عرض أول دفعة من الصفوف المرفوضة فقط نظراً لتجاوز الحد الأقصى للعرض."
-                                  Visibility="{Binding RejectsTruncated, Converter={StaticResource Ui.BoolToVisibility}}"
-                                  Margin="0,0,0,8" />
+                      <Expander Header="الأقسام المشمولة" Margin="0,0,0,12"
+                                Visibility="{Binding Scope.CoveredSections, Converter={StaticResource Ui.NullOrEmptyToVisibility}}">
+                        <ItemsControl ItemsSource="{Binding Scope.CoveredSections}"
+                                      AutomationProperties.Name="الأقسام المشمولة">
+                          <ItemsControl.ItemsPanel>
+                            <ItemsPanelTemplate>
+                              <WrapPanel />
+                            </ItemsPanelTemplate>
+                          </ItemsControl.ItemsPanel>
+                          <ItemsControl.ItemTemplate>
+                            <DataTemplate>
+                              <Border Style="{StaticResource Ui.Chip.Neutral}" Margin="0,0,8,8">
+                                <TextBlock Text="{Binding}" Style="{StaticResource Ui.Chip.Text}" />
+                              </Border>
+                            </DataTemplate>
+                          </ItemsControl.ItemTemplate>
+                        </ItemsControl>
+                      </Expander>
 
-                      <DataGrid ItemsSource="{Binding Rejects}"
-                                AutoGenerateColumns="False"
-                                IsReadOnly="True"
-                                CanUserAddRows="False"
-                                SelectionMode="Single"
-                                MinHeight="120"
-                                MaxHeight="260"
-                                GridLinesVisibility="Horizontal"
-                                AutomationProperties.Name="جدول الصفوف المرفوضة">
-                        <DataGrid.Columns>
-                          <DataGridTextColumn Header="رقم الصف"
-                                              Binding="{Binding RowNumber}"
-                                              HeaderStyle="{StaticResource Ui.DataGrid.CenteredHeader}"
-                                              ElementStyle="{StaticResource Ui.Cell.Number}"
-                                              Width="90" />
-                          <DataGridTextColumn Header="رمز الخطأ"
-                                              Binding="{Binding Code}"
-                                              HeaderStyle="{StaticResource Ui.DataGrid.CenteredHeader}"
-                                              ElementStyle="{StaticResource Ui.Cell.Number}"
-                                              Width="180" />
-                          <DataGridTextColumn Header="التفاصيل"
-                                              Binding="{Binding Detail}"
-                                              ElementStyle="{StaticResource Ui.Cell.Wrap}"
-                                              Width="*" />
-                        </DataGrid.Columns>
-                      </DataGrid>
+                      <StackPanel Margin="0,0,0,12"
+                                  Visibility="{Binding Rejects, Converter={StaticResource Ui.NullOrEmptyToVisibility}}">
+                        <WrapPanel Margin="0,0,0,8">
+                          <TextBlock Text="الصفوف المرفوضة"
+                                     Style="{StaticResource Ui.Text.BodyStrong}"
+                                     AutomationProperties.HeadingLevel="Level3"
+                                     VerticalAlignment="Center"
+                                     Margin="0,0,8,0" />
+                          <Border Style="{StaticResource Ui.Chip.Danger}">
+                            <TextBlock Text="{Binding RejectedRows, Mode=OneWay}"
+                                       Style="{StaticResource Ui.Chip.Text}"
+                                       Typography.NumeralAlignment="Tabular" />
+                          </Border>
+                        </WrapPanel>
+
+                        <ui:InfoBar Severity="Warning"
+                                    IsClosable="False"
+                                    Message="تم عرض أول دفعة من الصفوف المرفوضة فقط نظراً لتجاوز الحد الأقصى للعرض."
+                                    Visibility="{Binding RejectsTruncated, Converter={StaticResource Ui.BoolToVisibility}}"
+                                    Margin="0,0,0,8" />
+
+                        <DataGrid ItemsSource="{Binding Rejects}"
+                                  AutoGenerateColumns="False"
+                                  IsReadOnly="True"
+                                  CanUserAddRows="False"
+                                  SelectionMode="Single"
+                                  MinHeight="120"
+                                  MaxHeight="260"
+                                  GridLinesVisibility="Horizontal"
+                                  AutomationProperties.Name="جدول الصفوف المرفوضة">
+                          <DataGrid.Columns>
+                            <DataGridTextColumn Header="رقم الصف"
+                                                Binding="{Binding RowNumber}"
+                                                HeaderStyle="{StaticResource Ui.DataGrid.CenteredHeader}"
+                                                ElementStyle="{StaticResource Ui.Cell.Number}"
+                                                Width="90" />
+                            <DataGridTextColumn Header="رمز الخطأ"
+                                                Binding="{Binding Code}"
+                                                HeaderStyle="{StaticResource Ui.DataGrid.CenteredHeader}"
+                                                ElementStyle="{StaticResource Ui.Cell.Number}"
+                                                Width="180" />
+                            <DataGridTextColumn Header="التفاصيل"
+                                                Binding="{Binding Detail}"
+                                                ElementStyle="{StaticResource Ui.Cell.Wrap}"
+                                                Width="*" />
+                          </DataGrid.Columns>
+                        </DataGrid>
+                      </StackPanel>
+
+                      <Expander Header="تفاصيل التنبيهات" Visibility="{Binding Warnings, Converter={StaticResource Ui.NullOrEmptyToVisibility}}">
+                      <StackPanel Visibility="{Binding Warnings, Converter={StaticResource Ui.NullOrEmptyToVisibility}}">
+
+                        <ui:InfoBar Severity="Warning"
+                                    IsClosable="False"
+                                    Message="تم عرض أول دفعة من التنبيهات فقط نظراً لتجاوز الحد الأقصى للعرض."
+                                    Visibility="{Binding WarningsTruncated, Converter={StaticResource Ui.BoolToVisibility}}"
+                                    Margin="0,0,0,8" />
+
+                        <DataGrid ItemsSource="{Binding Warnings}"
+                                  AutoGenerateColumns="False"
+                                  IsReadOnly="True"
+                                  CanUserAddRows="False"
+                                  SelectionMode="Single"
+                                  MinHeight="120"
+                                  MaxHeight="240"
+                                  GridLinesVisibility="Horizontal"
+                                  AutomationProperties.Name="جدول التنبيهات">
+                          <DataGrid.Columns>
+                            <DataGridTextColumn Header="رقم الصف"
+                                                Binding="{Binding RowNumber}"
+                                                HeaderStyle="{StaticResource Ui.DataGrid.CenteredHeader}"
+                                                ElementStyle="{StaticResource Ui.Cell.Number}"
+                                                Width="90" />
+                            <DataGridTextColumn Header="رمز التنبيه"
+                                                Binding="{Binding Code}"
+                                                HeaderStyle="{StaticResource Ui.DataGrid.CenteredHeader}"
+                                                ElementStyle="{StaticResource Ui.Cell.Number}"
+                                                Width="180" />
+                            <DataGridTextColumn Header="التفاصيل"
+                                                Binding="{Binding Detail}"
+                                                ElementStyle="{StaticResource Ui.Cell.Wrap}"
+                                                Width="*" />
+                          </DataGrid.Columns>
+                        </DataGrid>
+                      </StackPanel>
+                      </Expander>
                     </StackPanel>
-
-                    <StackPanel Visibility="{Binding Warnings, Converter={StaticResource Ui.NullOrEmptyToVisibility}}">
-                      <WrapPanel Margin="0,0,0,8">
-                        <TextBlock Text="التنبيهات"
-                                   Style="{StaticResource Ui.Text.BodyStrong}"
-                                   AutomationProperties.HeadingLevel="Level3"
-                                   VerticalAlignment="Center"
-                                   Margin="0,0,8,0" />
-                        <Border Style="{StaticResource Ui.Chip.Warning}">
-                          <TextBlock Text="{Binding WarningCount, Mode=OneWay}"
-                                     Style="{StaticResource Ui.Chip.Text}"
-                                     Typography.NumeralAlignment="Tabular" />
-                        </Border>
-                      </WrapPanel>
-
-                      <ui:InfoBar Severity="Warning"
-                                  IsClosable="False"
-                                  Message="تم عرض أول دفعة من التنبيهات فقط نظراً لتجاوز الحد الأقصى للعرض."
-                                  Visibility="{Binding WarningsTruncated, Converter={StaticResource Ui.BoolToVisibility}}"
-                                  Margin="0,0,0,8" />
-
-                      <DataGrid ItemsSource="{Binding Warnings}"
-                                AutoGenerateColumns="False"
-                                IsReadOnly="True"
-                                CanUserAddRows="False"
-                                SelectionMode="Single"
-                                MinHeight="120"
-                                MaxHeight="240"
-                                GridLinesVisibility="Horizontal"
-                                AutomationProperties.Name="جدول التنبيهات">
-                        <DataGrid.Columns>
-                          <DataGridTextColumn Header="رقم الصف"
-                                              Binding="{Binding RowNumber}"
-                                              HeaderStyle="{StaticResource Ui.DataGrid.CenteredHeader}"
-                                              ElementStyle="{StaticResource Ui.Cell.Number}"
-                                              Width="90" />
-                          <DataGridTextColumn Header="رمز التنبيه"
-                                              Binding="{Binding Code}"
-                                              HeaderStyle="{StaticResource Ui.DataGrid.CenteredHeader}"
-                                              ElementStyle="{StaticResource Ui.Cell.Number}"
-                                              Width="180" />
-                          <DataGridTextColumn Header="التفاصيل"
-                                              Binding="{Binding Detail}"
-                                              ElementStyle="{StaticResource Ui.Cell.Wrap}"
-                                              Width="*" />
-                        </DataGrid.Columns>
-                      </DataGrid>
-                    </StackPanel>
-                  </StackPanel>
-                </Border>
-              </DataTemplate>
-            </ContentControl.Resources>
-            <ContentControl.Style>
-              <Style TargetType="ContentControl">
-                <Setter Property="Visibility" Value="Visible" />
-                <Setter Property="Content" Value="{Binding Review}" />
-                <Setter Property="ContentTemplate" Value="{StaticResource PilotReviewTemplate}" />
-                <Style.Triggers>
-                  <DataTrigger Binding="{Binding Review}" Value="{x:Null}">
-                    <Setter Property="Visibility" Value="Collapsed" />
-                    <Setter Property="ContentTemplate" Value="{x:Null}" />
-                  </DataTrigger>
-                </Style.Triggers>
-              </Style>
-            </ContentControl.Style>
-          </ContentControl>
-        </StackPanel>
-      </ScrollViewer>
-    </ui:PageScaffold>
+                </DataTemplate>
+                </ContentControl.Resources>
+                <ContentControl.Style>
+                  <Style TargetType="ContentControl">
+                    <Setter Property="Visibility" Value="Visible" />
+                    <Setter Property="Content" Value="{Binding Review}" />
+                    <Setter Property="ContentTemplate" Value="{StaticResource PilotReviewTemplate}" />
+                    <Style.Triggers>
+                      <DataTrigger Binding="{Binding IsCommitted}" Value="True">
+                        <Setter Property="Visibility" Value="Collapsed" />
+                      </DataTrigger>
+                      <DataTrigger Binding="{Binding Review}" Value="{x:Null}">
+                        <Setter Property="Visibility" Value="Collapsed" />
+                        <Setter Property="ContentTemplate" Value="{x:Null}" />
+                      </DataTrigger>
+                    </Style.Triggers>
+                  </Style>
+                </ContentControl.Style>
+              </ContentControl>
+            </StackPanel>
+          </ScrollViewer>
+        </DockPanel>
+      </Border>
+    </Grid>
   </ui:StateView>
 </UserControl>

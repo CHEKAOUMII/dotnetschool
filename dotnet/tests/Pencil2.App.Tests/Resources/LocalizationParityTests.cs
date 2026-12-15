@@ -2,13 +2,13 @@ using System.Collections.Generic;
 using System.IO;
 using System.Linq;
 using System.Reflection;
-using System.Runtime.CompilerServices;
 using System.Text.RegularExpressions;
 using System.Xml.Linq;
 using Pencil2.App.Common.Errors;
 using Pencil2.Application.ImportCenter;
 using Pencil2.Application.ImportCenter.Fet;
 using Pencil2.Infrastructure.Reporting;
+using Pencil2.App.Tests.TestSupport;
 using Xunit;
 
 namespace Pencil2.App.Tests.Resources;
@@ -24,7 +24,7 @@ public sealed class LocalizationParityTests
     public void FrenchCoversEveryKeyAndHasNoEmptyValues()
     {
         string resources = Path.Combine(
-            Path.GetDirectoryName(ThisFile())!, "..", "..", "..", "src", "Pencil2.App", "Resources");
+            SolutionPaths.Root, "src", "Pencil2.App", "Resources");
         Dictionary<string, string> neutral = Read(Path.Combine(resources, "Strings.resx"));
         Dictionary<string, string> french = Read(Path.Combine(resources, "Strings.fr.resx"));
 
@@ -38,7 +38,7 @@ public sealed class LocalizationParityTests
     public void EveryKeyMaintainsPlaceholderParityAcrossLocales()
     {
         string resources = Path.Combine(
-            Path.GetDirectoryName(ThisFile())!, "..", "..", "..", "src", "Pencil2.App", "Resources");
+            SolutionPaths.Root, "src", "Pencil2.App", "Resources");
         Dictionary<string, string> neutral = Read(Path.Combine(resources, "Strings.resx"));
         Dictionary<string, string> french = Read(Path.Combine(resources, "Strings.fr.resx"));
 
@@ -58,7 +58,7 @@ public sealed class LocalizationParityTests
     public void KnownFailureAndImportErrorCodeConstantsExistInBothLocales()
     {
         string resources = Path.Combine(
-            Path.GetDirectoryName(ThisFile())!, "..", "..", "..", "src", "Pencil2.App", "Resources");
+            SolutionPaths.Root, "src", "Pencil2.App", "Resources");
         Dictionary<string, string> neutral = Read(Path.Combine(resources, "Strings.resx"));
         Dictionary<string, string> french = Read(Path.Combine(resources, "Strings.fr.resx"));
 
@@ -85,7 +85,7 @@ public sealed class LocalizationParityTests
     public void PprAndFetCodesAndMappingLabelsExistInBothLocales()
     {
         string resources = Path.Combine(
-            Path.GetDirectoryName(ThisFile())!, "..", "..", "..", "src", "Pencil2.App", "Resources");
+            SolutionPaths.Root, "src", "Pencil2.App", "Resources");
         Dictionary<string, string> neutral = Read(Path.Combine(resources, "Strings.resx"));
         Dictionary<string, string> french = Read(Path.Combine(resources, "Strings.fr.resx"));
         string[] requiredKeys =
@@ -213,12 +213,12 @@ public sealed class LocalizationParityTests
     public void ScannedLiteralKeysInAppSourceExistInBothLocales()
     {
         string resources = Path.Combine(
-            Path.GetDirectoryName(ThisFile())!, "..", "..", "..", "src", "Pencil2.App", "Resources");
+            SolutionPaths.Root, "src", "Pencil2.App", "Resources");
         Dictionary<string, string> neutral = Read(Path.Combine(resources, "Strings.resx"));
         Dictionary<string, string> french = Read(Path.Combine(resources, "Strings.fr.resx"));
 
         string appDir = Path.GetFullPath(Path.Combine(
-            Path.GetDirectoryName(ThisFile())!, "..", "..", "..", "src", "Pencil2.App"));
+            SolutionPaths.Root, "src", "Pencil2.App"));
 
         Regex csharpRegex = new(@"(?:\.GetString|\.TryGetString)\(\s*""([A-Za-z0-9_.-]+)""", RegexOptions.Compiled);
         Regex xamlRegex = new(@"(?:x:Static\s+(?:[A-Za-z0-9_]+:)?Strings\.([A-Za-z0-9_]+))", RegexOptions.Compiled);
@@ -284,6 +284,4 @@ public sealed class LocalizationParityTests
             .ToDictionary(
                 e => e.Attribute("name")!.Value,
                 e => e.Element("value")?.Value ?? string.Empty);
-
-    private static string ThisFile([CallerFilePath] string path = "") => path;
 }

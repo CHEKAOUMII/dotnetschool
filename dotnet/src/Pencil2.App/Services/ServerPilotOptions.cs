@@ -30,6 +30,35 @@ public sealed record ServerPilotOptions(
     IReadOnlyList<string>? CertificateSpkiPinsSha256Base64 = null,
     int IdleLockMinutes = 15)
 {
+    public bool OfficeRealtimeEnabled { get; init; }
+
+    /// <summary>
+    /// Opt-in multi-school routing (wave 3, batches 05–08). When <c>false</c> (default)
+    /// the desktop stays in preserved single-school mode: no school-code field and no
+    /// <c>X-School-Code</c> header. When <c>true</c>, login requires a normalized
+    /// tenant login code. Routing never changes the declared app version: the
+    /// client always sends its honest assembly version (review #5), so a build
+    /// below the server tenant minimum is refused with 426 until the build
+    /// version itself is raised.
+    /// </summary>
+    public bool TenantRoutingEnabled { get; init; }
+
+    /// <summary>
+    /// Enables per-office device binding and two-field login (username + password) when tenant routing is active.
+    /// Defaults to false to preserve legacy 3-field multi-school login until opted in.
+    /// </summary>
+    public bool OfficeBindingEnabled { get; init; }
+
+    /// <summary>
+    /// Wave-7 feature-14 gate (first-setup wizard). <b>Disabled by default</b>
+    /// in code and in configuration: no wizard entry is shown and no
+    /// invitation call is made while false. The key
+    /// (<c>ServerPilot:FirstSetupEnabled</c>) is intentionally absent from
+    /// the shipped appsettings.json; enabling also requires the server-side
+    /// <c>Invitations:Enabled</c> gate and its port adapter.
+    /// </summary>
+    public bool FirstSetupEnabled { get; init; }
+
     public const string SectionName = "ServerPilot";
 
     private const bool InsecureLoopbackHttpSupported =
@@ -82,7 +111,13 @@ public sealed record ServerPilotOptions(
             allowInsecureLoopback,
             ReadList(section, "AllowedOrigins"),
             ReadList(section, "CertificateSpkiPinsSha256Base64"),
-            idleLockMinutes);
+            idleLockMinutes)
+        {
+            OfficeRealtimeEnabled = section.GetValue("OfficeRealtimeEnabled", false),
+            TenantRoutingEnabled = section.GetValue("TenantRoutingEnabled", false),
+            OfficeBindingEnabled = section.GetValue("OfficeBindingEnabled", false),
+            FirstSetupEnabled = section.GetValue("FirstSetupEnabled", false),
+        };
     }
 
     private static IReadOnlyList<string>? ReadList(IConfigurationSection section, string key)
@@ -207,12 +242,25 @@ public sealed record ServerPilotOptions(
         return true;
     }
 
+    /// <summary>
+    /// App version to declare in <c>X-App-Version</c>: always the honest
+    /// assembly version of this build, in both routing modes (review #5).
+    /// Previously tenant routing declared the synthetic pair version
+    /// (<c>0.3.0</c>) regardless of the actual build version (<c>0.2.0</c>),
+    /// which let a pre-release build pass a floor it did not meet. The
+    /// server-side minimum is unchanged; admitting this build to a
+    /// multi-school host now requires the approved build-version bump (or
+    /// an operator minimum at or below the assembly version) instead of a
+    /// client-side claim.
+    /// </summary>
+    public string EffectiveClientAppVersion { get; } = ResolveClientAppVersion();
+
     public static string ResolveClientAppVersion()
     {
         Version? version = typeof(ServerPilotOptions).Assembly.GetName().Version;
         if (version is null)
         {
-            return "0.1.0";
+            return Pencil2.Contracts.Client.Pencil2HttpPilotClient.CurrentAppVersion;
         }
 
         return string.Create(

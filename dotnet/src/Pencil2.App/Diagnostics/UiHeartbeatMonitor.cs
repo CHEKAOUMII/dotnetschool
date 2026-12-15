@@ -26,7 +26,7 @@ public sealed record HeartbeatSummaryData(
 /// </summary>
 public sealed class HeartbeatAggregator
 {
-    private readonly object _gate = new();
+    private readonly Lock _gate = new();
     private readonly double _thresholdMs;
     private readonly long _maxEvents;
     private long _samples;

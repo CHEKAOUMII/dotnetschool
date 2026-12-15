@@ -40,7 +40,7 @@ public sealed class StageTransitionServiceClosedYearTests
         }
     }
 
-    private static ActorContext CreateActor(string role = Roles.Principal, string cycle = PrimaryCycle) =>
+    private static ActorContext CreateActor(string role = Roles.Directeur, string cycle = PrimaryCycle) =>
         new(1, cycle, new HashSet<string>(StringComparer.Ordinal) { role });
 
     private static (StageTransitionService Service, FakeStageTransitionRepository Repo) CreateService(

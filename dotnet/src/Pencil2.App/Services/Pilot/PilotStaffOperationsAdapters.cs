@@ -81,7 +81,7 @@ public sealed class StaffOperationsPilotGateway : IDisposable
     private readonly PilotIdempotentOperationRunner _operations;
     private readonly Func<Uri, IStaffOperationsClient> _clientFactory;
     private readonly Dictionary<string, IStaffOperationsClient> _clients = new(StringComparer.OrdinalIgnoreCase);
-    private readonly object _gate = new();
+    private readonly Lock _gate = new();
     private bool _disposed;
 
     public StaffOperationsPilotGateway(
@@ -96,7 +96,7 @@ public sealed class StaffOperationsPilotGateway : IDisposable
 
     internal PilotSessionState SessionState => _sessionState;
 
-    public Task<TResponse> ExecuteReadAsync<TResponse>(
+    public async Task<TResponse> ExecuteReadAsync<TResponse>(
         string? schoolYear,
         string pageId,
         Func<IStaffOperationsClient, string, string, CancellationToken, Task<TResponse>> call,
@@ -107,17 +107,21 @@ public sealed class StaffOperationsPilotGateway : IDisposable
         ArgumentNullException.ThrowIfNull(scopeSelector);
         (PilotSessionState.RequestScope scope, string year) = RequireDestination(schoolYear, pageId);
 
-        return _sessionState.ExecuteAsync(scope, async (pilotClient, token) =>
+        IStaffOperationsClient? capturedClient = null;
+        TResponse response = await _sessionState.ExecuteAsync(scope, async (pilotClient, token) =>
         {
             IStaffOperationsClient client = GetClient(pilotClient);
-            TResponse response = await call(client, scope.CycleCode!, year, token).ConfigureAwait(false);
-            (string? responseCycle, string? responseYear) = scopeSelector(response);
+            capturedClient = client;
+            TResponse result = await call(client, scope.CycleCode!, year, token).ConfigureAwait(false);
+            (string? responseCycle, string? responseYear) = scopeSelector(result);
             EnsureResponseScope(responseCycle, responseYear, scope.CycleCode!, year);
-            return response;
-        }, ct);
+            return result;
+        }, ct).ConfigureAwait(false);
+        PublishConfigVersion(capturedClient, scope);
+        return response;
     }
 
-    public Task<TResponse> ExecuteWriteAsync<TPayload, TResponse>(
+    public async Task<TResponse> ExecuteWriteAsync<TPayload, TResponse>(
         string operationKey,
         string? schoolYear,
         string pageId,
@@ -129,7 +133,8 @@ public sealed class StaffOperationsPilotGateway : IDisposable
         ArgumentNullException.ThrowIfNull(call);
         (PilotSessionState.RequestScope scope, string year) = RequireDestination(schoolYear, pageId);
 
-        return _operations.ExecuteAsync(
+        IStaffOperationsClient? capturedClient = null;
+        TResponse result = await _operations.ExecuteAsync(
             operationKey,
             scope.CycleCode!,
             year,
@@ -137,9 +142,12 @@ public sealed class StaffOperationsPilotGateway : IDisposable
             (operationId, token) => _sessionState.ExecuteAsync(scope, (pilotClient, requestToken) =>
             {
                 IStaffOperationsClient client = GetClient(pilotClient);
+                capturedClient = client;
                 return call(client, year, operationId, scope.CycleCode!, requestToken);
             }, token),
-            ct);
+            ct).ConfigureAwait(false);
+        PublishConfigVersion(capturedClient, scope);
+        return result;
     }
 
     internal static Teacher ToTeacher(StaffEmployeeDto dto) =>
@@ -189,7 +197,6 @@ public sealed class StaffOperationsPilotGateway : IDisposable
 
         foreach (IStaffOperationsClient client in clients)
         {
-            client.ConfigVersionChanged -= OnClientConfigVersionChanged;
             if (client is IDisposable disposable)
             {
                 disposable.Dispose();
@@ -278,20 +285,25 @@ public sealed class StaffOperationsPilotGateway : IDisposable
             if (!_clients.TryGetValue(key, out client!))
             {
                 client = _clientFactory(baseUri);
-                client.ConfigVersionChanged += OnClientConfigVersionChanged;
                 _clients[key] = client;
             }
         }
 
         client.SessionToken = pilot.SessionToken;
+        client.SchoolCode = pilot.SchoolCode;
         client.ActiveCycleCode = pilot.ActiveCycleCode;
         client.SelectedSchoolYear = pilot.SelectedSchoolYear;
         client.AppVersion = pilot.AppVersion;
         return client;
     }
 
-    private void OnClientConfigVersionChanged(long version) =>
-        _sessionState.ObserveConfigVersion(version);
+    private void PublishConfigVersion(IStaffOperationsClient? client, PilotSessionState.RequestScope scope)
+    {
+        if (client is StaffOperationsClient httpClient && httpClient.HasObservedConfigVersion)
+        {
+            _sessionState.ObserveConfigVersion(scope, httpClient.LastObservedConfigVersion);
+        }
+    }
 
     private StaffOperationsClient CreateHttpClient(Uri serverUri)
     {
@@ -465,19 +477,17 @@ public sealed class PilotTagNoteService(StaffOperationsPilotGateway gateway) : I
 {
     private readonly StaffOperationsPilotGateway _gateway = gateway ?? throw new ArgumentNullException(nameof(gateway));
 
+    internal const string CreateOperation = "staff.daily-report.notes.create";
+    internal static DailyReportNoteSaveHttpRequest CreatePayload(string year, TagNoteSaveRequest request) =>
+        new(year, request.Date, request.TagKey, request.EventTime, request.Title, request.NoteText);
+
     public Task SaveAsync(TagNoteSaveRequest request, CancellationToken ct = default)
     {
         ArgumentNullException.ThrowIfNull(request);
         string schoolYear = _gateway.SessionState.CaptureScope().SchoolYear ?? string.Empty;
-        DailyReportNoteSaveHttpRequest httpRequest = new(
-            schoolYear,
-            request.Date,
-            request.TagKey,
-            request.EventTime,
-            request.Title,
-            request.NoteText);
+        var httpRequest = CreatePayload(schoolYear, request);
         return _gateway.ExecuteWriteAsync(
-            "staff.daily-report.notes.create",
+            CreateOperation,
             schoolYear,
             StaffOperationsClient.DailyReportPageId,
             httpRequest,

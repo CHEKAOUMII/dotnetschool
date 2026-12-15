@@ -13,6 +13,27 @@ public sealed class ServerSessionRow
     public string CreatedAtUtc { get; set; } = string.Empty;
     public string AbsoluteExpiresAtUtc { get; set; } = string.Empty;
     public string SlidingExpiresAtUtc { get; set; } = string.Empty;
+
+    /// <summary>Tenant bound at issuance (multi-school mode); null in single-school mode.</summary>
+    public Guid? TenantId { get; set; }
+
+    /// <summary>Registry access generation bound at issuance (multi-school mode); null otherwise.</summary>
+    public long? AccessGeneration { get; set; }
+}
+
+/// <summary>
+/// One-use, short-lived password-change reference row keyed by SHA-256 hex digest of
+/// the opaque reference. Bound to one tenant and one account; consumed atomically with
+/// the password change inside the same unit of work.
+/// </summary>
+public sealed class ServerPasswordChangeReferenceRow
+{
+    public string ReferenceHash { get; set; } = string.Empty;
+    public Guid TenantId { get; set; }
+    public long UserId { get; set; }
+    public string CreatedAtUtc { get; set; } = string.Empty;
+    public string ExpiresAtUtc { get; set; } = string.Empty;
+    public string? ConsumedAtUtc { get; set; }
 }
 
 /// <summary>Per-user login generation and minimum valid generation for O(1) bulk session revocation.</summary>

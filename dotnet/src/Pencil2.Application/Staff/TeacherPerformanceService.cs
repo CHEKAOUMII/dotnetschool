@@ -74,7 +74,7 @@ public sealed class TeacherPerformanceService : ITeacherPerformanceService
     /// <summary>Support-section bars show at most 6 sections (legacy _buildSupportCard).</summary>
     private const int MaxSupportBars = 6;
 
-    private readonly object _cacheLock = new();
+    private readonly Lock _cacheLock = new();
     private (string Year, string Cycle, IReadOnlyList<GradeRecord> Rows, List<GradeContext> Contexts)? _cachedData;
 
     [ReadOnlyOperation("Clears in-memory grade context memoization cache")]

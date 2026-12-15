@@ -146,7 +146,7 @@ public static class LookupSeeder
                 streams[(seed.CycleCode, seed.StreamCode)] = row;
                 inserted++;
             }
-            else if (ApplySeed(row, seed.LabelAr, labelFr: null, unusedSortOrder: 0))
+            else if (ApplySeed(row, seed.LabelAr))
             {
                 updated++;
             }
@@ -223,7 +223,7 @@ public static class LookupSeeder
             row.SortOrder = sortOrder;
         });
 
-    private static bool ApplySeed(StreamMaster row, string labelAr, string? labelFr, int unusedSortOrder) =>
+    private static bool ApplySeed(StreamMaster row, string labelAr) =>
         ApplySeedCore(row.DeletedAt, row.Source, row.IsActive, row.SeedVersion, () =>
         {
             row.Source = RuleSource.Official;

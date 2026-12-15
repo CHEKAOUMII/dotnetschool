@@ -1,0 +1,12 @@
+{
+  "baseDir": "C:\\Users\\cheka\\AppData\\Local\\Temp\\pencil2-wave10-path7-pitr-lab-88c1f998\\base-backup",
+  "completedAtUtc": "2026-12-14T20:02:03.2465861+00:00",
+  "manifestWritten": true,
+  "backupLabel": true,
+  "pgVerifyBackupExitCode": 0,
+  "pgVerifyBackupMs": 1007,
+  "clusterSystemIdentifier": "7719252257712680104",
+  "walArchiveDir": "C:\\Users\\cheka\\AppData\\Local\\Temp\\pencil2-wave10-path7-pitr-lab-88c1f998\\wal-archive",
+  "simulationOnly": true,
+  "acceptedForOperations": false
+}

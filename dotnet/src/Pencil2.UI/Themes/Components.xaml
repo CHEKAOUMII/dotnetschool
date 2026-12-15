@@ -5,6 +5,183 @@
   <!-- Card, chip, filter panel, drop zone and toast styles. Styles of other dictionaries are referenced
        with DynamicResource so this file stays independent of merge order. -->
 
+  <Style x:Key="Ui.PaletteChoice" TargetType="RadioButton">
+    <Setter Property="Width" Value="40" />
+    <Setter Property="Height" Value="40" />
+    <Setter Property="Cursor" Value="Hand" />
+    <Setter Property="FocusVisualStyle" Value="{DynamicResource Ui.FocusVisual}" />
+    <Setter Property="Template">
+      <Setter.Value>
+        <ControlTemplate TargetType="RadioButton">
+          <Grid Background="Transparent">
+            <Ellipse x:Name="Ring" Width="32" Height="32" StrokeThickness="2" />
+            <Ellipse Width="24" Height="24" Fill="{TemplateBinding Background}"
+                     Stroke="{DynamicResource Pencil.Navigation.Muted}" />
+            <Path x:Name="Mark" Visibility="Collapsed" FlowDirection="LeftToRight"
+                  HorizontalAlignment="Center" VerticalAlignment="Center"
+                  Stroke="{DynamicResource Pencil.Swatch.Mark}" StrokeThickness="2"
+                  Data="M 0,5 L 4,9 12,0" />
+          </Grid>
+          <ControlTemplate.Triggers>
+            <Trigger Property="IsMouseOver" Value="True">
+              <Setter TargetName="Ring" Property="Stroke" Value="{DynamicResource Pencil.Navigation.Muted}" />
+            </Trigger>
+            <Trigger Property="IsChecked" Value="True">
+              <Setter TargetName="Ring" Property="Stroke" Value="{DynamicResource Pencil.Navigation.Active}" />
+              <Setter TargetName="Mark" Property="Visibility" Value="Visible" />
+            </Trigger>
+          </ControlTemplate.Triggers>
+        </ControlTemplate>
+      </Setter.Value>
+    </Setter>
+  </Style>
+
+  <Style x:Key="Ui.Button.Metric" TargetType="Button">
+    <Setter Property="MinHeight" Value="50" />
+    <Setter Property="Padding" Value="12,8" />
+    <Setter Property="HorizontalContentAlignment" Value="Stretch" />
+    <Setter Property="VerticalContentAlignment" Value="Center" />
+    <Setter Property="Background" Value="{DynamicResource Pencil.Surface}" />
+    <Setter Property="Foreground" Value="{DynamicResource Pencil.TextMain}" />
+    <Setter Property="BorderBrush" Value="{DynamicResource Pencil.Border}" />
+    <Setter Property="BorderThickness" Value="1" />
+    <Setter Property="Cursor" Value="Hand" />
+    <Setter Property="FocusVisualStyle" Value="{DynamicResource Ui.FocusVisual}" />
+    <Setter Property="Template">
+      <Setter.Value>
+        <ControlTemplate TargetType="Button">
+          <Border x:Name="Root"
+                  Background="{TemplateBinding Background}"
+                  BorderBrush="{TemplateBinding BorderBrush}"
+                  BorderThickness="{TemplateBinding BorderThickness}"
+                  CornerRadius="{DynamicResource Pencil.RadiusSm}"
+                  Padding="{TemplateBinding Padding}"
+                  SnapsToDevicePixels="True">
+            <ContentPresenter HorizontalAlignment="{TemplateBinding HorizontalContentAlignment}"
+                              VerticalAlignment="{TemplateBinding VerticalContentAlignment}"
+                              RecognizesAccessKey="True" />
+          </Border>
+        </ControlTemplate>
+      </Setter.Value>
+    </Setter>
+    <Style.Triggers>
+      <MultiTrigger>
+        <MultiTrigger.Conditions>
+          <Condition Property="IsMouseOver" Value="True" />
+          <Condition Property="ctl:Selection.IsSelected" Value="False" />
+          <Condition Property="IsEnabled" Value="True" />
+        </MultiTrigger.Conditions>
+        <Setter Property="Background" Value="{DynamicResource Pencil.SurfaceAlt}" />
+        <Setter Property="BorderBrush" Value="{DynamicResource Pencil.BorderStrong}" />
+      </MultiTrigger>
+      <Trigger Property="ctl:Selection.IsSelected" Value="True">
+        <Setter Property="Background" Value="{DynamicResource Pencil.PrimaryMist}" />
+        <Setter Property="BorderBrush" Value="{DynamicResource Pencil.Primary}" />
+      </Trigger>
+      <Trigger Property="IsEnabled" Value="False">
+        <Setter Property="Opacity" Value="0.45" />
+        <Setter Property="Cursor" Value="Arrow" />
+      </Trigger>
+    </Style.Triggers>
+  </Style>
+
+  <Style x:Key="Ui.Card.Metric" TargetType="Border">
+    <Setter Property="MinHeight" Value="50" />
+    <Setter Property="Padding" Value="12,8" />
+    <Setter Property="Background" Value="{DynamicResource Pencil.Surface}" />
+    <Setter Property="BorderBrush" Value="{DynamicResource Pencil.Border}" />
+    <Setter Property="BorderThickness" Value="1" />
+    <Setter Property="CornerRadius" Value="{DynamicResource Pencil.RadiusSm}" />
+    <Setter Property="SnapsToDevicePixels" Value="True" />
+  </Style>
+
+  <Style x:Key="Ui.Button.Metric.Warning" TargetType="Button" BasedOn="{StaticResource Ui.Button.Metric}">
+    <Setter Property="Background" Value="{DynamicResource Pencil.WarningSoft}" />
+    <Setter Property="BorderBrush" Value="{DynamicResource Pencil.Warning}" />
+    <Setter Property="Foreground" Value="{DynamicResource Pencil.Warning}" />
+    <Style.Triggers>
+      <MultiTrigger>
+        <MultiTrigger.Conditions>
+          <Condition Property="IsMouseOver" Value="True" />
+          <Condition Property="ctl:Selection.IsSelected" Value="False" />
+          <Condition Property="IsEnabled" Value="True" />
+        </MultiTrigger.Conditions>
+        <Setter Property="Background" Value="{DynamicResource Pencil.WarningSoft}" />
+        <Setter Property="BorderBrush" Value="{DynamicResource Pencil.Warning}" />
+      </MultiTrigger>
+      <Trigger Property="ctl:Selection.IsSelected" Value="True">
+        <Setter Property="Background" Value="{DynamicResource Pencil.WarningSoft}" />
+        <Setter Property="BorderBrush" Value="{DynamicResource Pencil.Warning}" />
+        <Setter Property="BorderThickness" Value="2" />
+      </Trigger>
+      <Trigger Property="IsEnabled" Value="False">
+        <Setter Property="Opacity" Value="0.45" />
+        <Setter Property="Cursor" Value="Arrow" />
+      </Trigger>
+    </Style.Triggers>
+  </Style>
+
+  <Style x:Key="Ui.Button.StatFilter" TargetType="Button">
+    <Setter Property="Background" Value="Transparent" />
+    <Setter Property="BorderBrush" Value="Transparent" />
+    <Setter Property="BorderThickness" Value="1" />
+    <Setter Property="Foreground" Value="{DynamicResource Pencil.TextMuted}" />
+    <Setter Property="FontSize" Value="{DynamicResource Pencil.FontSize.Body}" />
+    <Setter Property="MinHeight" Value="34" />
+    <Setter Property="Padding" Value="8,4" />
+    <Setter Property="Margin" Value="0,0,4,0" />
+    <Setter Property="Cursor" Value="Hand" />
+    <Setter Property="VerticalAlignment" Value="Center" />
+    <Setter Property="FocusVisualStyle" Value="{DynamicResource Ui.FocusVisual}" />
+    <Setter Property="Template">
+      <Setter.Value>
+        <ControlTemplate TargetType="Button">
+          <Border x:Name="Root"
+                  Background="{TemplateBinding Background}"
+                  BorderBrush="{TemplateBinding BorderBrush}"
+                  BorderThickness="{TemplateBinding BorderThickness}"
+                  CornerRadius="{DynamicResource Pencil.RadiusSm}"
+                  Padding="{TemplateBinding Padding}"
+                  SnapsToDevicePixels="True">
+            <ContentPresenter HorizontalAlignment="Center"
+                              VerticalAlignment="Center"
+                              RecognizesAccessKey="True" />
+          </Border>
+        </ControlTemplate>
+      </Setter.Value>
+    </Setter>
+    <Style.Triggers>
+      <MultiTrigger>
+        <MultiTrigger.Conditions>
+          <Condition Property="IsMouseOver" Value="True" />
+          <Condition Property="ctl:Selection.IsSelected" Value="False" />
+          <Condition Property="IsEnabled" Value="True" />
+        </MultiTrigger.Conditions>
+        <Setter Property="Background" Value="{DynamicResource Pencil.SurfaceAlt}" />
+        <Setter Property="Foreground" Value="{DynamicResource Pencil.TextMain}" />
+      </MultiTrigger>
+      <Trigger Property="ctl:Selection.IsSelected" Value="True">
+        <Setter Property="Background" Value="{DynamicResource Pencil.PrimaryMist}" />
+        <Setter Property="BorderBrush" Value="{DynamicResource Pencil.Primary}" />
+        <Setter Property="Foreground" Value="{DynamicResource Pencil.TextMain}" />
+        <Setter Property="FontWeight" Value="SemiBold" />
+      </Trigger>
+      <Trigger Property="IsEnabled" Value="False">
+        <Setter Property="Opacity" Value="0.45" />
+        <Setter Property="Cursor" Value="Arrow" />
+      </Trigger>
+    </Style.Triggers>
+  </Style>
+
+  <Style x:Key="Ui.StatFilter.Count" TargetType="Border">
+    <Setter Property="Background" Value="{DynamicResource Pencil.SurfaceAlt}" />
+    <Setter Property="CornerRadius" Value="9" />
+    <Setter Property="MinWidth" Value="22" />
+    <Setter Property="Padding" Value="8,0" />
+    <Setter Property="Margin" Value="8,0,0,0" />
+    <Setter Property="VerticalAlignment" Value="Center" />
+  </Style>
+
   <!-- ===== Cards ===== -->
   <Style x:Key="Ui.Card" TargetType="Border">
     <Setter Property="Background" Value="{DynamicResource Pencil.Surface}" />

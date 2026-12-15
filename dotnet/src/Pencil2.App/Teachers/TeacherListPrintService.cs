@@ -77,48 +77,20 @@ public sealed class FlowDocumentTeacherListPrintService : ITeacherListPrintServi
         ArgumentNullException.ThrowIfNull(snapshot);
 
         DocumentBrandingSnapshot? effectiveBranding = snapshot.Branding;
-        CultureInfo arabic = CultureInfo.GetCultureInfo("ar-MA");
-        string date = snapshot.CapturedAt.DateTime.ToString("dd/MM/yyyy", arabic);
+        CultureInfo arabic = FlowDocumentPrintHelper.ArabicCulture;
+        string date = FlowDocumentPrintHelper.FormatArabicDate(snapshot.CapturedAt);
         FontFamily font = FlowDocumentPrintHelper.ResolveDocumentFont();
 
-        FlowDocument document = new()
-        {
-            FlowDirection = FlowDirection.RightToLeft,
-            FontFamily = font,
-            FontSize = 12,
-            PagePadding = new Thickness(42),
-            Foreground = ThemeBrushes.Get("Pencil.Print.Text", SystemColors.WindowTextColor),
-        };
+        FlowDocument document = FlowDocumentPrintHelper.CreateDocument(font, fontSize: 12, pagePadding: 42);
+        FlowDocumentPrintHelper.AddLetterhead(document, effectiveBranding, snapshot.DocumentSchoolYear);
 
-        if (effectiveBranding is not null)
-        {
-            FlowDocumentBrandingBuilder.AddLetterhead(
-                document,
-                effectiveBranding,
-                document.Foreground,
-                documentSchoolYear: snapshot.DocumentSchoolYear);
-        }
-
-        document.Blocks.Add(new Paragraph(new Run(TeacherListDocumentSnapshot.DocumentTitle))
-        {
-            FontSize = 20,
-            FontWeight = FontWeights.Bold,
-            TextAlignment = TextAlignment.Center,
-            Margin = new Thickness(0, 0, 0, 4),
-        });
-        document.Blocks.Add(new Paragraph(new Run(snapshot.FilterLabel))
-        {
-            FontSize = 13,
-            TextAlignment = TextAlignment.Center,
-            Margin = new Thickness(0, 0, 0, 4),
-        });
-        document.Blocks.Add(new Paragraph(new Run(
-            $"سنة الوثيقة: {snapshot.DocumentSchoolYear}   العدد: {snapshot.PrintRows.Length}   التاريخ: {date}"))
-        {
-            FontSize = 10.5,
-            TextAlignment = TextAlignment.Center,
-            Margin = new Thickness(0, 0, 0, 10),
-        });
+        document.Blocks.Add(FlowDocumentPrintHelper.CenteredParagraph(
+            TeacherListDocumentSnapshot.DocumentTitle, 20, FontWeights.Bold, 4));
+        document.Blocks.Add(FlowDocumentPrintHelper.CenteredParagraph(
+            snapshot.FilterLabel, 13, FontWeights.Normal, 4));
+        document.Blocks.Add(FlowDocumentPrintHelper.CenteredParagraph(
+            $"سنة الوثيقة: {snapshot.DocumentSchoolYear}   العدد: {snapshot.PrintRows.Length}   التاريخ: {date}",
+            10.5, FontWeights.Normal, 10));
 
         foreach (IGrouping<string, TeacherPrintRow> group in snapshot.PrintRows
             .GroupBy(row => string.IsNullOrWhiteSpace(row.Subject) ? "غير محدد" : row.Subject!.Trim())
@@ -132,48 +104,38 @@ public sealed class FlowDocumentTeacherListPrintService : ITeacherListPrintServi
                 Margin = new Thickness(0, 10, 0, 4),
             });
 
-            Table table = new() { CellSpacing = 0 };
-            table.Columns.Add(new TableColumn { Width = new GridLength(32) });
-            table.Columns.Add(new TableColumn { Width = new GridLength(70) });
-            table.Columns.Add(new TableColumn { Width = new GridLength(1.6, GridUnitType.Star) });
-            table.Columns.Add(new TableColumn { Width = new GridLength(90) });
-            table.Columns.Add(new TableColumn { Width = new GridLength(80) });
-            table.Columns.Add(new TableColumn { Width = new GridLength(100) });
-            table.Columns.Add(new TableColumn { Width = new GridLength(55) });
-            table.Columns.Add(new TableColumn { Width = new GridLength(90) });
+            Table table = FlowDocumentPrintHelper.CreateTable(
+            [
+                FlowDocumentPrintHelper.FixedWidth(32),
+                FlowDocumentPrintHelper.FixedWidth(70),
+                FlowDocumentPrintHelper.StarWidth(1.6),
+                FlowDocumentPrintHelper.FixedWidth(90),
+                FlowDocumentPrintHelper.FixedWidth(80),
+                FlowDocumentPrintHelper.FixedWidth(100),
+                FlowDocumentPrintHelper.FixedWidth(55),
+                FlowDocumentPrintHelper.FixedWidth(90),
+            ]);
 
-            TableRowGroup headerGroup = new();
-            TableRow header = new() { Background = ThemeBrushes.Get("Pencil.SurfaceAlt", Colors.WhiteSmoke) };
-            foreach (string text in TableHeaders)
-            {
-                TableCell cell = new(new Paragraph(new Run(text))
-                {
-                    FontFamily = font,
-                    FontWeight = FontWeights.Bold,
-                    FontSize = 9.5,
-                    TextAlignment = TextAlignment.Center,
-                    Margin = new Thickness(2),
-                });
-                StyleCell(cell, header: true);
-                header.Cells.Add(cell);
-            }
-
-            headerGroup.Rows.Add(header);
-            table.RowGroups.Add(headerGroup);
+            Thickness cellPadding = new(3, 2, 3, 2);
+            FlowDocumentPrintHelper.AddHeaderRow(
+                table,
+                ThemeBrushes.Get("Pencil.SurfaceAlt", Colors.WhiteSmoke),
+                TableHeaders.Select(text => FlowDocumentPrintHelper.HeaderCell(
+                    text, font, fontSize: 9.5, cellPadding: cellPadding)));
 
             TableRowGroup body = new();
             int index = 1;
             foreach (TeacherPrintRow row in group.OrderBy(item => item.FullName, StringComparer.Create(arabic, false)))
             {
                 TableRow tableRow = new();
-                tableRow.Cells.Add(BodyCell(index.ToString(CultureInfo.InvariantCulture), font, true));
-                tableRow.Cells.Add(BodyCell(row.Ppr ?? "—", font, true));
-                tableRow.Cells.Add(BodyCell(row.FullName, font, false));
-                tableRow.Cells.Add(BodyCell(row.Cadre ?? "—", font, true));
-                tableRow.Cells.Add(BodyCell(row.Grade ?? "—", font, true));
-                tableRow.Cells.Add(BodyCell(row.Phone ?? "—", font, true));
-                tableRow.Cells.Add(BodyCell(row.IsSurplus ? "فائض" : "", font, true));
-                tableRow.Cells.Add(BodyCell("", font, true));
+                tableRow.Cells.Add(FlowDocumentPrintHelper.BodyCell(index.ToString(CultureInfo.InvariantCulture), font, true, fontSize: 9.5, cellPadding: cellPadding));
+                tableRow.Cells.Add(FlowDocumentPrintHelper.BodyCell(row.Ppr ?? "—", font, true, fontSize: 9.5, cellPadding: cellPadding));
+                tableRow.Cells.Add(FlowDocumentPrintHelper.BodyCell(row.FullName, font, false, fontSize: 9.5, cellPadding: cellPadding));
+                tableRow.Cells.Add(FlowDocumentPrintHelper.BodyCell(row.Cadre ?? "—", font, true, fontSize: 9.5, cellPadding: cellPadding));
+                tableRow.Cells.Add(FlowDocumentPrintHelper.BodyCell(row.Grade ?? "—", font, true, fontSize: 9.5, cellPadding: cellPadding));
+                tableRow.Cells.Add(FlowDocumentPrintHelper.BodyCell(row.Phone ?? "—", font, true, fontSize: 9.5, cellPadding: cellPadding));
+                tableRow.Cells.Add(FlowDocumentPrintHelper.BodyCell(row.IsSurplus ? "فائض" : "", font, true, fontSize: 9.5, cellPadding: cellPadding));
+                tableRow.Cells.Add(FlowDocumentPrintHelper.BodyCell("", font, true, fontSize: 9.5, cellPadding: cellPadding));
                 body.Rows.Add(tableRow);
                 index++;
             }
@@ -184,45 +146,23 @@ public sealed class FlowDocumentTeacherListPrintService : ITeacherListPrintServi
 
         if (effectiveBranding is not null)
         {
-            FlowDocumentBrandingBuilder.AddApprovalFooter(
+            FlowDocumentPrintHelper.AddApprovalFooter(
                 document,
                 effectiveBranding,
                 snapshot.CapturedAt,
-                snapshot.ShowSeal || effectiveBranding.ShowSeal,
-                document.Foreground);
+                snapshot.ShowSeal,
+                includeBrandingShowSeal: true);
         }
         else
         {
-            document.Blocks.Add(new Paragraph(new Run(
-                $"تاريخ الطباعة: {date}   برنامج التدبير المدرسي — {snapshot.DocumentSchoolYear}"))
-            {
-                FontSize = 9,
-                TextAlignment = TextAlignment.Center,
-                Margin = new Thickness(0, 16, 0, 0),
-                Foreground = ThemeBrushes.Get("Pencil.TextMuted", Colors.DimGray),
-            });
+            FlowDocumentPrintHelper.AddLegacyFooter(
+                document,
+                $"تاريخ الطباعة: {date}   برنامج التدبير المدرسي — {snapshot.DocumentSchoolYear}",
+                fontSize: 9,
+                topMargin: 16,
+                foreground: ThemeBrushes.Get("Pencil.TextMuted", Colors.DimGray));
         }
 
         return document;
-    }
-
-    private static TableCell BodyCell(string? text, FontFamily font, bool centered)
-    {
-        TableCell cell = new(new Paragraph(new Run(text ?? string.Empty))
-        {
-            FontFamily = font,
-            FontSize = 9.5,
-            TextAlignment = centered ? TextAlignment.Center : TextAlignment.Right,
-            Margin = new Thickness(2),
-        });
-        StyleCell(cell, header: false);
-        return cell;
-    }
-
-    private static void StyleCell(TableCell cell, bool header)
-    {
-        cell.BorderBrush = ThemeBrushes.Get("Pencil.Border", Colors.LightGray);
-        cell.BorderThickness = new Thickness(header ? 1 : 0, 0, 1, 1);
-        cell.Padding = new Thickness(3, 2, 3, 2);
     }
 }

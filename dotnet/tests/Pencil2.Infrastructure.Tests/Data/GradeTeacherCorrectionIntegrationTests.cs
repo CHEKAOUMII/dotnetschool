@@ -36,7 +36,7 @@ public sealed class GradeTeacherCorrectionIntegrationTests
         public override TimeZoneInfo LocalTimeZone => TimeZoneInfo.Utc;
     }
 
-    private sealed class TestSession(string role = Roles.Admin, string year = HistoricalYear, string cycle = Cycle) : ICorrectionSession
+    private sealed class TestSession(string role = Roles.Directeur, string year = HistoricalYear, string cycle = Cycle) : ICorrectionSession
     {
         public ActorContext Current { get; set; } = new(7, cycle, new HashSet<string> { role });
         public CorrectionSessionStamp CorrectionStamp { get; set; } = new(1, 1, year);
@@ -795,7 +795,7 @@ public sealed class GradeTeacherCorrectionIntegrationTests
             await harness.Unit.ExecuteAsync(async token =>
             {
                 await harness.Service.CorrectHistoricalGradeTeacherAsync(request, token);
-                harness.Actor.Current = new ActorContext(7, Cycle, new HashSet<string> { Roles.Teacher });
+                harness.Actor.Current = new ActorContext(7, Cycle, new HashSet<string> { Roles.Specialiste });
             }, ct);
         }));
         Assert.NotNull(ex);
@@ -917,7 +917,7 @@ public sealed class GradeTeacherCorrectionIntegrationTests
         };
         if (mutation == "actor")
         {
-            harness.Actor.Current = new ActorContext(99, Cycle, new HashSet<string> { Roles.Admin });
+            harness.Actor.Current = new ActorContext(99, Cycle, new HashSet<string> { Roles.Directeur });
         }
         else if (mutation == "session-switch")
         {

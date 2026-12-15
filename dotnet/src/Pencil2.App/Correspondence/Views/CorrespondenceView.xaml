@@ -14,6 +14,10 @@
                    Badge="{Binding SchoolYearBadge}">
     <ui:PageScaffold.Actions>
       <WrapPanel>
+        <Button Style="{StaticResource Ui.Button.PreviewPdf}"
+                Command="{Binding PreviewCommand}"
+                AutomationProperties.Name="معاينة مراسلات المتغيبين"
+                Margin="0,0,8,0" />
         <Button Style="{StaticResource Ui.Button.Toolbar}"
                 Command="{Binding RefreshCommand}"
                 AutomationProperties.Name="تحديث مراسلات الغياب"
@@ -21,15 +25,6 @@
           <StackPanel Orientation="Horizontal">
             <TextBlock Text="{x:Static ui:Icons.Refresh}" Style="{StaticResource Ui.Icon}" Margin="0,0,8,0" />
             <TextBlock Text="تحديث" VerticalAlignment="Center" />
-          </StackPanel>
-        </Button>
-        <Button Style="{StaticResource Ui.Button.Toolbar}"
-                Command="{Binding PreviewCommand}"
-                AutomationProperties.Name="معاينة مراسلات المتغيبين"
-                Margin="0,0,8,0">
-          <StackPanel Orientation="Horizontal">
-            <TextBlock Text="{x:Static ui:Icons.Document}" Style="{StaticResource Ui.Icon}" Margin="0,0,8,0" />
-            <TextBlock Text="معاينة الرسائل" VerticalAlignment="Center" />
           </StackPanel>
         </Button>
         <Button Style="{StaticResource Ui.Button.Primary}"

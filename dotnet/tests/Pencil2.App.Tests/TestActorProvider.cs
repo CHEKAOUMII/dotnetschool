@@ -9,10 +9,10 @@ internal sealed class TestActorProvider(ActorContext actor) : IActorProvider
     public ActorContext Current { get; } = actor;
 
     public static TestActorProvider Admin(string cycleCode = CycleCodes.Collegial) =>
-        new(new ActorContext(1, cycleCode, new HashSet<string> { Roles.Admin }));
+        new(new ActorContext(1, cycleCode, new HashSet<string> { Roles.Directeur }));
 
     public static TestActorProvider Writer(string cycleCode = CycleCodes.Collegial) =>
-        new(new ActorContext(2, cycleCode, new HashSet<string> { Roles.Teacher }));
+        new(new ActorContext(2, cycleCode, new HashSet<string> { Roles.Censeur }));
 
     public static TestActorProvider ForRole(string role, string cycleCode = CycleCodes.Collegial) =>
         new(new ActorContext(

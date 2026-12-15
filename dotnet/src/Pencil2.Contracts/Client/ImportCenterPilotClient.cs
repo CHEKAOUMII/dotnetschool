@@ -16,6 +16,9 @@ public sealed record PilotImportCallScope(
     string SchoolYear,
     string AppVersion)
 {
+    /// <summary>Normalized tenant login code (<c>X-School-Code</c>); null in single-school mode.</summary>
+    public string? SchoolCode { get; init; }
+
     public string? InstitutionCode { get; init; }
     public string? InstitutionName { get; init; }
 }
@@ -76,11 +79,8 @@ public interface IImportCenterPilotClient
 /// </summary>
 public sealed class ImportCenterPilotClient : IImportCenterPilotClient
 {
-    private static readonly JsonSerializerOptions JsonOptions = new(JsonSerializerDefaults.Web);
-
     private readonly HttpClient _httpClient;
-    private long _lastObservedConfigVersion;
-    private int _hasObservedConfigVersion;
+    private readonly ConfigVersionTracker _configVersions = new();
 
     public ImportCenterPilotClient(HttpClient httpClient)
     {
@@ -88,9 +88,9 @@ public sealed class ImportCenterPilotClient : IImportCenterPilotClient
         _httpClient = httpClient;
     }
 
-    public long LastObservedConfigVersion => Volatile.Read(ref _lastObservedConfigVersion);
+    public long LastObservedConfigVersion => _configVersions.LastObservedConfigVersion;
 
-    public bool HasObservedConfigVersion => Volatile.Read(ref _hasObservedConfigVersion) == 1;
+    public bool HasObservedConfigVersion => _configVersions.HasObservedConfigVersion;
 
     public event Action<long>? ConfigVersionChanged;
 
@@ -138,20 +138,17 @@ public sealed class ImportCenterPilotClient : IImportCenterPilotClient
             stageRequest.Content = stageContent;
             stageContent.Headers.ContentType = new MediaTypeHeaderValue("application/octet-stream");
 
+            ConfigVersionRequestIdentity stageIdentity = ConfigVersionTracker.CaptureRequestIdentity(stageRequest);
+            _configVersions.RegisterRequest(stageIdentity);
             using HttpResponseMessage stageResponse = await _httpClient.SendAsync(stageRequest, ct).ConfigureAwait(false);
-            ObserveConfigVersion(stageResponse);
+            ObserveConfigVersion(stageResponse, stageIdentity);
             if (!stageResponse.IsSuccessStatusCode)
             {
-                throw await CreateApiExceptionAsync(stageResponse, ct).ConfigureAwait(false);
+                throw await Pencil2ClientHttp.CreateApiExceptionAsync(stageResponse, ct).ConfigureAwait(false);
             }
 
-            staged = await stageResponse.Content
-                .ReadFromJsonAsync<ImportStagedUploadResponse>(JsonOptions, ct)
-                .ConfigureAwait(false)
-                ?? throw new Pencil2ApiException(
-                    stageResponse.StatusCode,
-                    "EMPTY_RESPONSE",
-                    "Server returned an empty JSON response.");
+            staged = await Pencil2ClientHttp.ReadJsonAsync<ImportStagedUploadResponse>(stageResponse, ct)
+                .ConfigureAwait(false);
         }
 
         if (string.IsNullOrWhiteSpace(staged.UploadId))
@@ -177,20 +174,18 @@ public sealed class ImportCenterPilotClient : IImportCenterPilotClient
                 scope.InstitutionName,
                 scope.SchoolYear,
                 scope.CycleCode),
-            options: JsonOptions);
+            options: Pencil2ClientHttp.JsonOptions);
 
+        ConfigVersionRequestIdentity previewIdentity = ConfigVersionTracker.CaptureRequestIdentity(previewRequest);
+        _configVersions.RegisterRequest(previewIdentity);
         using HttpResponseMessage response = await _httpClient.SendAsync(previewRequest, ct).ConfigureAwait(false);
-        ObserveConfigVersion(response);
+        ObserveConfigVersion(response, previewIdentity);
 
         if (response.IsSuccessStatusCode)
         {
-            ImportCenterStagedPreviewResponse preview = await response.Content
-                .ReadFromJsonAsync<ImportCenterStagedPreviewResponse>(JsonOptions, ct)
-                .ConfigureAwait(false)
-                ?? throw new Pencil2ApiException(
-                    response.StatusCode,
-                    "EMPTY_RESPONSE",
-                    "Server returned an empty JSON response.");
+            ImportCenterStagedPreviewResponse preview = await Pencil2ClientHttp
+                .ReadJsonAsync<ImportCenterStagedPreviewResponse>(response, ct)
+                .ConfigureAwait(false);
             return new ImportCenterPreviewOutcome(preview, null);
         }
 
@@ -203,7 +198,7 @@ public sealed class ImportCenterPilotClient : IImportCenterPilotClient
             }
         }
 
-        throw await CreateApiExceptionAsync(response, ct).ConfigureAwait(false);
+        throw await Pencil2ClientHttp.CreateApiExceptionAsync(response, ct).ConfigureAwait(false);
     }
 
     public async Task<ImportCenterCommitOutcome> TryCommitAsync(
@@ -221,7 +216,7 @@ public sealed class ImportCenterPilotClient : IImportCenterPilotClient
             "/api/v1/imports/commit",
             scope,
             operationId);
-        httpRequest.Content = JsonContent.Create(request, options: JsonOptions);
+        httpRequest.Content = JsonContent.Create(request, options: Pencil2ClientHttp.JsonOptions);
 
         return await SendCommitAsync(httpRequest, ct).ConfigureAwait(false);
     }
@@ -241,7 +236,7 @@ public sealed class ImportCenterPilotClient : IImportCenterPilotClient
             "/api/v1/imports/massar-roster/commit",
             scope,
             operationId);
-        httpRequest.Content = JsonContent.Create(request, options: JsonOptions);
+        httpRequest.Content = JsonContent.Create(request, options: Pencil2ClientHttp.JsonOptions);
 
         return await SendCommitAsync(httpRequest, ct).ConfigureAwait(false);
     }
@@ -276,7 +271,7 @@ public sealed class ImportCenterPilotClient : IImportCenterPilotClient
             "/api/v1/imports/departed-status",
             scope,
             operationId);
-        httpRequest.Content = JsonContent.Create(request, options: JsonOptions);
+        httpRequest.Content = JsonContent.Create(request, options: Pencil2ClientHttp.JsonOptions);
         return await SendAsync<ImportDepartedStatusResponse>(httpRequest, ct).ConfigureAwait(false);
     }
 
@@ -294,7 +289,7 @@ public sealed class ImportCenterPilotClient : IImportCenterPilotClient
 
         string path = $"/api/v1/calendar/years/{Uri.EscapeDataString(schoolYear.Trim())}/transition";
         using HttpRequestMessage httpRequest = CreateRequest(HttpMethod.Post, path, scope, operationId);
-        httpRequest.Content = JsonContent.Create(request, options: JsonOptions);
+        httpRequest.Content = JsonContent.Create(request, options: Pencil2ClientHttp.JsonOptions);
         return await SendAsync<CalendarYearTransitionResponse>(httpRequest, ct).ConfigureAwait(false);
     }
 
@@ -302,18 +297,16 @@ public sealed class ImportCenterPilotClient : IImportCenterPilotClient
         HttpRequestMessage httpRequest,
         CancellationToken ct)
     {
+        ConfigVersionRequestIdentity identity = ConfigVersionTracker.CaptureRequestIdentity(httpRequest);
+        _configVersions.RegisterRequest(identity);
         using HttpResponseMessage response = await _httpClient.SendAsync(httpRequest, ct).ConfigureAwait(false);
-        ObserveConfigVersion(response);
+        ObserveConfigVersion(response, identity);
 
         if (response.IsSuccessStatusCode)
         {
-            ImportCenterCommitResponse commit = await response.Content
-                .ReadFromJsonAsync<ImportCenterCommitResponse>(JsonOptions, ct)
-                .ConfigureAwait(false)
-                ?? throw new Pencil2ApiException(
-                    response.StatusCode,
-                    "EMPTY_RESPONSE",
-                    "Server returned an empty JSON response.");
+            ImportCenterCommitResponse commit = await Pencil2ClientHttp
+                .ReadJsonAsync<ImportCenterCommitResponse>(response, ct)
+                .ConfigureAwait(false);
             return new ImportCenterCommitOutcome(commit, null);
         }
 
@@ -326,86 +319,41 @@ public sealed class ImportCenterPilotClient : IImportCenterPilotClient
             }
         }
 
-        throw await CreateApiExceptionAsync(response, ct).ConfigureAwait(false);
+        throw await Pencil2ClientHttp.CreateApiExceptionAsync(response, ct).ConfigureAwait(false);
     }
 
     private async Task<TResponse> SendAsync<TResponse>(HttpRequestMessage request, CancellationToken ct)
     {
+        ConfigVersionRequestIdentity identity = ConfigVersionTracker.CaptureRequestIdentity(request);
+        _configVersions.RegisterRequest(identity);
         using HttpResponseMessage response = await _httpClient.SendAsync(request, ct).ConfigureAwait(false);
-        ObserveConfigVersion(response);
+        ObserveConfigVersion(response, identity);
 
         if (!response.IsSuccessStatusCode)
         {
-            throw await CreateApiExceptionAsync(response, ct).ConfigureAwait(false);
+            throw await Pencil2ClientHttp.CreateApiExceptionAsync(response, ct).ConfigureAwait(false);
         }
 
-        TResponse? result = await response.Content.ReadFromJsonAsync<TResponse>(JsonOptions, ct).ConfigureAwait(false);
-        return result ?? throw new Pencil2ApiException(
-            response.StatusCode,
-            "EMPTY_RESPONSE",
-            "Server returned an empty JSON response.");
+        return await Pencil2ClientHttp.ReadJsonAsync<TResponse>(response, ct).ConfigureAwait(false);
     }
 
     private static HttpRequestMessage CreateRequest(
         HttpMethod method,
         string relativePath,
         PilotImportCallScope scope,
-        string? operationId)
-    {
-        HttpRequestMessage request = new(method, new Uri(relativePath.TrimStart('/'), UriKind.Relative));
-        AttachOptionalHeader(request, Pencil2HttpHeaders.SessionToken, scope.SessionToken);
-        AttachOptionalHeader(request, Pencil2HttpHeaders.CycleCode, scope.CycleCode);
-        AttachOptionalHeader(request, Pencil2HttpHeaders.SchoolYear, scope.SchoolYear);
-        AttachOptionalHeader(request, Pencil2HttpHeaders.AppVersion, scope.AppVersion);
-        AttachOptionalHeader(request, Pencil2HttpHeaders.OperationId, operationId);
-        return request;
-    }
+        string? operationId) =>
+        Pencil2ClientHttp.CreateRequest(
+            method,
+            relativePath,
+            scope.SessionToken,
+            scope.CycleCode,
+            scope.SchoolYear,
+            scope.AppVersion,
+            operationId,
+            scope.SchoolCode);
 
-    private static void AttachOptionalHeader(HttpRequestMessage request, string name, string? value)
-    {
-        if (!string.IsNullOrWhiteSpace(value))
-        {
-            request.Headers.TryAddWithoutValidation(name, value.Trim());
-        }
-    }
-
-    private void ObserveConfigVersion(HttpResponseMessage response)
-    {
-        if (!response.Headers.TryGetValues(Pencil2HttpHeaders.ConfigVersion, out IEnumerable<string>? values))
-        {
-            return;
-        }
-
-        foreach (string rawValue in values)
-        {
-            if (!long.TryParse(rawValue, NumberStyles.Integer, CultureInfo.InvariantCulture, out long version))
-            {
-                continue;
-            }
-
-            Volatile.Write(ref _hasObservedConfigVersion, 1);
-            bool updated = false;
-            while (true)
-            {
-                long observed = Volatile.Read(ref _lastObservedConfigVersion);
-                if (version <= observed)
-                {
-                    break;
-                }
-
-                if (Interlocked.CompareExchange(ref _lastObservedConfigVersion, version, observed) == observed)
-                {
-                    updated = true;
-                    break;
-                }
-            }
-
-            if (updated)
-            {
-                ConfigVersionChanged?.Invoke(version);
-            }
-        }
-    }
+    private void ObserveConfigVersion(HttpResponseMessage response, ConfigVersionRequestIdentity identity) =>
+        _configVersions.Observe(response, identity, version => ConfigVersionChanged?.Invoke(version));
 
     private static async Task<ImportFailure?> TryReadImportFailureAsync(
         HttpResponseMessage response,
@@ -420,7 +368,7 @@ public sealed class ImportCenterPilotClient : IImportCenterPilotClient
         try
         {
             ImportFailureApiErrorResponse? payload =
-                JsonSerializer.Deserialize<ImportFailureApiErrorResponse>(rawBody, JsonOptions);
+                JsonSerializer.Deserialize<ImportFailureApiErrorResponse>(rawBody, Pencil2ClientHttp.JsonOptions);
             if (payload?.Failure is not null)
             {
                 return payload.Failure;
@@ -441,43 +389,6 @@ public sealed class ImportCenterPilotClient : IImportCenterPilotClient
         }
 
         return null;
-    }
-
-    private static async Task<Pencil2ApiException> CreateApiExceptionAsync(
-        HttpResponseMessage response,
-        CancellationToken ct)
-    {
-        string rawBody = await response.Content.ReadAsStringAsync(ct).ConfigureAwait(false);
-        string fallbackCode = "HTTP_" + ((int)response.StatusCode).ToString(CultureInfo.InvariantCulture);
-        string fallbackMessage = $"API request failed with status {(int)response.StatusCode}.";
-
-        if (!string.IsNullOrWhiteSpace(rawBody))
-        {
-            try
-            {
-                ApiErrorResponse? apiError = JsonSerializer.Deserialize<ApiErrorResponse>(rawBody, JsonOptions);
-                if (apiError is not null
-                    && (!string.IsNullOrWhiteSpace(apiError.Code) || !string.IsNullOrWhiteSpace(apiError.Message)))
-                {
-                    string code = string.IsNullOrWhiteSpace(apiError.Code) ? fallbackCode : apiError.Code;
-                    string message = (int)response.StatusCode >= 500 || string.IsNullOrWhiteSpace(apiError.Message)
-                        ? fallbackMessage
-                        : apiError.Message;
-                    return new Pencil2ApiException(
-                        response.StatusCode,
-                        code,
-                        message,
-                        apiError.FailureKind,
-                        apiError.TraceId);
-                }
-            }
-            catch (JsonException)
-            {
-                // Reverse proxies can return arbitrary content instead of a structured API error.
-            }
-        }
-
-        return new Pencil2ApiException(response.StatusCode, fallbackCode, fallbackMessage);
     }
 
     private sealed class UploadContent(Stream source) : HttpContent

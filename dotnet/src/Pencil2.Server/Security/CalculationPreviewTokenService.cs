@@ -1,3 +1,4 @@
+using System.Buffers.Text;
 using System.Security.Cryptography;
 using System.Text;
 using System.Text.Json;
@@ -5,6 +6,7 @@ using Microsoft.Extensions.Options;
 using Pencil2.Application.Issuance;
 using Pencil2.Domain.Common;
 using Pencil2.Domain.Issuance;
+using Pencil2.Infrastructure.Data;
 
 namespace Pencil2.Server.Security;
 
@@ -14,7 +16,8 @@ namespace Pencil2.Server.Security;
 /// profile and binds that exact profile's canonical
 /// <see cref="AcademicGradingSnapshot"/> (by SHA-256 hash) to the issuing
 /// actor, login session, education cycle, document/data school years, student
-/// record, and rule revision. Issuance preparation must present a valid token,
+/// record, rule revision and, in multi-school hosting, the minting tenant and its
+/// access generation. Issuance preparation must present a valid token,
 /// which proves the frozen record is the server-authenticated preview.
 ///
 /// The token lifetime is 15 minutes from server authentication of the profile
@@ -22,7 +25,10 @@ namespace Pencil2.Server.Security;
 /// with a purpose-derived key so correction tokens (a separate purpose sharing
 /// the configured server signing secret) can never be replayed as previews.
 /// </summary>
-public sealed class CalculationPreviewTokenService(TimeProvider clock, IOptions<ServerOptions> options)
+public sealed class CalculationPreviewTokenService(
+    TimeProvider clock,
+    IOptions<ServerOptions> options,
+    TenantOperationScope? tenantScope = null)
 {
     public const string Purpose = "calculation-preview-v1";
 
@@ -40,6 +46,7 @@ public sealed class CalculationPreviewTokenService(TimeProvider clock, IOptions<
         Encoding.UTF8.GetBytes("Pencil2 token purpose: calculation-preview-v1");
 
     private readonly TimeProvider _clock = clock ?? throw new ArgumentNullException(nameof(clock));
+    private readonly TenantOperationScope? _tenantScope = tenantScope;
     private readonly byte[] _signingKey = DerivePurposeKey(
         (options ?? throw new ArgumentNullException(nameof(options))).Value.GetSigningKeyBytes());
 
@@ -68,6 +75,7 @@ public sealed class CalculationPreviewTokenService(TimeProvider clock, IOptions<
             expiresAtUtc = sessionEnd;
         }
 
+        TenantDestination? tenant = _tenantScope?.RequireCurrent();
         PreviewTokenPayload payload = new(
             Purpose: Purpose,
             SessionTokenHash: context.Session.TokenHash,
@@ -79,7 +87,9 @@ public sealed class CalculationPreviewTokenService(TimeProvider clock, IOptions<
             RuleSetId: snapshot.RuleSetId,
             RuleRevision: snapshot.RuleRevision,
             SnapshotSha256: snapshotHash,
-            ExpiresAtUtc: expiresAtUtc);
+            ExpiresAtUtc: expiresAtUtc,
+            TenantId: tenant?.TenantId,
+            AccessGeneration: tenant?.AccessGeneration);
 
         byte[] payloadBytes = JsonSerializer.SerializeToUtf8Bytes(payload, JsonOptions);
         byte[] signatureBytes = HMACSHA256.HashData(_signingKey, payloadBytes);
@@ -186,12 +196,13 @@ public sealed class CalculationPreviewTokenService(TimeProvider clock, IOptions<
         return payload;
     }
 
-    private static bool MatchesRequestAndRecord(
+    private bool MatchesRequestAndRecord(
         PreviewTokenPayload payload,
         ServerRequestContext context,
         CalculationIssuanceRecord record)
     {
-        return string.Equals(payload.SessionTokenHash, context.Session.TokenHash, StringComparison.Ordinal)
+        return TenantMatches(payload)
+            && string.Equals(payload.SessionTokenHash, context.Session.TokenHash, StringComparison.Ordinal)
             && payload.UserId == context.Session.UserId
             && string.Equals(payload.CycleCode, context.ActiveCycleCode?.Trim(), StringComparison.Ordinal)
             && string.Equals(payload.CycleCode, record.CycleCode?.Trim(), StringComparison.Ordinal)
@@ -203,6 +214,23 @@ public sealed class CalculationPreviewTokenService(TimeProvider clock, IOptions<
             && payload.RuleRevision == record.RuleRevision;
     }
 
+    /// <summary>
+    /// In multi-school hosting the token is bound to the tenant and access generation
+    /// that minted it; a preview issued for school A never validates inside school B.
+    /// Without a tenant scope (single-school hosting) tenant fields are ignored.
+    /// </summary>
+    private bool TenantMatches(PreviewTokenPayload payload)
+    {
+        if (_tenantScope is null)
+        {
+            return true;
+        }
+
+        TenantDestination destination = _tenantScope.RequireCurrent();
+        return payload.TenantId == destination.TenantId
+            && payload.AccessGeneration == destination.AccessGeneration;
+    }
+
     private static BusinessRuleException Mismatch() => new(
         "The calculation preview token is invalid or does not match the proposed issuance; refresh the student profile preview before preparing issuance.",
         PreviewMismatchCode);
@@ -210,43 +238,17 @@ public sealed class CalculationPreviewTokenService(TimeProvider clock, IOptions<
     private static byte[] DerivePurposeKey(byte[] signingKey) =>
         HMACSHA256.HashData(signingKey, PurposeKeyLabel);
 
-    private static string EncodeBase64Url(byte[] bytes) =>
-        Convert.ToBase64String(bytes)
-            .Replace('+', '-')
-            .Replace('/', '_')
-            .TrimEnd('=');
+    private static string EncodeBase64Url(byte[] bytes) => Base64Url.EncodeToString(bytes);
 
     private static bool TryDecodeBase64Url(string input, out byte[] bytes)
     {
-        bytes = [];
-        if (string.IsNullOrWhiteSpace(input))
+        if (string.IsNullOrWhiteSpace(input) || !Base64Url.IsValid(input))
         {
+            bytes = [];
             return false;
         }
 
-        string padded = input.Replace('-', '+').Replace('_', '/');
-        int remainder = padded.Length % 4;
-        if (remainder == 1)
-        {
-            return false;
-        }
-
-        if (remainder == 2)
-        {
-            padded += "==";
-        }
-        else if (remainder == 3)
-        {
-            padded += "=";
-        }
-
-        byte[] buffer = new byte[(padded.Length / 4) * 3];
-        if (!Convert.TryFromBase64String(padded, buffer, out int bytesWritten))
-        {
-            return false;
-        }
-
-        bytes = buffer[..bytesWritten];
+        bytes = Base64Url.DecodeFromChars(input);
         return true;
     }
 
@@ -261,5 +263,7 @@ public sealed class CalculationPreviewTokenService(TimeProvider clock, IOptions<
         int? RuleSetId,
         int? RuleRevision,
         string SnapshotSha256,
-        DateTimeOffset ExpiresAtUtc);
+        DateTimeOffset ExpiresAtUtc,
+        Guid? TenantId = null,
+        long? AccessGeneration = null);
 }

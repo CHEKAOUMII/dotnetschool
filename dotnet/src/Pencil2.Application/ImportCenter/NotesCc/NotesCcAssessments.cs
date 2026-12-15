@@ -3,7 +3,6 @@
 // The legacy suffix is dual-written into grades.subject so the current averaging,
 // student card and teacher-performance readers keep working (R9.4).
 
-using Pencil2.Application.ImportCenter;
 
 namespace Pencil2.Application.ImportCenter.NotesCc;
 

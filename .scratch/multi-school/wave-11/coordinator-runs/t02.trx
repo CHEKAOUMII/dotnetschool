@@ -1,0 +1,40 @@
+﻿<?xml version="1.0" encoding="utf-8"?>
+<TestRun id="84d24ab4-dd78-4583-bf88-3dfd3022dc94" name="cheka@LEGION052025 2026-12-14 21:58:35" runUser="LEGION052025\cheka" xmlns="http://microsoft.com/schemas/VisualStudio/TeamTest/2010">
+  <Times creation="2026-12-14T21:58:35.2952710+00:00" queuing="2026-12-14T21:58:35.2952715+00:00" start="2026-12-14T21:51:45.4169954+00:00" finish="2026-12-14T21:58:35.3000931+00:00" />
+  <TestSettings name="default" id="3ec3c96c-e5f2-463c-99e0-4b8f10fd8583">
+    <Deployment runDeploymentRoot="cheka_LEGION052025_2026-12-14_21_58_35" />
+  </TestSettings>
+  <Results>
+    <UnitTestResult executionId="4a0f9412-7ffe-47c1-841a-228baacfb6d7" testId="3eb604b5-5c05-12dd-5f2e-e93b4ba384a0" testName="Pencil2.Server.Tests.MultiSchool.TenantAuthTests.T02LoginFailureTimingIsUniformAcrossRounds" computerName="LEGION052025" duration="00:06:48.5718473" startTime="2026-12-14T21:51:46.5827845+00:00" endTime="2026-12-14T21:58:35.1615789+00:00" testType="13cdc9d9-ddb5-4fa4-a97d-d965ccfc6d4b" outcome="Passed" testListId="8c84fa94-04c1-424b-9868-57a2d4851a1d" relativeResultsDirectory="4a0f9412-7ffe-47c1-841a-228baacfb6d7">
+      <Output>
+        <StdOut>round 1 median_ms 409.07 409.25 404.73 p95_ms 412.30 412.98 413.98&#xD;
+round 2 median_ms 408.74 410.39 404.53 p95_ms 412.81 413.22 414.55&#xD;
+round 3 median_ms 410.34 410.04 405.47 p95_ms 413.38 412.75 414.17</StdOut>
+      </Output>
+    </UnitTestResult>
+  </Results>
+  <TestDefinitions>
+    <UnitTest name="Pencil2.Server.Tests.MultiSchool.TenantAuthTests.T02LoginFailureTimingIsUniformAcrossRounds" storage="d:\projects\dotnetschool\dotnet\tests\pencil2.server.tests\bin\debug\net10.0\pencil2.server.tests.dll" id="3eb604b5-5c05-12dd-5f2e-e93b4ba384a0">
+      <Execution id="4a0f9412-7ffe-47c1-841a-228baacfb6d7" />
+      <TestMethod codeBase="D:\Projects\dotnetschool\dotnet\tests\Pencil2.Server.Tests\bin\Debug\net10.0\Pencil2.Server.Tests.dll" adapterTypeName="executor://xunit/VsTestRunner3/netcore/" className="Pencil2.Server.Tests.MultiSchool.TenantAuthTests" name="T02LoginFailureTimingIsUniformAcrossRounds" />
+    </UnitTest>
+  </TestDefinitions>
+  <TestEntries>
+    <TestEntry testId="3eb604b5-5c05-12dd-5f2e-e93b4ba384a0" executionId="4a0f9412-7ffe-47c1-841a-228baacfb6d7" testListId="8c84fa94-04c1-424b-9868-57a2d4851a1d" />
+  </TestEntries>
+  <TestLists>
+    <TestList name="Results Not in a List" id="8c84fa94-04c1-424b-9868-57a2d4851a1d" />
+    <TestList name="All Loaded Results" id="19431567-8539-422a-85d7-44ee4e166bda" />
+  </TestLists>
+  <ResultSummary outcome="Completed">
+    <Counters total="1" executed="1" passed="1" failed="0" error="0" timeout="0" aborted="0" inconclusive="0" passedButRunAborted="0" notRunnable="0" notExecuted="0" disconnected="0" warning="0" completed="0" inProgress="0" pending="0" />
+    <Output>
+      <StdOut>[xUnit.net 00:00:00.00] xUnit.net VSTest Adapter v4.0.0+05679a7ab5 (64-bit .NET 10.0.16)&#xD;
+[xUnit.net 00:00:00.28]   Discovering: Pencil2.Server.Tests&#xD;
+[xUnit.net 00:00:00.51]   Discovered:  Pencil2.Server.Tests&#xD;
+[xUnit.net 00:00:00.55]   Starting:    Pencil2.Server.Tests&#xD;
+[xUnit.net 00:06:49.18]   Finished:    Pencil2.Server.Tests&#xD;
+</StdOut>
+    </Output>
+  </ResultSummary>
+</TestRun>

@@ -18,7 +18,7 @@ public sealed class ReferenceDataPageAccessTests
         Assert.Equal(
             expected.OrderBy(role => role, StringComparer.Ordinal).ToList(),
             page.Roles.OrderBy(role => role, StringComparer.Ordinal).ToList());
-        Assert.True(registry.CanAccess("principal", "settings-defaults"));
-        Assert.False(registry.CanAccess("teacher", "settings-defaults"));
+        Assert.True(registry.CanAccess(Roles.Directeur, "settings-defaults"));
+        Assert.False(registry.CanAccess(Roles.Specialiste, "settings-defaults"));
     }
 }

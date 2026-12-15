@@ -13,7 +13,7 @@ namespace Pencil2.Application.Tests.ImportCenter;
 public sealed class ImportStageTokenTests : IDisposable
 {
     private static readonly ActorContext Writer =
-        new(1, "collegial", new HashSet<string> { "principal" });
+        new(1, "collegial", new HashSet<string> { "directeur" });
 
     private readonly string _path = Path.Combine(
         Path.GetTempPath(), $"pencil2-stage-{Guid.NewGuid():N}.csv");
@@ -561,7 +561,7 @@ public sealed class ImportStageTokenTests : IDisposable
             [new Reader()],
             [validator],
             [committer],
-            new StubActorProvider(new ActorContext(1, "collegial", new HashSet<string> { "principal" })),
+            new StubActorProvider(new ActorContext(1, "collegial", new HashSet<string> { "directeur" })),
             stages: store,
             clock: clock);
 
@@ -573,7 +573,7 @@ public sealed class ImportStageTokenTests : IDisposable
             [new Reader()],
             [validator],
             [committer],
-            new StubActorProvider(new ActorContext(2, "collegial", new HashSet<string> { "principal" })),
+            new StubActorProvider(new ActorContext(2, "collegial", new HashSet<string> { "directeur" })),
             stages: store,
             clock: clock);
 
@@ -596,7 +596,7 @@ public sealed class ImportStageTokenTests : IDisposable
             [new Reader()],
             [validator],
             [committer],
-            new StubActorProvider(new ActorContext(1, "collegial", new HashSet<string> { "principal" })),
+            new StubActorProvider(new ActorContext(1, "collegial", new HashSet<string> { "directeur" })),
             stages: store,
             clock: clock);
 
@@ -608,7 +608,7 @@ public sealed class ImportStageTokenTests : IDisposable
             [new Reader()],
             [validator],
             [committer],
-            new StubActorProvider(new ActorContext(1, "qualifiant", new HashSet<string> { "principal" })),
+            new StubActorProvider(new ActorContext(1, "qualifiant", new HashSet<string> { "directeur" })),
             stages: store,
             clock: clock);
 
@@ -631,7 +631,7 @@ public sealed class ImportStageTokenTests : IDisposable
             [new Reader()],
             [validator],
             [committer],
-            new StubActorProvider(new ActorContext(1, "collegial", new HashSet<string> { "principal" })),
+            new StubActorProvider(new ActorContext(1, "collegial", new HashSet<string> { "directeur" })),
             stages: store,
             clock: clock);
 

@@ -40,7 +40,6 @@ public sealed partial class PeriodicGradeSheetsViewModel : PageViewModel, IPageA
     private readonly ICycleProvider? _cycles;
     private readonly IUserPrompts? _prompts;
     private readonly IMessageService? _messages;
-    private readonly TimeProvider _clock;
     private readonly Func<string, string?>? _pickExcelSavePath;
 
     private PeriodicGradeSheetOptions? _loadedOptions;
@@ -97,7 +96,7 @@ public sealed partial class PeriodicGradeSheetsViewModel : PageViewModel, IPageA
         _cycles = cycles;
         _prompts = prompts;
         _messages = messages;
-        _clock = clock ?? TimeProvider.System;
+        _ = clock;
         _pickExcelSavePath = pickExcelSavePath;
 
         SemesterOptions.Add(new PeriodicLookupOption("1", "الدورة الأولى", "Semestre 1", PeriodicGradeSheetConstants.Semester1));

@@ -1,7 +1,6 @@
 using System.Globalization;
 using Pencil2.Application.Teachers;
 using Pencil2.Domain.Lookups;
-using Pencil2.Domain.Teachers;
 
 namespace Pencil2.Application.Timetable;
 

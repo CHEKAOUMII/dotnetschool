@@ -1,4 +1,4 @@
-﻿using System.Data;
+using System.Data;
 using System.Globalization;
 using Microsoft.Data.Sqlite;
 using Microsoft.EntityFrameworkCore;
@@ -6,6 +6,7 @@ using Microsoft.EntityFrameworkCore.Storage;
 using Pencil2.Application.Absences;
 using Pencil2.Application.Students;
 using Pencil2.Domain.Absences;
+using Pencil2.Domain.Common;
 using Pencil2.Domain.Students;
 using Pencil2.Infrastructure.Data;
 
@@ -111,6 +112,42 @@ public sealed class EfAbsenceRepository : IAbsenceRepository
             .Where(a => string.Equals(OwnerOf(a, byId, byCode)?.Section, section, StringComparison.Ordinal))
             .Select(a => ToDto(a, byId, byCode))
             .ToList();
+    }
+
+    /// <summary>Project only dated marks for the current roster and requested week.</summary>
+    public async Task<IReadOnlyList<WeeklyLegacyAbsenceMarkDto>> GetWeeklyLegacyMarksAsync(
+        string section, string schoolYear, string cycleCode,
+        DateOnly weekStart, DateOnly weekEnd, CancellationToken ct = default)
+    {
+        ArgumentNullException.ThrowIfNull(section);
+        ArgumentNullException.ThrowIfNull(schoolYear);
+        ArgumentNullException.ThrowIfNull(cycleCode);
+        if (weekEnd < weekStart)
+        {
+            return [];
+        }
+
+        await using DbContextLease lease = _db.Lease();
+        Pencil2DbContext context = lease.Context;
+        return await context.Absences
+            .AsNoTracking()
+            .Where(a => a.SchoolYear == schoolYear && a.CycleCode == cycleCode
+                && a.AbsenceDate != null
+                && a.AbsenceDate.Value >= weekStart && a.AbsenceDate.Value <= weekEnd)
+            .Where(a => context.Students.Any(s => s.Code == a.StudentCode
+                && s.SchoolYear == schoolYear && s.CycleCode == cycleCode
+                && s.Section == section && s.ArchivedAt == null))
+            // The code already matches this section. Only an in-scope ID
+            // resolving to another section can override that fallback.
+            .Where(a => !context.Students.Any(s => (long)s.Id == a.StudentId
+                && s.SchoolYear == schoolYear && s.CycleCode == cycleCode
+                && s.Section != section))
+            .OrderBy(a => a.StudentCode).ThenBy(a => a.Month)
+            .ThenBy(a => a.AbsenceDate).ThenBy(a => a.AbsenceType)
+            .Select(a => new WeeklyLegacyAbsenceMarkDto(
+                a.StudentCode, a.AbsenceDate!.Value, a.AbsenceType))
+            .ToListAsync(ct)
+            .ConfigureAwait(false);
     }
 
     public async Task<int> UpsertAsync(Absence row, CancellationToken ct = default)
@@ -863,79 +900,128 @@ public sealed class EfAbsenceRepository : IAbsenceRepository
             .ConfigureAwait(false);
     }
 
-    public async Task SaveSessionStatusesAsync(
+    public Task SaveSessionStatusesAsync(
         string schoolYear, string cycleCode, string section, DateOnly sessionDate,
         IReadOnlyList<ClassSessionStatus> statuses, CancellationToken ct = default)
     {
         ArgumentNullException.ThrowIfNull(statuses);
 
-        await using DbContextLease lease = _db.Lease();
-        Pencil2DbContext context = lease.Context;
-
-        List<ClassSessionStatus> existing = await context.ClassSessionStatuses
-            .IgnoreQueryFilters()
-            .Where(s => s.SchoolYear == schoolYear && s.CycleCode == cycleCode && s.Section == section && s.SessionDate == sessionDate)
-            .ToListAsync(ct).ConfigureAwait(false);
-
-        Dictionary<string, ClassSessionStatus> existingBySlot = existing
-            .GroupBy(s => s.Slot, StringComparer.Ordinal)
-            .ToDictionary(g => g.Key, g => g.First(), StringComparer.Ordinal);
-
-        DateTime now = context.UtcNow;
-        bool changed = false;
-        HashSet<string> desiredSlots = new(StringComparer.Ordinal);
-
+        Dictionary<string, string?> replacement = new(StringComparer.Ordinal);
         foreach (ClassSessionStatus item in statuses)
         {
-            string slot = (item.Slot ?? string.Empty).Trim();
-            if (slot.Length == 0)
+            if (!string.IsNullOrWhiteSpace(item.Slot) && !string.IsNullOrWhiteSpace(item.Status) && !item.DeletedAt.HasValue)
             {
-                continue;
+                replacement[item.Slot.Trim()] = item.Status;
             }
+        }
 
-            if (string.IsNullOrWhiteSpace(item.Status) || item.DeletedAt.HasValue)
+        return WriteSessionStatusesAsync(schoolYear, cycleCode, section, sessionDate, replacement, null, ct);
+    }
+
+    public Task SaveSessionStatusChangesAsync(
+        string schoolYear, string cycleCode, string section, DateOnly sessionDate,
+        IReadOnlyList<ClassSessionStatusChange> changes, CancellationToken ct = default)
+    {
+        ArgumentNullException.ThrowIfNull(changes);
+        var edits = changes.Where(change => change.ExpectedStatus != change.Status)
+            .ToDictionary(change => change.Slot, StringComparer.Ordinal);
+        return edits.Count == 0
+            ? Task.CompletedTask
+            : WriteSessionStatusesAsync(schoolYear, cycleCode, section, sessionDate, null, edits, ct);
+    }
+
+    private async Task WriteSessionStatusesAsync(
+        string schoolYear, string cycleCode, string section, DateOnly sessionDate,
+        Dictionary<string, string?>? replacement, Dictionary<string, ClassSessionStatusChange>? edits,
+        CancellationToken ct)
+    {
+        await using DbContextLease lease = _db.Lease();
+        Pencil2DbContext context = lease.Context;
+        await using IDbContextTransaction? transaction = context.Database.CurrentTransaction is null
+            ? await context.Database.BeginTransactionAsync(ct).ConfigureAwait(false)
+            : null;
+
+        // Order with bulk year deletion. The section/date lock also covers missing rows
+        // and the unbounded slot set of a legacy replacement.
+        await PostgresAdvisoryLocks.AcquireSharedYearLockAsync(context, schoolYear, ct).ConfigureAwait(false);
+        await PostgresAdvisoryLocks.AcquireClassSessionStatusesLockAsync(
+            context, schoolYear, cycleCode, section, sessionDate, ct).ConfigureAwait(false);
+
+        IQueryable<ClassSessionStatus> query = context.ClassSessionStatuses
+            .IgnoreQueryFilters()
+            .Where(s => s.SchoolYear == schoolYear && s.CycleCode == cycleCode && s.Section == section && s.SessionDate == sessionDate);
+        if (edits is not null)
+        {
+            string[] slots = edits.Keys.ToArray();
+            query = query.Where(status => slots.Contains(status.Slot));
+        }
+
+        var rows = await query.OrderBy(s => s.DeletedAt != null).ThenByDescending(s => s.Id)
+            .ToListAsync(ct).ConfigureAwait(false);
+        var existing = rows.GroupBy(s => s.Slot, StringComparer.Ordinal)
+            .ToDictionary(group => group.Key, group => group.First(), StringComparer.Ordinal);
+        Dictionary<string, string?> desired = replacement ?? new(StringComparer.Ordinal);
+        if (edits is not null)
+        {
+            foreach (ClassSessionStatusChange edit in edits.Values)
             {
-                continue;
-            }
-
-            desiredSlots.Add(slot);
-
-            if (existingBySlot.TryGetValue(slot, out ClassSessionStatus? current))
-            {
-                if (current.DeletedAt.HasValue)
+                var row = existing.GetValueOrDefault(edit.Slot);
+                string? stored = row is { DeletedAt: null } ? row.Status : null;
+                if (string.Equals(stored, edit.Status, StringComparison.OrdinalIgnoreCase))
                 {
-                    current.DeletedAt = null;
-                    current.Status = item.Status;
+                    continue;
+                }
+
+                if (!string.Equals(stored, edit.ExpectedStatus, StringComparison.OrdinalIgnoreCase))
+                {
+                    throw new BusinessRuleException(
+                        "تغيّرت حالة إحدى الحصص في جلسة أخرى. راجع حالة الحصة قبل إعادة الحفظ.",
+                        "ABSENCE_SESSION_CONFLICT");
+                }
+
+                desired.Add(edit.Slot, edit.Status);
+            }
+        }
+        else
+        {
+            foreach (string slot in existing.Keys)
+            {
+                desired.TryAdd(slot, null);
+            }
+        }
+
+        bool changed = false;
+        foreach ((string slot, string? status) in desired)
+        {
+            var current = existing.GetValueOrDefault(slot);
+            if (status is null)
+            {
+                if (current is { DeletedAt: null })
+                {
+                    current.DeletedAt = context.UtcNow;
                     changed = true;
                 }
-                else if (!string.Equals(current.Status, item.Status, StringComparison.Ordinal))
+            }
+            else if (current is not null)
+            {
+                if (current.DeletedAt.HasValue || current.Status != status)
                 {
-                    current.Status = item.Status;
+                    current.DeletedAt = null;
+                    current.Status = status;
                     changed = true;
                 }
             }
             else
             {
-                ClassSessionStatus newStatus = new()
+                context.ClassSessionStatuses.Add(new ClassSessionStatus
                 {
                     Section = section,
                     SessionDate = sessionDate,
                     Slot = slot,
-                    Status = item.Status,
+                    Status = status,
                     SchoolYear = schoolYear,
                     CycleCode = cycleCode,
-                };
-                context.ClassSessionStatuses.Add(newStatus);
-                existingBySlot[slot] = newStatus;
-                changed = true;
-            }
-        }
-
-        foreach (ClassSessionStatus current in existing)
-        {
-            if (current.DeletedAt == null && !desiredSlots.Contains(current.Slot))
-            {
-                current.DeletedAt = now;
+                });
                 changed = true;
             }
         }
@@ -944,7 +1030,13 @@ public sealed class EfAbsenceRepository : IAbsenceRepository
         {
             await context.SaveChangesAsync(ct).ConfigureAwait(false);
         }
+
+        if (transaction is not null)
+        {
+            await transaction.CommitAsync(ct).ConfigureAwait(false);
+        }
     }
+
 
     private static IQueryable<Absence> Base(
         Pencil2DbContext context, string schoolYear, string cycleCode) =>
@@ -999,13 +1091,13 @@ public sealed class EfAbsenceRepository : IAbsenceRepository
     /// No-op when not running on PostgreSQL or outside an active transaction.
     /// </summary>
     public async Task AcquireMonthLocksAsync(
-        IEnumerable<(string StudentCode, string SchoolYear, string Month)> keys,
+        IEnumerable<(string StudentCode, string SchoolYear, string Month)> lockKeys,
         CancellationToken ct = default)
     {
-        ArgumentNullException.ThrowIfNull(keys);
+        ArgumentNullException.ThrowIfNull(lockKeys);
 
         await using DbContextLease lease = _db.Lease();
-        await AcquireAbsenceMonthLocksAsync(lease.Context, keys, ct).ConfigureAwait(false);
+        await AcquireAbsenceMonthLocksAsync(lease.Context, lockKeys, ct).ConfigureAwait(false);
     }
 
     /// <summary>
@@ -1067,18 +1159,17 @@ public sealed class EfAbsenceRepository : IAbsenceRepository
             return;
         }
 
-        List<(string StudentCode, string SchoolYear, string Month)> sorted = unique
+        long[] orderedKeys = unique
             .OrderBy(k => k.StudentCode, StringComparer.Ordinal)
             .ThenBy(k => k.SchoolYear, StringComparer.Ordinal)
             .ThenBy(k => k.Month, StringComparer.Ordinal)
-            .ToList();
+            .Select(k => PostgresAdvisoryLocks.ComputeAbsenceMonthLockKey(k.StudentCode, k.SchoolYear, k.Month))
+            .ToArray();
 
-        foreach ((string studentCode, string schoolYear, string month) in sorted)
-        {
-            await PostgresAdvisoryLocks
-                .AcquireAbsenceMonthLockAsync(context, studentCode, schoolYear, month, ct)
-                .ConfigureAwait(false);
-        }
+        // One round trip per batch. Keep the same acquisition order as daily saves.
+        await context.Database.ExecuteSqlInterpolatedAsync(
+            $"SELECT pg_advisory_xact_lock(k) FROM unnest({orderedKeys}::bigint[]) WITH ORDINALITY AS locks(k, pos) ORDER BY pos",
+            ct).ConfigureAwait(false);
     }
 
     private static async Task<T> InReadSnapshotAsync<T>(

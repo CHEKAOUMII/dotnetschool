@@ -89,8 +89,9 @@ public sealed class PostgresLiveIntegrationTests
             var user = new UserAccount
             {
                 Name = "Director.Atlas",
+                FullName = "Director Atlas",
                 Email = "Director.Atlas@School.MA",
-                Role = "admin",
+                Role = "directeur",
                 PasswordHash = "scrypt$test",
                 Disabled = false,
                 MustChangePassword = false,
@@ -103,13 +104,11 @@ public sealed class PostgresLiveIntegrationTests
 
         var store = new EfUserCredentialStore(env.Factory, TimeProvider.System);
 
-        UserCredential? byLowerName = await store.FindByNameAsync("director.atlas");
-        Assert.NotNull(byLowerName);
+        UserCredential byLowerName = Assert.Single(await store.FindByNameAsync("director.atlas"));
         Assert.Equal(userId, byLowerName.Id);
         Assert.Equal("Director.Atlas", byLowerName.Name);
 
-        UserCredential? byUpperEmail = await store.FindByNameAsync("  DIRECTOR.ATLAS@SCHOOL.MA ");
-        Assert.NotNull(byUpperEmail);
+        UserCredential byUpperEmail = Assert.Single(await store.FindByNameAsync("  DIRECTOR.ATLAS@SCHOOL.MA "));
         Assert.Equal(userId, byUpperEmail.Id);
     }
 
@@ -305,8 +304,7 @@ public sealed class PostgresLiveIntegrationTests
         });
 
         await readerStartedTx.Task;
-        Task completedEarly = await Task.WhenAny(readerTask, Task.Delay(250));
-        Assert.NotSame(readerTask, completedEarly);
+        await Assert.ThrowsAsync<TimeoutException>(() => readerTask.WaitAsync(TimeSpan.FromMilliseconds(250)));
         Assert.False(readerTask.IsCompleted);
 
         dbWriter.SchoolYears.Add(new SchoolYearRow

@@ -4,11 +4,9 @@
 // Composition root calls RegisterFactories() with a VM resolver; this file never
 // constructs VMs itself (most require services / cycle scope owned by other workers).
 using Pencil2.Application.Exams;
-using Pencil2.Application.Grades;
 using Pencil2.Application.Profile;
 using Pencil2.Application.Teachers;
 using Pencil2.App.Services;
-using Pencil2.App.Timetable;
 using Pencil2.Contracts.Client;
 using Pencil2.Infrastructure.Reporting;
 
@@ -82,6 +80,7 @@ public static class PageRegistrations
         new("settings-school", typeof(Settings.SchoolIdentityViewModel), typeof(Settings.Views.SchoolIdentityView)),
         new("settings-imports", typeof(ImportCenter.ImportCenterViewModel), typeof(ImportCenter.Views.ImportCenterView)),
         new("settings-users", typeof(Settings.UsersAdminViewModel), typeof(Settings.Views.UsersAdminView)),
+        new(Settings.OfficeDirectoryViewModel.PageId, typeof(Settings.OfficeDirectoryViewModel), typeof(Settings.Views.OfficeDirectoryView)),
         new("settings-defaults", typeof(StageRules.StageRulesViewModel), typeof(StageRules.Views.StageRulesView)),
         new("setup", typeof(Settings.SetupViewModel), typeof(Settings.Views.SetupView)),
     ];

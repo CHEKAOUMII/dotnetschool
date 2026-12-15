@@ -22,11 +22,11 @@ public sealed class ProctorsViewModel : PageViewModel
         ComputeCommand = _computeCommand;
     }
 
-    public List<ProctorNeed> Needs { get; } = new();
-    public List<ProctorCandidate> Candidates { get; } = new();
-    public ObservableCollection<ProctorAssignment> Rows { get; } = new();
-    public ObservableCollection<ProctorLoad> LoadSummary { get; } = new();
-    public ObservableCollection<ProctorNeed> Unfilled { get; } = new();
+    public List<ProctorNeed> Needs { get; } = [];
+    public List<ProctorCandidate> Candidates { get; } = [];
+    public ObservableCollection<ProctorAssignment> Rows { get; } = [];
+    public ObservableCollection<ProctorLoad> LoadSummary { get; } = [];
+    public ObservableCollection<ProctorNeed> Unfilled { get; } = [];
 
     public ProctorAlgorithmVersion Version { get; set; } = ProctorAssignmentService.CurrentVersion;
 

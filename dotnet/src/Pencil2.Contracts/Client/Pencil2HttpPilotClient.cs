@@ -8,9 +8,9 @@ using Pencil2.Application.SettingsMin;
 using Pencil2.Application.StageRules;
 using Pencil2.Application.Students;
 using Pencil2.Application.Teachers;
+using Pencil2.Contracts.Tenancy;
 using Pencil2.Domain.Absences;
 using Pencil2.Domain.Lookups;
-using Pencil2.Domain.Staff;
 using Pencil2.Domain.Students;
 using Pencil2.Domain.Teachers;
 
@@ -22,10 +22,12 @@ public sealed class Pencil2HttpPilotClient : IPencil2PilotClient
     private static readonly JsonSerializerOptions JsonOptions = new(JsonSerializerDefaults.Web);
 
     private readonly HttpClient _httpClient;
-    private readonly object _scopeSync = new();
+    private readonly Lock _scopeSync = new();
     private string? _activeCycleCode;
     private string? _selectedSchoolYear;
-    private long _lastObservedConfigVersion;
+    private string? _schoolCode;
+    private string? _officeBinding;
+    private readonly ConfigVersionTracker _configVersions = new();
 
     public Pencil2HttpPilotClient(HttpClient httpClient)
     {
@@ -47,6 +49,26 @@ public sealed class Pencil2HttpPilotClient : IPencil2PilotClient
         set { lock (_scopeSync) { _selectedSchoolYear = value; } }
     }
 
+    /// <summary>
+    /// Normalized tenant login code sent as <c>X-School-Code</c> on every request.
+    /// Null in preserved single-school mode (header omitted).
+    /// </summary>
+    public string? SchoolCode
+    {
+        get { lock (_scopeSync) { return _schoolCode; } }
+        set { lock (_scopeSync) { _schoolCode = value; } }
+    }
+
+    /// <summary>
+    /// Bound workstation credential sent as <c>X-Office-Binding</c> on every request.
+    /// Null when unbound or in single-school mode.
+    /// </summary>
+    public string? OfficeBinding
+    {
+        get { lock (_scopeSync) { return _officeBinding; } }
+        set { lock (_scopeSync) { _officeBinding = value; } }
+    }
+
     public void SetDestination(string? cycleCode, string? schoolYear)
     {
         lock (_scopeSync)
@@ -56,9 +78,11 @@ public sealed class Pencil2HttpPilotClient : IPencil2PilotClient
         }
     }
 
-    public string AppVersion { get; set; } = "0.1.0";
+    public static string CurrentAppVersion { get; } = typeof(Pencil2HttpPilotClient).Assembly.GetName().Version?.ToString(3) ?? "0.2.0";
 
-    public long LastObservedConfigVersion => Volatile.Read(ref _lastObservedConfigVersion);
+    public string AppVersion { get; set; } = CurrentAppVersion;
+
+    public long LastObservedConfigVersion => _configVersions.LastObservedConfigVersion;
 
     public event Action<long>? ConfigVersionChanged;
 
@@ -67,15 +91,20 @@ public sealed class Pencil2HttpPilotClient : IPencil2PilotClient
 
     public async Task<LoginResponse> LoginAsync(LoginRequest request, CancellationToken ct = default)
     {
+        LoginResponse response = await RequestLoginAsync(request, ct).ConfigureAwait(false);
+        SessionToken = response.SessionToken;
+        return response;
+    }
+
+    public Task<LoginResponse> RequestLoginAsync(LoginRequest request, CancellationToken ct)
+    {
         ArgumentNullException.ThrowIfNull(request);
-        LoginResponse response = await SendWithBodyAsync<LoginRequest, LoginResponse>(
+        return SendWithBodyAsync<LoginRequest, LoginResponse>(
             HttpMethod.Post,
             "/api/v1/auth/login",
             request,
             operationId: null,
-            ct).ConfigureAwait(false);
-        SessionToken = response.SessionToken;
-        return response;
+            ct);
     }
 
     public async Task LogoutAsync(CancellationToken ct = default)
@@ -89,11 +118,19 @@ public sealed class Pencil2HttpPilotClient : IPencil2PilotClient
         }
     }
 
-    public async Task RevokeSessionAsync(string token, CancellationToken ct = default)
+    public Task RevokeSessionAsync(string token, CancellationToken ct = default) =>
+        RevokeSessionAsync(token, SchoolCode, OfficeBinding, ct);
+
+    public Task RevokeSessionAsync(string token, string? schoolCode, CancellationToken ct) =>
+        RevokeSessionAsync(token, schoolCode, OfficeBinding, ct);
+
+    public async Task RevokeSessionAsync(string token, string? schoolCode, string? officeBinding, CancellationToken ct)
     {
         ArgumentException.ThrowIfNullOrWhiteSpace(token);
         using HttpRequestMessage request = new(HttpMethod.Post, new Uri("api/v1/auth/logout", UriKind.Relative));
         AttachOptionalHeader(request, Pencil2HttpHeaders.SessionToken, token);
+        AttachOptionalHeader(request, Pencil2HttpHeaders.SchoolCode, schoolCode);
+        AttachOptionalHeader(request, Pencil2HttpHeaders.OfficeBinding, officeBinding);
         AttachOptionalHeader(request, Pencil2HttpHeaders.AppVersion, AppVersion);
         await SendWithoutBodyAsync(request, ct).ConfigureAwait(false);
     }
@@ -125,6 +162,10 @@ public sealed class Pencil2HttpPilotClient : IPencil2PilotClient
             ct);
     }
 
+    public Task<DraftAccessResponse> GetDraftAccessAsync(DraftAccessRequest request, CancellationToken ct = default) =>
+        SendWithBodyAsync<DraftAccessRequest, DraftAccessResponse>(
+            HttpMethod.Post, "/api/v1/drafts/access", request, operationId: null, ct);
+
     public Task<DailyAbsencesScreenResponse> GetDailyAbsencesScreenAsync(
         string schoolYear,
         string section,
@@ -152,7 +193,9 @@ public sealed class Pencil2HttpPilotClient : IPencil2PilotClient
 
         return SendWithBodyAsync<SaveDailyAbsencesRequest, SaveDailyAbsencesResponse>(
             HttpMethod.Post,
-            "/api/v1/absences/daily-save",
+            request.SessionStatusChanges is null
+                ? "/api/v1/absences/daily-save"
+                : "/api/v1/absences/daily-save-checked",
             request,
             resolvedOperationId,
             ct);
@@ -305,6 +348,17 @@ public sealed class Pencil2HttpPilotClient : IPencil2PilotClient
     public Task<IReadOnlyList<UserAdminDto>> GetUserDirectoryAsync(CancellationToken ct = default) =>
         SendGetAsync<IReadOnlyList<UserAdminDto>>("/api/v1/admin/users", ct);
 
+    public Task<UserAdminDto?> GetUserByIdAsync(long userId, CancellationToken ct = default) =>
+        SendGetOptionalAsync<UserAdminDto>(
+            $"/api/v1/admin/users/{userId.ToString(CultureInfo.InvariantCulture)}", ct);
+
+    public Task<UserAccountHistoryPage> GetUserHistoryAsync(
+        long userId, int page = 1, int pageSize = UserAdminService.DefaultHistoryPageSize, CancellationToken ct = default) =>
+        SendGetAsync<UserAccountHistoryPage>(
+            $"/api/v1/admin/users/{userId.ToString(CultureInfo.InvariantCulture)}/history"
+                + $"?page={page.ToString(CultureInfo.InvariantCulture)}"
+                + $"&pageSize={pageSize.ToString(CultureInfo.InvariantCulture)}", ct);
+
     public Task<bool> RecordStudentAccessOutputAsync(StudentAccessOutputNotice[] notices, string operationId, CancellationToken ct = default) =>
         SendWithBodyAsync<StudentAccessOutputNotice[], bool>(HttpMethod.Post, "/api/v1/students/access-codes/output-audit", notices, operationId, ct);
 
@@ -396,8 +450,10 @@ public sealed class Pencil2HttpPilotClient : IPencil2PilotClient
             HttpMethod.Get,
             $"/api/v1/roster/archive/students/by-code?schoolYear={Uri.EscapeDataString(schoolYear)}&code={Uri.EscapeDataString(code)}",
             operationId: null);
+        ConfigVersionRequestIdentity identity = ConfigVersionTracker.CaptureRequestIdentity(request);
+        _configVersions.RegisterRequest(identity);
         using HttpResponseMessage response = await _httpClient.SendAsync(request, ct).ConfigureAwait(false);
-        ObserveConfigVersion(response);
+        ObserveConfigVersion(response, identity);
         if (response.StatusCode == System.Net.HttpStatusCode.NotFound)
         {
             return null;
@@ -446,27 +502,66 @@ public sealed class Pencil2HttpPilotClient : IPencil2PilotClient
         SendWithBodyAsync<CreateUserRequest, AdminCreateUserResponse>(
             HttpMethod.Post, "/api/v1/admin/users", request, operationId, ct);
 
-    public Task<bool> SetUserRoleAsync(long userId, string role, string operationId, CancellationToken ct = default) =>
-        SendWithBodyAsync<AdminSetRoleRequest, bool>(
+    public Task<UserAdminDto> UpdateUserProfileAsync(
+        long userId, UpdateUserProfileRequest request, string operationId, CancellationToken ct = default) =>
+        SendWithBodyAsync<UpdateUserProfileRequest, UserAdminDto>(
+            HttpMethod.Put, $"/api/v1/admin/users/{userId.ToString(CultureInfo.InvariantCulture)}/profile",
+            request, operationId, ct);
+
+    public Task<UserAdminDto> SetUserRoleAsync(
+        long userId, ChangeUserRoleRequest request, string operationId, CancellationToken ct = default) =>
+        SendWithBodyAsync<ChangeUserRoleRequest, UserAdminDto>(
             HttpMethod.Put, $"/api/v1/admin/users/{userId.ToString(CultureInfo.InvariantCulture)}/role",
-            new AdminSetRoleRequest(role), operationId, ct);
+            request, operationId, ct);
 
-    public Task<bool> SetUserDisabledAsync(long userId, bool disabled, string operationId, CancellationToken ct = default) =>
-        SendWithBodyAsync<AdminSetDisabledRequest, bool>(
+    public Task<UserAdminDto> SetUserDisabledAsync(
+        long userId, SetUserDisabledRequest request, string operationId, CancellationToken ct = default) =>
+        SendWithBodyAsync<SetUserDisabledRequest, UserAdminDto>(
             HttpMethod.Put, $"/api/v1/admin/users/{userId.ToString(CultureInfo.InvariantCulture)}/disabled",
-            new AdminSetDisabledRequest(disabled), operationId, ct);
-
-    public Task<bool> SetUserCycleAccessAsync(
-        long userId, IReadOnlyList<string> cycleCodes, string operationId, CancellationToken ct = default) =>
-        SendWithBodyAsync<AdminSetCycleAccessRequest, bool>(
-            HttpMethod.Put, $"/api/v1/admin/users/{userId.ToString(CultureInfo.InvariantCulture)}/cycles",
-            new AdminSetCycleAccessRequest(cycleCodes), operationId, ct);
+            request, operationId, ct);
 
     public Task<PasswordResetResult> ResetUserPasswordAsync(
-        long userId, string newPassword, string operationId, CancellationToken ct = default) =>
-        SendWithBodyAsync<AdminResetPasswordRequest, PasswordResetResult>(
+        long userId, ResetUserPasswordRequest request, string operationId, CancellationToken ct = default) =>
+        SendWithBodyAsync<ResetUserPasswordRequest, PasswordResetResult>(
             HttpMethod.Post, $"/api/v1/admin/users/{userId.ToString(CultureInfo.InvariantCulture)}/reset-password",
-            new AdminResetPasswordRequest(newPassword), operationId, ct);
+            request, operationId, ct);
+
+    public async Task<RevokeUserSessionsResponse> RevokeUserSessionsAsync(
+        long userId, string operationId, CancellationToken ct = default)
+    {
+        using HttpRequestMessage request = CreateRequest(
+            HttpMethod.Post,
+            $"/api/v1/admin/users/{userId.ToString(CultureInfo.InvariantCulture)}/revoke-sessions",
+            operationId);
+        return await SendCoreAsync<RevokeUserSessionsResponse>(request, ct).ConfigureAwait(false);
+    }
+
+    public Task<OfficeBindingDirectoryResponse> GetOfficeBindingsAsync(CancellationToken ct = default) =>
+        SendGetAsync<OfficeBindingDirectoryResponse>("/api/v1/admin/office-bindings", ct, includeDestination: false);
+
+    public Task<CreateOfficeEnrollmentResponse> CreateOfficeEnrollmentAsync(
+        CreateOfficeEnrollmentRequest request, CancellationToken ct = default)
+    {
+        ArgumentNullException.ThrowIfNull(request);
+        return SendWithBodyAsync<CreateOfficeEnrollmentRequest, CreateOfficeEnrollmentResponse>(
+            HttpMethod.Post, "/api/v1/admin/office-bindings/enrollments", request, operationId: null, ct);
+    }
+
+    public async Task<RevokeOfficeBindingResponse> RevokeOfficeBindingAsync(
+        Guid bindingId, string operationId, CancellationToken ct = default)
+    {
+        if (bindingId == Guid.Empty)
+        {
+            throw new ArgumentException("Binding id must not be empty.", nameof(bindingId));
+        }
+
+        ArgumentException.ThrowIfNullOrWhiteSpace(operationId);
+        using HttpRequestMessage request = CreateRequest(
+            HttpMethod.Post,
+            $"/api/v1/admin/office-bindings/{bindingId:D}/revoke",
+            operationId);
+        return await SendCoreAsync<RevokeOfficeBindingResponse>(request, ct).ConfigureAwait(false);
+    }
 
     public Task<SettingKeyValueDto> GetSettingValueAsync(string key, CancellationToken ct = default) =>
         SendGetAsync<SettingKeyValueDto>($"/api/v1/settings/kv/{Uri.EscapeDataString(key)}", ct, includeDestination: false);
@@ -684,8 +779,10 @@ public sealed class Pencil2HttpPilotClient : IPencil2PilotClient
         where TResponse : class
     {
         using HttpRequestMessage request = CreateRequest(HttpMethod.Get, relativePath, operationId: null);
+        ConfigVersionRequestIdentity identity = ConfigVersionTracker.CaptureRequestIdentity(request);
+        _configVersions.RegisterRequest(identity);
         using HttpResponseMessage response = await _httpClient.SendAsync(request, ct).ConfigureAwait(false);
-        ObserveConfigVersion(response);
+        ObserveConfigVersion(response, identity);
         if (response.StatusCode == System.Net.HttpStatusCode.NotFound)
         {
             return null;
@@ -720,8 +817,10 @@ public sealed class Pencil2HttpPilotClient : IPencil2PilotClient
 
     private async Task SendWithoutBodyAsync(HttpRequestMessage request, CancellationToken ct)
     {
+        ConfigVersionRequestIdentity identity = ConfigVersionTracker.CaptureRequestIdentity(request);
+        _configVersions.RegisterRequest(identity);
         using HttpResponseMessage response = await _httpClient.SendAsync(request, ct).ConfigureAwait(false);
-        ObserveConfigVersion(response);
+        ObserveConfigVersion(response, identity);
 
         if (!response.IsSuccessStatusCode)
         {
@@ -731,8 +830,10 @@ public sealed class Pencil2HttpPilotClient : IPencil2PilotClient
 
     private async Task<TResponse> SendCoreAsync<TResponse>(HttpRequestMessage request, CancellationToken ct)
     {
+        ConfigVersionRequestIdentity identity = ConfigVersionTracker.CaptureRequestIdentity(request);
+        _configVersions.RegisterRequest(identity);
         using HttpResponseMessage response = await _httpClient.SendAsync(request, ct).ConfigureAwait(false);
-        ObserveConfigVersion(response);
+        ObserveConfigVersion(response, identity);
 
         if (!response.IsSuccessStatusCode)
         {
@@ -751,6 +852,8 @@ public sealed class Pencil2HttpPilotClient : IPencil2PilotClient
     {
         HttpRequestMessage request = new(method, new Uri(relativePath.TrimStart('/'), UriKind.Relative));
         AttachOptionalHeader(request, Pencil2HttpHeaders.SessionToken, SessionToken);
+        AttachOptionalHeader(request, Pencil2HttpHeaders.SchoolCode, SchoolCode);
+        AttachOptionalHeader(request, Pencil2HttpHeaders.OfficeBinding, OfficeBinding);
         if (includeDestination)
         {
             lock (_scopeSync)
@@ -772,36 +875,8 @@ public sealed class Pencil2HttpPilotClient : IPencil2PilotClient
         }
     }
 
-    private void ObserveConfigVersion(HttpResponseMessage response)
-    {
-        if (!response.Headers.TryGetValues(Pencil2HttpHeaders.ConfigVersion, out IEnumerable<string>? values))
-        {
-            return;
-        }
-
-        foreach (string rawValue in values)
-        {
-            if (!long.TryParse(rawValue, NumberStyles.Integer, CultureInfo.InvariantCulture, out long version))
-            {
-                continue;
-            }
-
-            while (true)
-            {
-                long observed = Volatile.Read(ref _lastObservedConfigVersion);
-                if (version == observed)
-                {
-                    break;
-                }
-
-                if (Interlocked.CompareExchange(ref _lastObservedConfigVersion, version, observed) == observed)
-                {
-                    ConfigVersionChanged?.Invoke(version);
-                    break;
-                }
-            }
-        }
-    }
+    private void ObserveConfigVersion(HttpResponseMessage response, ConfigVersionRequestIdentity identity) =>
+        _configVersions.Observe(response, identity, version => ConfigVersionChanged?.Invoke(version));
 
     private static async Task<Pencil2ApiException> CreateApiExceptionAsync(
         HttpResponseMessage response,
@@ -828,7 +903,8 @@ public sealed class Pencil2HttpPilotClient : IPencil2PilotClient
                         code,
                         message,
                         apiError.FailureKind,
-                        apiError.TraceId);
+                        apiError.TraceId,
+                        passwordChangeReference: apiError.PasswordChangeReference);
                 }
             }
             catch (JsonException)

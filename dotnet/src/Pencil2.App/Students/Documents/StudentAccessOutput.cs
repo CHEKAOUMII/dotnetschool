@@ -1,5 +1,4 @@
 using System.Globalization;
-using System.IO;
 using System.Printing;
 using System.Text;
 using System.Windows;
@@ -234,12 +233,24 @@ public sealed class StudentAccessOutput
     {
         if (branding is not null)
         {
-            foreach (string line in new[] { branding.Academy, branding.Directorate, branding.SchoolName, branding.Commune })
+            foreach (string line in new[] { branding.Academy, branding.Directorate, branding.SchoolName })
             {
                 if (!string.IsNullOrWhiteSpace(line))
                 {
                     yield return line;
                 }
+            }
+
+            // T28: the non-production mark (training/trial/demo) must stay visible
+            // on every exported format, next to the school identity lines.
+            if (!string.IsNullOrWhiteSpace(branding.TenantMark))
+            {
+                yield return branding.TenantMark.Trim();
+            }
+
+            if (!string.IsNullOrWhiteSpace(branding.Commune))
+            {
+                yield return branding.Commune;
             }
         }
         foreach (string line in report.ContextLines())

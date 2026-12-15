@@ -1,6 +1,5 @@
 using System.Collections.ObjectModel;
 using Pencil2.Application.StageRules;
-using Pencil2.Domain.Grading;
 using Pencil2.Domain.Students;
 
 namespace Pencil2.Application.Grades;

@@ -3,7 +3,6 @@ using System.Text;
 using System.Text.Encodings.Web;
 using System.Text.Json;
 using System.Text.Json.Serialization;
-using Pencil2.Domain.Grading;
 
 namespace Pencil2.Application.Timetable;
 

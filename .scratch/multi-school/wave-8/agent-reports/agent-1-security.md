@@ -1,0 +1,37 @@
+# Wave-8 agent-1 — remaining security findings S1/S2, support permissions, isolation priority, P12A-02/03/05/06 + O11
+
+**Track 1/6 · security · synthetic data only (`DEMO-A`/`DEMO-B` style Trial tenants) · local isolated PostgreSQL 19.0 lab on loopback with SCRAM-SHA-256, created for this track and deleted after verification**
+**This report grants no D01–D08 decision, no D03 judgement, no reviewer signature, and opens no batch 13. Features 14 and 15 remain disabled by default. `appsettings.json` untouched (`ServerPilot.Enabled = true` verified). No production connection, no deployment, no secrets in code, logs or this report (the lab password existed only in a temp pwfile, deleted with the lab).**
+
+Read first per assignment: `AGENTS.md`, `docs/agents/domain.md`, `GLOSSARY.md`, ADR-0003, ADR-0004, `.scratch/multi-school/spec.md`, `wave-1/decision.md`, `wave-6/followup-review-2026-12-14.ar.md`, `wave-7/final-review-2026-12-14.ar.md`, `wave-7/results.json`, and all wave-7 agent reports (especially agent-3 S1–S10 and agent-6 subscriptions). Wave-7 coordinator facts honoured throughout: **S4 stays fixed** (my Grace repro test is green in the final run below; not reopened), **Expired = read-only outcome** (writes denied, reads/exports continue) — my write guard composes that exact semantics and pins it, never inverts it.
+
+## 1. Files changed (exclusive ownership only)
+
+### New production components — `dotnet/src/Pencil2.Server/Tenancy/Support/` (all default-off, unregistered, unwired)
+
+| File | Lines | Contents |
+|---|---:|---|
+| `TenantSourceGuard.cs` | 177 | `TenantSourceGuardOptions` (Enabled=false default), `TenantSourceLimiter` (per-source fixed window, keyed by existing `AuthEndpointProtection.ResolveClientKey`), `TenantSourceGuardMiddleware` (429 generic before routing; health/monitor bypass), `AddTenantSourceGuard`/`UseTenantSourceGuard` for the coordinator |
+| `TenantRoutingFailureMasking.cs` | 102 | `ForUnauthenticated` collapses all five routing failures (+ unknown types) to identical `(401, UNAUTHENTICATED, "Invalid session.")`; `ForAuthenticated` preserves today's differentiated mapping; `WriteAsync` helper |
+| `PlatformSupportSession.cs` | 287 | Pure fail-closed decision model (NOT a service: no token, no DB, no MFA code handling). Gate-off default; isolation priority; platform-operator requester only; mandatory dual approval (Directeur of same tenant + independent second ops approver ≠ requester, fresh, stated problem; delegate approvers denied as undefined pending D08); MFA assertion freshness; single tenant + live access-generation binding; bounded window; read-only default; separate edit approval + rollback point for edits |
+| `SupportWriteGuard.cs` | 124 | `TenantWriteAdmission.DecideWrite` (live write-shaped re-check composing `SubscriptionEnforcement` with `isWrite:true`; gate-off = operational parity; operational non-Active always denies) and `DecideSupportWrite` (support edit approval AND allowing admission, never either/or) |
+| `AccountLoginThrottle.cs` | 175 | S8 mitigation model: per-(tenant,account,source) failure delay (never a hard deny from unauthenticated input), per-account alert flag, success resets only that source. Unregistered; thresholds are proposed parameters pending D08 |
+
+### Test files expanded (no existing test modified or weakened)
+
+| File | Change |
+|---|---|
+| `dotnet/tests/Pencil2.Server.Tests/MultiSchool/Batch12aSecurityDefensiveTests.cs` | **+13 tests** (12 → 25): S1 source guard ×2, routing-failure masking ×1, P12A-02 support model ×3 (disabled-by-default, valid read-only control, 16-case rejection matrix incl. forged enums), P12A-03/S5 write admission ×3, S8 throttle ×2, S3 extension ×1, S10 pure ×1 |
+| `dotnet/tests/Pencil2.Server.Tests/MultiSchool/Batch12aO11SupportAndIncidentTests.cs` | **+2 tests** (8 → 10): live SCRAM wrong-password 28P01 proof ×1, S9 live-HTTP characterization ×1 (anchors current behaviour by design, labelled for update when the desktop fix lands) |
+
+No shared file was edited: no `Program.cs`, `TenantRouter.cs`, `RegistrySchema.cs`, `TenantHosting.cs`, `ServerContextMiddleware.cs`, `TenantAuthentication.cs`, `SubscriptionEnforcement.cs`, `LoginWindow`/`LoginViewModel`, resx, `ServerPilotOptions.cs`, `AppComposition.cs`, csproj, or `InvitationContracts.cs`. I did not build the canonical `Pencil2.App` output (no App/UI file touched; coordinator rebuilds per AGENTS.md if integration later touches the desktop). **Server notice (AGENTS.md):** the four new Support files compile into `Pencil2.Server` but are **not registered and not called**, so there is no behaviour change today; when the coordinator wires them, `Pencil2.Server` at `https://nibras.flashhub.net/` must be rebuilt and redeployed. **No deployment was performed.**
+
+## 2. Design decisions
+
+1. **S1 is fixed at the edge that exists before routing, not inside routing.** Session fingerprints live in the routed school DB, so pre-routing we cannot prove identity — but we *can* throttle by source before any registry/school connection, and we *can* stop answering distinguishable routing codes to unproven callers. Those are the two halves shipped here (source guard + masking). Credential paths were already uniform (401 + dummy verify + 400 ms floor) and are untouched.
+2. **Masking chooses 401 UNAUTHENTICATED, matching the existing malformed-token response at the same boundary** (`TenantAuthentication.cs:154`). A generic 503 was considered and rejected: it would still be a distinct signal class from the token-shape failure and would mislead legit suspended-school users into retry loops instead of returning to sign-in. Trade-off recorded: a legitimate user of a suspended tenant now gets "Invalid session." on non-credential routes until the coordinator decides otherwise; authenticated mapping remains available downstream of session validation for proven callers.
+3. **P12A-02 model, not a fake service.** The assignment forbids inventing a complete service; the model enforces every rule a real service must enforce (dual approval independence, MFA freshness as a verifier-supplied assertion, expiry, generation binding, single tenant, read-only default, separate edit approval) while issuing nothing. Durations (30 min session / 15 min approval / 5 min MFA) are the spec's *proposed* bounds as parameters, explicitly not approved D08 values. Delegate approvers are denied (undefined) rather than guessed.
+4. **Isolation priority is structural, in three places:** the support gate denies on any non-Active operational state before looking at approvals; `DecideWrite` denies non-Active before the subscription layer (closing the resolve→commit race); and within the gate-on path `SubscriptionEnforcement` keeps its own operational precedence. Renewal/approval can never override suspension at any layer (pinned by tests).
+5. **S8 mitigation partitions by source.** The flaw in the current bucket is that unauthenticated failures spend the *account's* budget. The model makes failures spend only the *attacking source's* budget (delay, not deny) and turns account-global failures into an alert, so lockout of the legitimate Directeur by distributed failures is no longer possible through this component — while brute-force resistance remains with the source guard, school bucket and stored lockout policy upstream. Adoption is a D08 decision; thresholds are parameters.
+6. **SCR
+...[truncated 14025 chars]

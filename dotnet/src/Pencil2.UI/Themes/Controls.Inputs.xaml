@@ -349,6 +349,15 @@
     </Setter>
   </Style>
 
+  <!-- Reserve the leading edge for a non-interactive icon in the header. -->
+  <Style x:Key="Ui.ComboBox.Header" TargetType="ComboBox" BasedOn="{StaticResource {x:Type ComboBox}}">
+    <Setter Property="Padding" Value="32,0,4,0" />
+    <Setter Property="FontWeight" Value="SemiBold" />
+    <Setter Property="Background" Value="Transparent" />
+    <Setter Property="BorderBrush" Value="Transparent" />
+    <Setter Property="Cursor" Value="Hand" />
+  </Style>
+
   <Style x:Key="Ui.ComboBox.Compact" TargetType="ComboBox" BasedOn="{StaticResource {x:Type ComboBox}}">
     <Setter Property="MinHeight" Value="{DynamicResource Pencil.ControlHeightCompact}" />
   </Style>

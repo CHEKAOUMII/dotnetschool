@@ -1,4 +1,3 @@
-using Pencil2.App.Common.Session;
 using Pencil2.Application.Auth;
 using Pencil2.Application.Timetable;
 using Pencil2.Contracts;

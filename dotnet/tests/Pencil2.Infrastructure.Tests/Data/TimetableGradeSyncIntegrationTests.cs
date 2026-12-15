@@ -48,7 +48,7 @@ public sealed class TimetableGradeSyncIntegrationTests
         var guard = new StubAcademicWriteGuard(false);
         var gradeStore = new EfGradeStore(db.Factory, db.Scope);
         var actor = new ActorContext(1, Cycle,
-            new HashSet<string>(StringComparer.OrdinalIgnoreCase) { Roles.Principal, Capability.GradesWrite.Name });
+            new HashSet<string>(StringComparer.OrdinalIgnoreCase) { Roles.Directeur, Capability.GradesWrite.Name });
         var actorProvider = new StubActorProvider(actor);
         var audit = new EfTimetableAuditSink(db.Factory, db.Scope);
         var service = new TimetableSaveService(db.Unit, store, new TimetableValidator(), guard, actorProvider, audit,
@@ -176,7 +176,7 @@ public sealed class TimetableGradeSyncIntegrationTests
 
         var gradeStore = new EfGradeStore(db.Factory, db.Scope);
         var actor = new ActorContext(1, Cycle,
-            new HashSet<string>(StringComparer.OrdinalIgnoreCase) { Roles.Principal, Capability.GradesWrite.Name });
+            new HashSet<string>(StringComparer.OrdinalIgnoreCase) { Roles.Directeur, Capability.GradesWrite.Name });
         var reviewService = new GradeReassignmentReviewService(gradeStore, new StubAcademicWriteGuard(false));
 
         foreach ((int id, string name) in new[] { (3, "Collegial Only"), (4, "Unaffiliated"), (5, "Inactive Qualifiant") })
@@ -213,7 +213,7 @@ public sealed class TimetableGradeSyncIntegrationTests
         var guard = new StubAcademicWriteGuard(false);
         var gradeStore = new EfGradeStore(db.Factory, db.Scope);
         var actor = new ActorContext(1, Cycle,
-            new HashSet<string>(StringComparer.OrdinalIgnoreCase) { Roles.Principal, Capability.GradesWrite.Name });
+            new HashSet<string>(StringComparer.OrdinalIgnoreCase) { Roles.Directeur, Capability.GradesWrite.Name });
         var audit = new EfTimetableAuditSink(db.Factory, db.Scope);
         var service = new TimetableSaveService(
             db.Unit,
@@ -412,7 +412,7 @@ public sealed class TimetableGradeSyncIntegrationTests
         var correctionStore = new EfGradeTeacherCorrectionStore(
             db.Scope,
             db.Unit,
-            new StubActorProvider(new ActorContext(1, Cycle, new HashSet<string> { Roles.Principal })),
+            new StubActorProvider(new ActorContext(1, Cycle, new HashSet<string> { Roles.Directeur })),
             TimeProvider.System);
         IReadOnlyList<EligibleTeacherOption> correctionOptions = await correctionStore.ListEligibleTeachersAsync(Year, Cycle);
         Assert.Equal(
@@ -427,7 +427,7 @@ public sealed class TimetableGradeSyncIntegrationTests
         var guard = new StubAcademicWriteGuard(false);
         var gradeStore = new EfGradeStore(db.Factory, db.Scope);
         var actor = new StubActorProvider(new ActorContext(1, Cycle,
-            new HashSet<string>(StringComparer.OrdinalIgnoreCase) { Roles.Principal }));
+            new HashSet<string>(StringComparer.OrdinalIgnoreCase) { Roles.Directeur }));
         ITimetableAuditSink audit = failAudit ? new ThrowingAuditSink() : new EfTimetableAuditSink(db.Factory, db.Scope);
         var service = new TimetableSaveService(db.Unit, store, new TimetableValidator(), guard, actor, audit,
             new GradeReassignmentParticipantFactory(gradeStore, guard));

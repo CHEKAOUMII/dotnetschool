@@ -1,4 +1,3 @@
-using Microsoft.EntityFrameworkCore;
 using Pencil2.Application.Auth;
 using Pencil2.Application.ImportCenter.Fet;
 using Pencil2.Infrastructure.Data.StageRules;

@@ -44,7 +44,7 @@ public sealed class AcademicWriteGuardTests
     [Fact]
     public void RequireAllowsWriteWhenCapabilityGrantedAndYearIsOpen()
     {
-        ActorContext actor = CreateActor("principal");
+        ActorContext actor = CreateActor(Roles.Directeur);
         FakeCalendarSnapshot snapshot = new(ClosedYear);
         AcademicWriteGuard guard = CreateGuard(actor, snapshot);
 
@@ -65,7 +65,7 @@ public sealed class AcademicWriteGuardTests
     {
         MutableSwitchGate switchGate = new() { IsPreparing = true };
         AcademicWriteGuard guard = new(
-            new StubActorProvider(CreateActor("principal")),
+            new StubActorProvider(CreateActor(Roles.Directeur)),
             () => new FakeCalendarSnapshot(),
             new FixedClock(),
             switchGate);
@@ -87,7 +87,7 @@ public sealed class AcademicWriteGuardTests
     [Fact]
     public void RequireRefusesWriteWhenActorLacksCapability()
     {
-        ActorContext actor = CreateActor("viewer");
+        ActorContext actor = CreateActor(Roles.Specialiste);
         FakeCalendarSnapshot snapshot = new(ClosedYear);
         AcademicWriteGuard guard = CreateGuard(actor, snapshot);
 
@@ -106,7 +106,7 @@ public sealed class AcademicWriteGuardTests
     [Fact]
     public void RequireRefusesWriteWhenYearIsClosedWithYearClosedCode()
     {
-        ActorContext actor = CreateActor("principal");
+        ActorContext actor = CreateActor(Roles.Directeur);
         FakeCalendarSnapshot snapshot = new(ClosedYear);
         AcademicWriteGuard guard = CreateGuard(actor, snapshot);
 
@@ -126,7 +126,7 @@ public sealed class AcademicWriteGuardTests
     [Fact]
     public void RequireFailsClosedWhenCalendarSnapshotIsNull()
     {
-        ActorContext actor = CreateActor("principal");
+        ActorContext actor = CreateActor(Roles.Directeur);
         AcademicWriteGuard guard = new(new StubActorProvider(actor), () => null, new FixedClock());
 
         AcademicWriteIntent intent = AcademicWriteIntent.ForGrade(ActiveYear);
@@ -142,7 +142,7 @@ public sealed class AcademicWriteGuardTests
     [Fact]
     public void RequireRefusesWriteWhenActorCycleIsMissing()
     {
-        ActorContext actor = new(101, string.Empty, new HashSet<string>(StringComparer.Ordinal) { "principal" });
+        ActorContext actor = new(101, string.Empty, new HashSet<string>(StringComparer.Ordinal) { Roles.Directeur });
         FakeCalendarSnapshot snapshot = new(ClosedYear);
         AcademicWriteGuard guard = CreateGuard(actor, snapshot);
 
@@ -159,7 +159,7 @@ public sealed class AcademicWriteGuardTests
     [Fact]
     public void RequireRefusesWriteWhenSchoolYearIsNullOrEmpty()
     {
-        ActorContext actor = CreateActor("principal");
+        ActorContext actor = CreateActor(Roles.Directeur);
         FakeCalendarSnapshot snapshot = new(ClosedYear);
         AcademicWriteGuard guard = CreateGuard(actor, snapshot);
 
@@ -177,7 +177,7 @@ public sealed class AcademicWriteGuardTests
     [Fact]
     public void CapabilityCheckPrecedesClosedYearCheck()
     {
-        ActorContext unauthorizedActor = CreateActor("viewer");
+        ActorContext unauthorizedActor = CreateActor(Roles.Specialiste);
         FakeCalendarSnapshot snapshot = new(ClosedYear);
         AcademicWriteGuard guard = CreateGuard(unauthorizedActor, snapshot);
 
@@ -193,7 +193,7 @@ public sealed class AcademicWriteGuardTests
     [Fact]
     public void DynamicSnapshotAccessorReflectsCalendarChanges()
     {
-        ActorContext actor = CreateActor("principal");
+        ActorContext actor = CreateActor(Roles.Directeur);
         bool isClosed = false;
         AcademicWriteGuard guard = new(new StubActorProvider(actor), () => new FakeCalendarSnapshot(isClosed ? [ActiveYear] : []), new FixedClock());
 
@@ -260,7 +260,7 @@ public sealed class AcademicWriteGuardTests
     [Fact]
     public void RequireThrowsArgumentNullExceptionWhenIntentIsNull()
     {
-        ActorContext actor = CreateActor("principal");
+        ActorContext actor = CreateActor(Roles.Directeur);
         FakeCalendarSnapshot snapshot = new();
         AcademicWriteGuard guard = CreateGuard(actor, snapshot);
 

@@ -2,428 +2,668 @@
              xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
              xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
              xmlns:app="clr-namespace:Pencil2.Application.Teachers;assembly=Pencil2.Application"
-             xmlns:teachers="clr-namespace:Pencil2.App.Teachers.Views"
              xmlns:students="clr-namespace:Pencil2.App.Students.Views"
+             xmlns:teachers="clr-namespace:Pencil2.App.Teachers.Views"
+             xmlns:teachersVm="clr-namespace:Pencil2.App.Teachers"
              xmlns:ui="urn:pencil2-ui"
              FlowDirection="RightToLeft"
              FontFamily="{DynamicResource Pencil.FontMain}">
-  <Grid>
-  <ui:PageScaffold x:Name="DirectoryPage" Title="قائمة الأساتذة"
-                   IsEnabled="{Binding IsEditorOpen, Converter={StaticResource Ui.InverseBoolean}}"
-                   Focusable="True" KeyboardNavigation.IsTabStop="False"
-                   Visibility="{Binding IsWorkspaceOpen, Converter={StaticResource Ui.InverseBoolToVisibility}}"
-                   Subtitle="بحث وتصفية ومتابعة قائمة الأساتذة وحالات الفائض"
-                   Badge="{Binding SchoolYear, StringFormat='سنة البيانات: {0}'}">
-    <ui:PageScaffold.Actions>
-      <WrapPanel VerticalAlignment="Center"
-                 Visibility="{Binding ArchiveBrowser.IsShowingArchived, Converter={StaticResource Ui.InverseBoolToVisibility}, FallbackValue=Visible}">
-        <Button Style="{StaticResource Ui.Button.PreviewPdf}" Command="{Binding PdfPreviewCommand}"
-                Margin="0,0,8,0" AutomationProperties.Name="معاينة لائحة الأساتذة بصيغة PDF" />
-        <Button Style="{StaticResource Ui.Button.ImportData}" Command="{Binding OpenImportCommand}"
-                AutomationProperties.Name="استيراد لائحة الأساتذة" ToolTip="استيراد لائحة الأساتذة" />
-      </WrapPanel>
-    </ui:PageScaffold.Actions>
+  <UserControl.Resources>
+    <teachersVm:TeacherRoleOrSubjectConverter x:Key="TeacherRoleOrSubject" />
+  </UserControl.Resources>
 
-    <ui:PageScaffold.Filters>
-      <StackPanel>
-        <WrapPanel VerticalAlignment="Center" Margin="0,0,0,8">
-          <CheckBox Content="{Binding ArchiveBrowser.FilterLabel}" IsChecked="{Binding ArchiveBrowser.IsShowingArchived}"
-                    AutomationProperties.Name="{Binding ArchiveBrowser.FilterLabel}" VerticalAlignment="Center" Margin="0,0,8,0"
-                    Visibility="{Binding ArchiveBrowser, Converter={StaticResource Ui.NullOrEmptyToVisibility}}" />
-          <Button Content="{Binding ArchiveActionLabel}" AutomationProperties.Name="{Binding ArchiveActionLabel}"
-                  Style="{StaticResource Ui.Button.Toolbar}" Command="{Binding ArchiveSelectedCommand}" CommandParameter="{Binding SelectedRow}"
-                  Visibility="{Binding ArchiveBrowser.IsShowingArchived, Converter={StaticResource Ui.InverseBoolToVisibility}, FallbackValue=Collapsed}" />
-          <Button x:Name="AddTeacherButton" Style="{StaticResource Ui.Button.Primary}" Content="إضافة أستاذ" Command="{Binding AddTeacherCommand}" Margin="0,0,8,0" AutomationProperties.Name="إضافة أستاذ"
-                  Visibility="{Binding ArchiveBrowser.IsShowingArchived, Converter={StaticResource Ui.InverseBoolToVisibility}, FallbackValue=Visible}" />
+  <Grid>
+    <ui:PageScaffold x:Name="DirectoryPage"
+                     Title="قائمة الموظفين"
+                     Badge="{Binding HeaderBadge}"
+                     IsEnabled="{Binding IsEditorOpen, Converter={StaticResource Ui.InverseBoolean}}"
+                     Focusable="True"
+                     KeyboardNavigation.IsTabStop="False"
+                     Visibility="{Binding IsWorkspaceOpen, Converter={StaticResource Ui.InverseBoolToVisibility}}">
+      <ui:PageScaffold.Actions>
+        <WrapPanel VerticalAlignment="Center"
+                   Visibility="{Binding ArchiveBrowser.IsShowingArchived, Converter={StaticResource Ui.InverseBoolToVisibility}, FallbackValue=Visible}">
+          <Button Style="{StaticResource Ui.Button.PreviewPdf}"
+                  Command="{Binding PdfPreviewCommand}"
+                  Margin="0,0,8,0"
+                  AutomationProperties.Name="معاينة لائحة الأساتذة بصيغة PDF">
+            <Button.ContextMenu>
+              <ContextMenu FlowDirection="RightToLeft"
+                           DataContext="{Binding PlacementTarget.DataContext, RelativeSource={RelativeSource Self}}">
+                <MenuItem Header="طباعة لائحة الأساتذة" Command="{Binding PrintCommand}" />
+                <MenuItem Header="طابع المؤسسة عند الطباعة" IsCheckable="True" IsChecked="{Binding ShowSeal, Mode=TwoWay}" />
+                <MenuItem Header="تحديث لائحة الأساتذة" Command="{Binding RefreshCommand}" />
+              </ContextMenu>
+            </Button.ContextMenu>
+          </Button>
+
+          <Button Style="{StaticResource Ui.Button.ImportData}"
+                  Command="{Binding OpenImportCommand}"
+                  Visibility="{Binding CanAccessTeacherImport, Converter={StaticResource Ui.BoolToVisibility}}"
+                  Margin="0,0,8,0"
+                  AutomationProperties.Name="استيراد لائحة الأساتذة"
+                  ToolTip="استيراد لائحة الأساتذة" />
+
+          <Button x:Name="AddTeacherButton"
+                  Style="{StaticResource Ui.Button.Primary.Compact}"
+                  Content="إضافة موظف"
+                  Command="{Binding AddTeacherCommand}"
+                  AutomationProperties.Name="إضافة موظف" />
         </WrapPanel>
-        <WrapPanel Visibility="{Binding ArchiveBrowser.IsShowingArchived, Converter={StaticResource Ui.InverseBoolToVisibility}, FallbackValue=Visible}">
-          <ui:FormField Label="البحث" Width="300" Margin="0,0,12,12">
+      </ui:PageScaffold.Actions>
+
+      <ui:PageScaffold.Footer>
+        <Grid Visibility="{Binding ArchiveBrowser.IsShowingArchived, Converter={StaticResource Ui.InverseBoolToVisibility}, FallbackValue=Visible}">
+          <Grid.ColumnDefinitions>
+            <ColumnDefinition Width="Auto" />
+            <ColumnDefinition Width="*" />
+          </Grid.ColumnDefinitions>
+          <TextBlock Grid.Column="0"
+                     Text="{Binding CounterText}"
+                     Style="{StaticResource Ui.Text.Caption}"
+                     VerticalAlignment="Center"
+                     Margin="0,0,16,0"
+                     AutomationProperties.LiveSetting="Polite"
+                     AutomationProperties.Name="عدد الأساتذة المعروضين" />
+          <ui:PagerControl Grid.Column="1"
+                           Page="{Binding Page}"
+                           TotalPages="{Binding TotalPages}"
+                           Total="{Binding FilteredCount}"
+                           PageSize="{Binding PageSize}"
+                           PrevCommand="{Binding PrevPageCommand}"
+                           NextCommand="{Binding NextPageCommand}"
+                           GoToPageCommand="{Binding GoToPageCommand}"
+                           AutomationProperties.Name="ترقيم صفحات الأساتذة" />
+        </Grid>
+      </ui:PageScaffold.Footer>
+
+      <Grid>
+        <Grid.RowDefinitions>
+          <RowDefinition Height="Auto" />
+          <RowDefinition Height="Auto" />
+          <RowDefinition Height="Auto" />
+          <RowDefinition Height="*" />
+        </Grid.RowDefinitions>
+
+        <!-- 6-Card Horizontal KPI & Category Strip -->
+        <UniformGrid Grid.Row="0" Margin="0,0,0,4"
+                     Visibility="{Binding ArchiveBrowser.IsShowingArchived, Converter={StaticResource Ui.InverseBoolToVisibility}, FallbackValue=Visible}">
+          <UniformGrid.Style>
+            <Style TargetType="UniformGrid">
+              <Setter Property="Columns" Value="6" />
+              <Style.Triggers>
+                <DataTrigger Binding="{Binding IsCompact, RelativeSource={RelativeSource AncestorType=ui:PageScaffold}}" Value="True">
+                  <Setter Property="Columns" Value="3" />
+                </DataTrigger>
+                <DataTrigger Binding="{Binding SupportsDetailedTeacherFilters}" Value="False">
+                  <Setter Property="Columns" Value="1" />
+                </DataTrigger>
+              </Style.Triggers>
+            </Style>
+          </UniformGrid.Style>
+
+          <Button Style="{StaticResource Ui.Button.Metric}"
+                  Margin="4"
+                  ui:Selection.IsSelected="{Binding IsAllCategoriesSelected}"
+                  Command="{Binding SelectCategoryCommand}"
+                  CommandParameter=""
+                  AutomationProperties.Name="{Binding Stats.Total, StringFormat=كل الموظفين: {0}}">
+            <DockPanel LastChildFill="True">
+              <TextBlock DockPanel.Dock="Right"
+                         Text="{Binding Stats.Total}"
+                         FontSize="{DynamicResource Pencil.FontSize.Title}" FontWeight="Bold"
+                         Typography.NumeralAlignment="Tabular"
+                         VerticalAlignment="Center"
+                         Margin="8,0,0,0" />
+              <TextBlock Text="كل الموظفين"
+                         Style="{StaticResource Ui.Text.Caption}"
+                         Foreground="{DynamicResource Pencil.TextMuted}"
+                         TextTrimming="CharacterEllipsis"
+                         VerticalAlignment="Center" />
+            </DockPanel>
+          </Button>
+
+          <Button Style="{StaticResource Ui.Button.Metric}"
+                  Margin="4"
+                  ui:Selection.IsSelected="{Binding IsTeachingCategorySelected}"
+                  Command="{Binding SelectCategoryCommand}"
+                  CommandParameter="{x:Static app:TeacherQuery.FunctionTeaching}"
+                  Visibility="{Binding SupportsDetailedTeacherFilters, Converter={StaticResource Ui.BoolToVisibility}}"
+                  AutomationProperties.Name="{Binding TeachingCount, StringFormat=الأساتذة: {0}}">
+            <DockPanel LastChildFill="True">
+              <TextBlock DockPanel.Dock="Right"
+                         Text="{Binding TeachingCount}"
+                         FontSize="{DynamicResource Pencil.FontSize.Title}" FontWeight="Bold"
+                         Typography.NumeralAlignment="Tabular"
+                         VerticalAlignment="Center"
+                         Margin="8,0,0,0" />
+              <TextBlock Text="الأساتذة"
+                         Style="{StaticResource Ui.Text.Caption}"
+                         Foreground="{DynamicResource Pencil.TextMuted}"
+                         TextTrimming="CharacterEllipsis"
+                         VerticalAlignment="Center" />
+            </DockPanel>
+          </Button>
+
+          <Button Style="{StaticResource Ui.Button.Metric}"
+                  Margin="4"
+                  ui:Selection.IsSelected="{Binding IsAdministrativeCategorySelected}"
+                  Command="{Binding SelectCategoryCommand}"
+                  CommandParameter="{x:Static app:TeacherQuery.FunctionNonTeaching}"
+                  Visibility="{Binding SupportsDetailedTeacherFilters, Converter={StaticResource Ui.BoolToVisibility}}"
+                  AutomationProperties.Name="{Binding AdministrativeCount, StringFormat=الإداريون: {0}}">
+            <DockPanel LastChildFill="True">
+              <TextBlock DockPanel.Dock="Right"
+                         Text="{Binding AdministrativeCount}"
+                         FontSize="{DynamicResource Pencil.FontSize.Title}" FontWeight="Bold"
+                         Typography.NumeralAlignment="Tabular"
+                         VerticalAlignment="Center"
+                         Margin="8,0,0,0" />
+              <TextBlock Text="الإداريون"
+                         Style="{StaticResource Ui.Text.Caption}"
+                         Foreground="{DynamicResource Pencil.TextMuted}"
+                         TextTrimming="CharacterEllipsis"
+                         VerticalAlignment="Center" />
+            </DockPanel>
+          </Button>
+
+          <Border Style="{StaticResource Ui.Card.Metric}"
+                  Margin="4"
+                  Visibility="{Binding SupportsDetailedTeacherFilters, Converter={StaticResource Ui.BoolToVisibility}}"
+                  AutomationProperties.Name="{Binding GenderRatioText, StringFormat=أساتذة ذكور وإناث: {0}}">
+            <DockPanel LastChildFill="True">
+              <TextBlock DockPanel.Dock="Right"
+                         Text="{Binding GenderRatioText}"
+                         FontSize="{DynamicResource Pencil.FontSize.Title}" FontWeight="Bold"
+                         FlowDirection="LeftToRight"
+                         Typography.NumeralAlignment="Tabular"
+                         VerticalAlignment="Center"
+                         Margin="8,0,0,0" />
+              <TextBlock Text="أساتذة: ذكور / إناث"
+                         Style="{StaticResource Ui.Text.Caption}"
+                         Foreground="{DynamicResource Pencil.TextMuted}"
+                         TextTrimming="CharacterEllipsis"
+                         VerticalAlignment="Center" />
+            </DockPanel>
+          </Border>
+
+          <Border Style="{StaticResource Ui.Card.Metric}"
+                  Margin="4"
+                  Visibility="{Binding SupportsDetailedTeacherFilters, Converter={StaticResource Ui.BoolToVisibility}}"
+                  AutomationProperties.Name="{Binding Stats.FromMinistryFile, StringFormat=أساتذة من ملف الوزارة: {0}}">
+            <DockPanel LastChildFill="True">
+              <TextBlock DockPanel.Dock="Right"
+                         Text="{Binding Stats.FromMinistryFile}"
+                         FontSize="{DynamicResource Pencil.FontSize.Title}" FontWeight="Bold"
+                         Typography.NumeralAlignment="Tabular"
+                         VerticalAlignment="Center"
+                         Margin="8,0,0,0" />
+              <TextBlock Text="أساتذة من ملف الوزارة"
+                         Style="{StaticResource Ui.Text.Caption}"
+                         Foreground="{DynamicResource Pencil.TextMuted}"
+                         TextTrimming="CharacterEllipsis"
+                         VerticalAlignment="Center" />
+            </DockPanel>
+          </Border>
+
+          <Button Style="{StaticResource Ui.Button.Metric.Warning}"
+                  Margin="4"
+                  ui:Selection.IsSelected="{Binding SurplusOnly}"
+                  Command="{Binding ToggleSurplusOnlyCommand}"
+                  Visibility="{Binding SupportsDetailedTeacherFilters, Converter={StaticResource Ui.BoolToVisibility}}"
+                  ToolTip="تصفية الفائضين فقط"
+                  AutomationProperties.Name="{Binding Stats.Surplus, StringFormat=أساتذة فائضون: {0}. انقر لعرض الفائضين فقط}">
+            <DockPanel LastChildFill="True">
+              <TextBlock DockPanel.Dock="Right"
+                         Text="{Binding Stats.Surplus}"
+                         FontSize="{DynamicResource Pencil.FontSize.Title}" FontWeight="Bold"
+                         Foreground="{DynamicResource Pencil.Warning}"
+                         Typography.NumeralAlignment="Tabular"
+                         VerticalAlignment="Center"
+                         Margin="8,0,0,0" />
+              <TextBlock Text="أساتذة فائضون"
+                         Style="{StaticResource Ui.Text.Caption}"
+                         Foreground="{DynamicResource Pencil.Warning}"
+                         TextTrimming="CharacterEllipsis"
+                         VerticalAlignment="Center" />
+            </DockPanel>
+          </Button>
+        </UniformGrid>
+
+        <!-- Single-Row Filter Bar + Collapsible Advanced Strip + Historical Correction Strip -->
+        <StackPanel Grid.Row="1" Margin="0,0,0,8">
+          <Grid Visibility="{Binding ArchiveBrowser.IsShowingArchived, Converter={StaticResource Ui.InverseBoolToVisibility}, FallbackValue=Visible}">
+            <Grid.ColumnDefinitions>
+              <ColumnDefinition Width="*" MinWidth="220" />
+              <ColumnDefinition Width="Auto" />
+              <ColumnDefinition Width="Auto" />
+              <ColumnDefinition Width="Auto" />
+              <ColumnDefinition Width="Auto" />
+            </Grid.ColumnDefinitions>
+
             <ui:SearchBox x:Name="SearchBox"
+                          Grid.Column="0"
                           Text="{Binding SearchText, UpdateSourceTrigger=PropertyChanged}"
-                          Placeholder="الاسم، رقم التأجير، الهاتف، رقم البطاقة…"
+                          Placeholder="ابحث بالاسم أو المهمة أو رقم التأجير أو الهاتف"
                           DelayMs="0"
                           AutomationProperties.Name="البحث في قائمة الأساتذة" />
-          </ui:FormField>
 
-          <ui:FormField Label="النوع" Width="120" Margin="0,0,12,12">
-            <ComboBox ItemsSource="{Binding GenderOptions}"
+            <ComboBox Grid.Column="1"
+                      ItemsSource="{Binding GenderOptions}"
                       DisplayMemberPath="Label"
                       SelectedValuePath="Value"
                       SelectedValue="{Binding GenderFilter}"
                       IsEnabled="{Binding SupportsDetailedTeacherFilters}"
+                      MinWidth="112"
+                      Margin="8,0,0,0"
                       AutomationProperties.Name="تصفية حسب النوع" />
-          </ui:FormField>
 
-          <ui:FormField Label="التخصص" Width="160" Margin="0,0,12,12">
-            <ComboBox ItemsSource="{Binding SubjectOptions}"
+            <ComboBox Grid.Column="2"
+                      ItemsSource="{Binding SubjectOptions}"
                       DisplayMemberPath="Label"
                       SelectedValuePath="Value"
                       SelectedValue="{Binding SubjectFilter}"
                       IsEnabled="{Binding SupportsDetailedTeacherFilters}"
-                      AutomationProperties.Name="تصفية حسب التخصص" />
-          </ui:FormField>
+                      MinWidth="156"
+                      Margin="8,0,0,0"
+                      AutomationProperties.Name="تصفية حسب المادة أو المهمة" />
 
-          <ui:FormField Label="الإطار" Width="140" Margin="0,0,12,12">
-            <ComboBox ItemsSource="{Binding CadreOptions}"
-                      DisplayMemberPath="Label"
-                      SelectedValuePath="Value"
-                      SelectedValue="{Binding CadreFilter}"
-                      IsEnabled="{Binding SupportsDetailedTeacherFilters}"
-                      AutomationProperties.Name="تصفية حسب الإطار" />
-          </ui:FormField>
+            <ToggleButton Grid.Column="3"
+                          Style="{StaticResource Ui.Toggle.FilterChip}"
+                          IsChecked="{Binding ShowAdvancedFilters, Mode=TwoWay}"
+                          MinHeight="{DynamicResource Pencil.ControlHeight}"
+                          Padding="12,0"
+                          Margin="8,0,0,0"
+                          Visibility="{Binding SupportsDetailedTeacherFilters, Converter={StaticResource Ui.BoolToVisibility}}"
+                          ToolTip="تصفية متقدمة (الإطار، المصدر، المراجعة، الأرشيف)"
+                          AutomationProperties.Name="تصفية متقدمة">
+              <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
+                <TextBlock Text="{x:Static ui:Icons.Filter}" Style="{DynamicResource Ui.Icon}" FontSize="{DynamicResource Pencil.IconSize.Small}" Margin="0,0,8,0" />
+                <TextBlock Text="المزيد" VerticalAlignment="Center" />
+                <Ellipse Width="6" Height="6" Fill="{DynamicResource Pencil.Primary}" Margin="8,0,0,0" VerticalAlignment="Center"
+                         Visibility="{Binding HasAdvancedFiltersActive, Converter={StaticResource Ui.BoolToVisibility}}" />
+              </StackPanel>
+            </ToggleButton>
 
-          <ui:FormField Label="المصدر" Width="130" Margin="0,0,12,12">
-            <ComboBox ItemsSource="{Binding SourceOptions}"
-                      DisplayMemberPath="Label"
-                      SelectedValuePath="Value"
-                      SelectedValue="{Binding SourceFilter}"
-                      IsEnabled="{Binding SupportsDetailedTeacherFilters}"
-                      AutomationProperties.Name="تصفية حسب المصدر" />
-          </ui:FormField>
+            <Button Grid.Column="4"
+                    Style="{StaticResource Ui.Button.Ghost}"
+                    Content="مسح التصفية"
+                    Command="{Binding ClearFiltersCommand}"
+                    Margin="4,0,0,0"
+                    AutomationProperties.Name="مسح كل الفلاتر" />
+          </Grid>
 
-          <ui:FormField Label="الوظيفة" Width="130" Margin="0,0,12,12">
-            <ComboBox ItemsSource="{Binding FunctionOptions}"
-                      DisplayMemberPath="Label"
-                      SelectedValuePath="Value"
-                      SelectedValue="{Binding FunctionFilter}"
-                      IsEnabled="{Binding SupportsDetailedTeacherFilters}"
-                      AutomationProperties.Name="تصفية حسب الوظيفة" />
-          </ui:FormField>
+          <!-- Collapsible Advanced Filters & Archive Bar -->
+          <Border Style="{StaticResource Ui.ToolbarBar}"
+                  Padding="12,8"
+                  Margin="0,8,0,0"
+                  Visibility="{Binding IsAdvancedFiltersPanelVisible, Converter={StaticResource Ui.BoolToVisibility}, FallbackValue=Collapsed}">
+            <WrapPanel VerticalAlignment="Center">
+              <ComboBox ItemsSource="{Binding CadreOptions}"
+                        DisplayMemberPath="Label"
+                        SelectedValuePath="Value"
+                        SelectedValue="{Binding CadreFilter}"
+                        IsEnabled="{Binding SupportsDetailedTeacherFilters}"
+                        MinWidth="140"
+                        Margin="0,0,8,0"
+                        Visibility="{Binding ArchiveBrowser.IsShowingArchived, Converter={StaticResource Ui.InverseBoolToVisibility}, FallbackValue=Visible}"
+                        AutomationProperties.Name="تصفية حسب الإطار" />
 
-          <ui:FormField Label="المراجعة" Width="270" Margin="0,0,12,12">
-            <CheckBox Content="عرض الأساتذة الذين يحتاجون مراجعة التعيين"
-                      IsChecked="{Binding ShowReviewQueueOnly}"
-                      IsEnabled="{Binding SupportsDetailedTeacherFilters}"
-                      VerticalAlignment="Center"
-                      AutomationProperties.Name="عرض قائمة المراجعة فقط" />
-          </ui:FormField>
-          <ui:FormField Label="سلك الانتماء" Width="130" Margin="0,0,12,12"
-                        Visibility="{Binding CanCorrectAffiliations, Converter={StaticResource Ui.BoolToVisibility}}">
+              <ComboBox ItemsSource="{Binding SourceOptions}"
+                        DisplayMemberPath="Label"
+                        SelectedValuePath="Value"
+                        SelectedValue="{Binding SourceFilter}"
+                        IsEnabled="{Binding SupportsDetailedTeacherFilters}"
+                        MinWidth="128"
+                        Margin="0,0,8,0"
+                        Visibility="{Binding ArchiveBrowser.IsShowingArchived, Converter={StaticResource Ui.InverseBoolToVisibility}, FallbackValue=Visible}"
+                        AutomationProperties.Name="تصفية حسب المصدر" />
+
+              <CheckBox Content="مراجعة التعيين فقط"
+                        IsChecked="{Binding ShowReviewQueueOnly}"
+                        IsEnabled="{Binding SupportsDetailedTeacherFilters}"
+                        VerticalAlignment="Center"
+                        Margin="0,0,12,0"
+                        Visibility="{Binding ArchiveBrowser.IsShowingArchived, Converter={StaticResource Ui.InverseBoolToVisibility}, FallbackValue=Visible}"
+                        AutomationProperties.Name="عرض قائمة المراجعة فقط" />
+
+              <CheckBox Content="{Binding ArchiveBrowser.FilterLabel}"
+                        IsChecked="{Binding ArchiveBrowser.IsShowingArchived}"
+                        VerticalAlignment="Center"
+                        Margin="0,0,8,0"
+                        Visibility="{Binding ArchiveBrowser, Converter={StaticResource Ui.NullOrEmptyToVisibility}}"
+                        AutomationProperties.Name="{Binding ArchiveBrowser.FilterLabel}" />
+
+              <Button Content="{Binding ArchiveActionLabel}"
+                      Style="{StaticResource Ui.Button.Toolbar}"
+                      Command="{Binding ArchiveSelectedCommand}"
+                      CommandParameter="{Binding SelectedRow}"
+                      Visibility="{Binding ArchiveBrowser.IsShowingArchived, Converter={StaticResource Ui.InverseBoolToVisibility}, FallbackValue=Collapsed}"
+                      AutomationProperties.Name="{Binding ArchiveActionLabel}" />
+            </WrapPanel>
+          </Border>
+
+          <!-- Historical Affiliation Correction Toolbar -->
+          <WrapPanel Margin="0,8,0,0"
+                     VerticalAlignment="Center"
+                     Visibility="{Binding CanCorrectAffiliations, Converter={StaticResource Ui.BoolToVisibility}}">
+            <TextBlock Text="سلك الانتماء" Style="{StaticResource Ui.Text.Label}" VerticalAlignment="Center" Margin="0,0,8,0" />
             <TextBox Text="{Binding AffiliationCycleCode, UpdateSourceTrigger=PropertyChanged}"
+                     Width="130"
+                     Margin="0,0,8,0"
                      AutomationProperties.Name="سلك الانتماء للتصحيح" />
-          </ui:FormField>
-          <Button Style="{StaticResource Ui.Button.Toolbar}"
-                  Content="تصحيح الانتماء"
-                  Command="{Binding BeginToolbarAffiliationCorrectionCommand}"
-                  VerticalAlignment="Center"
-                  Margin="0,0,8,12"
-                  AutomationProperties.Name="تصحيح انتماء الأستاذ المحدد"
-                  Visibility="{Binding CanCorrectAffiliations, Converter={StaticResource Ui.BoolToVisibility}}" />
-          <Button Style="{StaticResource Ui.Button.Ghost}" Content="مسح التصفية" Command="{Binding ClearFiltersCommand}" VerticalAlignment="Center" AutomationProperties.Name="مسح كل الفلاتر" />
-        </WrapPanel>
-      </StackPanel>
-    </ui:PageScaffold.Filters>
-
-    <ui:PageScaffold.Footer>
-      <ui:PagerControl Page="{Binding Page}"
-                       Visibility="{Binding ArchiveBrowser.IsShowingArchived, Converter={StaticResource Ui.InverseBoolToVisibility}, FallbackValue=Visible}"
-                       TotalPages="{Binding TotalPages}"
-                       Total="{Binding FilteredCount}"
-                       PageSize="{Binding PageSize}"
-                       PrevCommand="{Binding PrevPageCommand}"
-                       NextCommand="{Binding NextPageCommand}"
-                       GoToPageCommand="{Binding GoToPageCommand}"
-                       AutomationProperties.Name="ترقيم صفحات الأساتذة" />
-    </ui:PageScaffold.Footer>
-
-    <Grid>
-      <Grid.RowDefinitions>
-        <RowDefinition Height="Auto" />
-        <RowDefinition Height="Auto" />
-        <RowDefinition Height="Auto" />
-        <RowDefinition Height="Auto" />
-        <RowDefinition Height="*" />
-      </Grid.RowDefinitions>
-
-      <UniformGrid Grid.Row="0" Columns="5" Margin="0,0,0,12"
-                   Visibility="{Binding ArchiveBrowser.IsShowingArchived, Converter={StaticResource Ui.InverseBoolToVisibility}, FallbackValue=Visible}">
-        <ui:StatCard Glyph="{x:Static ui:Icons.People}"
-                     Value="{Binding Stats.Total}"
-                     Label="مجموع الأساتذة"
-                     Severity="Primary"
-                     Margin="0,0,8,0"
-                     AutomationProperties.Name="{Binding Stats.Total, StringFormat=مجموع الأساتذة: {0}}" />
-        <ui:StatCard Glyph="{x:Static ui:Icons.Document}"
-                     Value="{Binding Stats.FromMinistryFile}"
-                     Label="من ملف الوزارة"
-                     Severity="Info"
-                     Margin="0,0,8,0"
-                     Visibility="{Binding SupportsDetailedTeacherFilters, Converter={StaticResource Ui.BoolToVisibility}}"
-                     AutomationProperties.Name="{Binding Stats.FromMinistryFile, StringFormat=من ملف الوزارة: {0}}" />
-        <ui:StatCard Glyph="{x:Static ui:Icons.People}"
-                     Value="{Binding Stats.Male}"
-                     Label="ذكور"
-                     Severity="Neutral"
-                     Margin="0,0,8,0"
-                     Visibility="{Binding SupportsDetailedTeacherFilters, Converter={StaticResource Ui.BoolToVisibility}}"
-                     AutomationProperties.Name="{Binding Stats.Male, StringFormat=ذكور: {0}}" />
-        <ui:StatCard Glyph="{x:Static ui:Icons.People}"
-                     Value="{Binding Stats.Female}"
-                     Label="إناث"
-                     Severity="Neutral"
-                     Margin="0,0,8,0"
-                     Visibility="{Binding SupportsDetailedTeacherFilters, Converter={StaticResource Ui.BoolToVisibility}}"
-                     AutomationProperties.Name="{Binding Stats.Female, StringFormat=إناث: {0}}" />
-        <ui:StatCard Glyph="{x:Static ui:Icons.Warning}"
-                     Value="{Binding Stats.Surplus}"
-                     Label="الفائضون"
-                     Hint="انقر لعرض الفائضين فقط"
-                     Severity="Warning"
-                     Command="{Binding ToggleSurplusOnlyCommand}"
-                     IsSelected="{Binding SurplusOnly}"
-                     Visibility="{Binding SupportsDetailedTeacherFilters, Converter={StaticResource Ui.BoolToVisibility}}"
-                     AutomationProperties.Name="{Binding Stats.Surplus, StringFormat=الفائضون: {0}. انقر لعرض الفائضين فقط}"
-                     ToolTip="تصفية الفائضين فقط" />
-      </UniformGrid>
-
-      <Border Grid.Row="1" Style="{StaticResource Ui.Card}" Margin="0,0,0,12"
-              Visibility="{Binding HasUnresolvedGroups, Converter={StaticResource Ui.BoolToVisibility}}">
-        <StackPanel>
-          <DockPanel LastChildFill="False" Margin="0,0,0,8">
-            <TextBlock Text="مطابقات النقط غير المحسومة" Style="{StaticResource Ui.Text.Subtitle}" />
-            <StackPanel DockPanel.Dock="Left" Orientation="Horizontal">
-              <TextBlock Text="الأستاذ المستهدف" Style="{StaticResource Ui.Text.Label}"
-                         VerticalAlignment="Center" Margin="0,0,8,0" />
-              <ComboBox ItemsSource="{Binding ResolveTeacherOptions}"
-                        DisplayMemberPath="FullName" IsEditable="True" IsTextSearchEnabled="True"
-                        SelectedItem="{Binding SelectedResolveTeacher}"
-                        Width="240"
-                        AutomationProperties.Name="اختيار الأستاذ المستهدف للمطابقة" />
-            </StackPanel>
-          </DockPanel>
-
-          <DataGrid Style="{StaticResource Ui.DataGrid.Comfortable}"
-                    ItemsSource="{Binding UnresolvedGroups}"
-                    AutoGenerateColumns="False" IsReadOnly="True" CanUserAddRows="False"
-                    CanUserSortColumns="False" MaxHeight="170"
-                    AutomationProperties.Name="مطابقات النقط غير المحسومة">
-            <DataGrid.Columns>
-              <DataGridTextColumn Binding="{Binding TeacherName}" Width="*" Header="اسم الأستاذ في الملف" />
-              <DataGridTextColumn Binding="{Binding Subject}" Width="150" Header="المادة" />
-              <DataGridTextColumn Binding="{Binding Section}" Width="110" Header="القسم" />
-              <DataGridTextColumn Binding="{Binding Count}" Width="90" Header="عدد السجلات" />
-              <DataGridTemplateColumn Width="120" Header="الإجراء">
-                <DataGridTemplateColumn.CellTemplate>
-                  <DataTemplate>
-                    <Button Style="{StaticResource Ui.Button.Toolbar}" Content="حسم"
-                            Command="{Binding DataContext.ResolveGradeCommand, RelativeSource={RelativeSource AncestorType=UserControl}}"
-                            CommandParameter="{Binding}"
-                            AutomationProperties.Name="حسم مطابقة الأستاذ" />
-                  </DataTemplate>
-                </DataGridTemplateColumn.CellTemplate>
-              </DataGridTemplateColumn>
-            </DataGrid.Columns>
-          </DataGrid>
-
-          <TextBlock Text="لا توجد مطابقات غير محسومة."
-                     Style="{StaticResource Ui.Text.Caption}"
-                     Visibility="{Binding HasUnresolvedGroups, Converter={StaticResource Ui.InverseBoolToVisibility}}" />
+            <Button Style="{StaticResource Ui.Button.Toolbar}"
+                    Content="تصحيح الانتماء"
+                    Command="{Binding BeginToolbarAffiliationCorrectionCommand}"
+                    AutomationProperties.Name="تصحيح انتماء الأستاذ المحدد" />
+          </WrapPanel>
         </StackPanel>
-      </Border>
 
-      <Grid Grid.Row="2" Margin="0,0,0,8"
-            Visibility="{Binding ArchiveBrowser.IsShowingArchived, Converter={StaticResource Ui.InverseBoolToVisibility}, FallbackValue=Visible}">
-        <Grid.ColumnDefinitions>
-          <ColumnDefinition Width="Auto" />
-          <ColumnDefinition Width="*" />
-        </Grid.ColumnDefinitions>
-        <Border Style="{StaticResource Ui.Chip.Primary}">
-          <TextBlock Text="{Binding CounterText}"
-                     Style="{StaticResource Ui.Chip.Text}"
-                     AutomationProperties.LiveSetting="Polite"
-                     AutomationProperties.Name="عدد الأساتذة المعروضين" />
-        </Border>
-        <ui:InfoBar Grid.Column="1"
-                    Message="{Binding StatusMessage}"
-                    Margin="12,0,0,0"
-                    VerticalAlignment="Center"
-                    Visibility="{Binding StatusMessage, Converter={StaticResource Ui.NullOrEmptyToVisibility}}" />
-      </Grid>
+        <!-- Conditional Alerts, Unresolved Matches & Correction Editor -->
+        <StackPanel Grid.Row="2">
+          <Border Style="{StaticResource Ui.Card}" Margin="0,0,0,8"
+                  Visibility="{Binding HasUnresolvedGroups, Converter={StaticResource Ui.BoolToVisibility}}">
+            <StackPanel>
+              <DockPanel LastChildFill="False" Margin="0,0,0,8">
+                <TextBlock Text="مطابقات النقط غير المحسومة" Style="{StaticResource Ui.Text.Subtitle}" />
+                <StackPanel DockPanel.Dock="Left" Orientation="Horizontal">
+                  <TextBlock Text="الأستاذ المستهدف" Style="{StaticResource Ui.Text.Label}"
+                             VerticalAlignment="Center" Margin="0,0,8,0" />
+                  <ComboBox ItemsSource="{Binding ResolveTeacherOptions}"
+                            DisplayMemberPath="FullName" IsEditable="True" IsTextSearchEnabled="True"
+                            SelectedItem="{Binding SelectedResolveTeacher}"
+                            Width="240"
+                            AutomationProperties.Name="اختيار الأستاذ المستهدف للمطابقة" />
+                </StackPanel>
+              </DockPanel>
 
-      <Border Grid.Row="3" Style="{StaticResource Ui.Card}" Margin="0,0,0,12"
-              Visibility="{Binding HasAffiliationCorrectionEditor, Converter={StaticResource Ui.BoolToVisibility}}">
-        <teachers:TeacherAffiliationCorrectionEditorView DataContext="{Binding AffiliationCorrectionEditor}" />
-      </Border>
+              <DataGrid Style="{StaticResource Ui.DataGrid.Comfortable}"
+                        ItemsSource="{Binding UnresolvedGroups}"
+                        AutoGenerateColumns="False" IsReadOnly="True" CanUserAddRows="False"
+                        CanUserSortColumns="False" MaxHeight="170"
+                        AutomationProperties.Name="مطابقات النقط غير المحسومة">
+                <DataGrid.Columns>
+                  <DataGridTextColumn Binding="{Binding TeacherName}" Width="*" Header="اسم الأستاذ في الملف" />
+                  <DataGridTextColumn Binding="{Binding Subject}" Width="150" Header="المادة" />
+                  <DataGridTextColumn Binding="{Binding Section}" Width="110" Header="القسم" />
+                  <DataGridTextColumn Binding="{Binding Count}" Width="90" Header="عدد السجلات" />
+                  <DataGridTemplateColumn Width="120" Header="الإجراء">
+                    <DataGridTemplateColumn.CellTemplate>
+                      <DataTemplate>
+                        <Button Style="{StaticResource Ui.Button.Toolbar}" Content="حسم"
+                                Command="{Binding DataContext.ResolveGradeCommand, RelativeSource={RelativeSource AncestorType=UserControl}}"
+                                CommandParameter="{Binding}"
+                                AutomationProperties.Name="حسم مطابقة الأستاذ" />
+                      </DataTemplate>
+                    </DataGridTemplateColumn.CellTemplate>
+                  </DataGridTemplateColumn>
+                </DataGrid.Columns>
+              </DataGrid>
+            </StackPanel>
+          </Border>
 
-      <ui:StateView Grid.Row="4"
-                    Visibility="{Binding ArchiveBrowser.IsShowingArchived, Converter={StaticResource Ui.InverseBoolToVisibility}, FallbackValue=Visible}"
-                    IsBusy="{Binding IsBusy}"
-                    BusyText="جارٍ تحميل قائمة الأساتذة…"
-                    IsEmpty="{Binding HasNoResults}"
-                    EmptyIcon="{x:Static ui:Icons.People}"
-                    EmptyTitle="لا توجد نتائج مطابقة"
-                    EmptyText="جرّب تغيير السنة الدراسية أو معايير البحث، أو امسح الفلاتر لعرض المزيد من الأساتذة."
-                    ErrorText="{Binding ErrorMessage}"
-                    RetryCommand="{Binding RefreshCommand}"
-                    AutomationProperties.Name="قائمة الأساتذة">
-        <ui:StateView.EmptyAction>
-          <Button Style="{StaticResource Ui.Button.Ghost}"
-                  Content="مسح التصفية"
-                  HorizontalAlignment="Center"
-                  Command="{Binding ClearFiltersCommand}"
-                  AutomationProperties.Name="مسح كل الفلاتر" />
-        </ui:StateView.EmptyAction>
+          <ui:InfoBar Message="{Binding StatusMessage}"
+                      Margin="0,0,0,8"
+                      Visibility="{Binding StatusMessage, Converter={StaticResource Ui.NullOrEmptyToVisibility}}" />
 
-        <DataGrid Style="{StaticResource Ui.DataGrid.Comfortable}"
-                  ItemsSource="{Binding PagedRows}"
-                  SelectedItem="{Binding SelectedRow}"
-                  AutoGenerateColumns="False"
-                  CanUserAddRows="False"
-                  IsReadOnly="True"
-                  CanUserSortColumns="False"
-                  SelectionMode="Single"
-                  ScrollViewer.HorizontalScrollBarVisibility="Auto"
-                  AutomationProperties.Name="جدول الأساتذة">
-          <DataGrid.InputBindings>
-            <KeyBinding Key="Enter" Command="{Binding OpenRowCommand}" CommandParameter="{Binding SelectedRow}" />
-          </DataGrid.InputBindings>
-          <DataGrid.RowStyle>
-            <Style TargetType="DataGridRow" BasedOn="{StaticResource {x:Type DataGridRow}}">
-              <Style.Triggers>
-                <DataTrigger Binding="{Binding Teacher.IsSurplus}" Value="True">
-                  <Setter Property="Background" Value="{DynamicResource Pencil.PrimaryMist}" />
-                </DataTrigger>
-              </Style.Triggers>
-            </Style>
-          </DataGrid.RowStyle>
-          <DataGrid.ContextMenu>
-            <ContextMenu FlowDirection="RightToLeft"
-                         DataContext="{Binding PlacementTarget.DataContext, RelativeSource={RelativeSource Self}}">
-              <MenuItem Header="طباعة لائحة الأساتذة" Command="{Binding PrintCommand}" />
-              <MenuItem Header="طابع المؤسسة عند الطباعة" IsCheckable="True" IsChecked="{Binding ShowSeal, Mode=TwoWay}" />
-              <MenuItem Header="تحديث لائحة الأساتذة" Command="{Binding RefreshCommand}" />
-            </ContextMenu>
-          </DataGrid.ContextMenu>
-          <DataGrid.Columns>
-            <DataGridTextColumn Binding="{Binding RowNumber}"
-                                ElementStyle="{StaticResource Ui.Cell.NumberMuted}"
-                                HeaderStyle="{StaticResource Ui.DataGrid.CenteredHeader}"
-                                CanUserSort="False" Width="44" Header="#" />
-            <DataGridTextColumn Binding="{Binding Teacher.Ppr, TargetNullValue=-}"
-                                ElementStyle="{StaticResource Ui.Cell.Number}"
-                                HeaderStyle="{StaticResource Ui.DataGrid.CenteredHeader}"
-                                CanUserSort="False" Width="0.85*" MinWidth="88" Header="ر.ت" />
-            <DataGridTemplateColumn CanUserSort="False" Width="2.8*" MinWidth="240" Header="الاسم الكامل">
-              <DataGridTemplateColumn.CellTemplate>
-                <DataTemplate>
-                  <DockPanel HorizontalAlignment="Left">
-                    <StackPanel DockPanel.Dock="Right" Orientation="Horizontal">
-                      <Border Style="{StaticResource Ui.Chip.Primary}"
-                              Margin="8,0,0,0"
-                              Visibility="{Binding Teacher.IsInstitutionWide, Converter={StaticResource Ui.BoolToVisibility}}">
-                        <TextBlock Text="مشترك على مستوى المؤسسة" Style="{StaticResource Ui.Chip.Text}" />
-                      </Border>
-                      <Border Style="{StaticResource Ui.Chip.Warning}"
-                              Margin="4,0,0,0"
-                              Visibility="{Binding Teacher.IsAssigned, Converter={StaticResource Ui.BoolToVisibility}}">
-                        <TextBlock Text="مكلَّف"
-                                   Style="{StaticResource Ui.Chip.Text}"
-                                   ToolTip="مكلَّف مؤقتاً (تكليف من الوزارة)" />
-                      </Border>
-                      <TextBlock VerticalAlignment="Center" Margin="8,0,0,0">
-                        <TextBlock.Style>
-                          <Style TargetType="TextBlock" BasedOn="{StaticResource Ui.Text.Caption}">
-                            <Setter Property="Text" Value="" />
+          <Border Style="{StaticResource Ui.Card}" Margin="0,0,0,8"
+                  Visibility="{Binding HasAffiliationCorrectionEditor, Converter={StaticResource Ui.BoolToVisibility}}">
+            <teachers:TeacherAffiliationCorrectionEditorView DataContext="{Binding AffiliationCorrectionEditor}" />
+          </Border>
+        </StackPanel>
+
+        <!-- Main Unified Table Card -->
+        <Border Grid.Row="3"
+                Style="{StaticResource Ui.TableCard}"
+                Visibility="{Binding ArchiveBrowser.IsShowingArchived, Converter={StaticResource Ui.InverseBoolToVisibility}, FallbackValue=Visible}">
+          <ui:StateView IsBusy="{Binding IsBusy}"
+                        BusyText="جارٍ تحميل قائمة الموظفين…"
+                        IsEmpty="{Binding HasNoResults}"
+                        EmptyIcon="{x:Static ui:Icons.People}"
+                        EmptyTitle="لا توجد نتائج مطابقة"
+                        EmptyText="غيّر البحث أو امسح التصفية لعرض باقي الموظفين."
+                        ErrorText="{Binding ErrorMessage}"
+                        RetryCommand="{Binding RefreshCommand}"
+                        AutomationProperties.Name="قائمة الموظفين">
+            <ui:StateView.EmptyAction>
+              <Button Style="{StaticResource Ui.Button.Ghost}"
+                      Content="مسح التصفية"
+                      HorizontalAlignment="Center"
+                      Command="{Binding ClearFiltersCommand}"
+                      AutomationProperties.Name="مسح كل الفلاتر" />
+            </ui:StateView.EmptyAction>
+
+            <DataGrid Style="{StaticResource Ui.DataGrid.Embedded}"
+                      ItemsSource="{Binding PagedRows}"
+                      SelectedItem="{Binding SelectedRow}"
+                      AutoGenerateColumns="False"
+                      CanUserAddRows="False"
+                      IsReadOnly="True"
+                      CanUserSortColumns="False"
+                      RowHeight="38"
+                      SelectionMode="Single"
+                      ScrollViewer.HorizontalScrollBarVisibility="Auto"
+                      AutomationProperties.Name="جدول الموظفين">
+              <DataGrid.InputBindings>
+                <KeyBinding Key="Enter" Command="{Binding OpenRowCommand}" CommandParameter="{Binding SelectedRow}" />
+              </DataGrid.InputBindings>
+              <DataGrid.RowStyle>
+                <Style TargetType="DataGridRow" BasedOn="{StaticResource {x:Type DataGridRow}}">
+                  <Style.Triggers>
+                    <DataTrigger Binding="{Binding Teacher.IsSurplus}" Value="True">
+                      <Setter Property="Background" Value="{DynamicResource Pencil.WarningSoft}" />
+                    </DataTrigger>
+                  </Style.Triggers>
+                </Style>
+              </DataGrid.RowStyle>
+              <DataGrid.ContextMenu>
+                <ContextMenu FlowDirection="RightToLeft"
+                             DataContext="{Binding PlacementTarget.DataContext, RelativeSource={RelativeSource Self}}">
+                  <MenuItem Header="طباعة لائحة الأساتذة" Command="{Binding PrintCommand}" />
+                  <MenuItem Header="طابع المؤسسة عند الطباعة" IsCheckable="True" IsChecked="{Binding ShowSeal, Mode=TwoWay}" />
+                  <MenuItem Header="تحديث لائحة الأساتذة" Command="{Binding RefreshCommand}" />
+                </ContextMenu>
+              </DataGrid.ContextMenu>
+
+              <DataGrid.Columns>
+                <DataGridTemplateColumn CanUserSort="False" Width="2.1*" MinWidth="190" Header="الاسم الكامل">
+                  <DataGridTemplateColumn.CellTemplate>
+                    <DataTemplate>
+                      <DockPanel LastChildFill="True">
+                        <Ellipse DockPanel.Dock="Left" Width="8" Height="8" Margin="0,0,8,0" VerticalAlignment="Center">
+                          <Ellipse.Style>
+                            <Style TargetType="Ellipse">
+                              <Setter Property="Fill" Value="{DynamicResource Pencil.Primary}" />
+                              <Style.Triggers>
+                                <DataTrigger Binding="{Binding Teacher.IsTeachingRole}" Value="False">
+                                  <Setter Property="Fill" Value="{DynamicResource Pencil.Warning}" />
+                                </DataTrigger>
+                              </Style.Triggers>
+                            </Style>
+                          </Ellipse.Style>
+                        </Ellipse>
+
+                        <StackPanel DockPanel.Dock="Right" Orientation="Horizontal" VerticalAlignment="Center">
+                          <Border Style="{StaticResource Ui.Chip.Primary}"
+                                  Padding="8,0" Margin="8,0,0,0"
+                                  Visibility="{Binding Teacher.IsInstitutionWide, Converter={StaticResource Ui.BoolToVisibility}}">
+                            <TextBlock Text="مشترك" FontSize="{DynamicResource Pencil.FontSize.Caption}" FontWeight="SemiBold" />
+                          </Border>
+                          <Border Style="{StaticResource Ui.Chip.Warning}"
+                                  Padding="8,0" Margin="8,0,0,0"
+                                  Visibility="{Binding Teacher.IsAssigned, Converter={StaticResource Ui.BoolToVisibility}}">
+                            <TextBlock Text="مكلَّف"
+                                       FontSize="{DynamicResource Pencil.FontSize.Caption}"
+                                       FontWeight="SemiBold"
+                                       ToolTip="مكلَّف مؤقتاً (تكليف من الوزارة)" />
+                          </Border>
+                        </StackPanel>
+
+                        <TextBlock Text="{Binding Teacher.FullName}"
+                                   Style="{StaticResource Ui.Text.BodyStrong}"
+                                   TextTrimming="CharacterEllipsis"
+                                   ToolTip="{Binding Teacher.FullName}"
+                                   VerticalAlignment="Center" />
+                      </DockPanel>
+                    </DataTemplate>
+                  </DataGridTemplateColumn.CellTemplate>
+                </DataGridTemplateColumn>
+
+                <DataGridTextColumn Binding="{Binding Teacher.Ppr, TargetNullValue='—'}"
+                                    CanUserSort="False" Width="104" Header="ر.ت">
+                  <DataGridTextColumn.ElementStyle>
+                    <Style TargetType="TextBlock" BasedOn="{StaticResource Ui.Text.Muted}">
+                      <Setter Property="FlowDirection" Value="LeftToRight" />
+                      <Setter Property="TextAlignment" Value="Right" />
+                      <Setter Property="VerticalAlignment" Value="Center" />
+                      <Setter Property="Typography.NumeralAlignment" Value="Tabular" />
+                    </Style>
+                  </DataGridTextColumn.ElementStyle>
+                </DataGridTextColumn>
+
+                <DataGridTemplateColumn CanUserSort="False" Width="86" Header="الفئة">
+                  <DataGridTemplateColumn.CellTemplate>
+                    <DataTemplate>
+                      <Border HorizontalAlignment="Left" VerticalAlignment="Center"
+                              Padding="12,0" CornerRadius="11" BorderThickness="0">
+                        <Border.Style>
+                          <Style TargetType="Border">
+                            <Setter Property="Background" Value="{DynamicResource Pencil.PrimaryMist}" />
+                            <Setter Property="TextElement.Foreground" Value="{DynamicResource Pencil.Primary}" />
                             <Style.Triggers>
-                              <DataTrigger Binding="{Binding Teacher.GenderKind}"
-                                           Value="{x:Static app:TeacherGenderKind.Female}">
-                                <Setter Property="Text" Value="أنثى" />
+                              <DataTrigger Binding="{Binding Teacher.IsTeachingRole}" Value="False">
+                                <Setter Property="Background" Value="{DynamicResource Pencil.WarningSoft}" />
+                                <Setter Property="TextElement.Foreground" Value="{DynamicResource Pencil.Warning}" />
                               </DataTrigger>
-                              <DataTrigger Binding="{Binding Teacher.GenderKind}"
-                                           Value="{x:Static app:TeacherGenderKind.Male}">
-                                <Setter Property="Text" Value="ذكر" />
+                            </Style.Triggers>
+                          </Style>
+                        </Border.Style>
+                        <TextBlock FontSize="{DynamicResource Pencil.FontSize.Caption}"
+                                   FontWeight="SemiBold"
+                                   VerticalAlignment="Center">
+                          <TextBlock.Style>
+                            <Style TargetType="TextBlock">
+                              <Setter Property="Text" Value="أستاذ" />
+                              <Style.Triggers>
+                                <DataTrigger Binding="{Binding Teacher.IsTeachingRole}" Value="False">
+                                  <Setter Property="Text" Value="إداري" />
+                                </DataTrigger>
+                              </Style.Triggers>
+                            </Style>
+                          </TextBlock.Style>
+                        </TextBlock>
+                      </Border>
+                    </DataTemplate>
+                  </DataGridTemplateColumn.CellTemplate>
+                </DataGridTemplateColumn>
+
+                <DataGridTextColumn Binding="{Binding Teacher, Converter={StaticResource TeacherRoleOrSubject}}"
+                                    ElementStyle="{StaticResource Ui.Cell.Ellipsis}"
+                                    CanUserSort="False" Width="1.7*" MinWidth="135" Header="المادة أو المهمة" />
+
+                <DataGridTemplateColumn CanUserSort="False" Width="1.5*" MinWidth="125" Header="الإطار">
+                  <DataGridTemplateColumn.CellTemplate>
+                    <DataTemplate>
+                      <TextBlock TextTrimming="CharacterEllipsis" VerticalAlignment="Center">
+                        <TextBlock.Style>
+                          <Style TargetType="TextBlock" BasedOn="{StaticResource Ui.Text.Body}">
+                            <Setter Property="Text" Value="{Binding Teacher.Cadre}" />
+                            <Setter Property="ToolTip" Value="{Binding Teacher.Cadre}" />
+                            <Style.Triggers>
+                              <DataTrigger Binding="{Binding Teacher.Cadre}" Value="{x:Null}">
+                                <Setter Property="Text" Value="غير محدد" />
+                                <Setter Property="Foreground" Value="{DynamicResource Pencil.TextLight}" />
+                                <Setter Property="ToolTip" Value="{x:Null}" />
+                              </DataTrigger>
+                              <DataTrigger Binding="{Binding Teacher.Cadre}" Value="">
+                                <Setter Property="Text" Value="غير محدد" />
+                                <Setter Property="Foreground" Value="{DynamicResource Pencil.TextLight}" />
+                                <Setter Property="ToolTip" Value="{x:Null}" />
                               </DataTrigger>
                             </Style.Triggers>
                           </Style>
                         </TextBlock.Style>
                       </TextBlock>
-                    </StackPanel>
-                    <TextBlock Text="{Binding Teacher.FullName}"
-                               Style="{StaticResource Ui.Text.BodyStrong}"
-                               TextTrimming="CharacterEllipsis"
-                               ToolTip="{Binding Teacher.FullName}"
-                               VerticalAlignment="Center" />
-                  </DockPanel>
-                </DataTemplate>
-              </DataGridTemplateColumn.CellTemplate>
-            </DataGridTemplateColumn>
-            <DataGridTextColumn Binding="{Binding Teacher.SubjectLabel, TargetNullValue=-}"
-                                ElementStyle="{StaticResource Ui.Cell.Ellipsis}"
-                                CanUserSort="False" Width="1.4*" MinWidth="112" Header="المادة" />
-            <DataGridTextColumn Binding="{Binding Teacher.Cadre, TargetNullValue=-}"
-                                ElementStyle="{StaticResource Ui.Cell.Ellipsis}"
-                                CanUserSort="False" Width="2*" MinWidth="152" Header="الإطار" />
-            <DataGridTextColumn Binding="{Binding Teacher.Grade, TargetNullValue=-}"
-                                ElementStyle="{StaticResource Ui.Cell.EllipsisCenterLtr}"
-                                HeaderStyle="{StaticResource Ui.DataGrid.CenteredHeader}"
-                                CanUserSort="False" Width="1.4*" MinWidth="96" Header="الدرجة" />
-            <DataGridTextColumn Binding="{Binding Teacher.Echelon, TargetNullValue=-}"
-                                ElementStyle="{StaticResource Ui.Cell.Center}"
-                                HeaderStyle="{StaticResource Ui.DataGrid.CenteredHeader}"
-                                CanUserSort="False" Width="0.65*" MinWidth="64" Header="الرتبة" />
-            <DataGridTextColumn Binding="{Binding Teacher.Phone, TargetNullValue=-}"
-                                ElementStyle="{StaticResource Ui.Cell.Number}"
-                                HeaderStyle="{StaticResource Ui.DataGrid.CenteredHeader}"
-                                CanUserSort="False" Width="*" MinWidth="112" Header="الهاتف" />
-            <DataGridTemplateColumn CanUserSort="False" Width="0.8*" MinWidth="80" Header="المصدر">
-              <DataGridTemplateColumn.CellTemplate>
-                <DataTemplate>
-                  <TextBlock>
-                    <TextBlock.Style>
-                      <Style TargetType="TextBlock" BasedOn="{StaticResource Ui.Text.Body}">
-                        <Setter Property="Text" Value="{Binding Teacher.SourceLabel}" />
-                        <Style.Triggers>
-                          <DataTrigger Binding="{Binding DataContext.SupportsDetailedTeacherFilters, RelativeSource={RelativeSource AncestorType=UserControl}}" Value="False">
-                            <Setter Property="Text" Value="—" />
-                          </DataTrigger>
-                        </Style.Triggers>
-                      </Style>
-                    </TextBlock.Style>
-                  </TextBlock>
-                </DataTemplate>
-              </DataGridTemplateColumn.CellTemplate>
-            </DataGridTemplateColumn>
-            <DataGridTemplateColumn CanUserSort="False" Width="0.7*" MinWidth="88" Header="إجراء"
-                                    HeaderStyle="{StaticResource Ui.DataGrid.CenteredHeader}">
-              <DataGridTemplateColumn.CellTemplate>
-                <DataTemplate>
-                  <Button Style="{StaticResource Ui.Button.Toolbar}"
-                          Content="عرض"
-                          HorizontalAlignment="Center"
-                          Command="{Binding DataContext.OpenRowCommand, RelativeSource={RelativeSource AncestorType=UserControl}}"
-                          CommandParameter="{Binding}"
-                          ToolTip="عرض بطاقة الأستاذ"
-                          AutomationProperties.Name="عرض بطاقة الأستاذ" />
-                </DataTemplate>
-              </DataGridTemplateColumn.CellTemplate>
-            </DataGridTemplateColumn>
-            <DataGridTemplateColumn CanUserSort="False" Width="0.7*" MinWidth="88" Header="تصحيح"
-                                    HeaderStyle="{StaticResource Ui.DataGrid.CenteredHeader}">
-              <DataGridTemplateColumn.CellTemplate>
-                <DataTemplate>
-                  <Button Style="{StaticResource Ui.Button.Toolbar}"
-                          Content="تصحيح"
-                          HorizontalAlignment="Center"
-                          Command="{Binding DataContext.BeginAffiliationCorrectionCommand, RelativeSource={RelativeSource AncestorType=UserControl}}"
-                          CommandParameter="{Binding}"
-                          ToolTip="تصحيح انتماء الأستاذ"
-                          AutomationProperties.Name="تصحيح انتماء الأستاذ"
-                          Visibility="{Binding DataContext.CanCorrectAffiliations, RelativeSource={RelativeSource AncestorType=UserControl}, Converter={StaticResource Ui.BoolToVisibility}}" />
-                </DataTemplate>
-              </DataGridTemplateColumn.CellTemplate>
-            </DataGridTemplateColumn>
-          </DataGrid.Columns>
-        </DataGrid>
-      </ui:StateView>
-      <ContentControl Grid.Row="4" Visibility="{Binding ArchiveBrowser.IsShowingArchived, Converter={StaticResource Ui.BoolToVisibility}, FallbackValue=Collapsed}">
-        <students:RosterArchiveView DataContext="{Binding ArchiveBrowser}" />
-      </ContentControl>
-    </Grid>
-  </ui:PageScaffold>
+                    </DataTemplate>
+                  </DataGridTemplateColumn.CellTemplate>
+                </DataGridTemplateColumn>
+
+                <DataGridTextColumn Binding="{Binding Teacher.Echelon, TargetNullValue='—'}"
+                                    ElementStyle="{StaticResource Ui.Cell.NumberMuted}"
+                                    HeaderStyle="{StaticResource Ui.DataGrid.CenteredHeader}"
+                                    CanUserSort="False" Width="64" Header="الرتبة" />
+
+                <DataGridTemplateColumn CanUserSort="False" Width="112" Header="الهاتف">
+                  <DataGridTemplateColumn.CellTemplate>
+                    <DataTemplate>
+                      <TextBlock FlowDirection="LeftToRight"
+                                 TextAlignment="Right"
+                                 Typography.NumeralAlignment="Tabular"
+                                 VerticalAlignment="Center">
+                        <TextBlock.Style>
+                          <Style TargetType="TextBlock" BasedOn="{StaticResource Ui.Text.Body}">
+                            <Setter Property="Text" Value="{Binding Teacher.Phone}" />
+                            <Style.Triggers>
+                              <DataTrigger Binding="{Binding Teacher.Phone}" Value="{x:Null}">
+                                <Setter Property="Text" Value="غير مسجل" />
+                                <Setter Property="Foreground" Value="{DynamicResource Pencil.TextLight}" />
+                                <Setter Property="FlowDirection" Value="RightToLeft" />
+                                <Setter Property="TextAlignment" Value="Left" />
+                              </DataTrigger>
+                              <DataTrigger Binding="{Binding Teacher.Phone}" Value="">
+                                <Setter Property="Text" Value="غير مسجل" />
+                                <Setter Property="Foreground" Value="{DynamicResource Pencil.TextLight}" />
+                                <Setter Property="FlowDirection" Value="RightToLeft" />
+                                <Setter Property="TextAlignment" Value="Left" />
+                              </DataTrigger>
+                            </Style.Triggers>
+                          </Style>
+                        </TextBlock.Style>
+                      </TextBlock>
+                    </DataTemplate>
+                  </DataGridTemplateColumn.CellTemplate>
+                </DataGridTemplateColumn>
+
+                <DataGridTemplateColumn CanUserSort="False" Width="Auto" MinWidth="74" Header="إجراء"
+                                        HeaderStyle="{StaticResource Ui.DataGrid.CenteredHeader}">
+                  <DataGridTemplateColumn.CellTemplate>
+                    <DataTemplate>
+                      <StackPanel Orientation="Horizontal" HorizontalAlignment="Center" VerticalAlignment="Center">
+                        <Button Style="{StaticResource Ui.Button.Ghost.Inline}"
+                                Content="عرض"
+                                Command="{Binding DataContext.OpenRowCommand, RelativeSource={RelativeSource AncestorType=UserControl}}"
+                                CommandParameter="{Binding}"
+                                ToolTip="عرض بطاقة الأستاذ"
+                                AutomationProperties.Name="عرض بطاقة الأستاذ" />
+                        <Button Style="{StaticResource Ui.Button.Ghost.Inline}"
+                                Content="تصحيح"
+                                Margin="4,0,0,0"
+                                Command="{Binding DataContext.BeginAffiliationCorrectionCommand, RelativeSource={RelativeSource AncestorType=UserControl}}"
+                                CommandParameter="{Binding}"
+                                ToolTip="تصحيح انتماء الأستاذ"
+                                AutomationProperties.Name="تصحيح انتماء الأستاذ"
+                                Visibility="{Binding DataContext.CanCorrectAffiliations, RelativeSource={RelativeSource AncestorType=UserControl}, Converter={StaticResource Ui.BoolToVisibility}}" />
+                      </StackPanel>
+                    </DataTemplate>
+                  </DataGridTemplateColumn.CellTemplate>
+                </DataGridTemplateColumn>
+              </DataGrid.Columns>
+            </DataGrid>
+          </ui:StateView>
+        </Border>
+
+        <ContentControl Grid.Row="3"
+                        Visibility="{Binding ArchiveBrowser.IsShowingArchived, Converter={StaticResource Ui.BoolToVisibility}, FallbackValue=Collapsed}">
+          <students:RosterArchiveView DataContext="{Binding ArchiveBrowser}" />
+        </ContentControl>
+      </Grid>
+    </ui:PageScaffold>
+
     <Border x:Name="WorkspaceHost"
             Visibility="{Binding IsWorkspaceOpen, Converter={StaticResource Ui.BoolToVisibility}}">
       <teachers:TeacherWorkspaceView DataContext="{Binding Workspace}" />
     </Border>
+
     <teachers:TeacherEditorModal x:Name="EditorModalOverlay"
                                  Panel.ZIndex="10"
                                  Visibility="{Binding DataContext.IsEditorOpen, RelativeSource={RelativeSource AncestorType={x:Type teachers:TeachersView}}, Converter={StaticResource Ui.BoolToVisibility}, FallbackValue=Collapsed}"

@@ -69,7 +69,7 @@ internal static class Program
         var actor = new FixedActorProvider(new ActorContext(
             ActorId,
             Cycle,
-            new HashSet<string>(StringComparer.OrdinalIgnoreCase) { Roles.Principal }));
+            new HashSet<string>(StringComparer.OrdinalIgnoreCase) { Roles.Directeur }));
         var pipeline = new ImportPipeline(
             Array.Empty<IImportReader>(),
             [new PassingValidator()],
@@ -144,7 +144,7 @@ internal static class Program
         var actor = new FixedActorProvider(new ActorContext(
             ActorId,
             GradesCycle,
-            new HashSet<string>(StringComparer.OrdinalIgnoreCase) { Roles.Principal }));
+            new HashSet<string>(StringComparer.OrdinalIgnoreCase) { Roles.Directeur }));
 
         var studentRepo = new EfStudentRepository(factory, ambient: scope);
         var gradeStore = new EfGradeStore(factory, ambient: scope);

@@ -9,9 +9,9 @@ namespace Pencil2.Application.Tests.Settings;
 
 public sealed class SchoolIdentityServiceTests
 {
-    private static readonly ActorContext Admin = new(1, "admin", new HashSet<string> { Roles.Admin });
-    private static readonly ActorContext Principal = new(2, "principal", new HashSet<string> { Roles.Principal });
-    private static readonly ActorContext Teacher = new(3, "teacher", new HashSet<string> { Roles.Teacher });
+    private static readonly ActorContext Admin = new(1, "collegial", new HashSet<string> { Roles.Directeur }, "directeur");
+    private static readonly ActorContext Principal = new(2, "collegial", new HashSet<string> { Roles.Directeur }, "directeur2");
+    private static readonly ActorContext Teacher = new(3, "collegial", new HashSet<string> { Roles.Specialiste }, "specialiste");
 
     private sealed class InMemorySchoolIdentityStore : ISchoolIdentityStore
     {
@@ -175,7 +175,7 @@ public sealed class SchoolIdentityServiceTests
     }
 
     [Fact]
-    public async Task SaveEnforcesSchoolSettingsWriteAndAllowsPrincipal()
+    public async Task SaveEnforcesSchoolSettingsWriteAndAllowsDirecteur()
     {
         var store = new InMemorySchoolIdentityStore();
         var teacherService = new SchoolIdentityService(store, new StubActorProvider(Teacher), UnusedNormalizer);
@@ -305,6 +305,101 @@ public sealed class SchoolIdentityServiceTests
         Assert.Equal(legacySig, saved.SignatureBase64);
         Assert.Equal(85, saved.SignatureScale);
         Assert.Equal("2023/2024", saved.SchoolYear);
+    }
+
+    private sealed class StubRegisteredSchoolCodeProvider(string? registeredSchoolCode) : IRegisteredSchoolCodeProvider
+    {
+        public Task<string?> GetRegisteredSchoolCodeAsync(CancellationToken ct = default) =>
+            Task.FromResult(registeredSchoolCode);
+    }
+
+    private static SchoolIdentitySaveCommand CommandWithCode(string schoolCode, string schoolName)
+    {
+        SchoolIdentity current = SchoolIdentity.Defaults;
+        return new SchoolIdentitySaveCommand
+        {
+            Country = current.Country,
+            Ministry = current.Ministry,
+            Academy = current.Academy,
+            Directorate = current.Directorate,
+            SchoolName = schoolName,
+            SchoolCode = schoolCode,
+            DirectorName = current.DirectorName,
+            DirectorTitle = current.DirectorTitle,
+            City = current.City,
+            Commune = current.Commune,
+            FooterText = current.FooterText,
+            MinistryLogoBase64 = string.Empty,
+            MinistryLogoScale = 100,
+            LogoBase64 = string.Empty,
+            LogoScale = 100,
+            SealBase64 = string.Empty,
+            SealScale = 100,
+        };
+    }
+
+    [Theory]
+    [InlineData("CODE-A")]
+    [InlineData("")]
+    [InlineData("   ")]
+    public async Task RegisteredSchoolCodeChangeOrRemovalIsRefusedAndStoreIsUntouched(string submittedCode)
+    {
+        SchoolIdentity initial = SchoolIdentity.Defaults with
+        {
+            SchoolName = "مدرسة مسجلة",
+            SchoolCode = "CODE-B",
+        };
+        var store = new InMemorySchoolIdentityStore { Current = initial };
+        var service = new SchoolIdentityService(
+            store,
+            new StubActorProvider(Admin),
+            UnusedNormalizer,
+            new StubRegisteredSchoolCodeProvider("CODE-B"));
+
+        ApplicationValidationException refusal = await Assert.ThrowsAsync<ApplicationValidationException>(
+            () => service.SaveAsync(CommandWithCode(submittedCode, "اسم جديد")));
+
+        Assert.Equal(SchoolIdentityService.RegisteredSchoolCodeErrorCode, refusal.Code);
+        Assert.Equal(0, store.SaveCount);
+        Assert.Equal(initial, store.Current);
+    }
+
+    [Fact]
+    public async Task RegisteredSchoolCodeAllowsUnrelatedEditsAndStoresCanonicalCode()
+    {
+        SchoolIdentity initial = SchoolIdentity.Defaults with
+        {
+            SchoolName = "مدرسة مسجلة",
+            SchoolCode = "CODE-B",
+        };
+        var store = new InMemorySchoolIdentityStore { Current = initial };
+        var service = new SchoolIdentityService(
+            store,
+            new StubActorProvider(Admin),
+            UnusedNormalizer,
+            new StubRegisteredSchoolCodeProvider("CODE-B"));
+
+        SchoolIdentity saved = await service.SaveAsync(CommandWithCode(" code-b ", "مدرسة محدثة"));
+
+        Assert.Equal(1, store.SaveCount);
+        Assert.Equal("مدرسة محدثة", saved.SchoolName);
+        Assert.Equal("CODE-B", saved.SchoolCode);
+        Assert.Equal(saved, store.Current);
+    }
+
+    [Fact]
+    public async Task WithoutRegisteredSchoolCodeProviderCodeEditsKeepSingleSchoolBehaviour()
+    {
+        var store = new InMemorySchoolIdentityStore
+        {
+            Current = SchoolIdentity.Defaults with { SchoolCode = "OLD-1" },
+        };
+        var service = new SchoolIdentityService(store, new StubActorProvider(Admin), UnusedNormalizer);
+
+        SchoolIdentity saved = await service.SaveAsync(CommandWithCode("NEW-2", "مدرسة"));
+
+        Assert.Equal(1, store.SaveCount);
+        Assert.Equal("NEW-2", saved.SchoolCode);
     }
 
     [Fact]

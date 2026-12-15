@@ -1,4 +1,3 @@
-﻿using System.Linq;
 using Pencil2.Domain.Absences;
 
 namespace Pencil2.Application.Absences;
@@ -39,6 +38,41 @@ public interface IAbsenceRepository
 
     Task<IReadOnlyList<AbsenceDto>> GetBySectionAsync(
         string section, string schoolYear, string cycleCode, CancellationToken ct = default);
+
+    /// <summary>
+    /// Week-scoped legacy absence-total marks for one section, filtered in SQL by
+    /// data school year, education cycle, section, roster membership and the
+    /// inclusive [<paramref name="weekStart"/>, <paramref name="weekEnd"/>] date
+    /// range, projecting only the stored student code, date and classification.
+    /// Owner resolution stays id-first within (schoolYear, cycleCode) with a
+    /// student-code fallback when the stored id is unresolved in that scope;
+    /// roster membership additionally requires the stored code to belong to a
+    /// non-archived student in the section, and soft-deleted rows are excluded.
+    /// Undated totals never match. The default implementation keeps test
+    /// doubles that only provide <see cref="GetBySectionAsync"/> working by
+    /// filtering their rows to the week; it cannot apply the archived-roster
+    /// predicate, which the EF implementation enforces in SQL.
+    /// </summary>
+    async Task<IReadOnlyList<WeeklyLegacyAbsenceMarkDto>> GetWeeklyLegacyMarksAsync(
+        string section, string schoolYear, string cycleCode,
+        DateOnly weekStart, DateOnly weekEnd, CancellationToken ct = default)
+    {
+        ArgumentNullException.ThrowIfNull(section);
+        ArgumentNullException.ThrowIfNull(schoolYear);
+        ArgumentNullException.ThrowIfNull(cycleCode);
+        if (weekEnd < weekStart)
+        {
+            return [];
+        }
+
+        IReadOnlyList<AbsenceDto> rows = await GetBySectionAsync(section, schoolYear, cycleCode, ct)
+            .ConfigureAwait(false);
+        return rows
+            .Where(row => row.AbsenceDate is { } date && date >= weekStart && date <= weekEnd)
+            .Select(row => new WeeklyLegacyAbsenceMarkDto(
+                row.StudentCode, row.AbsenceDate!.Value, row.AbsenceType))
+            .ToList();
+    }
 
     /// <returns>1 when applied, 0 when the stored row's cycle drifted (upsert guard → skip).</returns>
     Task<int> UpsertAsync(Absence row, CancellationToken ct = default);
@@ -101,6 +135,18 @@ public interface IAbsenceRepository
         string schoolYear, string month, IEnumerable<string> studentCodes, CancellationToken ct = default) =>
         Task.CompletedTask;
 
+    /// <summary>
+    /// Acquires the same ordered transaction-scoped month locks for explicit
+    /// (student, data school year, canonical month) keys. Monthly imports take these
+    /// before reading stored totals so blank cells resolve from locked rows; the
+    /// Infrastructure implementation sorts keys deterministically, matching daily saves.
+    /// No-op on SQLite, outside a transaction, and in test doubles.
+    /// </summary>
+    Task AcquireMonthLocksAsync(
+        IEnumerable<(string StudentCode, string SchoolYear, string Month)> lockKeys,
+        CancellationToken ct = default) =>
+        Task.CompletedTask;
+
     Task<int> CountAsync(
         string schoolYear, string cycleCode, CancellationToken ct = default) =>
         Task.FromResult(0);
@@ -157,4 +203,19 @@ public interface IAbsenceRepository
         string schoolYear, string cycleCode, string section, DateOnly sessionDate,
         IReadOnlyList<ClassSessionStatus> statuses, CancellationToken ct = default) =>
         throw new NotSupportedException();
+
+    Task SaveSessionStatusChangesAsync(
+        string schoolYear, string cycleCode, string section, DateOnly sessionDate,
+        IReadOnlyList<ClassSessionStatusChange> changes, CancellationToken ct = default) =>
+        throw new NotSupportedException();
 }
+
+public sealed record ClassSessionStatusChange(string Slot, string? ExpectedStatus, string? Status);
+
+/// <summary>
+/// Bounded projection for one week of legacy absence totals: the stored student
+/// code, the absence date and its justified/unjustified classification. Carries
+/// no totals, reason or student display fields by design.
+/// </summary>
+public sealed record WeeklyLegacyAbsenceMarkDto(
+    string StudentCode, DateOnly AbsenceDate, AbsenceType AbsenceType);

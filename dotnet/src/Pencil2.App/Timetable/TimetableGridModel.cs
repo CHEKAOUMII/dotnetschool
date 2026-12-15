@@ -1,7 +1,4 @@
-using System;
-using System.Collections.Generic;
 using System.ComponentModel;
-using System.Linq;
 using System.Runtime.CompilerServices;
 using System.Windows;
 using Pencil2.Application.Timetable;
@@ -15,477 +12,237 @@ public sealed class TimetableGridModel
 
     public static TimetableGridModel Empty => new();
 
-    public static int PeriodToGridColumn(DayPeriod period, int startPeriodIndex)
-    {
-        if (period == DayPeriod.Morning)
-        {
-            return Math.Clamp(startPeriodIndex, 1, 4);
-        }
-        else
-        {
-            return Math.Clamp(startPeriodIndex + 5, 6, 9);
-        }
-    }
+    public static int PeriodToGridColumn(DayPeriod period, int startPeriodIndex) =>
+        period == DayPeriod.Morning
+            ? Math.Clamp(startPeriodIndex, 1, 4)
+            : Math.Clamp(startPeriodIndex + 5, 6, 9);
 
     public static TimetableGridModel FromTeacher(
         IReadOnlyList<TimetableActivity> activities,
         TimetableDocument document,
-        TimetableValidationResult? validationResult = null)
-    {
-        var model = new TimetableGridModel();
-        if (activities.Count == 0)
-        {
-            return model;
-        }
-
-        var conflictActivityIds = validationResult is not null
-            ? new HashSet<string>(
-                validationResult.Violations
-                    .Where(v => v.Kind == TimetableViolationKind.TeacherOverlap ||
-                                v.Kind == TimetableViolationKind.StudentGroupOverlap ||
-                                v.Kind == TimetableViolationKind.RoomOverlap)
-                    .SelectMany(v => new[] { v.ActivityId, v.ConflictingActivityId }).Where(id => !string.IsNullOrEmpty(id)).Select(id => id!),
-                StringComparer.OrdinalIgnoreCase)
-            : [];
-
-        var noticeActivityIds = validationResult is not null
-            ? new HashSet<string>(
-                validationResult.Violations
-                    .Where(v => v.Kind == TimetableViolationKind.UnresolvedIdentity ||
-                                v.Kind == TimetableViolationKind.MissingRequiredValue)
-                    .SelectMany(v => new[] { v.ActivityId, v.ConflictingActivityId }).Where(id => !string.IsNullOrEmpty(id)).Select(id => id!),
-                StringComparer.OrdinalIgnoreCase)
-            : [];
-
-        var grouped = GroupByDayAndPeriod(activities);
-        var distinctClasses = activities
-            .Select(a => a.Classes.Count > 0 ? a.Classes[0] : a.StudentsLabel)
-            .Where(c => !string.IsNullOrWhiteSpace(c))
-            .Distinct(StringComparer.OrdinalIgnoreCase)
-            .OrderBy(c => c, StringComparer.OrdinalIgnoreCase)
-            .ToList();
-        var classColorMap = new Dictionary<string, TimetableColorPair>(StringComparer.OrdinalIgnoreCase);
-        for (int i = 0; i < distinctClasses.Count; i++)
-        {
-            classColorMap[distinctClasses[i]] = TimetableCategoryPalette.GetDistinctPaletteColor(i);
-        }
-
-        for (int dayIndex = 0; dayIndex < 6; dayIndex++)
-        {
-            int gridRow = dayIndex + 1;
-            string dayName = TimetableDays.StandardDays[dayIndex];
-
-            foreach (var period in new[] { DayPeriod.Morning, DayPeriod.Afternoon })
-            {
-                if (!grouped.TryGetValue((dayIndex, period), out var acts) || acts.Count == 0)
-                {
-                    continue;
-                }
-
-                var tracks = AssignActivitiesToTracks(acts);
-                int trackCount = tracks.Count;
-
-                for (int t = 0; t < tracks.Count; t++)
-                {
-                    var track = tracks[t];
-                    foreach (var act in track)
-                    {
-                        string classKey = act.Classes.Count > 0 ? act.Classes[0] : act.StudentsLabel;
-                        var colors = !string.IsNullOrWhiteSpace(classKey) && classColorMap.TryGetValue(classKey, out var mappedColor)
-                            ? mappedColor
-                            : TimetableCategoryPalette.GetClassColor(classKey);
-                        bool hasConflict = conflictActivityIds.Contains(act.Id);
-                        bool hasNotice = noticeActivityIds.Contains(act.Id) ||
-                                         (!string.IsNullOrWhiteSpace(act.TeacherKey) &&
-                                          act.TeacherKey.StartsWith("placeholder_", StringComparison.OrdinalIgnoreCase));
-                        var lessonBlock = ToLessonBlock(act, document, hasConflict, hasNotice, colors);
-
-                        int gridCol = PeriodToGridColumn(act.Span.Period, act.Span.StartPeriodIndex);
-                        int colSpan = Math.Min(act.Span.Duration, 4 - act.Span.StartPeriodIndex + 1);
-                        if (colSpan < 1)
-                        {
-                            colSpan = 1;
-                        }
-
-                        VerticalAlignment vAlign = trackCount > 1 ? VerticalAlignment.Top : VerticalAlignment.Stretch;
-                        double? cellHeight = trackCount > 1 ? 56 : null;
-                        Thickness cellMargin = trackCount > 1 ? new Thickness(3, t * 62 + 3, 3, 3) : new Thickness(3);
-
-                        string a11y = $"{lessonBlock.SubjectName}، {lessonBlock.ClassLabel}، {lessonBlock.RoomLabel ?? "بدون قاعة"}، {lessonBlock.DurationText}";
-
-                        var cell = new TimetableGridCell
-                        {
-                            DayName = dayName,
-                            Period = act.Span.Period,
-                            StartSlot = act.Span.StartSlot,
-                            GridRow = gridRow,
-                            GridColumn = gridCol,
-                            ColumnSpan = colSpan,
-                            CellVerticalAlignment = vAlign,
-                            CellHeight = cellHeight,
-                            CellMargin = cellMargin,
-                            BackgroundResourceKey = colors.BackgroundKey,
-                            BorderResourceKey = colors.BorderKey,
-                            TextResourceKey = colors.TextKey,
-                            AccessibleName = a11y,
-                            DurationBadgeText = lessonBlock.Duration > 1 ? lessonBlock.DurationText : null,
-                            HasConflict = hasConflict,
-                            ConflictBadgeText = hasConflict ? "تعارض" : null,
-                            HasNotice = hasNotice,
-                            NoticeBadgeText = hasNotice ? "ملاحظة" : null,
-                            HeaderPrimaryText = lessonBlock.ClassLabel,
-                            BodyText = lessonBlock.SubjectName,
-                            HeaderSecondaryText = lessonBlock.RoomLabel ?? "—",
-                            GroupBadgeText = lessonBlock.GroupLabel,
-                            IsSplitGroup = false,
-                            Lessons = [lessonBlock],
-                        };
-
-                        model.Cells.Add(cell);
-                    }
-                }
-            }
-        }
-
-        foreach (string cls in distinctClasses)
-        {
-            model.LegendItems.Add(new TimetableLegendItem(cls, classColorMap[cls]));
-        }
-
-        return model;
-    }
+        TimetableValidationResult? validationResult = null) =>
+        Build(activities, document, validationResult, TimetableViewKind.Teacher);
 
     public static TimetableGridModel FromClass(
         IReadOnlyList<TimetableActivity> activities,
         TimetableDocument document,
-        TimetableValidationResult? validationResult = null)
-    {
-        var model = new TimetableGridModel();
-        if (activities.Count == 0)
-        {
-            return model;
-        }
-
-        var conflictActivityIds = validationResult is not null
-            ? new HashSet<string>(
-                validationResult.Violations
-                    .Where(v => v.Kind == TimetableViolationKind.TeacherOverlap ||
-                                v.Kind == TimetableViolationKind.StudentGroupOverlap ||
-                                v.Kind == TimetableViolationKind.RoomOverlap)
-                    .SelectMany(v => new[] { v.ActivityId, v.ConflictingActivityId }).Where(id => !string.IsNullOrEmpty(id)).Select(id => id!),
-                StringComparer.OrdinalIgnoreCase)
-            : [];
-
-        var noticeActivityIds = validationResult is not null
-            ? new HashSet<string>(
-                validationResult.Violations
-                    .Where(v => v.Kind == TimetableViolationKind.UnresolvedIdentity ||
-                                v.Kind == TimetableViolationKind.MissingRequiredValue)
-                    .SelectMany(v => new[] { v.ActivityId, v.ConflictingActivityId }).Where(id => !string.IsNullOrEmpty(id)).Select(id => id!),
-                StringComparer.OrdinalIgnoreCase)
-            : [];
-
-        var grouped = GroupByDayAndPeriod(activities);
-        var distinctSubjects = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
-
-        for (int dayIndex = 0; dayIndex < 6; dayIndex++)
-        {
-            int gridRow = dayIndex + 1;
-            string dayName = TimetableDays.StandardDays[dayIndex];
-
-            foreach (var period in new[] { DayPeriod.Morning, DayPeriod.Afternoon })
-            {
-                if (!grouped.TryGetValue((dayIndex, period), out var acts) || acts.Count == 0)
-                {
-                    continue;
-                }
-
-                var items = BuildClassGridItems(acts);
-                var tracks = AssignItemsToTracks(items);
-                int trackCount = tracks.Count;
-
-                for (int t = 0; t < tracks.Count; t++)
-                {
-                    var track = tracks[t];
-                    foreach (var item in track)
-                    {
-                        VerticalAlignment vAlign = trackCount > 1 ? VerticalAlignment.Top : VerticalAlignment.Stretch;
-                        double? cellHeight = trackCount > 1 ? 56 : null;
-                        Thickness cellMargin = trackCount > 1 ? new Thickness(3, t * 62 + 3, 3, 3) : new Thickness(3);
-
-                        int gridCol = PeriodToGridColumn(item.Span.Period, item.Span.StartPeriodIndex);
-                        int colSpan = Math.Min(item.Span.Duration, 4 - item.Span.StartPeriodIndex + 1);
-                        if (colSpan < 1)
-                        {
-                            colSpan = 1;
-                        }
-
-                        if (item.IsSplitGroup)
-                        {
-                            var lessonBlocks = new List<TimetableLessonBlock>();
-                            bool clusterHasConflict = false;
-                            bool clusterHasNotice = false;
-
-                            foreach (var act in item.Activities)
-                            {
-                                string subjectKey = !string.IsNullOrWhiteSpace(act.Subject.SubjectCode)
-                                    ? act.Subject.SubjectCode
-                                    : act.Subject.SubjectName;
-                                if (!string.IsNullOrWhiteSpace(subjectKey))
-                                {
-                                    distinctSubjects.Add(subjectKey);
-                                }
-
-                                var colors = TimetableCategoryPalette.GetSubjectColor(subjectKey);
-                                bool hasConflict = conflictActivityIds.Contains(act.Id);
-                                bool hasNotice = noticeActivityIds.Contains(act.Id) ||
-                                                 (!string.IsNullOrWhiteSpace(act.TeacherKey) &&
-                                                  act.TeacherKey.StartsWith("placeholder_", StringComparison.OrdinalIgnoreCase));
-                                if (hasConflict)
-                                {
-                                    clusterHasConflict = true;
-                                }
-                                if (hasNotice)
-                                {
-                                    clusterHasNotice = true;
-                                }
-
-                                lessonBlocks.Add(ToLessonBlock(act, document, hasConflict, hasNotice, colors));
-                            }
-
-                            var firstAct = item.Activities[0];
-                            string a11y = $"أفواج متوازية: {string.Join(" / ", lessonBlocks.Select(l => $"{l.GroupLabel}: {l.SubjectName}"))}";
-
-                            var cell = new TimetableGridCell
-                            {
-                                DayName = dayName,
-                                Period = firstAct.Span.Period,
-                                StartSlot = firstAct.Span.StartSlot,
-                                GridRow = gridRow,
-                                GridColumn = gridCol,
-                                ColumnSpan = colSpan,
-                                CellVerticalAlignment = vAlign,
-                                CellHeight = cellHeight,
-                                CellMargin = cellMargin,
-                                BackgroundResourceKey = TimetableCategoryPalette.NeutralBackgroundKey,
-                                BorderResourceKey = TimetableCategoryPalette.NeutralBorderKey,
-                                TextResourceKey = TimetableCategoryPalette.NeutralTextKey,
-                                AccessibleName = a11y,
-                                DurationBadgeText = firstAct.Span.Duration > 1 ? $"{firstAct.Span.Duration} س" : null,
-                                HasConflict = clusterHasConflict,
-                                ConflictBadgeText = clusterHasConflict ? "تعارض" : null,
-                                HasNotice = clusterHasNotice,
-                                NoticeBadgeText = clusterHasNotice ? "ملاحظة" : null,
-                                HeaderPrimaryText = "أفواج",
-                                BodyText = string.Join(" / ", lessonBlocks.Select(l => l.SubjectName)),
-                                HeaderSecondaryText = "—",
-                                GroupBadgeText = $"{lessonBlocks.Count} أفواج",
-                                IsSplitGroup = true,
-                                Lessons = lessonBlocks,
-                            };
-
-                            model.Cells.Add(cell);
-                        }
-                        else
-                        {
-                            var act = item.Activities[0];
-                            string subjectKey = !string.IsNullOrWhiteSpace(act.Subject.SubjectCode)
-                                ? act.Subject.SubjectCode
-                                : act.Subject.SubjectName;
-                            if (!string.IsNullOrWhiteSpace(subjectKey))
-                            {
-                                distinctSubjects.Add(subjectKey);
-                            }
-
-                            var colors = TimetableCategoryPalette.GetSubjectColor(subjectKey);
-                            bool hasConflict = conflictActivityIds.Contains(act.Id);
-                            bool hasNotice = noticeActivityIds.Contains(act.Id) ||
-                                             (!string.IsNullOrWhiteSpace(act.TeacherKey) &&
-                                              act.TeacherKey.StartsWith("placeholder_", StringComparison.OrdinalIgnoreCase));
-                            var lessonBlock = ToLessonBlock(act, document, hasConflict, hasNotice, colors);
-
-                            string a11y = $"{lessonBlock.SubjectName}، {lessonBlock.TeacherName}، {lessonBlock.RoomLabel ?? "بدون قاعة"}";
-
-                            var cell = new TimetableGridCell
-                            {
-                                DayName = dayName,
-                                Period = act.Span.Period,
-                                StartSlot = act.Span.StartSlot,
-                                GridRow = gridRow,
-                                GridColumn = gridCol,
-                                ColumnSpan = colSpan,
-                                CellVerticalAlignment = vAlign,
-                                CellHeight = cellHeight,
-                                CellMargin = cellMargin,
-                                BackgroundResourceKey = colors.BackgroundKey,
-                                BorderResourceKey = colors.BorderKey,
-                                TextResourceKey = colors.TextKey,
-                                AccessibleName = a11y,
-                                DurationBadgeText = lessonBlock.Duration > 1 ? lessonBlock.DurationText : null,
-                                HasConflict = hasConflict,
-                                ConflictBadgeText = hasConflict ? "تعارض" : null,
-                                HasNotice = hasNotice,
-                                NoticeBadgeText = hasNotice ? "ملاحظة" : null,
-                                HeaderPrimaryText = lessonBlock.SubjectName,
-                                BodyText = lessonBlock.TeacherName,
-                                HeaderSecondaryText = lessonBlock.RoomLabel ?? "—",
-                                GroupBadgeText = lessonBlock.GroupLabel,
-                                IsSplitGroup = false,
-                                Lessons = [lessonBlock],
-                            };
-
-                            model.Cells.Add(cell);
-                        }
-                    }
-                }
-            }
-        }
-
-        foreach (string sub in distinctSubjects.OrderBy(s => s, StringComparer.OrdinalIgnoreCase))
-        {
-            model.LegendItems.Add(new TimetableLegendItem(sub, TimetableCategoryPalette.GetSubjectColor(sub)));
-        }
-
-        return model;
-    }
+        TimetableValidationResult? validationResult = null) =>
+        Build(activities, document, validationResult, TimetableViewKind.Class);
 
     public static TimetableGridModel FromRoom(
         IReadOnlyList<TimetableActivity> activities,
         TimetableDocument document,
-        TimetableValidationResult? validationResult = null)
+        TimetableValidationResult? validationResult = null) =>
+        Build(activities, document, validationResult, TimetableViewKind.Room);
+
+    private static TimetableGridModel Build(
+        IReadOnlyList<TimetableActivity> activities, TimetableDocument document,
+        TimetableValidationResult? validation, TimetableViewKind view)
     {
-        var model = new TimetableGridModel();
         if (activities.Count == 0)
         {
-            return model;
+            return Empty;
         }
 
-        var conflictActivityIds = validationResult is not null
-            ? new HashSet<string>(
-                validationResult.Violations
-                    .Where(v => v.Kind == TimetableViolationKind.TeacherOverlap ||
-                                v.Kind == TimetableViolationKind.StudentGroupOverlap ||
-                                v.Kind == TimetableViolationKind.RoomOverlap)
-                    .SelectMany(v => new[] { v.ActivityId, v.ConflictingActivityId }).Where(id => !string.IsNullOrEmpty(id)).Select(id => id!),
-                StringComparer.OrdinalIgnoreCase)
-            : [];
+        var builder = new GridBuilder(document, view);
+        builder.IndexViolations(validation);
+        return builder.CreateGrid(activities);
+    }
 
-        var noticeActivityIds = validationResult is not null
-            ? new HashSet<string>(
-                validationResult.Violations
-                    .Where(v => v.Kind == TimetableViolationKind.UnresolvedIdentity ||
-                                v.Kind == TimetableViolationKind.MissingRequiredValue)
-                    .SelectMany(v => new[] { v.ActivityId, v.ConflictingActivityId }).Where(id => !string.IsNullOrEmpty(id)).Select(id => id!),
-                StringComparer.OrdinalIgnoreCase)
-            : [];
+    private sealed class GridBuilder(TimetableDocument document, TimetableViewKind view)
+    {
+        private readonly HashSet<string> _conflicts = new(StringComparer.OrdinalIgnoreCase);
+        private readonly HashSet<string> _notices = new(StringComparer.OrdinalIgnoreCase);
+        private readonly Dictionary<string, TimetableColorPair> _classColors = new(StringComparer.OrdinalIgnoreCase);
+        private readonly HashSet<string> _subjects = new(StringComparer.OrdinalIgnoreCase);
+        private readonly TimetableGridModel _grid = new();
 
-        var grouped = GroupByDayAndPeriod(activities);
-        var distinctClasses = activities
-            .Select(a => a.Classes.Count > 0 ? a.Classes[0] : a.StudentsLabel)
-            .Where(c => !string.IsNullOrWhiteSpace(c))
-            .Distinct(StringComparer.OrdinalIgnoreCase)
-            .OrderBy(c => c, StringComparer.OrdinalIgnoreCase)
-            .ToList();
-        var classColorMap = new Dictionary<string, TimetableColorPair>(StringComparer.OrdinalIgnoreCase);
-        for (int i = 0; i < distinctClasses.Count; i++)
+        public void IndexViolations(TimetableValidationResult? validation)
         {
-            classColorMap[distinctClasses[i]] = TimetableCategoryPalette.GetDistinctPaletteColor(i);
-        }
-
-        for (int dayIndex = 0; dayIndex < 6; dayIndex++)
-        {
-            int gridRow = dayIndex + 1;
-            string dayName = TimetableDays.StandardDays[dayIndex];
-
-            foreach (var period in new[] { DayPeriod.Morning, DayPeriod.Afternoon })
+            foreach (var violation in validation?.Violations ?? [])
             {
-                if (!grouped.TryGetValue((dayIndex, period), out var acts) || acts.Count == 0)
+                var ids = violation.Kind switch
                 {
-                    continue;
+                    TimetableViolationKind.TeacherOverlap or TimetableViolationKind.StudentGroupOverlap
+                        or TimetableViolationKind.RoomOverlap => _conflicts,
+                    TimetableViolationKind.UnresolvedIdentity or TimetableViolationKind.MissingRequiredValue => _notices,
+                    _ => null,
+                };
+                if (violation.ActivityId is { Length: > 0 } id)
+                {
+                    ids?.Add(id);
                 }
-
-                var tracks = AssignActivitiesToTracks(acts);
-                int trackCount = tracks.Count;
-
-                for (int t = 0; t < tracks.Count; t++)
+                if (violation.ConflictingActivityId is { Length: > 0 } other)
                 {
-                    var track = tracks[t];
-                    foreach (var act in track)
-                    {
-                        string classKey = act.Classes.Count > 0 ? act.Classes[0] : act.StudentsLabel;
-                        var colors = !string.IsNullOrWhiteSpace(classKey) && classColorMap.TryGetValue(classKey, out var mappedColor)
-                            ? mappedColor
-                            : TimetableCategoryPalette.GetClassColor(classKey);
-                        bool hasConflict = conflictActivityIds.Contains(act.Id);
-                        bool hasNotice = noticeActivityIds.Contains(act.Id) ||
-                                         (!string.IsNullOrWhiteSpace(act.TeacherKey) &&
-                                          act.TeacherKey.StartsWith("placeholder_", StringComparison.OrdinalIgnoreCase));
-                        var lessonBlock = ToLessonBlock(act, document, hasConflict, hasNotice, colors);
-
-                        int gridCol = PeriodToGridColumn(act.Span.Period, act.Span.StartPeriodIndex);
-                        int colSpan = Math.Min(act.Span.Duration, 4 - act.Span.StartPeriodIndex + 1);
-                        if (colSpan < 1)
-                        {
-                            colSpan = 1;
-                        }
-
-                        VerticalAlignment vAlign = trackCount > 1 ? VerticalAlignment.Top : VerticalAlignment.Stretch;
-                        double? cellHeight = trackCount > 1 ? 56 : null;
-                        Thickness cellMargin = trackCount > 1 ? new Thickness(3, t * 62 + 3, 3, 3) : new Thickness(3);
-
-                        string a11y = $"{lessonBlock.SubjectName}، {lessonBlock.ClassLabel}، {lessonBlock.TeacherName}، {lessonBlock.DurationText}";
-
-                        var cell = new TimetableGridCell
-                        {
-                            DayName = dayName,
-                            Period = act.Span.Period,
-                            StartSlot = act.Span.StartSlot,
-                            GridRow = gridRow,
-                            GridColumn = gridCol,
-                            ColumnSpan = colSpan,
-                            CellVerticalAlignment = vAlign,
-                            CellHeight = cellHeight,
-                            CellMargin = cellMargin,
-                            BackgroundResourceKey = colors.BackgroundKey,
-                            BorderResourceKey = colors.BorderKey,
-                            TextResourceKey = colors.TextKey,
-                            AccessibleName = a11y,
-                            DurationBadgeText = lessonBlock.Duration > 1 ? lessonBlock.DurationText : null,
-                            HasConflict = hasConflict,
-                            ConflictBadgeText = hasConflict ? "تعارض" : null,
-                            HasNotice = hasNotice,
-                            NoticeBadgeText = hasNotice ? "ملاحظة" : null,
-                            HeaderPrimaryText = lessonBlock.ClassLabel,
-                            BodyText = lessonBlock.TeacherName,
-                            HeaderSecondaryText = lessonBlock.SubjectName,
-                            GroupBadgeText = lessonBlock.GroupLabel,
-                            IsSplitGroup = false,
-                            Lessons = [lessonBlock],
-                        };
-
-                        model.Cells.Add(cell);
-                    }
+                    ids?.Add(other);
                 }
             }
         }
 
-        foreach (string cls in distinctClasses)
+        public TimetableGridModel CreateGrid(IReadOnlyList<TimetableActivity> activities)
         {
-            model.LegendItems.Add(new TimetableLegendItem(cls, classColorMap[cls]));
+            if (view != TimetableViewKind.Class)
+            {
+                AddClassLegend(activities);
+            }
+
+            var grouped = GroupByDayAndPeriod(activities);
+            for (int day = 0; day < TimetableDays.StandardDays.Count; day++)
+            {
+                AddPeriod(day, grouped[day, (int)DayPeriod.Morning]);
+                AddPeriod(day, grouped[day, (int)DayPeriod.Afternoon]);
+            }
+
+            foreach (string subject in _subjects.Order(StringComparer.OrdinalIgnoreCase))
+            {
+                _grid.LegendItems.Add(new(subject, TimetableCategoryPalette.GetSubjectColor(subject)));
+            }
+            return _grid;
         }
 
-        return model;
+        private static string ClassKey(TimetableActivity activity) =>
+            activity.Classes.Count > 0 ? activity.Classes[0] : activity.StudentsLabel;
+
+        private void AddClassLegend(IEnumerable<TimetableActivity> activities)
+        {
+            var classes = activities.Select(ClassKey).Where(key => !string.IsNullOrWhiteSpace(key))
+                .Distinct(StringComparer.OrdinalIgnoreCase).Order(StringComparer.OrdinalIgnoreCase);
+            foreach (string key in classes)
+            {
+                var colors = TimetableCategoryPalette.GetDistinctPaletteColor(_classColors.Count);
+                _classColors.Add(key, colors);
+                _grid.LegendItems.Add(new(key, colors));
+            }
+        }
+
+        private void AddPeriod(int day, List<TimetableActivity>? activities)
+        {
+            if (activities is null)
+            {
+                return;
+            }
+
+            var tracks = AssignTracks(activities, view);
+            for (int index = 0; index < tracks.Count; index++)
+            {
+                foreach (var group in tracks[index])
+                {
+                    var lessons = new List<TimetableLessonBlock>(1 + (group.Parallel?.Count ?? 0)) { CreateLesson(group.Lead) };
+                    if (group.Parallel is not null)
+                    {
+                        foreach (var activity in group.Parallel)
+                        {
+                            lessons.Add(CreateLesson(activity));
+                        }
+                    }
+                    _grid.Cells.Add(CreateCell(group.Lead.Span, lessons, new(day, index, tracks.Count)));
+                }
+            }
+        }
+
+        private TimetableLessonBlock CreateLesson(TimetableActivity activity)
+        {
+            bool hasNotice = _notices.Contains(activity.Id)
+                || activity.TeacherKey.StartsWith("placeholder_", StringComparison.OrdinalIgnoreCase);
+            return ToLessonBlock(activity, document, (_conflicts.Contains(activity.Id), hasNotice), ColorsFor(activity));
+        }
+
+        private TimetableColorPair ColorsFor(TimetableActivity activity)
+        {
+            if (view != TimetableViewKind.Class)
+            {
+                string key = ClassKey(activity);
+                return _classColors.TryGetValue(key, out var colors) ? colors : TimetableCategoryPalette.GetClassColor(key);
+            }
+
+            string subject = string.IsNullOrWhiteSpace(activity.Subject.SubjectCode)
+                ? activity.Subject.SubjectName : activity.Subject.SubjectCode;
+            if (!string.IsNullOrWhiteSpace(subject))
+            {
+                _subjects.Add(subject);
+            }
+            return TimetableCategoryPalette.GetSubjectColor(subject);
+        }
+
+        private readonly record struct Position(int Day, int Track, int TrackCount);
+
+        private TimetableGridCell CreateCell(TimetableSpan span, List<TimetableLessonBlock> lessons, Position position)
+        {
+            var first = lessons[0];
+            bool split = lessons.Count > 1;
+            bool stacked = position.TrackCount > 1;
+            bool conflict = lessons.Exists(l => l.HasConflict);
+            bool notice = lessons.Exists(l => l.HasNotice);
+            var labels = CellLabels(lessons);
+
+            return new TimetableGridCell
+            {
+                DayName = TimetableDays.StandardDays[position.Day],
+                Period = span.Period,
+                StartSlot = span.StartSlot,
+                GridRow = position.Day + 1,
+                GridColumn = PeriodToGridColumn(span.Period, span.StartPeriodIndex),
+                ColumnSpan = Math.Max(1, Math.Min(span.Duration, 5 - span.StartPeriodIndex)),
+                CellVerticalAlignment = stacked ? VerticalAlignment.Top : VerticalAlignment.Stretch,
+                CellHeight = stacked ? 56 : null,
+                CellMargin = stacked ? new Thickness(3, position.Track * 62 + 3, 3, 3) : new Thickness(3),
+                BackgroundResourceKey = split ? TimetableCategoryPalette.NeutralBackgroundKey : first.BackgroundResourceKey,
+                BorderResourceKey = split ? TimetableCategoryPalette.NeutralBorderKey : first.BorderResourceKey,
+                TextResourceKey = split ? TimetableCategoryPalette.NeutralTextKey : first.TextResourceKey,
+                AccessibleName = labels.Accessible,
+                DurationBadgeText = first.Duration > 1 ? first.DurationText : null,
+                HasConflict = conflict,
+                ConflictBadgeText = conflict ? "تعارض" : null,
+                HasNotice = notice,
+                NoticeBadgeText = notice ? "ملاحظة" : null,
+                HeaderPrimaryText = labels.Header,
+                BodyText = labels.Body,
+                HeaderSecondaryText = labels.Secondary,
+                GroupBadgeText = split ? $"{lessons.Count} أفواج" : first.GroupLabel,
+                IsSplitGroup = split,
+                Lessons = lessons,
+            };
+        }
+
+        private (string Header, string Body, string Secondary, string Accessible) CellLabels(
+            List<TimetableLessonBlock> lessons)
+        {
+            if (lessons.Count > 1)
+            {
+                string subjects = string.Join(" / ", lessons.Select(l => l.SubjectName));
+                string groups = string.Join(" / ", lessons.Select(l => $"{l.GroupLabel}: {l.SubjectName}"));
+                return ("أفواج", subjects, "—", $"أفواج متوازية: {groups}");
+            }
+
+            var lesson = lessons[0];
+            string room = lesson.RoomLabel ?? "بدون قاعة";
+            return view switch
+            {
+                TimetableViewKind.Class => (lesson.SubjectName, lesson.TeacherName, lesson.RoomLabel ?? "—",
+                    $"{lesson.SubjectName}، {lesson.TeacherName}، {room}"),
+                TimetableViewKind.Room => (lesson.ClassLabel, lesson.TeacherName, lesson.SubjectName,
+                    $"{lesson.SubjectName}، {lesson.ClassLabel}، {lesson.TeacherName}، {lesson.DurationText}"),
+                _ => (lesson.ClassLabel, lesson.SubjectName, lesson.RoomLabel ?? "—",
+                    $"{lesson.SubjectName}، {lesson.ClassLabel}، {room}، {lesson.DurationText}"),
+            };
+        }
     }
 
     public static (int UniqueOccupiedPeriods, int TotalBookings, double UtilizationPercentage) CalculateRoomUtilization(
         IEnumerable<TimetableActivity> activities)
+    {
+        var (occupied, bookings) = CountOccupiedPeriods(activities);
+        return (occupied, bookings, Math.Min(100.0, (occupied / 48.0) * 100.0));
+    }
+
+    private static (int Occupied, int Bookings) CountOccupiedPeriods(IEnumerable<TimetableActivity> activities)
     {
         var occupiedSlots = new HashSet<(int DayIndex, DayPeriod Period, int SlotIndex)>();
         int totalBookings = 0;
 
         foreach (var activity in activities)
         {
-            int dayIndex = TimetableDays.DayIndex(activity.Span.Day);
+            int dayIndex = (int)activity.Span.DayOfWeek - (int)DayOfWeek.Monday;
             if (dayIndex < 0 || dayIndex > 5)
             {
                 continue;
@@ -502,36 +259,14 @@ public sealed class TimetableGridModel
             }
         }
 
-        int uniqueOccupied = occupiedSlots.Count;
-        double percentage = Math.Min(100.0, (uniqueOccupied / 48.0) * 100.0);
-        return (uniqueOccupied, totalBookings, percentage);
+        return (occupiedSlots.Count, totalBookings);
     }
 
     public static (int UniqueOccupiedPeriods, int TotalLessons, int TeacherCount, int SubjectCount) CalculateStudentStats(
         IEnumerable<TimetableActivity> activities)
     {
-        var list = activities.ToList();
-        var occupiedSlots = new HashSet<(int DayIndex, DayPeriod Period, int SlotIndex)>();
-
-        foreach (var activity in list)
-        {
-            int dayIndex = TimetableDays.DayIndex(activity.Span.Day);
-            if (dayIndex < 0 || dayIndex > 5)
-            {
-                continue;
-            }
-
-            for (int i = 0; i < activity.Span.Duration; i++)
-            {
-                int slotIndex = activity.Span.StartPeriodIndex + i;
-                if (slotIndex >= 1 && slotIndex <= 4)
-                {
-                    occupiedSlots.Add((dayIndex, activity.Span.Period, slotIndex));
-                }
-            }
-        }
-
-        int uniqueOccupied = occupiedSlots.Count;
+        var list = activities as IReadOnlyCollection<TimetableActivity> ?? activities.ToList();
+        int uniqueOccupied = CountOccupiedPeriods(list).Occupied;
         int totalLessons = list.Count;
         int teacherCount = list.Select(a => a.TeacherKey).Where(k => !string.IsNullOrWhiteSpace(k)).Distinct(StringComparer.OrdinalIgnoreCase).Count();
         int subjectCount = list.Select(a => a.Subject.SubjectCode).Where(s => !string.IsNullOrWhiteSpace(s)).Distinct(StringComparer.OrdinalIgnoreCase).Count();
@@ -542,10 +277,10 @@ public sealed class TimetableGridModel
     private static TimetableLessonBlock ToLessonBlock(
         TimetableActivity activity,
         TimetableDocument document,
-        bool hasConflict,
-        bool hasNotice,
+        (bool HasConflict, bool HasNotice) flags,
         TimetableColorPair colors)
     {
+        var (hasConflict, hasNotice) = flags;
         string subjectName = !string.IsNullOrWhiteSpace(activity.Subject.SubjectName)
             ? activity.Subject.SubjectName
             : (activity.Subject.SubjectCode ?? string.Empty);
@@ -553,14 +288,13 @@ public sealed class TimetableGridModel
         string teacherName = activity.Teacher?.GetSafeDisplayName()
             ?? document.ResolveTeacher(activity.TeacherKey).GetSafeDisplayName();
 
-        string classLabel = activity.Classes.Count > 0
-            ? string.Join(", ", activity.Classes)
-            : activity.StudentsLabel;
-
-        var subGroups = activity.StudentGroups.Where(g => !g.IsWholeClass).ToList();
-        string? groupLabel = subGroups.Count > 0
-            ? string.Join(", ", subGroups.Select(g => g.Subgroup))
-            : null;
+        string classLabel = activity.Classes switch
+        {
+            [] => activity.StudentsLabel,
+            [var single] => single,
+            _ => string.Join(", ", activity.Classes),
+        };
+        string? groupLabel = SubgroupLabel(activity.StudentGroups);
 
         string? roomLabel = !activity.Room.IsEmpty ? activity.Room.OriginalLabel : null;
         int duration = activity.Span.Duration;
@@ -591,7 +325,7 @@ public sealed class TimetableGridModel
             Duration = duration,
             DurationText = durationText,
             FullTooltip = tooltip,
-            IsSubgroup = subGroups.Count > 0,
+            IsSubgroup = groupLabel is not null,
             HasConflict = hasConflict,
             HasNotice = hasNotice,
             ConflictBadgeText = hasConflict ? "تعارض" : null,
@@ -602,127 +336,80 @@ public sealed class TimetableGridModel
         };
     }
 
-    private sealed class ClassGridItem
+    private static string? SubgroupLabel(IReadOnlyList<StudentGroupReference> groups)
     {
-        public required TimetableSpan Span { get; init; }
-        public required List<TimetableActivity> Activities { get; init; }
-        public bool IsSplitGroup => Activities.Count > 1;
-    }
-
-    private static List<ClassGridItem> BuildClassGridItems(List<TimetableActivity> acts)
-    {
-        var items = new List<ClassGridItem>();
-        var unassigned = acts.OrderBy(a => a.Span.StartPeriodIndex).ThenByDescending(a => a.Span.Duration).ToList();
-
-        while (unassigned.Count > 0)
+        if (groups.Count <= 1)
         {
-            var lead = unassigned[0];
-            unassigned.RemoveAt(0);
-
-            var cluster = new List<TimetableActivity> { lead };
-
-            for (int i = unassigned.Count - 1; i >= 0; i--)
-            {
-                var candidate = unassigned[i];
-                if (candidate.Span.StartPeriodIndex == lead.Span.StartPeriodIndex &&
-                    candidate.Span.Duration == lead.Span.Duration &&
-                    candidate.StudentGroups.Any(g => !g.IsWholeClass) &&
-                    lead.StudentGroups.Any(g => !g.IsWholeClass))
-                {
-                    bool overlapsAny = cluster.Any(c => c.OverlapsStudentGroups(candidate));
-                    if (!overlapsAny)
-                    {
-                        cluster.Add(candidate);
-                        unassigned.RemoveAt(i);
-                    }
-                }
-            }
-
-            items.Add(new ClassGridItem
-            {
-                Span = lead.Span,
-                Activities = cluster,
-            });
+            return groups.Count == 0 ? null : groups[0].Subgroup;
         }
 
-        return items;
+        string label = string.Join(", ", groups.Where(g => !g.IsWholeClass).Select(g => g.Subgroup));
+        return label.Length == 0 ? null : label;
     }
 
-    private static List<List<ClassGridItem>> AssignItemsToTracks(List<ClassGridItem> items)
+    private readonly record struct LessonGroup(TimetableActivity Lead, List<TimetableActivity>? Parallel = null);
+
+    private static List<List<LessonGroup>> AssignTracks(List<TimetableActivity> activities, TimetableViewKind view)
     {
-        var sorted = items.OrderBy(i => i.Span.StartPeriodIndex).ThenByDescending(i => i.Span.Duration).ToList();
-        var tracks = new List<List<ClassGridItem>>();
-
-        foreach (var item in sorted)
+        var ordered = activities.OrderBy(a => a.Span.StartPeriodIndex).ThenByDescending(a => a.Span.Duration).ToList();
+        var tracks = new List<List<LessonGroup>>();
+        for (int i = 0; i < ordered.Count; i++)
         {
-            bool placed = false;
-            foreach (var track in tracks)
-            {
-                if (!track.Any(existing => existing.Span.Overlaps(item.Span)))
-                {
-                    track.Add(item);
-                    placed = true;
-                    break;
-                }
-            }
-            if (!placed)
-            {
-                tracks.Add([item]);
-            }
+            var lead = ordered[i];
+            var group = view == TimetableViewKind.Class && lead.StudentGroups.Any(g => !g.IsWholeClass)
+                ? CollectParallelLessons(ordered, i) : new LessonGroup(lead);
+            PlaceOnTrack(tracks, group);
         }
-
         return tracks;
     }
 
-    private static List<List<TimetableActivity>> AssignActivitiesToTracks(List<TimetableActivity> list)
+    private static void PlaceOnTrack(List<List<LessonGroup>> tracks, LessonGroup group)
     {
-        var sorted = list.OrderBy(a => a.Span.StartPeriodIndex).ThenByDescending(a => a.Span.Duration).ToList();
-        var tracks = new List<List<TimetableActivity>>();
-
-        foreach (var act in sorted)
+        // Each track is ordered by start time and contains no overlapping lessons.
+        foreach (var track in tracks)
         {
-            bool placed = false;
-            foreach (var track in tracks)
+            if (!track[^1].Lead.Span.Overlaps(group.Lead.Span))
             {
-                if (!track.Any(existing => existing.Span.Overlaps(act.Span)))
-                {
-                    track.Add(act);
-                    placed = true;
-                    break;
-                }
-            }
-            if (!placed)
-            {
-                tracks.Add([act]);
+                track.Add(group);
+                return;
             }
         }
-
-        return tracks;
+        tracks.Add([group]);
     }
 
-    private static Dictionary<(int DayIndex, DayPeriod Period), List<TimetableActivity>> GroupByDayAndPeriod(
-        IEnumerable<TimetableActivity> activities)
+    private static LessonGroup CollectParallelLessons(List<TimetableActivity> ordered, int index)
     {
-        var dict = new Dictionary<(int DayIndex, DayPeriod Period), List<TimetableActivity>>();
+        var lead = ordered[index];
+        List<TimetableActivity>? parallel = null;
+        // Preserve the displayed order of simultaneous subgroups, with the lead first.
+        for (int i = ordered.Count - 1; i > index; i--)
+        {
+            var candidate = ordered[i];
+            if (candidate.Span.StartPeriodIndex == lead.Span.StartPeriodIndex &&
+                candidate.Span.Duration == lead.Span.Duration &&
+                candidate.StudentGroups.Any(g => !g.IsWholeClass) &&
+                !lead.OverlapsStudentGroups(candidate) &&
+                parallel?.Exists(other => other.OverlapsStudentGroups(candidate)) != true)
+            {
+                (parallel ??= []).Add(candidate);
+                ordered.RemoveAt(i);
+            }
+        }
+        return new LessonGroup(lead, parallel);
+    }
 
+    private static List<TimetableActivity>?[,] GroupByDayAndPeriod(IEnumerable<TimetableActivity> activities)
+    {
+        var grouped = new List<TimetableActivity>?[TimetableDays.StandardDays.Count, 2];
         foreach (var activity in activities)
         {
-            int dayIndex = TimetableDays.DayIndex(activity.Span.Day);
-            if (dayIndex < 0 || dayIndex > 5)
+            int day = (int)activity.Span.DayOfWeek - (int)DayOfWeek.Monday;
+            if (day >= 0 && activity.Span.Period is DayPeriod.Morning or DayPeriod.Afternoon)
             {
-                continue;
+                (grouped[day, (int)activity.Span.Period] ??= []).Add(activity);
             }
-
-            var key = (dayIndex, activity.Span.Period);
-            if (!dict.TryGetValue(key, out var list))
-            {
-                list = [];
-                dict[key] = list;
-            }
-            list.Add(activity);
         }
-
-        return dict;
+        return grouped;
     }
 }
 
@@ -928,7 +615,7 @@ public static class TimetableCategoryPalette
         {
             return ArabicColor;
         }
-        if (s == "mat" || s == "math" || s.StartsWith("math", StringComparison.Ordinal) || s.StartsWith("mat_", StringComparison.Ordinal) || s.Contains("رياضيات", StringComparison.Ordinal))
+        if (s == "mat" || s.StartsWith("math", StringComparison.Ordinal) || s.StartsWith("mat_", StringComparison.Ordinal) || s.Contains("رياضيات", StringComparison.Ordinal))
         {
             return MathColor;
         }
@@ -937,19 +624,19 @@ public static class TimetableCategoryPalette
         {
             return FrenchColor;
         }
-        if (s == "snv" || s == "phys" || s.StartsWith("snv", StringComparison.Ordinal) || s.StartsWith("phys", StringComparison.Ordinal) || s.Contains("علوم", StringComparison.Ordinal) || s.Contains("علم", StringComparison.Ordinal) || s.Contains("فيزي", StringComparison.Ordinal))
+        if (s.StartsWith("snv", StringComparison.Ordinal) || s.StartsWith("phys", StringComparison.Ordinal) || s.Contains("علوم", StringComparison.Ordinal) || s.Contains("علم", StringComparison.Ordinal) || s.Contains("فيزي", StringComparison.Ordinal))
         {
             return ScienceColor;
         }
-        if (s == "hist" || s == "geo" || s == "hg" || s.StartsWith("hist", StringComparison.Ordinal) || s.StartsWith("geo", StringComparison.Ordinal) || s.Contains("تاريخ", StringComparison.Ordinal) || s.Contains("جغراف", StringComparison.Ordinal))
+        if (s == "hg" || s.StartsWith("hist", StringComparison.Ordinal) || s.StartsWith("geo", StringComparison.Ordinal) || s.Contains("تاريخ", StringComparison.Ordinal) || s.Contains("جغراف", StringComparison.Ordinal))
         {
             return HistoryColor;
         }
-        if (s == "isla" || s.StartsWith("isla", StringComparison.Ordinal) || s.Contains("إسلام", StringComparison.Ordinal) || s.Contains("اسلام", StringComparison.Ordinal) || s.Contains("مدنية", StringComparison.Ordinal))
+        if (s.StartsWith("isla", StringComparison.Ordinal) || s.Contains("إسلام", StringComparison.Ordinal) || s.Contains("اسلام", StringComparison.Ordinal) || s.Contains("مدنية", StringComparison.Ordinal))
         {
             return IslamicColor;
         }
-        if (s == "eps" || s == "sport" || s.StartsWith("eps", StringComparison.Ordinal) || s.StartsWith("sport", StringComparison.Ordinal) || s.Contains("بدن", StringComparison.Ordinal) || s.Contains("رياضة", StringComparison.Ordinal) || s.Contains("رسم", StringComparison.Ordinal) || s.Contains("موسيق", StringComparison.Ordinal))
+        if (s.StartsWith("eps", StringComparison.Ordinal) || s.StartsWith("sport", StringComparison.Ordinal) || s.Contains("بدن", StringComparison.Ordinal) || s.Contains("رياضة", StringComparison.Ordinal) || s.Contains("رسم", StringComparison.Ordinal) || s.Contains("موسيق", StringComparison.Ordinal))
         {
             return SportColor;
         }

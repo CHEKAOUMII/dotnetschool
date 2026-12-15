@@ -1,0 +1,258 @@
+{
+  "T01": [
+    "Pencil2.Server.Tests.MultiSchool.HostTests.Batch05T01T20RejectBeforeSchool",
+    "Pencil2.Server.Tests.MultiSchool.HostTests.Wave4T01MissingOrConflictingSchoolCodeRejectedBeforeSchoolConnection",
+    "Pencil2.Server.Tests.MultiSchool.TenantAuthTests.T01MissingOrConflictingSchoolCodeRejectedBeforeAnySchoolConnection"
+  ],
+  "T02": [
+    "Pencil2.Server.Tests.MultiSchool.HostTests.Wave4T02SourceRateLimitRejectsBeforeSchoolConnection",
+    "Pencil2.Server.Tests.MultiSchool.HostTests.Wave4T02UnknownSchoolUnknownAccountAndWrongPasswordFailUniformly",
+    "Pencil2.Server.Tests.MultiSchool.TenantAuthTests.T02LoginFailureTimingIsUniformAcrossRounds",
+    "Pencil2.Server.Tests.MultiSchool.TenantAuthTests.T02SchoolAndAccountLimitsAreIndependent",
+    "Pencil2.Server.Tests.MultiSchool.TenantAuthTests.T02SourceRateLimitRejectsBeforeSchoolConnection",
+    "Pencil2.Server.Tests.MultiSchool.TenantAuthTests.T02UnknownSchoolUnknownAccountAndWrongPasswordFailUniformly"
+  ],
+  "T03": [
+    "Pencil2.App.Tests.Common.Documents.TenantDocumentIsolationTests.T15SwitchDuringRenderingDiscardsTheResult(export: True)",
+    "Pencil2.Server.Tests.MultiSchool.HostTests.Batch05T03T04CrossSchoolSession",
+    "Pencil2.Server.Tests.MultiSchool.HostTests.Wave4T03SessionFromOtherSchoolRejectedWithoutDataOrChanges",
+    "Pencil2.Server.Tests.MultiSchool.TenantAuthTests.T03SessionFromOtherSchoolRejectedWithoutDataOrChanges"
+  ],
+  "T04": [
+    "Pencil2.Server.Tests.MultiSchool.HostTests.Batch05T03T04CrossSchoolSession",
+    "Pencil2.Server.Tests.MultiSchool.HostTests.Wave4T04ConcurrentLoginsWithSameIdentityReturnOwnSchool",
+    "Pencil2.Server.Tests.MultiSchool.TenantAuthTests.T04ConcurrentLoginsWithSameIdentityReturnOwnSchool"
+  ],
+  "T05": [
+    "Pencil2.App.Tests.Pilot.MultiSchoolSessionTests.T05PasswordChangeKeepsLoginSchoolAndReferenceAfterFieldEdit",
+    "Pencil2.Server.Tests.MultiSchool.HostTests.Wave4T05PasswordChangeReferenceCannotCrossSchools",
+    "Pencil2.Server.Tests.MultiSchool.TenantAuthTests.T05PasswordChangeReferenceCannotCrossSchoolsAndIsOneUse"
+  ],
+  "T06": [
+    "Pencil2.Server.Tests.MultiSchool.HostTests.Batch05T06T07LastDirectorRace",
+    "Pencil2.Server.Tests.MultiSchool.HostTests.Wave4T06DisableAndRoleChangeRevokeOnlyOwnSchool",
+    "Pencil2.Server.Tests.MultiSchool.TenantAuthTests.T06DisableAndRoleChangeInOneSchoolRevokeOnlyThatSchool"
+  ],
+  "T07": [
+    "Pencil2.Server.Tests.MultiSchool.HostTests.Batch05T06T07LastDirectorRace",
+    "Pencil2.Server.Tests.MultiSchool.HostTests.Wave4T07ConcurrentDisableOfLastDirecteursKeepsOneActive",
+    "Pencil2.Server.Tests.MultiSchool.TenantAuthTests.T07ConcurrentDisableOfLastDirecteursKeepsOneActiveAndLeavesOtherSchoolAlone"
+  ],
+  "T08": [
+    "Pencil2.Server.Tests.MultiSchool.HostTests.Batch06T08T09T16SeparateAcademicData",
+    "Pencil2.Server.Tests.MultiSchool.HostTests.Wave4Batch09T08ClosedYearSettlementDoesNotTouchOtherSchool"
+  ],
+  "T09": [
+    "Pencil2.Server.Tests.MultiSchool.HostTests.Batch06T08T09T16SeparateAcademicData",
+    "Pencil2.Server.Tests.MultiSchool.HostTests.Wave4Batch09T09IdenticalIdentifiersStaySeparate"
+  ],
+  "T10": [
+    "Pencil2.Server.Tests.MultiSchool.HostTests.Batch06T10T11ReplayAndRoleRollback",
+    "Pencil2.Server.Tests.MultiSchool.HostTests.Wave4Batch09T10SameOperationIdReplaysOncePerSchool"
+  ],
+  "T11": [
+    "Pencil2.Server.Tests.MultiSchool.HostTests.Batch06T10T11ReplayAndRoleRollback",
+    "Pencil2.Server.Tests.MultiSchool.HostTests.Wave4Batch09T11RoleFailureRollsBackReceipt"
+  ],
+  "T12": [
+    "Pencil2.Server.Tests.MultiSchool.HostTests.Batch08DesktopToStorage",
+    "Pencil2.Server.Tests.MultiSchool.HostTests.W4ResourcesT12FilePreviewAndTokensStayInMintingSchool",
+    "Pencil2.Server.Tests.MultiSchool.TenantResourceStageTests.T12CompletedTombstoneFromSchoolAIsInvisibleInSchoolB",
+    "Pencil2.Server.Tests.MultiSchool.TenantResourceStageTests.T12StageTokenFromSchoolAIsInvisibleInSchoolBUntilClaimedInA",
+    "Pencil2.Server.Tests.MultiSchool.TenantStagedUploadStoreTests.T12StagedUploadFromSchoolAIsRejectedInSchoolBAndStaysValidInA",
+    "Pencil2.Server.Tests.MultiSchool.TenantTokenIsolationTests.T12CalculationPreviewFromSchoolAIsRejectedInSchoolBAndStaysValidInA",
+    "Pencil2.Server.Tests.MultiSchool.TenantTokenIsolationTests.T12ConfirmedCorrectionFromSchoolAIsRejectedInSchoolBAndStaysValidInA"
+  ],
+  "T13": [
+    "Pencil2.Server.Tests.MultiSchool.HostTests.W4ResourcesT13QuotaExhaustionInADoesNotBlockBAndPurgeOnlyRemovesAExpired",
+    "Pencil2.Server.Tests.MultiSchool.TenantResourceStageTests.T13InvalidatePendingOnlyInvalidatesCurrentTenant",
+    "Pencil2.Server.Tests.MultiSchool.TenantResourceStageTests.T13PerTenantStageQuotaStopsSchoolAWithoutBlockingSchoolB",
+    "Pencil2.Server.Tests.MultiSchool.TenantResourcesCompositionTests.T13TenantFileLayoutSeparatesDirectoriesAndRejectsEmptyTenant",
+    "Pencil2.Server.Tests.MultiSchool.TenantStagedUploadStoreTests.T13PurgeInARemovesOnlyASchoolExpiredUploads",
+    "Pencil2.Server.Tests.MultiSchool.TenantStagedUploadStoreTests.T13TenantQuotaExhaustedInADoesNotBlockB"
+  ],
+  "T14": [
+    "Pencil2.App.Tests.InputProtection.SchoolAdoptionDraftTests.PreAdoptionDraftRestoresAfterAdoptionWhenInstitutionIdIsPreservedAsTenantId",
+    "Pencil2.App.Tests.InputProtection.SchoolAdoptionDraftTests.PreAdoptionDraftDoesNotOpenUnderAnotherSchoolOrRemintedInstitution",
+    "Pencil2.App.Tests.InputProtection.SchoolAdoptionDraftTests.ClientRestoresPreAdoptionDraftWhenServerInstitutionMatchesPinnedTenant",
+    "Pencil2.App.Tests.InputProtection.SchoolAdoptionDraftTests.ClientRejectsDraftAccessMintedForAnotherSchool",
+    "Pencil2.App.Tests.Pilot.MultiSchoolSessionTests.T14DraftFileFromAnotherTenantDoesNotMatch",
+    "Pencil2.App.Tests.Pilot.MultiSchoolSessionTests.T14RememberedLoginRoundTripsSchoolCodeAndLegacyFileStaysLoadable",
+    "Pencil2.Server.Tests.MultiSchool.HostTests.Batch08DesktopToStorage",
+    "Pencil2.Server.Tests.MultiSchool.HostTests.W4ResourcesT14DraftKeyReceiptAndLegacyKeyStayInMintingSchool",
+    "Pencil2.Server.Tests.MultiSchool.TenantDraftAccessTests.T14DraftKeyAndReceiptAreBoundToMintingTenant"
+  ],
+  "T15": [
+    "Pencil2.App.Tests.Pilot.MultiSchoolSessionTests.T15CompletedPasswordChangeIgnoresPreviousSchoolHeaderBeforeFirstRequest",
+    "Pencil2.App.Tests.Pilot.MultiSchoolSessionTests.T15LateAccountResponseFromPreviousSchoolCannotMutateNewSchoolConfigVersion",
+    "Pencil2.App.Tests.Pilot.MultiSchoolSessionTests.T15ScopedConfigObservationFromPreviousSchoolIsDropped",
+    "Pencil2.App.Tests.Pilot.MultiSchoolSessionTests.T15LateTimetableSliceResponseFromPreviousSchoolCannotMutateNewSchoolConfigVersion",
+    "Pencil2.App.Tests.Pilot.MultiSchoolSessionTests.T15SpecializedClientIgnoresLateResponseFromPreviousSchoolScope",
+    "Pencil2.App.Tests.Common.Documents.TenantDocumentIsolationTests.T15PreparationStampsCapturingSchoolPinAndMark",
+    "Pencil2.App.Tests.Common.Documents.TenantDocumentIsolationTests.T15PreviewAdmissionRefusesCaptureFromOtherSchool",
+    "Pencil2.App.Tests.Common.Documents.TenantDocumentIsolationTests.T15PrintPreviewRefusedWhenSchoolSwitchesDuringIdentityFetch",
+    "Pencil2.App.Tests.Common.Documents.TenantDocumentIsolationTests.T15PrintPreviewStampsSchoolPinWhenStable",
+    "Pencil2.App.Tests.Common.Documents.TenantDocumentIsolationTests.T15SchoolSwitchDuringPreparationAbortsSnapshot",
+    "Pencil2.App.Tests.Common.Documents.TenantDocumentIsolationTests.T15SwitchDuringRenderingDiscardsTheResult(export: False)",
+    "Pencil2.App.Tests.Common.Documents.TenantDocumentIsolationTests.T15SwitchDuringRenderingDiscardsTheResult(export: True)",
+    "Pencil2.App.Tests.Pilot.MultiSchoolSessionTests.T15LateLoginCannotOverwriteNewSchoolOrItsToken",
+    "Pencil2.App.Tests.Pilot.MultiSchoolSessionTests.T15ReissuedIdenticalTokenDoesNotReviveAnEarlierScope",
+    "Pencil2.App.Tests.Pilot.MultiSchoolSessionTests.T15StaleScopeAfterSchoolSwitchIsDiscardedAndMeDriftEndsSession",
+    "Pencil2.Server.Tests.MultiSchool.HostTests.W4RecoveryT15CrossedLateSignalAndFlippedHeaderNeverReturnOtherSchool"
+  ],
+  "T16": [
+    "Pencil2.App.Tests.Common.Documents.TenantDocumentIsolationTests.T16SnapshotsForTwoSchoolsStayIndependent",
+    "Pencil2.Server.Tests.MultiSchool.HostTests.Batch06T08T09T16SeparateAcademicData",
+    "Pencil2.Server.Tests.MultiSchool.HostTests.Wave4Batch09T16IdentityUpdateBumpsOnlyOwnVersion"
+  ],
+  "T17": [
+    "Pencil2.Server.Tests.MultiSchool.HostTests.W4RecoveryT17SuspendedSchoolEndsSessionAndStreamFreshLoginAfterReactivation",
+    "Pencil2.Server.Tests.MultiSchool.TenantOfficeWatchTests.T17SuspensionEndsStreamAndGenerationBumpEndsStream"
+  ],
+  "T18": [
+    "Pencil2.Server.Tests.MultiSchool.HostTests.W4RecoveryT18BrokenDestinationQuarantinedPerCauseWhileOtherSchoolContinues",
+    "Pencil2.Server.Tests.MultiSchool.RoutingTests.ResolveAsyncCredentialPointingAtWrongDatabaseThrowsVerificationWithoutLeakingSecrets",
+    "Pencil2.Server.Tests.MultiSchool.RoutingTests.ResolveAsyncIncompleteMigrationHistoryThrowsVerification",
+    "Pencil2.Server.Tests.MultiSchool.RoutingTests.ResolveAsyncWrongTenantIdentityInSchoolDatabaseThrowsVerification"
+  ],
+  "T19": [
+    "Pencil2.Server.Tests.MultiSchool.HostTests.RegistryFailureStopsNewWorkWithoutAffectingLiveness",
+    "Pencil2.Server.Tests.MultiSchool.HostTests.T19SilentRegistryClosesSignalRAndCancelsBlockedQuery",
+    "Pencil2.Server.Tests.MultiSchool.HostTests.W4RecoveryT19RegistryOutageStopsNewWorkAndStreamsUntilLiveRestore",
+    "Pencil2.Server.Tests.MultiSchool.TenantOfficeWatchTests.T19RegistryOutageEndsStreamWithoutReadingRevisions",
+    "Pencil2.Server.Tests.MultiSchool.TenantOfficeWatchTests.T19SilentRegistryCancelsPinnedLookupAndEndsWatchWithinFiveSeconds"
+  ],
+  "T20": [
+    "Pencil2.Server.Tests.MultiSchool.HostTests.RaisedMinimumRejectsLoginAndInvitationBeforeSchoolResolution",
+    "Pencil2.App.Tests.Pilot.ClientVersionHonestyReview5Tests.TenantRoutingStillDeclaresTheAssemblyVersion",
+    "Pencil2.App.Tests.Pilot.MultiSchoolSessionTests.T20InvalidSchoolCodeIsRejectedBeforeAnyNetworkCall(schoolCode: \"\")",
+    "Pencil2.App.Tests.Pilot.MultiSchoolSessionTests.T20InvalidSchoolCodeIsRejectedBeforeAnyNetworkCall(schoolCode: \"DEMO--A\")",
+    "Pencil2.App.Tests.Pilot.MultiSchoolSessionTests.T20InvalidSchoolCodeIsRejectedBeforeAnyNetworkCall(schoolCode: \"bad code!\")",
+    "Pencil2.App.Tests.Pilot.MultiSchoolSessionTests.T20SingleModeLoginSendsNoSchoolCodeAndNeedsNoSchoolIdentity",
+    "Pencil2.Server.Tests.MultiSchool.HostTests.Batch05T01T20RejectBeforeSchool",
+    "Pencil2.Server.Tests.MultiSchool.HostTests.Wave4T20OldOrMissingClientVersionRejectedBeforeSchoolRead",
+    "Pencil2.Server.Tests.MultiSchool.TenantAuthTests.T20OldOrMissingClientVersionRejectedBeforeSchoolRead"
+  ],
+  "T21": [
+    "Pencil2.Server.Tests.MultiSchool.HostTests.W4ResourcesT21BackgroundJobsOverlapCancelAndFailPerTenant",
+    "Pencil2.Server.Tests.MultiSchool.TenantBackgroundJobRunnerTests.T21CancelledJobDoesNotLeakContextIntoNextTenantWork",
+    "Pencil2.Server.Tests.MultiSchool.TenantBackgroundJobRunnerTests.T21DuplicateTenantIdsRunOncePerRun",
+    "Pencil2.Server.Tests.MultiSchool.TenantBackgroundJobRunnerTests.T21JobEnteredFromAnotherTenantsFlowRunsInItsOwnScope",
+    "Pencil2.Server.Tests.MultiSchool.TenantBackgroundJobRunnerTests.T21OneTenantFailureIsRecordedAndDoesNotStopOtherTenants",
+    "Pencil2.Server.Tests.MultiSchool.TenantBackgroundJobRunnerTests.T21PerTenantTimeoutIsRecorded",
+    "Pencil2.Server.Tests.MultiSchool.TenantBackgroundJobRunnerTests.T21RetryUsesAFreshScopePerAttempt",
+    "Pencil2.Server.Tests.MultiSchool.TenantBackgroundJobRunnerTests.T21RoutingRefusalIsRecordedWithErrorCodeAndNotRetried",
+    "Pencil2.Server.Tests.MultiSchool.TenantStagedUploadStoreTests.T21StagedUploadPurgerRunsPerTenantWithFreshScopes"
+  ],
+  "T22": [
+    "Pencil2.Server.Tests.MultiSchool.HostTests.W4RecoveryT22ReversedOrderAndHostRestartPreserveOwnSchoolResults"
+  ],
+  "T23": [
+    "Pencil2.Server.Tests.MultiSchool.HostTests.T23ConcurrentRegistration",
+    "Pencil2.Server.Tests.MultiSchool.HostTests.Wave4AuditT23CollidingLoginCodesRegisterOnceAndUnapprovedFormsFailBeforeSchoolOpen",
+    "Pencil2.Server.Tests.MultiSchool.LoginCodeTests.NormalizeAcceptedSpellingsMapToCanonicalForm(input: \"  demo-a  \", expected: \"DEMO-A\")",
+    "Pencil2.Server.Tests.MultiSchool.LoginCodeTests.NormalizeAcceptedSpellingsMapToCanonicalForm(input: \"0\", expected: \"0\")",
+    "Pencil2.Server.Tests.MultiSchool.LoginCodeTests.NormalizeAcceptedSpellingsMapToCanonicalForm(input: \"A1-B2\", expected: \"A1-B2\")",
+    "Pencil2.Server.Tests.MultiSchool.LoginCodeTests.NormalizeAcceptedSpellingsMapToCanonicalForm(input: \"Ab-١٢-۳٤\", expected: \"AB-12-34\")",
+    "Pencil2.Server.Tests.MultiSchool.LoginCodeTests.NormalizeAcceptedSpellingsMapToCanonicalForm(input: \"DEMO-A\", expected: \"DEMO-A\")",
+    "Pencil2.Server.Tests.MultiSchool.LoginCodeTests.NormalizeAcceptedSpellingsMapToCanonicalForm(input: \"Demo-A\", expected: \"DEMO-A\")",
+    "Pencil2.Server.Tests.MultiSchool.LoginCodeTests.NormalizeAcceptedSpellingsMapToCanonicalForm(input: \"SCHOOL-2026\", expected: \"SCHOOL-2026\")",
+    "Pencil2.Server.Tests.MultiSchool.LoginCodeTests.NormalizeAcceptedSpellingsMapToCanonicalForm(input: \"\\tdemo-a\\t\", expected: \"DEMO-A\")",
+    "Pencil2.Server.Tests.MultiSchool.LoginCodeTests.NormalizeAcceptedSpellingsMapToCanonicalForm(input: \"a\", expected: \"A\")",
+    "Pencil2.Server.Tests.MultiSchool.LoginCodeTests.NormalizeAcceptedSpellingsMapToCanonicalForm(input: \"abc-123-def\", expected: \"ABC-123-DEF\")",
+    "Pencil2.Server.Tests.MultiSchool.LoginCodeTests.NormalizeAcceptedSpellingsMapToCanonicalForm(input: \"demo-a\", expected: \"DEMO-A\")",
+    "Pencil2.Server.Tests.MultiSchool.LoginCodeTests.NormalizeAcceptedSpellingsMapToCanonicalForm(input: \"demo-١٢٣\", expected: \"DEMO-123\")",
+    "Pencil2.Server.Tests.MultiSchool.LoginCodeTests.NormalizeAcceptedSpellingsMapToCanonicalForm(input: \"demo-۱۲۳\", expected: \"DEMO-123\")",
+    "Pencil2.Server.Tests.MultiSchool.LoginCodeTests.NormalizeAcceptedSpellingsMapToCanonicalForm(input: \"١٢٣\", expected: \"123\")",
+    "Pencil2.Server.Tests.MultiSchool.LoginCodeTests.NormalizeAcceptedSpellingsMapToCanonicalForm(input: \"۱۲۳\", expected: \"123\")",
+    "Pencil2.Server.Tests.MultiSchool.LoginCodeTests.NormalizeSpellingsThatDifferOnlyByCaseDigitsOrOuterSpacesCollide(left: \"demo-a\", right: \" DEMO-A \")",
+    "Pencil2.Server.Tests.MultiSchool.LoginCodeTests.NormalizeSpellingsThatDifferOnlyByCaseDigitsOrOuterSpacesCollide(left: \"demo-١\", right: \"DEMO-1\")",
+    "Pencil2.Server.Tests.MultiSchool.LoginCodeTests.NormalizeSpellingsThatDifferOnlyByCaseDigitsOrOuterSpacesCollide(left: \"demo-١٢٣\", right: \"DEMO-123\")",
+    "Pencil2.Server.Tests.MultiSchool.LoginCodeTests.NormalizeSpellingsThatDifferOnlyByCaseDigitsOrOuterSpacesCollide(left: \"demo-۱\", right: \"DEMO-1\")",
+    "Pencil2.Server.Tests.MultiSchool.LoginCodeTests.NormalizeSpellingsThatDifferOnlyByCaseDigitsOrOuterSpacesCollide(left: \"demo-۱۲۳\", right: \" demo-123 \")",
+    "Pencil2.Server.Tests.MultiSchool.LoginCodeTests.NormalizeUnapprovedSpellingsThrowArgumentException(input: \"   \")",
+    "Pencil2.Server.Tests.MultiSchool.LoginCodeTests.NormalizeUnapprovedSpellingsThrowArgumentException(input: \"\")",
+    "Pencil2.Server.Tests.MultiSchool.LoginCodeTests.NormalizeUnapprovedSpellingsThrowArgumentException(input: \"-\")",
+    "Pencil2.Server.Tests.MultiSchool.LoginCodeTests.NormalizeUnapprovedSpellingsThrowArgumentException(input: \"--\")",
+    "Pencil2.Server.Tests.MultiSchool.LoginCodeTests.NormalizeUnapprovedSpellingsThrowArgumentException(input: \"-DEMO\")",
+    "Pencil2.Server.Tests.MultiSchool.LoginCodeTests.NormalizeUnapprovedSpellingsThrowArgumentException(input: \"A#B\")",
+    "Pencil2.Server.Tests.MultiSchool.LoginCodeTests.NormalizeUnapprovedSpellingsThrowArgumentException(input: \"A+B\")",
+    "Pencil2.Server.Tests.MultiSchool.LoginCodeTests.NormalizeUnapprovedSpellingsThrowArgumentException(input: \"A@B\")",
+    "Pencil2.Server.Tests.MultiSchool.LoginCodeTests.NormalizeUnapprovedSpellingsThrowArgumentException(input: \"DEM O-A\")",
+    "Pencil2.Server.Tests.MultiSchool.LoginCodeTests.NormalizeUnapprovedSpellingsThrowArgumentException(input: \"DEMO -A\")",
+    "Pencil2.Server.Tests.MultiSchool.LoginCodeTests.NormalizeUnapprovedSpellingsThrowArgumentException(input: \"DEMO- A\")",
+    "Pencil2.Server.Tests.MultiSchool.LoginCodeTests.NormalizeUnapprovedSpellingsThrowArgumentException(input: \"DEMO-\")",
+    "Pencil2.Server.Tests.MultiSchool.LoginCodeTests.NormalizeUnapprovedSpellingsThrowArgumentException(input: \"DEMO--A\")",
+    "Pencil2.Server.Tests.MultiSchool.LoginCodeTests.NormalizeUnapprovedSpellingsThrowArgumentException(input: \"DEMO-A!\")",
+    "Pencil2.Server.Tests.MultiSchool.LoginCodeTests.NormalizeUnapprovedSpellingsThrowArgumentException(input: \"DEMO-Ä\")",
+    "Pencil2.Server.Tests.MultiSchool.LoginCodeTests.NormalizeUnapprovedSpellingsThrowArgumentException(input: \"DEMO-א\")",
+    "Pencil2.Server.Tests.MultiSchool.LoginCodeTests.NormalizeUnapprovedSpellingsThrowArgumentException(input: \"DEMO.A\")",
+    "Pencil2.Server.Tests.MultiSchool.LoginCodeTests.NormalizeUnapprovedSpellingsThrowArgumentException(input: \"DEMO/A\")",
+    "Pencil2.Server.Tests.MultiSchool.LoginCodeTests.NormalizeUnapprovedSpellingsThrowArgumentException(input: \"DEMO\\\\A\")",
+    "Pencil2.Server.Tests.MultiSchool.LoginCodeTests.NormalizeUnapprovedSpellingsThrowArgumentException(input: \"DEMO\\tA\")",
+    "Pencil2.Server.Tests.MultiSchool.LoginCodeTests.NormalizeUnapprovedSpellingsThrowArgumentException(input: \"DEMO_A\")",
+    "Pencil2.Server.Tests.MultiSchool.LoginCodeTests.NormalizeUnapprovedSpellingsThrowArgumentException(input: \"DEMO A\")",
+    "Pencil2.Server.Tests.MultiSchool.LoginCodeTests.NormalizeUnapprovedSpellingsThrowArgumentException(input: \"DEMO­A\")",
+    "Pencil2.Server.Tests.MultiSchool.LoginCodeTests.NormalizeUnapprovedSpellingsThrowArgumentException(input: \"DEMO‐A\")",
+    "Pencil2.Server.Tests.MultiSchool.LoginCodeTests.NormalizeUnapprovedSpellingsThrowArgumentException(input: \"DEMO–A\")",
+    "Pencil2.Server.Tests.MultiSchool.LoginCodeTests.NormalizeUnapprovedSpellingsThrowArgumentException(input: \"DEMO—A\")",
+    "Pencil2.Server.Tests.MultiSchool.LoginCodeTests.NormalizeUnapprovedSpellingsThrowArgumentException(input: \"DEMO−A\")",
+    "Pencil2.Server.Tests.MultiSchool.LoginCodeTests.NormalizeUnapprovedSpellingsThrowArgumentException(input: \"DEMО-A\")",
+    "Pencil2.Server.Tests.MultiSchool.LoginCodeTests.NormalizeUnapprovedSpellingsThrowArgumentException(input: \"DE​MO-A\")",
+    "Pencil2.Server.Tests.MultiSchool.LoginCodeTests.NormalizeUnapprovedSpellingsThrowArgumentException(input: \"\\t\")",
+    "Pencil2.Server.Tests.MultiSchool.LoginCodeTests.NormalizeUnapprovedSpellingsThrowArgumentException(input: \"مدرسة-أ\")",
+    "Pencil2.Server.Tests.MultiSchool.LoginCodeTests.NormalizeUnapprovedSpellingsThrowArgumentException(input: null)"
+  ],
+  "T24": [
+    "Pencil2.App.Tests.Common.Documents.TenantDocumentIsolationTests.T24LiveSubscriptionStopsWhenSessionSchoolSwitches",
+    "Pencil2.Server.Tests.MultiSchool.HostTests.Batch08DesktopToStorage",
+    "Pencil2.Server.Tests.MultiSchool.HostTests.W4RecoveryT24ReconnectAfterSwitchCannotBorrowOtherSchoolStream",
+    "Pencil2.Server.Tests.MultiSchool.TenantOfficeWatchTests.T24FirstTickPinsTenantAndLaterTicksStayInPinnedTenant",
+    "Pencil2.Server.Tests.MultiSchool.TenantOfficeWatchTests.T24SessionFromOtherTenantIsUnknownInsidePinnedTenant"
+  ],
+  "T25": [
+    "Pencil2.Server.Tests.MultiSchool.HostTests.Wave4AuditT25OperationalOutputsOmitPlantedNamesCodesTokensAndPasswords",
+    "Pencil2.Server.Tests.MultiSchool.LoginCodeTests.NormalizeInvalidInputDoesNotEchoTheSuppliedCodeInTheExceptionMessage"
+  ],
+  "T26": [
+    "Pencil2.Server.Tests.MultiSchool.HostTests.RegisteredSchoolCodeDriftIsRefusedAndConfirmedForeignImportIsBlocked",
+    "Pencil2.App.Tests.ImportCenter.ImportCenterPilotModeTests.PilotMassarRosterPreviewRequiresConfirmationOnInstitutionMismatchWarning(tenant: True, mismatch: False)",
+    "Pencil2.App.Tests.ImportCenter.ImportCenterPilotModeTests.PilotMassarRosterPreviewRequiresConfirmationOnInstitutionMismatchWarning(tenant: True, mismatch: True)",
+    "Pencil2.Server.Tests.MultiSchool.HostTests.W4ResourcesT26ForeignFileBlockedAndUnknownFileRequiresConfirmation",
+    "Pencil2.Server.Tests.MultiSchool.TenantImportDestinationGuardTests.T26ExplicitForeignInstitutionCodeIsBlocked",
+    "Pencil2.Server.Tests.MultiSchool.TenantImportDestinationGuardTests.T26FileWithoutSchoolEvidenceRequiresConfirmationAndShowsDestination",
+    "Pencil2.Server.Tests.MultiSchool.TenantImportDestinationGuardTests.T26ForeignMassarSchoolNameIsBlocked",
+    "Pencil2.Server.Tests.MultiSchool.TenantImportDestinationGuardTests.T26ForeignSchoolNameOnTransferKindRequiresConfirmationNotBlock",
+    "Pencil2.Server.Tests.MultiSchool.TenantImportDestinationGuardTests.T26MatchingHeaderDoesNotOverrideAForeignRosterSheet",
+    "Pencil2.Server.Tests.MultiSchool.TenantImportDestinationGuardTests.T26MatchingInstitutionCodeIsAllowed",
+    "Pencil2.Server.Tests.MultiSchool.TenantImportDestinationGuardTests.T26MatchingMassarSchoolNameIsAllowed"
+  ],
+  "T27": [
+    "Pencil2.Server.Tests.MultiSchool.HostTests.W4ResourcesT27FailingStreamStageLeavesNoPartialRowOrFile",
+    "Pencil2.Server.Tests.MultiSchool.HostTests.W4ResourcesT27PlatformQuotaBlocksNewStagingWhileReadsContinue",
+    "Pencil2.Server.Tests.MultiSchool.TenantStagedUploadStoreTests.T27PlatformQuotaBlocksNewStagingWhileVerifiedReadsContinue",
+    "Pencil2.Server.Tests.MultiSchool.TenantStagedUploadStoreTests.T27StorageFailureDuringStageLeavesNoPartialFileOrRowAndReadsContinue"
+  ],
+  "T28": [
+    "Pencil2.App.Tests.Students.StudentAccessCodesTests.ExportsIncludeNonProductionTenantMarkInEveryFormat(mark: \"تدريب\")",
+    "Pencil2.App.Tests.Students.StudentAccessCodesTests.ExportsIncludeNonProductionTenantMarkInEveryFormat(mark: \"تجربة\")",
+    "Pencil2.App.Tests.Students.StudentAccessCodesTests.ExportsIncludeNonProductionTenantMarkInEveryFormat(mark: \"عرض توضيحي\")",
+    "Pencil2.App.Tests.Students.StudentAccessCodesTests.ProductionExportHasNoTenantMarkInAnyFormat",
+    "Pencil2.App.Tests.Common.Documents.TenantDocumentIsolationTests.T28NonProductionMarkAppearsInLetterheadAndSurvivesSealToggle",
+    "Pencil2.App.Tests.Pilot.MultiSchoolSessionTests.T28TrainingMarkAndSchoolReachTheDocumentFromTheSession",
+    "Pencil2.Server.Tests.MultiSchool.HostTests.W4RecoveryT28TrainingAndProductionOnSameHostStayIndependent"
+  ],
+  "T29": [
+    "Pencil2.Server.Tests.MultiSchool.FixtureTests.T29AppenderCannotReadUpdateOrDeleteAuditEvents",
+    "Pencil2.Server.Tests.MultiSchool.FixtureTests.T29ReviewerRecordsDeniedChangesThroughTheAppendOnlyRole",
+    "Pencil2.Server.Tests.MultiSchool.FixtureTests.T29RouterCannotModifyAuditEventsOrTenants",
+    "Pencil2.Server.Tests.MultiSchool.FixtureTests.T29SchoolRoleCannotConnectToRegistryDatabase",
+    "Pencil2.Server.Tests.MultiSchool.FixtureTests.T29SupportCannotUpdateDeleteOrTruncateAuditEvents",
+    "Pencil2.Server.Tests.MultiSchool.HostTests.Wave4AuditT29SupportAndRouterTamperingDeniedWhileHostServesAndDeniedAttemptsAreAudited"
+  ],
+  "T30": [
+    "Pencil2.Server.Tests.MultiSchool.HostTests.Wave5T30TemporaryPasswordExpiresAt72HoursIndependentlyPerSchool",
+    "Pencil2.Server.Tests.MultiSchool.HostTests.Wave5T30ReissueRevokesPreviousSecretAndChangeReferences",
+    "Pencil2.Server.Tests.MultiSchool.HostTests.Wave5T30ConcurrentChangesOneWinnerAndNoSecretsInLogsOrReports"
+  ]
+}

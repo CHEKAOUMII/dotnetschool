@@ -156,7 +156,7 @@ public sealed class TeacherPerformanceServiceTests
     }
 
     private static ActorStub Admin() => new(new ActorContext(
-        1, CycleCodes.Collegial, new HashSet<string> { Roles.Admin }));
+        1, CycleCodes.Collegial, new HashSet<string> { Roles.Directeur }));
 
     private static PerformanceInputs Inputs(
         string? subject = null, string? semester = null, string? teacherKey = null) =>

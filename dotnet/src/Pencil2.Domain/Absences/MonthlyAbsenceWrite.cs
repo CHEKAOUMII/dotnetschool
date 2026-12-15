@@ -1,4 +1,3 @@
-using Pencil2.Domain.Common;
 
 namespace Pencil2.Domain.Absences;
 

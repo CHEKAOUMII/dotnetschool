@@ -4,9 +4,11 @@
     <UseWPF>true</UseWPF>
     <OutputType>WinExe</OutputType>
     <ApplicationManifest>app.manifest</ApplicationManifest>
+    <ApplicationIcon>Assets\Nibras.ico</ApplicationIcon>
   </PropertyGroup>
   <ItemGroup>
     <PackageReference Include="CommunityToolkit.Mvvm" />
+    <PackageReference Include="Microsoft.AspNetCore.SignalR.Client" />
     <PackageReference Include="QuestPDF" />
     <PackageReference Include="Microsoft.Web.WebView2" />
     <PackageReference Include="Microsoft.Extensions.Hosting" />
@@ -32,6 +34,7 @@
       <CopyToOutputDirectory>PreserveNewest</CopyToOutputDirectory>
     </Content>
     <EmbeddedResource Include="Assets\MinistryLogoHorizontalAr.png" LogicalName="Pencil2.App.Assets.MinistryLogoHorizontalAr.png" />
+    <Resource Include="Assets\Nibras.ico" />
   </ItemGroup>
   <ItemGroup>
     <InternalsVisibleTo Include="Pencil2.App.Tests" />

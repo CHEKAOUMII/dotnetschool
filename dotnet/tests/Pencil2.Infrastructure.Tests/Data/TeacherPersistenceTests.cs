@@ -235,19 +235,20 @@ public sealed class TeacherPersistenceTests
         await using TestDatabase db = await TestDatabase.CreateAsync();
         var teachers = new EfTeacherRepository(db.Factory, db.Scope);
         var affiliations = new EfAffiliationRepository(db.Factory, db.Scope);
-        AffiliationService service = CreateService(db, affiliations);
+        AffiliationService InCycle(string cycle) => CreateService(db, affiliations,
+            new StubActorProvider(new ActorContext(ActorId, cycle, new HashSet<string> { Roles.Directeur })));
 
         int teacherId = teachers.Add(NewTeacher("A-1"));
 
         Assert.True(await affiliations.IsKnownCycleAsync("D"));
         Assert.False(await affiliations.IsInstitutionCycleAsync("D"));
 
-        AffiliationFailure? deletedCycle = await service.AddManualAsync(
+        AffiliationFailure? deletedCycle = await InCycle("D").AddManualAsync(
             teacherId, Year, "D", null);
         Assert.NotNull(deletedCycle);
         Assert.Equal(AffiliationErrors.CycleNotInInstitution, deletedCycle.Code);
 
-        AffiliationFailure? unknown = await service.AddManualAsync(
+        AffiliationFailure? unknown = await InCycle("ZZZ").AddManualAsync(
             teacherId, Year, "ZZZ", null);
         Assert.NotNull(unknown);
         Assert.Equal(AffiliationErrors.UnknownCycle, unknown.Code);
@@ -267,9 +268,18 @@ public sealed class TeacherPersistenceTests
         var affiliations = new EfAffiliationRepository(db.Factory, db.Scope);
         int teacherId = teachers.Add(NewTeacher("A-1"));
         AffiliationService admin = CreateService(db, affiliations);
-        Assert.Null(await admin.ApplyMinistryImportAsync(new MinistryAffiliationImport(teacherId, Year, ["C", "E"], "xml")));
+        await Assert.ThrowsAsync<AuthorizationException>(() =>
+            admin.ApplyMinistryImportAsync(new MinistryAffiliationImport(teacherId, Year, ["C", "E"], "xml")));
+        // Historical assignments can span cycles. Seed them independently of the guarded import.
+        foreach (string cycle in new[] { "C", "E" })
+        {
+            await affiliations.UpsertAsync(new TeacherCycleAffiliation
+            {
+                TeacherId = teacherId, SchoolYear = Year, CycleCode = cycle, Source = AffiliationSource.Ministry,
+            });
+        }
 
-        var actor = new StubActorProvider(new ActorContext(ActorId, "C", new HashSet<string> { Roles.Supervisor }));
+        var actor = new StubActorProvider(new ActorContext(ActorId, "C", new HashSet<string> { Roles.Censeur }));
         AffiliationService restricted = CreateService(db, affiliations, actor);
         await Assert.ThrowsAsync<AuthorizationException>(() => restricted.AddManualAsync(teacherId, Year, "E", "note"));
         await Assert.ThrowsAsync<AuthorizationException>(() =>
@@ -294,7 +304,7 @@ public sealed class TeacherPersistenceTests
         TestDatabase db, IAffiliationRepository repo, IActorProvider? actor = null)
     {
         actor ??= new StubActorProvider(new ActorContext(
-            ActorId, "C", new HashSet<string>(StringComparer.OrdinalIgnoreCase) { Roles.Admin }));
+            ActorId, "C", new HashSet<string>(StringComparer.OrdinalIgnoreCase) { Roles.Directeur }));
         return new(repo, actor, db.Unit, new AcademicWriteGuard(actor, PermissiveSchoolYearCalendarSnapshot.Instance, new FixedClock()));
     }
 

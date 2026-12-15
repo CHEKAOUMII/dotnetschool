@@ -175,45 +175,28 @@ public sealed class FlowDocumentClassCouncilPrintService : IClassCouncilPrintSer
         DocumentBrandingSnapshot? branding)
     {
         FontFamily font = FlowDocumentPrintHelper.ResolveDocumentFont();
-        FlowDocument document = CreateBaseDocument(font);
-        if (branding is not null)
-        {
-            FlowDocumentBrandingBuilder.AddLetterhead(
-                document,
-                branding,
-                document.Foreground,
-                documentSchoolYear: request.DocumentSchoolYear);
-        }
+        FlowDocument document = FlowDocumentPrintHelper.CreateDocument(font, fontSize: 11, pagePadding: 36);
+        FlowDocumentPrintHelper.AddLetterhead(document, branding, request.DocumentSchoolYear);
 
         string termLabel = request.TermCode == "2" ? "الدورة الثانية" : "الدورة الأولى";
-        AddCenterParagraph(document, $"قرارات مجلس القسم — {termLabel}", 18, FontWeights.Bold, 4);
-        AddCenterParagraph(document, $"القسم: {request.SectionCode}   |   سنة الوثيقة: {request.DocumentSchoolYear}   |   السلك: {request.CycleLabel}", 12, FontWeights.Normal, 10);
+        document.Blocks.Add(FlowDocumentPrintHelper.CenteredParagraph($"قرارات مجلس القسم — {termLabel}", 18, FontWeights.Bold, 4));
+        document.Blocks.Add(FlowDocumentPrintHelper.CenteredParagraph($"القسم: {request.SectionCode}   |   سنة الوثيقة: {request.DocumentSchoolYear}   |   السلك: {request.CycleLabel}", 12, FontWeights.Normal, 10));
 
         if (request.IsDraft)
         {
-            AddCenterParagraph(document, "تتضمن هذه النسخة حالات غير معتمدة نهائياً", 11, FontWeights.Bold, 8);
+            document.Blocks.Add(FlowDocumentPrintHelper.CenteredParagraph("تتضمن هذه النسخة حالات غير معتمدة نهائياً", 11, FontWeights.Bold, 8));
         }
 
-        Table table = new() { CellSpacing = 0 };
         bool isTerm2 = request.TermCode == "2";
         string[] headers = isTerm2
             ? ["#", "رمز مسار", "الاسم الكامل", "الدورة 1", "الدورة 2", "المعدل العام", "رتبة القسم", "رتبة المستوى", "الميزة", "القرار", "الحالة"]
             : ["#", "رمز مسار", "الاسم الكامل", "الدورة 1", "رتبة القسم", "رتبة المستوى", "الميزة", "القرار", "الحالة"];
 
-        foreach (string _ in headers)
-        {
-            table.Columns.Add(new TableColumn());
-        }
-
-        TableRowGroup head = new();
-        TableRow headerRow = new() { Background = ThemeBrushes.Get("Pencil.SurfaceAlt", Colors.WhiteSmoke) };
-        foreach (string h in headers)
-        {
-            headerRow.Cells.Add(MakeCell(h, font, bold: true));
-        }
-
-        head.Rows.Add(headerRow);
-        table.RowGroups.Add(head);
+        Table table = FlowDocumentPrintHelper.CreateTable(headers.Length);
+        FlowDocumentPrintHelper.AddHeaderRow(
+            table,
+            ThemeBrushes.Get("Pencil.SurfaceAlt", Colors.WhiteSmoke),
+            headers.Select(h => MakeCell(h, font, bold: true)));
 
         TableRowGroup body = new();
         for (int i = 0; i < request.Rows.Count; i++)
@@ -235,15 +218,7 @@ public sealed class FlowDocumentClassCouncilPrintService : IClassCouncilPrintSer
         table.RowGroups.Add(body);
         document.Blocks.Add(table);
 
-        if (branding is not null)
-        {
-            FlowDocumentBrandingBuilder.AddApprovalFooter(
-                document,
-                branding,
-                request.CapturedAt,
-                request.ShowSeal,
-                document.Foreground);
-        }
+        FlowDocumentPrintHelper.AddApprovalFooter(document, branding, request.CapturedAt, request.ShowSeal);
 
         return document;
     }
@@ -253,20 +228,13 @@ public sealed class FlowDocumentClassCouncilPrintService : IClassCouncilPrintSer
         DocumentBrandingSnapshot? branding)
     {
         FontFamily font = FlowDocumentPrintHelper.ResolveDocumentFont();
-        FlowDocument document = CreateBaseDocument(font);
-        if (branding is not null)
-        {
-            FlowDocumentBrandingBuilder.AddLetterhead(
-                document,
-                branding,
-                document.Foreground,
-                documentSchoolYear: request.DocumentSchoolYear);
-        }
+        FlowDocument document = FlowDocumentPrintHelper.CreateDocument(font, fontSize: 11, pagePadding: 36);
+        FlowDocumentPrintHelper.AddLetterhead(document, branding, request.DocumentSchoolYear);
 
         ClassCouncilStudentRowDto s = request.Student;
         string termLabel = request.TermCode == "2" ? "الدورة الثانية" : "الدورة الأولى";
-        AddCenterParagraph(document, $"قرار مجلس القسم الفردي — {termLabel}", 18, FontWeights.Bold, 4);
-        AddCenterParagraph(document, $"سنة الوثيقة: {request.DocumentSchoolYear}   |   السلك: {request.CycleLabel}", 12, FontWeights.Normal, 12);
+        document.Blocks.Add(FlowDocumentPrintHelper.CenteredParagraph($"قرار مجلس القسم الفردي — {termLabel}", 18, FontWeights.Bold, 4));
+        document.Blocks.Add(FlowDocumentPrintHelper.CenteredParagraph($"سنة الوثيقة: {request.DocumentSchoolYear}   |   السلك: {request.CycleLabel}", 12, FontWeights.Normal, 12));
 
         document.Blocks.Add(new Paragraph(new Run(
             $"التلميذ(ة): {s.StudentName} ({s.StudentCode}) — القسم: {s.SectionCode} — المستوى: {s.LevelCode ?? "—"}"))
@@ -294,38 +262,9 @@ public sealed class FlowDocumentClassCouncilPrintService : IClassCouncilPrintSer
             document.Blocks.Add(new Paragraph(new Run($"ملاحظة المجلس: {s.CouncilNote}")) { FontSize = 11 });
         }
 
-        if (branding is not null)
-        {
-            FlowDocumentBrandingBuilder.AddApprovalFooter(
-                document,
-                branding,
-                request.CapturedAt,
-                request.ShowSeal,
-                document.Foreground);
-        }
+        FlowDocumentPrintHelper.AddApprovalFooter(document, branding, request.CapturedAt, request.ShowSeal);
 
         return document;
-    }
-
-    private static FlowDocument CreateBaseDocument(FontFamily font) =>
-        new()
-        {
-            FlowDirection = FlowDirection.RightToLeft,
-            FontFamily = font,
-            FontSize = 11,
-            PagePadding = new Thickness(36),
-            Foreground = ThemeBrushes.Get("Pencil.Print.Text", SystemColors.WindowTextColor),
-        };
-
-    private static void AddCenterParagraph(FlowDocument doc, string text, double fontSize, FontWeight weight, double bottomMargin)
-    {
-        doc.Blocks.Add(new Paragraph(new Run(text))
-        {
-            FontSize = fontSize,
-            FontWeight = weight,
-            TextAlignment = TextAlignment.Center,
-            Margin = new Thickness(0, 0, 0, bottomMargin),
-        });
     }
 
     private static TableCell MakeCell(string text, FontFamily font, bool bold)

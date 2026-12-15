@@ -8,214 +8,9 @@ using Pencil2.Application.Auth;
 using Pencil2.Application.Calendar;
 using Pencil2.Application.Councils;
 using Pencil2.Domain.Calendar;
-using Pencil2.Domain.Common;
 using Pencil2.Domain.Profile;
 
 namespace Pencil2.Application.Profile;
-
-public sealed record OrientationFailure(
-    string Code,
-    string Message,
-    IReadOnlyDictionary<string, object?>? Details,
-    bool Retryable,
-    string Severity,
-    string Classification,
-    string Section);
-
-/// <summary>Port of the orientation-error-contract normalize/userMessage/safeDetails.</summary>
-public static class OrientationErrorContract
-{
-    private static readonly HashSet<string> AllowedDetailKeys = new(StringComparer.Ordinal)
-    {
-        "schoolYear", "school_year", "field", "fieldName", "row", "rowNumber",
-        "rowCount", "duplicateCount", "duplicatesInFile", "accepted", "rejected",
-        "skipped", "inserted", "updated", "unchanged", "operation", "retryHint",
-        "reasons", "details", "skipReasons", "phase", "ipcCode", "requested",
-        "listYear", "statsYear", "fileYear", "selectedYear", "parseSkipped"
-    };
-
-    private static readonly HashSet<string> AllowedOperations = new(StringComparer.Ordinal)
-    {
-        "list", "stats", "bulkUpsert", "clearYear", "delete"
-    };
-
-    private static readonly HashSet<string> NumericKeys = new(StringComparer.Ordinal)
-    {
-        "row", "rowNumber", "rowCount", "duplicateCount", "duplicatesInFile",
-        "accepted", "rejected", "skipped", "inserted", "updated", "unchanged", "parseSkipped"
-    };
-
-    private static readonly HashSet<string> AuthLeanCodes = new(StringComparer.Ordinal)
-    {
-        "UNAUTHENTICATED", "FORBIDDEN", "SESSION_LOCKED"
-    };
-
-    public static OrientationFailure UnknownFallback() => new(
-        OrientationErrors.InternalErrorCode, OrientationErrors.UnknownMessage,
-        null, true, "error", "infrastructure", "unknown");
-
-    public static IReadOnlyDictionary<string, object?>? SafeDetails(
-        IReadOnlyDictionary<string, object?>? details, int maxSkipReasons = OrientationErrors.MaxSkipReasons)
-    {
-        if (details is null)
-        {
-            return null;
-        }
-
-        int maxSkip = Math.Min(OrientationErrors.HardMaxSkipReasons, Math.Max(1, maxSkipReasons));
-        var output = new Dictionary<string, object?>(StringComparer.Ordinal);
-
-        foreach (var (key, value) in details)
-        {
-            if (!AllowedDetailKeys.Contains(key))
-            {
-                continue;
-            }
-
-            if (key == "operation")
-            {
-                string op = value?.ToString() ?? string.Empty;
-                if (AllowedOperations.Contains(op))
-                {
-                    output[key] = op;
-                }
-
-                continue;
-            }
-
-            if (key == "retryHint")
-            {
-                string hint = value?.ToString() ?? string.Empty;
-                if (hint.Length > 200)
-                {
-                    hint = hint[..200];
-                }
-
-                if (hint.Length > 0)
-                {
-                    output[key] = hint;
-                }
-
-                continue;
-            }
-
-            if (key is "reasons" or "details" or "skipReasons")
-            {
-                if (value is System.Collections.IEnumerable e and not string)
-                {
-                    output[key] = e.Cast<object?>().Take(maxSkip).ToList();
-                }
-
-                continue;
-            }
-
-            if (NumericKeys.Contains(key))
-            {
-                if (TryToDouble(value, out double n))
-                {
-                    output[key] = n;
-                }
-
-                continue;
-            }
-
-            if (value is string or double or float or int or long or bool || value is null)
-            {
-                output[key] = value;
-            }
-        }
-
-        return output.Count > 0 ? output : null;
-    }
-
-    public static OrientationFailure Normalize(string? code, string? message,
-        IReadOnlyDictionary<string, object?>? details = null, bool? retryable = null)
-    {
-        var def = OrientationErrors.GetDefinition(code);
-        string? resolvedCode = def?.Code ?? code;
-
-        if (def is null && (resolvedCode is null || !AuthLeanCodes.Contains(resolvedCode)))
-        {
-            resolvedCode = OrientationErrors.InternalErrorCode;
-        }
-
-        var catalogDef = OrientationErrors.GetDefinition(resolvedCode);
-        bool isKnown = catalogDef is not null;
-        string rawMsg = (message ?? string.Empty).Trim();
-
-        string safeMessage;
-        if (isKnown)
-        {
-            safeMessage = ContainsArabic(rawMsg) && !LooksInternal(rawMsg) ? rawMsg : catalogDef!.Message;
-        }
-        else if (ContainsArabic(rawMsg) && !LooksInternal(rawMsg))
-        {
-            safeMessage = rawMsg;
-        }
-        else
-        {
-            safeMessage = OrientationErrors.UnknownMessage;
-        }
-
-        return new OrientationFailure(
-            resolvedCode!,
-            safeMessage,
-            SafeDetails(details),
-            retryable ?? (isKnown && catalogDef!.Retryable),
-            isKnown ? catalogDef!.Severity.ToString().ToLowerInvariant() : "error",
-            isKnown ? catalogDef!.Classification : "infrastructure",
-            isKnown ? catalogDef!.Section : "unknown");
-    }
-
-    /// <summary>FR-002a: context frames, never replaces: "base — context".</summary>
-    public static string UserMessage(string code, string? presentationContext = null)
-    {
-        var def = OrientationErrors.GetDefinition(code);
-        string baseMessage = def?.Message ?? OrientationErrors.UnknownMessage;
-        string ctx = (presentationContext ?? string.Empty).Trim();
-        return ctx.Length == 0 || ctx == baseMessage ? baseMessage : baseMessage + " — " + ctx;
-    }
-
-    private static bool ContainsArabic(string s) => s.Any(c => c is >= '\u0600' and <= '\u06FF');
-
-    private static bool LooksInternal(string msg)
-    {
-        if (msg.Length == 0)
-        {
-            return true;
-        }
-
-        if (Regex.IsMatch(msg, "SQLITE|ENOENT|EACCES|EPERM|ECONNREFUSED|ENOTFOUND",
-                RegexOptions.IgnoreCase))
-        {
-            return true;
-        }
-
-        if (Regex.IsMatch(msg, @"\.js:\d+|at\s+\S+\s+\(", RegexOptions.IgnoreCase))
-        {
-            return true;
-        }
-
-        if (Regex.IsMatch(msg, "^(Error:|TypeError:|SyntaxError:)", RegexOptions.IgnoreCase))
-        {
-            return true;
-        }
-
-        return msg.Contains("[sync:capture]", StringComparison.OrdinalIgnoreCase);
-    }
-
-    private static bool TryToDouble(object? value, out double result)
-    {
-        switch (value)
-        {
-            case double d when double.IsFinite(d): result = d; return true;
-            case float f when double.IsFinite(f): result = f; return true;
-            case int i: result = i; return true;
-            case long l: result = l; return true;
-            default: result = 0; return false;
-        }
-    }
-}
 
 public sealed record OrientationImportResult(
     bool Ok,
@@ -991,9 +786,10 @@ public sealed class OrientationService
 }
 
 /// <summary>M9 import validation before commit: year format, per-row checks, year match.</summary>
-public static class OrientationImportValidator
+public static partial class OrientationImportValidator
 {
-    private static readonly Regex SchoolYearPattern = new(@"^\d{4}/\d{4}$", RegexOptions.Compiled);
+    [GeneratedRegex(@"^\d{4}/\d{4}$")]
+    private static partial Regex SchoolYearPattern { get; }
 
     public static bool IsValidSchoolYear(string? year) =>
         year is not null && SchoolYearPattern.IsMatch(year);
@@ -1118,9 +914,10 @@ public sealed class StageTransitionService
     }
 }
 
-public static class StageTransitionValidator
+public static partial class StageTransitionValidator
 {
-    private static readonly Regex SchoolYearPattern = new(@"^\d{4}/\d{4}$", RegexOptions.Compiled);
+    [GeneratedRegex(@"^\d{4}/\d{4}$")]
+    private static partial Regex SchoolYearPattern { get; }
 
     public static StageTransitionResult Validate(StageTransitionRequest request)
     {

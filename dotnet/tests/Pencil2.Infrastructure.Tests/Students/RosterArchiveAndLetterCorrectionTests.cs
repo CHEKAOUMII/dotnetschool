@@ -46,6 +46,8 @@ public sealed class RosterArchiveAndLetterCorrectionTests
         {
             seed.Students.AddRange(student, currentStudent);
             await seed.SaveChangesAsync();
+            await seed.Database.ExecuteSqlInterpolatedAsync(
+                $"UPDATE students SET status = {" active "} WHERE id = {student.Id}");
         }
 
         RosterArchiveService archive = ArchiveService(db);
@@ -59,6 +61,8 @@ public sealed class RosterArchiveAndLetterCorrectionTests
 
         Assert.NotNull(sameCycle);
         Assert.Equal(student.Id, sameCycle!.Id);
+        Assert.True(sameCycle.Active);
+        Assert.Equal(sameCycle, Assert.Single((await archive.ListStudentsAsync(Year, Cycle, RosterListScope.Archived)).Rows));
         Assert.Null(otherCycle);
         Assert.Null(current);
     }
@@ -130,6 +134,14 @@ public sealed class RosterArchiveAndLetterCorrectionTests
         Assert.Equal(RosterArchiveStatus.NotFound, (await archive.ArchiveStudentAsync(
             new RosterArchiveRequest(studentId, Year, "college", null))).Status);
 
+        RosterArchiveCandidate archivedTeacher = Assert.Single(
+            (await archive.ListTeachersAsync(Year, Cycle, RosterListScope.Archived)).Rows);
+        Assert.Equal(teacherId, archivedTeacher.Id);
+        Assert.Equal("123456", archivedTeacher.Identifier);
+        Assert.True(archivedTeacher.Active);
+        Assert.Empty((await archive.ListTeachersAsync(Year, Cycle, RosterListScope.Current)).Rows);
+        Assert.Empty((await archive.ListTeachersAsync(Year, CycleCodes.Collegial, RosterListScope.Archived)).Rows);
+
         var students = new EfStudentRepository(db.Factory, ambient: db.Scope);
         Assert.DoesNotContain(await students.ListByYearAsync(Year, Cycle), row => row.Id == studentId);
         Student? stored = await students.GetByIdAsync(studentId, Cycle);
@@ -165,7 +177,20 @@ public sealed class RosterArchiveAndLetterCorrectionTests
         Assert.Equal("أستاذ محفوظ", Assert.Single(await new EfAssignmentReviewRepository(db.Factory, db.Scope)
             .ListForTeacherAsync(teacherId, Year)).TeacherName);
         var duplicate = new Teacher { FullName = "آخر", Ppr = "123456", SchoolYear = Year, Active = true };
-        Assert.Throws<RosterArchiveException>(() => teachers.Add(duplicate));
+        var conflict = Assert.Throws<RosterArchiveException>(() => teachers.Add(duplicate));
+        Assert.Equal(teacherId, conflict.MatchId);
+        Assert.NotNull(conflict.ArchivedAt);
+
+        var imports = new EfTeacherImportStore(db.Factory, db.Scope);
+        duplicate.Ppr = " 123456 ";
+        var importConflict = await Assert.ThrowsAsync<RosterArchiveException>(() => imports.AddAsync(duplicate));
+        Assert.Equal(conflict.MatchId, importConflict.MatchId);
+        Assert.Equal(conflict.ArchivedAt, importConflict.ArchivedAt);
+        Assert.Equal(conflict.Message, importConflict.Message);
+
+        var archived = new Teacher { Id = teacherId, SchoolYear = Year, FullName = "Archived", Ppr = null };
+        Assert.Throws<RosterArchiveException>(() => teachers.Update(archived));
+        await Assert.ThrowsAsync<RosterArchiveException>(() => imports.UpdateAsync(archived));
 
         await using Pencil2DbContext read = db.Open();
         Assert.Null((await read.StudentMovements.SingleAsync()).DeletedAt);
@@ -375,7 +400,7 @@ public sealed class RosterArchiveAndLetterCorrectionTests
 
     private sealed class PrincipalActor : IActorProvider
     {
-        public ActorContext Current { get; } = new(7, Cycle, new HashSet<string> { Roles.Principal });
+        public ActorContext Current { get; } = new(7, Cycle, new HashSet<string> { Roles.Directeur });
     }
 
     private sealed class FixedClock : TimeProvider

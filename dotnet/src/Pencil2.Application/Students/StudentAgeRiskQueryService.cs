@@ -1,5 +1,4 @@
 using Pencil2.Application.Auth;
-using Pencil2.Application.Common;
 using Pencil2.Application.SettingsMin;
 using Pencil2.Domain.Profile;
 using Pencil2.Domain.Students;

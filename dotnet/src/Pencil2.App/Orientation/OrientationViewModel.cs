@@ -1,10 +1,8 @@
 using System.Collections.ObjectModel;
 using System.Globalization;
 using System.Windows.Input;
-using CommunityToolkit.Mvvm.ComponentModel;
 using CommunityToolkit.Mvvm.Input;
 using Microsoft.Win32;
-using Pencil2.App.Common;
 using Pencil2.App.Common.Documents;
 using Pencil2.App.Common.Mvvm;
 using Pencil2.App.Navigation;
@@ -1092,6 +1090,9 @@ public sealed class OrientationViewModel : PageViewModel, IPageActivation
                     _clock.GetUtcNow(),
                     ShowSeal),
                 IdentityStore = _identityStore,
+                // Tenant pin (wave-3 batch 08): refuse a preparation that
+                // straddles a school switch instead of mixing letterheads.
+                CurrentSchool = () => _pilotSession?.School,
                 AttachBranding = (snap, branding) => snap with { Branding = branding },
                 OnEmpty = () => _prompts.Toast("لا توجد بيانات مطابقة للطباعة.", isError: true),
             },

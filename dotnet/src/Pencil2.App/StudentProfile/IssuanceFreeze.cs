@@ -1,12 +1,5 @@
-using System.Collections.ObjectModel;
-using System.Globalization;
-using System.Windows.Documents;
-using Pencil2.App.StudentProfile.Tabs;
-using Pencil2.Application.Auth;
-using Pencil2.Application.Issuance;
 using Pencil2.Application.Profile;
 using Pencil2.Application.Students;
-using Pencil2.Domain.Profile;
 
 namespace Pencil2.App.StudentProfile;
 
@@ -65,8 +58,7 @@ public sealed record FrozenRisk(
 
 /// <summary>
 /// Captures a trusted minimal academic content record from a mutable print request
-/// before the first await, plus the full session/actor frame that binds the preview
-/// to the identity that opened it. Renderers must consume only this record.
+/// before the first await. Renderers must consume only this record.
 /// </summary>
 public static class IssuanceFreeze
 {
@@ -101,12 +93,6 @@ public static class IssuanceFreeze
                 request.Risk.Flags.Select(f => f.Label).ToList());
         }
 
-        var tabsCopy = new Dictionary<string, string>(StringComparer.Ordinal);
-        foreach ((string key, string value) in request.Tabs)
-        {
-            tabsCopy[key] = value;
-        }
-
         var hidden = request.HiddenTabs is { } hiddenSource
             ? new HashSet<string>(hiddenSource, StringComparer.Ordinal)
             : new HashSet<string>(StringComparer.Ordinal);
@@ -114,7 +100,7 @@ public static class IssuanceFreeze
         return new FrozenPrintContent(
             StudentCode: student?.Code ?? string.Empty,
             StudentCycleCode: student?.CycleCode,
-            StudentId: student?.Id is { } id ? (int?)id : null,
+            StudentId: (int?)student?.Id,
             FullName: student?.FullName,
             Section: student?.Section,
             Level: student?.Level,
@@ -141,25 +127,11 @@ public static class IssuanceFreeze
             AbsenceMonths: months,
             Risk: risk,
             Guidance: request.Guidance,
-            TabsJson: tabsCopy,
+            TabsJson: new Dictionary<string, string>(request.Tabs, StringComparer.Ordinal),
             HiddenTabs: hidden,
             IsBlank: request.Blank,
             IssuanceKey: request.IssuanceKey,
             PreviewToken: request.Profile?.CalculationPreview?.Token,
             PreviewExpiresAtUtc: request.Profile?.CalculationPreview?.ExpiresAtUtc);
-    }
-
-    /// <summary>
-    /// Captures the full preview frame (actor, session stamp, student and document-year
-    /// identity plus the frozen academic snapshot) before any await or window display.
-    /// </summary>
-    public static ProfilePrintPreviewFrame CaptureFrame(
-        StudentProfilePrintRequest request,
-        IActorProvider? actorProvider,
-        ISchoolYearProvider? schoolYears,
-        string? activeSessionYear = null)
-    {
-        FrozenPrintContent frozen = Capture(request);
-        return ProfilePrintPreviewFrame.FromFrozen(frozen, actorProvider, schoolYears, activeSessionYear);
     }
 }

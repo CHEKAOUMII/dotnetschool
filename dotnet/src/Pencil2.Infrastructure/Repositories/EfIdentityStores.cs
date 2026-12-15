@@ -1,15 +1,13 @@
-// M0 EF stores: settings, school identity, users (login + administration),
-// page-role overrides. Contexts are leased from the ambient unit-of-work scope;
-// outside a unit each operation keeps its short-lived context.
+// M0 EF stores: settings, school identity and sign-in credentials. Account
+// administration lives in EfUserAdminStore. Contexts are leased from the ambient
+// unit-of-work scope; outside a unit each operation keeps its short-lived context.
 
 using System.Data;
 using System.Data.Common;
-using System.Globalization;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.EntityFrameworkCore.Storage;
 using Pencil2.Application.Absences;
 using Pencil2.Application.Auth;
-using Pencil2.Application.Data;
 using Pencil2.Application.SettingsMin;
 using Pencil2.Domain.Identity;
 using Pencil2.Domain.Students;
@@ -109,39 +107,41 @@ public sealed class EfUserCredentialStore : IUserCredentialStore
         _clock = clock;
     }
 
-    public async Task<UserCredential?> FindByNameAsync(string userName, CancellationToken ct = default)
+    public async Task<IReadOnlyList<UserCredential>> FindByNameAsync(string userName, CancellationToken ct = default)
     {
         await using DbContextLease lease = _db.Lease();
         Pencil2DbContext db = lease.Context;
         string name = userName.Trim();
-        IQueryable<UserAccount> query = db.Users.AsNoTracking().Where(u => !u.Disabled);
+        IQueryable<UserAccount> query;
         if (db.Database.IsNpgsql())
         {
-            string lowerName = name.ToLowerInvariant();
-            // Npgsql 10.0.4 translates ToLower() to SQL LOWER(); ToLowerInvariant() throws at translation.
-            // UserAccount.Name uses the case-insensitive PostgreSQL ICU collation ("pencil2_nocase"),
-            // so direct equality uses the unique index while Email matches via LOWER().
-#pragma warning disable CA1304, CA1311, CA1862
-            query = query.Where(u =>
-                u.Name == name
-                || (u.Email != null && u.Email.ToLower() == lowerName));
-#pragma warning restore CA1304, CA1311, CA1862
+            // Lock only the matching accounts until the session is issued. A reset
+            // either precedes verification or revokes the new session afterwards.
+            query = db.Users.FromSql($"""
+                SELECT * FROM users
+                WHERE NOT disabled AND (name = {name} OR email COLLATE pencil2_nocase = {name})
+                ORDER BY id FOR UPDATE
+                """);
         }
         else
         {
-            query = query.Where(u =>
+            query = db.Users.Where(u => !u.Disabled).Where(u =>
                 EF.Functions.Collate(u.Name, "NOCASE") == name
                 || (u.Email != null && EF.Functions.Collate(u.Email, "NOCASE") == name));
         }
 
-        UserAccount? user = await query
+        // Every matching account is returned on purpose: a username that equals
+        // another account's email must surface as an ambiguous identifier, not as
+        // whichever account happens to have the lower id.
+        List<UserAccount> users = await query.AsNoTracking()
             .OrderBy(u => u.Id)
-            .FirstOrDefaultAsync(ct).ConfigureAwait(false);
-        return user is null
-            ? null
-            : new UserCredential(
-                user.Id, user.Name, user.Email, user.Role, user.PasswordHash,
-                user.MustChangePassword);
+            .ToListAsync(ct)
+            .ConfigureAwait(false);
+        return users
+            .Select(user => new UserCredential(
+                user.Id, user.Name, user.Email, user.Role, user.PasswordHash, user.MustChangePassword,
+                AsUtc(user.TemporaryPasswordExpiresAtUtc)))
+            .ToList();
     }
 
     public async Task<UserCredential?> FindByIdAsync(long userId, CancellationToken ct = default)
@@ -151,11 +151,14 @@ public sealed class EfUserCredentialStore : IUserCredentialStore
         UserAccount? user = await db.Users.AsNoTracking()
             .Where(u => u.Id == userId && !u.Disabled)
             .FirstOrDefaultAsync(ct).ConfigureAwait(false);
-        return user is null
-            ? null
-            : new UserCredential(
-                user.Id, user.Name, user.Email, user.Role, user.PasswordHash,
-                user.MustChangePassword);
+        if (user is null)
+        {
+            return null;
+        }
+
+        return new UserCredential(
+            user.Id, user.Name, user.Email, user.Role, user.PasswordHash,
+            user.MustChangePassword, AsUtc(user.TemporaryPasswordExpiresAtUtc));
     }
 
     public async Task<LockoutPolicy.AttemptRecord?> GetAttemptsAsync(long userId, CancellationToken ct = default)
@@ -305,8 +308,19 @@ public sealed class EfUserCredentialStore : IUserCredentialStore
 
         user.PasswordHash = newHash;
         user.MustChangePassword = mustChange;
+        // A completed mandatory change clears the temporary-secret expiry; writing
+        // a new must-change credential through this port issues a fresh 72-hour
+        // window (creation and reset use EfUserAdminStore, which does the same).
+        user.TemporaryPasswordExpiresAtUtc = mustChange
+            ? _clock.GetUtcNow().UtcDateTime.Add(LoginService.TemporaryPasswordLifetime)
+            : null;
         await db.SaveChangesAsync(ct).ConfigureAwait(false);
     }
+
+    private static DateTimeOffset? AsUtc(DateTime? value) =>
+        value.HasValue
+            ? new DateTimeOffset(DateTime.SpecifyKind(value.Value, DateTimeKind.Utc))
+            : null;
 
     /// <summary>Stamps last_login_at after a successful login.</summary>
     public async Task TouchLastLoginAsync(long userId, CancellationToken ct = default)
@@ -321,165 +335,6 @@ public sealed class EfUserCredentialStore : IUserCredentialStore
 
         user.LastLoginAt = _clock.GetUtcNow().UtcDateTime;
         await db.SaveChangesAsync(ct).ConfigureAwait(false);
-    }
-}
-
-/// <summary>User directory administration (<see cref="IUserAdminStore"/>).</summary>
-public sealed class EfUserAdminStore : IUserAdminStore
-{
-    private readonly AmbientDbScope _db;
-    private readonly IPasswordHasher _hasher;
-    private readonly IUnitOfWork _unit;
-
-    public EfUserAdminStore(
-        IDbContextFactory<Pencil2DbContext> factory,
-        IPasswordHasher hasher,
-        AmbientDbScope? ambient = null,
-        IUnitOfWork? unit = null)
-    {
-        ArgumentNullException.ThrowIfNull(factory);
-        _db = ambient ?? new AmbientDbScope(factory);
-        _hasher = hasher;
-        _unit = unit ?? new EfUnitOfWork(_db);
-    }
-
-    public async Task<IReadOnlyList<UserAdminDto>> ListAsync(CancellationToken ct = default)
-    {
-        await using DbContextLease lease = _db.Lease();
-        Pencil2DbContext db = lease.Context;
-        List<UserAccount> users = await db.Users.AsNoTracking().OrderBy(u => u.Id).ToListAsync(ct).ConfigureAwait(false);
-        ILookup<long, string> access = (await db.UserCycleAccess.AsNoTracking().ToListAsync(ct).ConfigureAwait(false))
-            .ToLookup(a => a.UserId, a => a.CycleCode);
-        return users.Select(u => ToDto(u, access[u.Id].ToList())).ToList();
-    }
-
-    public async Task<UserAdminDto?> GetByIdAsync(long id, CancellationToken ct = default)
-    {
-        await using DbContextLease lease = _db.Lease();
-        Pencil2DbContext db = lease.Context;
-        UserAccount? user = await db.Users.AsNoTracking().FirstOrDefaultAsync(u => u.Id == id, ct).ConfigureAwait(false);
-        if (user is null)
-        {
-            return null;
-        }
-
-        List<string> cycles = await db.UserCycleAccess.AsNoTracking().Where(a => a.UserId == id)
-            .Select(a => a.CycleCode).ToListAsync(ct).ConfigureAwait(false);
-        return ToDto(user, cycles);
-    }
-
-    public Task<long> CreateAsync(CreateUserRequest request, CancellationToken ct = default)
-    {
-        ArgumentNullException.ThrowIfNull(request);
-        // Hash before opening the unit: scrypt/PBKDF2 is intentionally slow, and the
-        // SQLite write lock must not be held during that CPU-bound window.
-        string passwordHash = _hasher.Hash(request.Password);
-        return _unit.ExecuteAsync(async token =>
-        {
-            await using DbContextLease lease = _db.Lease();
-            Pencil2DbContext db = lease.Context;
-            UserAccount user = new()
-            {
-                Name = request.Name,
-                Email = string.IsNullOrWhiteSpace(request.Email) ? null : request.Email,
-                Role = request.Role,
-                PasswordHash = passwordHash,
-            };
-            db.Users.Add(user);
-            await db.SaveChangesAsync(token).ConfigureAwait(false);
-            foreach (string cycle in request.CycleAccess.Distinct(StringComparer.Ordinal))
-            {
-                db.UserCycleAccess.Add(new UserCycleAccessRow { UserId = user.Id, CycleCode = cycle });
-            }
-
-            await db.SaveChangesAsync(token).ConfigureAwait(false);
-            return user.Id;
-        }, ct);
-    }
-
-    public Task SetRoleAsync(long id, string role, CancellationToken ct = default) =>
-        MutateAsync(id, u => u.Role = role, ct);
-
-    public Task SetDisabledAsync(long id, bool disabled, CancellationToken ct = default) =>
-        MutateAsync(id, u => u.Disabled = disabled, ct);
-
-    public Task SetCycleAccessAsync(long id, IReadOnlyList<string> cycleCodes, CancellationToken ct = default) =>
-        _unit.ExecuteAsync(async token =>
-        {
-            await using DbContextLease lease = _db.Lease();
-            Pencil2DbContext db = lease.Context;
-            List<UserCycleAccessRow> current = await db.UserCycleAccess.Where(a => a.UserId == id)
-                .ToListAsync(token).ConfigureAwait(false);
-            CycleAccess.AssertKeepsLastUsableCycle(current.Select(c => c.CycleCode), cycleCodes);
-            db.UserCycleAccess.RemoveRange(current);
-            foreach (string cycle in cycleCodes.Distinct(StringComparer.Ordinal))
-            {
-                db.UserCycleAccess.Add(new UserCycleAccessRow { UserId = id, CycleCode = cycle });
-            }
-
-            await db.SaveChangesAsync(token).ConfigureAwait(false);
-        }, ct);
-
-    public Task ResetPasswordAsync(
-        long id, string passwordHash, bool mustChange, CancellationToken ct = default) =>
-        MutateAsync(id, u =>
-        {
-            u.PasswordHash = passwordHash;
-            u.MustChangePassword = mustChange;
-        }, ct);
-
-    private Task MutateAsync(long id, Action<UserAccount> change, CancellationToken ct) =>
-        _unit.ExecuteAsync(async token =>
-        {
-            await using DbContextLease lease = _db.Lease();
-            Pencil2DbContext db = lease.Context;
-            UserAccount user = await db.Users.FirstOrDefaultAsync(u => u.Id == id, token)
-                .ConfigureAwait(false)
-                ?? throw new UserAdminException(
-                    UserAdminException.UserNotFoundCode, "المستخدم غير موجود");
-            change(user);
-            await db.SaveChangesAsync(token).ConfigureAwait(false);
-        }, ct);
-
-    private static UserAdminDto ToDto(UserAccount u, IReadOnlyList<string> cycles) =>
-        new(u.Id, u.Name, u.Email ?? string.Empty, u.Role, u.Disabled, u.MustChangePassword, cycles,
-            u.LastLoginAt?.ToString("yyyy-MM-ddTHH:mm:ss.fffZ", CultureInfo.InvariantCulture));
-}
-
-/// <summary>page_role_access overrides: null when a page has no rows.</summary>
-public sealed class EfPageRoleAccessRepository
-{
-    private readonly AmbientDbScope _db;
-
-    public EfPageRoleAccessRepository(
-        IDbContextFactory<Pencil2DbContext> factory, AmbientDbScope? ambient = null)
-    {
-        ArgumentNullException.ThrowIfNull(factory);
-        _db = ambient ?? new AmbientDbScope(factory);
-    }
-
-    public async Task<IReadOnlyList<string>?> GetPageRolesAsync(string pageId, CancellationToken ct = default)
-    {
-        await using DbContextLease lease = _db.Lease();
-        Pencil2DbContext db = lease.Context;
-        List<PageRoleAccessRow> rows = await db.PageRoleAccess.AsNoTracking()
-            .Where(r => r.PageKey == pageId).ToListAsync(ct).ConfigureAwait(false);
-        return rows.Count == 0 ? null : rows.Where(r => r.Allowed).Select(r => r.Role).ToList();
-    }
-
-    /// <summary>H5/D5: one query for the whole override table (startup cache).</summary>
-    public async Task<IReadOnlyDictionary<string, IReadOnlyList<string>>> GetAllAsync(
-        CancellationToken ct = default)
-    {
-        await using DbContextLease lease = _db.Lease();
-        Pencil2DbContext db = lease.Context;
-        List<PageRoleAccessRow> rows = await db.PageRoleAccess.AsNoTracking().ToListAsync(ct).ConfigureAwait(false);
-        return rows
-            .GroupBy(r => r.PageKey, StringComparer.OrdinalIgnoreCase)
-            .ToDictionary(
-                g => g.Key,
-                g => (IReadOnlyList<string>)g.Where(r => r.Allowed).Select(r => r.Role).ToList(),
-                StringComparer.OrdinalIgnoreCase);
     }
 }
 

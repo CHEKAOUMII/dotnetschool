@@ -9,7 +9,7 @@ public sealed record SessionUser(long Id, string Name, string? Email, string Rol
 /// <summary>In-memory session for the current desktop user (F9).</summary>
 public sealed class SessionContext
 {
-    private readonly object _gate = new();
+    private readonly Lock _gate = new();
     private SessionUser? _current;
     private long _generation;
 
@@ -60,12 +60,17 @@ public sealed record UserCredential(
     string? Email,
     string Role,
     string? PasswordHash,
-    bool MustChangePassword = false);
+    bool MustChangePassword = false,
+    DateTimeOffset? TemporaryPasswordExpiresAtUtc = null);
 
 /// <summary>Persistence port for login (implemented by Infrastructure).</summary>
 public interface IUserCredentialStore
 {
-    Task<UserCredential?> FindByNameAsync(string userName, CancellationToken ct = default);
+    /// <summary>
+    /// Every enabled account whose username or email matches the identifier the way
+    /// sign-in compares it. The caller acts only on exactly one match.
+    /// </summary>
+    Task<IReadOnlyList<UserCredential>> FindByNameAsync(string userName, CancellationToken ct = default);
     Task<UserCredential?> FindByIdAsync(long userId, CancellationToken ct = default);
     Task<LockoutPolicy.AttemptRecord?> GetAttemptsAsync(long userId, CancellationToken ct = default);
     Task SaveAttemptsAsync(long userId, LockoutPolicy.AttemptRecord? record, CancellationToken ct = default);
@@ -98,6 +103,15 @@ public sealed class LoginService
     public const string PasswordChangeRequiredCode = "PASSWORD_CHANGE_REQUIRED";
     public const string PasswordReusedCode = "PASSWORD_REUSED";
     public const string WeakPasswordCode = "WEAK_PASSWORD";
+    public const string TemporaryPasswordExpiredCode = "TEMPORARY_PASSWORD_EXPIRED";
+
+    /// <summary>
+    /// Spec 3.2 step 6: a temporary password is issued with a 72-hour validity.
+    /// Reissue (account creation or a Directeur reset) restarts the window and
+    /// replaces the stored hash, which also invalidates any outstanding
+    /// password-change reference bound to the previous credential.
+    /// </summary>
+    public static readonly TimeSpan TemporaryPasswordLifetime = TimeSpan.FromHours(72);
 
     /// <summary>
     /// N11: a syntactically valid PBKDF2 hash. Unknown users are verified against
@@ -108,6 +122,9 @@ public sealed class LoginService
         "000102030405060708090a0b0c0d0e0f101112131415161718191a1b1c1d1e1f";
 
     private const string InvalidCredentialsMessage = "اسم المستخدم أو كلمة المرور غير صحيحة";
+
+    private const string TemporaryPasswordExpiredMessage =
+        "انتهت صلاحية كلمة المرور المؤقتة. اطلب إعادة إصدارها من مدير المؤسسة.";
 
     private readonly IPasswordHasher _hasher;
     private readonly IUserCredentialStore _store;
@@ -143,13 +160,19 @@ public sealed class LoginService
             return Fail("INVALID_CREDENTIALS", InvalidCredentialsMessage);
         }
 
-        var user = await _store.FindByNameAsync(name, ct).ConfigureAwait(false);
-        if (user is null)
+        IReadOnlyList<UserCredential> candidates = await _store.FindByNameAsync(name, ct).ConfigureAwait(false);
+        UserCredential? matched = candidates.Count == 1 ? candidates[0] : null;
+
+        // The identifier may belong to no account, to more than one account, or to
+        // an account whose role cannot sign in. All three are refused, and each
+        // does the same hashing work as a wrong password (D-RF10).
+        if (matched is null || Roles.Normalize(matched.Role) is null)
         {
-            // D-RF10: same work and same message as a wrong password.
-            _ = _hasher.Verify(password ?? string.Empty, DummyPasswordHash);
+            _ = _hasher.Verify(password ?? string.Empty, matched?.PasswordHash ?? DummyPasswordHash);
             return Fail("INVALID_CREDENTIALS", InvalidCredentialsMessage);
         }
+
+        UserCredential user = matched;
 
         long nowMs = _clock.GetUtcNow().ToUnixTimeMilliseconds();
         var attempts = await _store.GetAttemptsAsync(user.Id, ct).ConfigureAwait(false);
@@ -161,7 +184,6 @@ public sealed class LoginService
 
         if (evaluation.Expired)
         {
-            attempts = null;
             await _store.SaveAttemptsAsync(user.Id, null, ct).ConfigureAwait(false);
         }
 
@@ -182,6 +204,14 @@ public sealed class LoginService
 
         if (user.MustChangePassword)
         {
+            // The credential itself proved correct above, so only now may the
+            // response say that the temporary password has expired. No session
+            // and no password-change reference are issued for an expired secret.
+            if (IsTemporaryPasswordExpired(user, _clock.GetUtcNow()))
+            {
+                return Fail(TemporaryPasswordExpiredCode, TemporaryPasswordExpiredMessage);
+            }
+
             // D-RF7: do not sign in and do not stamp last_login. The caller must
             // complete CompletePasswordChangeAsync before the shell opens.
             return new LoginResult(
@@ -191,10 +221,7 @@ public sealed class LoginService
         }
 
         await _store.TouchLastLoginAsync(user.Id, ct).ConfigureAwait(false);
-
-        var sessionUser = new SessionUser(user.Id, user.Name, user.Email, Roles.ResolveRole(user.Role));
-        _session.SignIn(sessionUser);
-        return new LoginResult(true, sessionUser, null, null);
+        return SignIn(user);
     }
 
     /// <summary>
@@ -211,7 +238,9 @@ public sealed class LoginService
         }
 
         UserCredential? user = await _store.FindByIdAsync(userId, ct).ConfigureAwait(false);
-        if (user is null)
+
+        // A role that cannot sign in cannot complete a password change either.
+        if (user is null || Roles.Normalize(user.Role) is null)
         {
             return Fail("INVALID_CREDENTIALS", InvalidCredentialsMessage);
         }
@@ -231,7 +260,6 @@ public sealed class LoginService
 
         if (evaluation.Expired)
         {
-            attempts = null;
             await _store.SaveAttemptsAsync(user.Id, null, ct).ConfigureAwait(false);
         }
 
@@ -239,6 +267,13 @@ public sealed class LoginService
         {
             await _store.RegisterFailedAttemptAsync(userId, nowMs, ct).ConfigureAwait(false);
             return Fail("INVALID_CREDENTIALS", InvalidCredentialsMessage);
+        }
+
+        // Re-checked after verification: a temporary password that expired
+        // between sign-in and this call cannot complete the change either.
+        if (IsTemporaryPasswordExpired(user, _clock.GetUtcNow()))
+        {
+            return Fail(TemporaryPasswordExpiredCode, TemporaryPasswordExpiredMessage);
         }
 
         if (string.IsNullOrWhiteSpace(newPassword) || newPassword.Length < 8)
@@ -284,8 +319,23 @@ public sealed class LoginService
 
         await _store.SaveAttemptsAsync(userId, null, ct).ConfigureAwait(false);
         await _store.TouchLastLoginAsync(userId, ct).ConfigureAwait(false);
+        return SignIn(user);
+    }
 
-        var sessionUser = new SessionUser(user.Id, user.Name, user.Email, Roles.ResolveRole(user.Role));
+    /// <summary>
+    /// True when a must-change credential carries a recorded expiry that has
+    /// passed. Accounts issued before expiry recording have no value and never
+    /// expire here; reissue writes a fresh expiry with the new hash.
+    /// </summary>
+    private static bool IsTemporaryPasswordExpired(UserCredential user, DateTimeOffset nowUtc) =>
+        user.MustChangePassword
+        && user.TemporaryPasswordExpiresAtUtc is { } expiresAtUtc
+        && expiresAtUtc <= nowUtc;
+
+    /// <summary>Opens the session on the account's canonical role.</summary>
+    private LoginResult SignIn(UserCredential user)
+    {
+        var sessionUser = new SessionUser(user.Id, user.Name, user.Email, Roles.Normalize(user.Role)!);
         _session.SignIn(sessionUser);
         return new LoginResult(true, sessionUser, null, null);
     }

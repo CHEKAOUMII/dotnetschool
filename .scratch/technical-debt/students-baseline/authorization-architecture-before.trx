@@ -1,0 +1,121 @@
+﻿<?xml version="1.0" encoding="utf-8"?>
+<TestRun id="0d551845-b639-4f2a-b2d3-f7687c0c23f8" name="cheka@LEGION052025 2026-12-13 00:54:22" runUser="LEGION052025\cheka" xmlns="http://microsoft.com/schemas/VisualStudio/TeamTest/2010">
+  <Times creation="2026-12-13T00:54:22.6590620+00:00" queuing="2026-12-13T00:54:22.6590624+00:00" start="2026-12-13T00:54:17.0731374+00:00" finish="2026-12-13T00:54:24.5469150+00:00" />
+  <TestSettings name="default" id="de5960b6-d749-4e06-8d56-157d3b30da97">
+    <Deployment runDeploymentRoot="cheka_LEGION052025_2026-12-13_00_54_22" />
+  </TestSettings>
+  <Results>
+    <UnitTestResult executionId="72f2c7d4-95bd-4fd3-9adb-784a4dd38d96" testId="552e43e8-66ec-69aa-4469-91937584d769" testName="Pencil2.Application.Tests.Architecture.ApplicationAuthorizationArchitectureTests.ScannerFailsOnWriteMethodWithUnknownPrefix" computerName="LEGION052025" duration="00:00:00.0039797" startTime="2026-12-13T00:54:22.6426568+00:00" endTime="2026-12-13T00:54:22.6427158+00:00" testType="13cdc9d9-ddb5-4fa4-a97d-d965ccfc6d4b" outcome="Passed" testListId="8c84fa94-04c1-424b-9868-57a2d4851a1d" relativeResultsDirectory="72f2c7d4-95bd-4fd3-9adb-784a4dd38d96" />
+    <UnitTestResult executionId="c9e6cb01-96ae-4b1e-8a11-627b15198190" testId="ba64b368-84b8-d8a7-12dc-36a971f5483f" testName="Pencil2.Application.Tests.Architecture.ApplicationAuthorizationArchitectureTests.EveryWriteServiceEitherInjectsTheActorProviderOrIsJustified" computerName="LEGION052025" duration="00:00:00.0078291" startTime="2026-12-13T00:54:24.4558538+00:00" endTime="2026-12-13T00:54:24.4559209+00:00" testType="13cdc9d9-ddb5-4fa4-a97d-d965ccfc6d4b" outcome="Passed" testListId="8c84fa94-04c1-424b-9868-57a2d4851a1d" relativeResultsDirectory="c9e6cb01-96ae-4b1e-8a11-627b15198190" />
+    <UnitTestResult executionId="4f519470-1f12-445a-b492-f8711c106eca" testId="ef60f98e-dc6e-77e6-486e-a8dde840660c" testName="Pencil2.Application.Tests.Architecture.ApplicationAuthorizationArchitectureTests.ScannerPassesOnValidGuardedAndReadOnlySources" computerName="LEGION052025" duration="00:00:00.0020705" startTime="2026-12-13T00:54:22.6424769+00:00" endTime="2026-12-13T00:54:22.6425275+00:00" testType="13cdc9d9-ddb5-4fa4-a97d-d965ccfc6d4b" outcome="Passed" testListId="8c84fa94-04c1-424b-9868-57a2d4851a1d" relativeResultsDirectory="4f519470-1f12-445a-b492-f8711c106eca" />
+    <UnitTestResult executionId="164a4e90-94df-4b65-9a30-caa6bc0e6646" testId="4e607329-fdfb-1e71-91dd-3ec0cb9d485b" testName="Pencil2.Application.Tests.Architecture.ApplicationAuthorizationArchitectureTests.EveryAuthorizationCallNamesASpecificCapability" computerName="LEGION052025" duration="00:00:00.4393023" startTime="2026-12-13T00:54:23.0135407+00:00" endTime="2026-12-13T00:54:23.4526093+00:00" testType="13cdc9d9-ddb5-4fa4-a97d-d965ccfc6d4b" outcome="Passed" testListId="8c84fa94-04c1-424b-9868-57a2d4851a1d" relativeResultsDirectory="164a4e90-94df-4b65-9a30-caa6bc0e6646" />
+    <UnitTestResult executionId="323a9c28-4f3e-4e21-9bc7-e5bd5a22f94f" testId="a213f73d-60f0-b088-7da6-88243f265b3a" testName="Pencil2.Application.Tests.Architecture.ApplicationAuthorizationArchitectureTests.EveryWriteServiceSourceNamesACapability" computerName="LEGION052025" duration="00:00:03.6526969" startTime="2026-12-13T00:54:18.9584664+00:00" endTime="2026-12-13T00:54:22.6207194+00:00" testType="13cdc9d9-ddb5-4fa4-a97d-d965ccfc6d4b" outcome="Passed" testListId="8c84fa94-04c1-424b-9868-57a2d4851a1d" relativeResultsDirectory="323a9c28-4f3e-4e21-9bc7-e5bd5a22f94f" />
+    <UnitTestResult executionId="f4a9efbc-edd1-476b-9144-4f94c00b8668" testId="3e8f0efc-384f-b4ea-537c-c4eda3eaed0d" testName="Pencil2.Application.Tests.Architecture.ApplicationAuthorizationArchitectureTests.ScannerAcceptsOperationCapabilityButRejectsGenericCapability" computerName="LEGION052025" duration="00:00:00.0027602" startTime="2026-12-13T00:54:22.6419971+00:00" endTime="2026-12-13T00:54:22.6420558+00:00" testType="13cdc9d9-ddb5-4fa4-a97d-d965ccfc6d4b" outcome="Passed" testListId="8c84fa94-04c1-424b-9868-57a2d4851a1d" relativeResultsDirectory="f4a9efbc-edd1-476b-9144-4f94c00b8668" />
+    <UnitTestResult executionId="bffc6fe8-0107-4684-a44c-c470f8ff27d6" testId="11db32d3-f12f-9a8f-1a3f-0712dd369206" testName="Pencil2.Application.Tests.Architecture.ApplicationAuthorizationArchitectureTests.ScannerPassesOnEstablishedCorrectionGuardHelpersAndSnapshotRead" computerName="LEGION052025" duration="00:00:00.0004937" startTime="2026-12-13T00:54:22.6428562+00:00" endTime="2026-12-13T00:54:22.6429129+00:00" testType="13cdc9d9-ddb5-4fa4-a97d-d965ccfc6d4b" outcome="Passed" testListId="8c84fa94-04c1-424b-9868-57a2d4851a1d" relativeResultsDirectory="bffc6fe8-0107-4684-a44c-c470f8ff27d6" />
+    <UnitTestResult executionId="f967302d-27cb-4fdd-954d-773b6dc9f475" testId="ef53b621-c5fd-4e9f-ec54-538bfc2fd47d" testName="Pencil2.Application.Tests.Architecture.ApplicationAuthorizationArchitectureTests.EveryPrivateGuardHelperCallsAccessPolicyOrAcademicWriteGuard" computerName="LEGION052025" duration="00:00:00.3552019" startTime="2026-12-13T00:54:22.6581668+00:00" endTime="2026-12-13T00:54:23.0131298+00:00" testType="13cdc9d9-ddb5-4fa4-a97d-d965ccfc6d4b" outcome="Passed" testListId="8c84fa94-04c1-424b-9868-57a2d4851a1d" relativeResultsDirectory="f967302d-27cb-4fdd-954d-773b6dc9f475" />
+    <UnitTestResult executionId="807ecc32-964e-43a3-a68c-11668d351830" testId="4ed4bcf4-dd54-d472-7fc5-58ca0e0640e9" testName="Pencil2.Application.Tests.Architecture.ApplicationAuthorizationArchitectureTests.EveryApplicationWriteMethodCallsAuthorizationGuardOrIsJustified" computerName="LEGION052025" duration="00:00:00.9764606" startTime="2026-12-13T00:54:23.4537038+00:00" endTime="2026-12-13T00:54:24.4446415+00:00" testType="13cdc9d9-ddb5-4fa4-a97d-d965ccfc6d4b" outcome="Failed" testListId="8c84fa94-04c1-424b-9868-57a2d4851a1d" relativeResultsDirectory="807ecc32-964e-43a3-a68c-11668d351830">
+      <Output>
+        <ErrorInfo>
+          <Message>Every Application write method must call AccessPolicy.Require, AcademicWriteGuard.Require, or an allowed private helper:&#xD;
+SchoolCalendarService.WithDeferredRefresh</Message>
+          <StackTrace>   at Pencil2.Application.Tests.Architecture.ApplicationAuthorizationArchitectureTests.EveryApplicationWriteMethodCallsAuthorizationGuardOrIsJustified() in D:\Projects\dotnetschool\dotnet\tests\Pencil2.Application.Tests\Architecture\ApplicationAuthorizationArchitectureTests.cs:line 260&#xD;
+   at System.Reflection.MethodBaseInvoker.InterpretedInvoke_Method(Object obj, IntPtr* args)&#xD;
+   at System.Reflection.RuntimeMethodInfo.Invoke(Object obj, BindingFlags invokeAttr, Binder binder, Object[] parameters, CultureInfo culture)</StackTrace>
+        </ErrorInfo>
+      </Output>
+    </UnitTestResult>
+    <UnitTestResult executionId="a18797d1-28e2-4622-bf96-a0023f281d19" testId="df886976-8b1f-48ee-c35b-21a5776e90b7" testName="Pencil2.Application.Tests.Architecture.ApplicationAuthorizationArchitectureTests.TheGenericPermissionEnumIsGone" computerName="LEGION052025" duration="00:00:00.0172778" startTime="2026-12-13T00:54:22.6430482+00:00" endTime="2026-12-13T00:54:22.6578018+00:00" testType="13cdc9d9-ddb5-4fa4-a97d-d965ccfc6d4b" outcome="Passed" testListId="8c84fa94-04c1-424b-9868-57a2d4851a1d" relativeResultsDirectory="a18797d1-28e2-4622-bf96-a0023f281d19" />
+    <UnitTestResult executionId="c01df861-432d-4f5c-9e20-55fbd5b617cc" testId="86ac4ddf-f57f-00f8-fb9c-3d1713dacd6e" testName="Pencil2.Application.Tests.Architecture.ApplicationAuthorizationArchitectureTests.StudentServicesResolveTheActorFromTheProvider" computerName="LEGION052025" duration="00:00:00.0006467" startTime="2026-12-13T00:54:22.6422628+00:00" endTime="2026-12-13T00:54:22.6423285+00:00" testType="13cdc9d9-ddb5-4fa4-a97d-d965ccfc6d4b" outcome="Passed" testListId="8c84fa94-04c1-424b-9868-57a2d4851a1d" relativeResultsDirectory="c01df861-432d-4f5c-9e20-55fbd5b617cc" />
+    <UnitTestResult executionId="2bdce9fb-aa5d-4b0c-9db7-557ce2045b14" testId="ff3ef61f-860b-e3e3-4306-818599536761" testName="Pencil2.Application.Tests.Architecture.ApplicationAuthorizationArchitectureTests.ScannerFailsOnUnguardedMethodInGuardedService" computerName="LEGION052025" duration="00:00:00.0086998" startTime="2026-12-13T00:54:22.6406076+00:00" endTime="2026-12-13T00:54:22.6411465+00:00" testType="13cdc9d9-ddb5-4fa4-a97d-d965ccfc6d4b" outcome="Passed" testListId="8c84fa94-04c1-424b-9868-57a2d4851a1d" relativeResultsDirectory="2bdce9fb-aa5d-4b0c-9db7-557ce2045b14" />
+  </Results>
+  <TestDefinitions>
+    <UnitTest name="Pencil2.Application.Tests.Architecture.ApplicationAuthorizationArchitectureTests.ScannerPassesOnValidGuardedAndReadOnlySources" storage="d:\projects\dotnetschool\dotnet\tests\pencil2.application.tests\bin\debug\net10.0-windows\pencil2.application.tests.dll" id="ef60f98e-dc6e-77e6-486e-a8dde840660c">
+      <Execution id="4f519470-1f12-445a-b492-f8711c106eca" />
+      <TestMethod codeBase="D:\Projects\dotnetschool\dotnet\tests\Pencil2.Application.Tests\bin\Debug\net10.0-windows\Pencil2.Application.Tests.dll" adapterTypeName="executor://xunit/VsTestRunner3/netcore/" className="Pencil2.Application.Tests.Architecture.ApplicationAuthorizationArchitectureTests" name="ScannerPassesOnValidGuardedAndReadOnlySources" />
+    </UnitTest>
+    <UnitTest name="Pencil2.Application.Tests.Architecture.ApplicationAuthorizationArchitectureTests.ScannerPassesOnEstablishedCorrectionGuardHelpersAndSnapshotRead" storage="d:\projects\dotnetschool\dotnet\tests\pencil2.application.tests\bin\debug\net10.0-windows\pencil2.application.tests.dll" id="11db32d3-f12f-9a8f-1a3f-0712dd369206">
+      <Execution id="bffc6fe8-0107-4684-a44c-c470f8ff27d6" />
+      <TestMethod codeBase="D:\Projects\dotnetschool\dotnet\tests\Pencil2.Application.Tests\bin\Debug\net10.0-windows\Pencil2.Application.Tests.dll" adapterTypeName="executor://xunit/VsTestRunner3/netcore/" className="Pencil2.Application.Tests.Architecture.ApplicationAuthorizationArchitectureTests" name="ScannerPassesOnEstablishedCorrectionGuardHelpersAndSnapshotRead" />
+    </UnitTest>
+    <UnitTest name="Pencil2.Application.Tests.Architecture.ApplicationAuthorizationArchitectureTests.StudentServicesResolveTheActorFromTheProvider" storage="d:\projects\dotnetschool\dotnet\tests\pencil2.application.tests\bin\debug\net10.0-windows\pencil2.application.tests.dll" id="86ac4ddf-f57f-00f8-fb9c-3d1713dacd6e">
+      <Execution id="c01df861-432d-4f5c-9e20-55fbd5b617cc" />
+      <TestMethod codeBase="D:\Projects\dotnetschool\dotnet\tests\Pencil2.Application.Tests\bin\Debug\net10.0-windows\Pencil2.Application.Tests.dll" adapterTypeName="executor://xunit/VsTestRunner3/netcore/" className="Pencil2.Application.Tests.Architecture.ApplicationAuthorizationArchitectureTests" name="StudentServicesResolveTheActorFromTheProvider" />
+    </UnitTest>
+    <UnitTest name="Pencil2.Application.Tests.Architecture.ApplicationAuthorizationArchitectureTests.EveryWriteServiceEitherInjectsTheActorProviderOrIsJustified" storage="d:\projects\dotnetschool\dotnet\tests\pencil2.application.tests\bin\debug\net10.0-windows\pencil2.application.tests.dll" id="ba64b368-84b8-d8a7-12dc-36a971f5483f">
+      <Execution id="c9e6cb01-96ae-4b1e-8a11-627b15198190" />
+      <TestMethod codeBase="D:\Projects\dotnetschool\dotnet\tests\Pencil2.Application.Tests\bin\Debug\net10.0-windows\Pencil2.Application.Tests.dll" adapterTypeName="executor://xunit/VsTestRunner3/netcore/" className="Pencil2.Application.Tests.Architecture.ApplicationAuthorizationArchitectureTests" name="EveryWriteServiceEitherInjectsTheActorProviderOrIsJustified" />
+    </UnitTest>
+    <UnitTest name="Pencil2.Application.Tests.Architecture.ApplicationAuthorizationArchitectureTests.EveryPrivateGuardHelperCallsAccessPolicyOrAcademicWriteGuard" storage="d:\projects\dotnetschool\dotnet\tests\pencil2.application.tests\bin\debug\net10.0-windows\pencil2.application.tests.dll" id="ef53b621-c5fd-4e9f-ec54-538bfc2fd47d">
+      <Execution id="f967302d-27cb-4fdd-954d-773b6dc9f475" />
+      <TestMethod codeBase="D:\Projects\dotnetschool\dotnet\tests\Pencil2.Application.Tests\bin\Debug\net10.0-windows\Pencil2.Application.Tests.dll" adapterTypeName="executor://xunit/VsTestRunner3/netcore/" className="Pencil2.Application.Tests.Architecture.ApplicationAuthorizationArchitectureTests" name="EveryPrivateGuardHelperCallsAccessPolicyOrAcademicWriteGuard" />
+    </UnitTest>
+    <UnitTest name="Pencil2.Application.Tests.Architecture.ApplicationAuthorizationArchitectureTests.EveryApplicationWriteMethodCallsAuthorizationGuardOrIsJustified" storage="d:\projects\dotnetschool\dotnet\tests\pencil2.application.tests\bin\debug\net10.0-windows\pencil2.application.tests.dll" id="4ed4bcf4-dd54-d472-7fc5-58ca0e0640e9">
+      <Execution id="807ecc32-964e-43a3-a68c-11668d351830" />
+      <TestMethod codeBase="D:\Projects\dotnetschool\dotnet\tests\Pencil2.Application.Tests\bin\Debug\net10.0-windows\Pencil2.Application.Tests.dll" adapterTypeName="executor://xunit/VsTestRunner3/netcore/" className="Pencil2.Application.Tests.Architecture.ApplicationAuthorizationArchitectureTests" name="EveryApplicationWriteMethodCallsAuthorizationGuardOrIsJustified" />
+    </UnitTest>
+    <UnitTest name="Pencil2.Application.Tests.Architecture.ApplicationAuthorizationArchitectureTests.EveryWriteServiceSourceNamesACapability" storage="d:\projects\dotnetschool\dotnet\tests\pencil2.application.tests\bin\debug\net10.0-windows\pencil2.application.tests.dll" id="a213f73d-60f0-b088-7da6-88243f265b3a">
+      <Execution id="323a9c28-4f3e-4e21-9bc7-e5bd5a22f94f" />
+      <TestMethod codeBase="D:\Projects\dotnetschool\dotnet\tests\Pencil2.Application.Tests\bin\Debug\net10.0-windows\Pencil2.Application.Tests.dll" adapterTypeName="executor://xunit/VsTestRunner3/netcore/" className="Pencil2.Application.Tests.Architecture.ApplicationAuthorizationArchitectureTests" name="EveryWriteServiceSourceNamesACapability" />
+    </UnitTest>
+    <UnitTest name="Pencil2.Application.Tests.Architecture.ApplicationAuthorizationArchitectureTests.TheGenericPermissionEnumIsGone" storage="d:\projects\dotnetschool\dotnet\tests\pencil2.application.tests\bin\debug\net10.0-windows\pencil2.application.tests.dll" id="df886976-8b1f-48ee-c35b-21a5776e90b7">
+      <Execution id="a18797d1-28e2-4622-bf96-a0023f281d19" />
+      <TestMethod codeBase="D:\Projects\dotnetschool\dotnet\tests\Pencil2.Application.Tests\bin\Debug\net10.0-windows\Pencil2.Application.Tests.dll" adapterTypeName="executor://xunit/VsTestRunner3/netcore/" className="Pencil2.Application.Tests.Architecture.ApplicationAuthorizationArchitectureTests" name="TheGenericPermissionEnumIsGone" />
+    </UnitTest>
+    <UnitTest name="Pencil2.Application.Tests.Architecture.ApplicationAuthorizationArchitectureTests.EveryAuthorizationCallNamesASpecificCapability" storage="d:\projects\dotnetschool\dotnet\tests\pencil2.application.tests\bin\debug\net10.0-windows\pencil2.application.tests.dll" id="4e607329-fdfb-1e71-91dd-3ec0cb9d485b">
+      <Execution id="164a4e90-94df-4b65-9a30-caa6bc0e6646" />
+      <TestMethod codeBase="D:\Projects\dotnetschool\dotnet\tests\Pencil2.Application.Tests\bin\Debug\net10.0-windows\Pencil2.Application.Tests.dll" adapterTypeName="executor://xunit/VsTestRunner3/netcore/" className="Pencil2.Application.Tests.Architecture.ApplicationAuthorizationArchitectureTests" name="EveryAuthorizationCallNamesASpecificCapability" />
+    </UnitTest>
+    <UnitTest name="Pencil2.Application.Tests.Architecture.ApplicationAuthorizationArchitectureTests.ScannerFailsOnWriteMethodWithUnknownPrefix" storage="d:\projects\dotnetschool\dotnet\tests\pencil2.application.tests\bin\debug\net10.0-windows\pencil2.application.tests.dll" id="552e43e8-66ec-69aa-4469-91937584d769">
+      <Execution id="72f2c7d4-95bd-4fd3-9adb-784a4dd38d96" />
+      <TestMethod codeBase="D:\Projects\dotnetschool\dotnet\tests\Pencil2.Application.Tests\bin\Debug\net10.0-windows\Pencil2.Application.Tests.dll" adapterTypeName="executor://xunit/VsTestRunner3/netcore/" className="Pencil2.Application.Tests.Architecture.ApplicationAuthorizationArchitectureTests" name="ScannerFailsOnWriteMethodWithUnknownPrefix" />
+    </UnitTest>
+    <UnitTest name="Pencil2.Application.Tests.Architecture.ApplicationAuthorizationArchitectureTests.ScannerFailsOnUnguardedMethodInGuardedService" storage="d:\projects\dotnetschool\dotnet\tests\pencil2.application.tests\bin\debug\net10.0-windows\pencil2.application.tests.dll" id="ff3ef61f-860b-e3e3-4306-818599536761">
+      <Execution id="2bdce9fb-aa5d-4b0c-9db7-557ce2045b14" />
+      <TestMethod codeBase="D:\Projects\dotnetschool\dotnet\tests\Pencil2.Application.Tests\bin\Debug\net10.0-windows\Pencil2.Application.Tests.dll" adapterTypeName="executor://xunit/VsTestRunner3/netcore/" className="Pencil2.Application.Tests.Architecture.ApplicationAuthorizationArchitectureTests" name="ScannerFailsOnUnguardedMethodInGuardedService" />
+    </UnitTest>
+    <UnitTest name="Pencil2.Application.Tests.Architecture.ApplicationAuthorizationArchitectureTests.ScannerAcceptsOperationCapabilityButRejectsGenericCapability" storage="d:\projects\dotnetschool\dotnet\tests\pencil2.application.tests\bin\debug\net10.0-windows\pencil2.application.tests.dll" id="3e8f0efc-384f-b4ea-537c-c4eda3eaed0d">
+      <Execution id="f4a9efbc-edd1-476b-9144-4f94c00b8668" />
+      <TestMethod codeBase="D:\Projects\dotnetschool\dotnet\tests\Pencil2.Application.Tests\bin\Debug\net10.0-windows\Pencil2.Application.Tests.dll" adapterTypeName="executor://xunit/VsTestRunner3/netcore/" className="Pencil2.Application.Tests.Architecture.ApplicationAuthorizationArchitectureTests" name="ScannerAcceptsOperationCapabilityButRejectsGenericCapability" />
+    </UnitTest>
+  </TestDefinitions>
+  <TestEntries>
+    <TestEntry testId="552e43e8-66ec-69aa-4469-91937584d769" executionId="72f2c7d4-95bd-4fd3-9adb-784a4dd38d96" testListId="8c84fa94-04c1-424b-9868-57a2d4851a1d" />
+    <TestEntry testId="ba64b368-84b8-d8a7-12dc-36a971f5483f" executionId="c9e6cb01-96ae-4b1e-8a11-627b15198190" testListId="8c84fa94-04c1-424b-9868-57a2d4851a1d" />
+    <TestEntry testId="ef60f98e-dc6e-77e6-486e-a8dde840660c" executionId="4f519470-1f12-445a-b492-f8711c106eca" testListId="8c84fa94-04c1-424b-9868-57a2d4851a1d" />
+    <TestEntry testId="4e607329-fdfb-1e71-91dd-3ec0cb9d485b" executionId="164a4e90-94df-4b65-9a30-caa6bc0e6646" testListId="8c84fa94-04c1-424b-9868-57a2d4851a1d" />
+    <TestEntry testId="a213f73d-60f0-b088-7da6-88243f265b3a" executionId="323a9c28-4f3e-4e21-9bc7-e5bd5a22f94f" testListId="8c84fa94-04c1-424b-9868-57a2d4851a1d" />
+    <TestEntry testId="3e8f0efc-384f-b4ea-537c-c4eda3eaed0d" executionId="f4a9efbc-edd1-476b-9144-4f94c00b8668" testListId="8c84fa94-04c1-424b-9868-57a2d4851a1d" />
+    <TestEntry testId="11db32d3-f12f-9a8f-1a3f-0712dd369206" executionId="bffc6fe8-0107-4684-a44c-c470f8ff27d6" testListId="8c84fa94-04c1-424b-9868-57a2d4851a1d" />
+    <TestEntry testId="ef53b621-c5fd-4e9f-ec54-538bfc2fd47d" executionId="f967302d-27cb-4fdd-954d-773b6dc9f475" testListId="8c84fa94-04c1-424b-9868-57a2d4851a1d" />
+    <TestEntry testId="4ed4bcf4-dd54-d472-7fc5-58ca0e0640e9" executionId="807ecc32-964e-43a3-a68c-11668d351830" testListId="8c84fa94-04c1-424b-9868-57a2d4851a1d" />
+    <TestEntry testId="df886976-8b1f-48ee-c35b-21a5776e90b7" executionId="a18797d1-28e2-4622-bf96-a0023f281d19" testListId="8c84fa94-04c1-424b-9868-57a2d4851a1d" />
+    <TestEntry testId="86ac4ddf-f57f-00f8-fb9c-3d1713dacd6e" executionId="c01df861-432d-4f5c-9e20-55fbd5b617cc" testListId="8c84fa94-04c1-424b-9868-57a2d4851a1d" />
+    <TestEntry testId="ff3ef61f-860b-e3e3-4306-818599536761" executionId="2bdce9fb-aa5d-4b0c-9db7-557ce2045b14" testListId="8c84fa94-04c1-424b-9868-57a2d4851a1d" />
+  </TestEntries>
+  <TestLists>
+    <TestList name="Results Not in a List" id="8c84fa94-04c1-424b-9868-57a2d4851a1d" />
+    <TestList name="All Loaded Results" id="19431567-8539-422a-85d7-44ee4e166bda" />
+  </TestLists>
+  <ResultSummary outcome="Failed">
+    <Counters total="12" executed="12" passed="11" failed="1" error="0" timeout="0" aborted="0" inconclusive="0" passedButRunAborted="0" notRunnable="0" notExecuted="0" disconnected="0" warning="0" completed="0" inProgress="0" pending="0" />
+    <Output>
+      <StdOut>[xUnit.net 00:00:00.00] xUnit.net VSTest Adapter v4.0.0+05679a7ab5 (64-bit .NET 10.0.16)&#xD;
+[xUnit.net 00:00:00.35]   Discovering: Pencil2.Application.Tests&#xD;
+[xUnit.net 00:00:01.10]   Discovered:  Pencil2.Application.Tests&#xD;
+[xUnit.net 00:00:01.15]   Starting:    Pencil2.Application.Tests&#xD;
+[xUnit.net 00:00:06.68]       Every Application write method must call AccessPolicy.Require, AcademicWriteGuard.Require, or an allowed private helper:&#xD;
+[xUnit.net 00:00:06.68]       SchoolCalendarService.WithDeferredRefresh&#xD;
+[xUnit.net 00:00:06.68]       Stack Trace:&#xD;
+[xUnit.net 00:00:06.68]         D:\Projects\dotnetschool\dotnet\tests\Pencil2.Application.Tests\Architecture\ApplicationAuthorizationArchitectureTests.cs(260,0): at Pencil2.Application.Tests.Architecture.ApplicationAuthorizationArchitectureTests.EveryApplicationWriteMethodCallsAuthorizationGuardOrIsJustified()&#xD;
+[xUnit.net 00:00:06.68]            at System.Reflection.MethodBaseInvoker.InterpretedInvoke_Method(Object obj, IntPtr* args)&#xD;
+[xUnit.net 00:00:06.68]            at System.Reflection.RuntimeMethodInfo.Invoke(Object obj, BindingFlags invokeAttr, Binder binder, Object[] parameters, CultureInfo culture)&#xD;
+[xUnit.net 00:00:06.69]   Finished:    Pencil2.Application.Tests&#xD;
+</StdOut>
+    </Output>
+    <RunInfos>
+      <RunInfo computerName="LEGION052025" outcome="Error" timestamp="2026-12-13T00:54:24.4491126+00:00">
+        <Text>[xUnit.net 00:00:06.67]     Pencil2.Application.Tests.Architecture.ApplicationAuthorizationArchitectureTests.EveryApplicationWriteMethodCallsAuthorizationGuardOrIsJustified [FAIL]</Text>
+      </RunInfo>
+    </RunInfos>
+  </ResultSummary>
+</TestRun>

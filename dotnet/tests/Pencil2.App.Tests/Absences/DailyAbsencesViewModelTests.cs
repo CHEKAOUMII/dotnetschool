@@ -1,10 +1,14 @@
 using System.Collections.ObjectModel;
 using System.Globalization;
+using System.Net;
+using System.Net.Http;
+using System.Net.Http.Json;
 using CommunityToolkit.Mvvm.Input;
 using Pencil2.App.Absences;
 using Pencil2.App.Common.Mvvm;
 using Pencil2.App.Navigation;
 using Pencil2.App.Services;
+using Pencil2.App.Services.Pilot;
 using Pencil2.App.Timetable;
 using Pencil2.App.Tests.TestDoubles;
 using Pencil2.Application.Absences;
@@ -12,6 +16,8 @@ using Pencil2.Application.Auth;
 using Pencil2.Application.Data;
 using Pencil2.Application.Students;
 using Pencil2.Application.Timetable;
+using Pencil2.Contracts;
+using Pencil2.Contracts.Client;
 using Pencil2.Domain.Absences;
 using Pencil2.Domain.Students;
 using Serilog;
@@ -203,7 +209,7 @@ public sealed class DailyAbsencesViewModelTests
         TimeProvider? timeProvider = null,
         IHolidayProvider? holidays = null)
     {
-        ActorContext actor = new(1, Cycle, new HashSet<string> { Roles.Admin });
+        ActorContext actor = new(1, Cycle, new HashSet<string> { Roles.Directeur });
         return new AbsenceService(
             repo, new FakeStudentResolver(), new StubUnitOfWork(), new StubActorProvider(actor),
             timeProvider ?? new FixtureClock(), holidays);
@@ -312,9 +318,10 @@ public sealed class DailyAbsencesViewModelTests
         FakeAbsenceRepository repo = new();
         RecordingErrorSink sink = new();
         using DailyAbsencesViewModel vm = new(
-            CreateService(repo, clock, holidays), sink, cycleCode: Cycle, timeProvider: clock);
-        vm.SchoolYear = Year;
-        await vm.ValidateDateAsync();
+            CreateService(repo, clock, holidays), sink, schoolYears: new FakeYearProvider(), cycleCode: Cycle, timeProvider: clock);
+        // Activation awaits the check started by SchoolYear. An explicit validation
+        // could start a second attempt when the first finishes synchronously.
+        await vm.ActivateAsync();
 
         Assert.False(vm.IsDateValid);
         Assert.False(vm.CanSave);
@@ -398,8 +405,6 @@ public sealed class DailyAbsencesViewModelTests
 
         DailyAbsencesViewModel vm = new(service, sink, students, new FakeYearProvider(), cycleCode: Cycle)
         {
-            SchoolYear = Year,
-            SelectedSection = "1AC-1",
             Date = date,
         };
 
@@ -780,7 +785,8 @@ public sealed class DailyAbsencesViewModelTests
 
         public void Toast(string message, MessageSeverity severity = MessageSeverity.Info) { }
         public ILoadingHandle Loading(string message) => throw new NotImplementedException();
-        public Task<int> ActionAsync(ActionRequest request, CancellationToken ct = default) => throw new NotImplementedException();
+        public Task<int> ActionAsync(ActionRequest request, CancellationToken ct = default) =>
+            Task.FromResult(request.Buttons.Contains("احتفاظ بالمسودة") ? 1 : 0);
         public void ReportValidation(IEnumerable<FieldValidation> issues) { }
         public event EventHandler<(string Message, MessageSeverity Severity)>? ToastRaised { add { } remove { } }
         public event EventHandler<IReadOnlyList<FieldValidation>>? ValidationReported { add { } remove { } }
@@ -1105,6 +1111,357 @@ public sealed class DailyAbsencesViewModelTests
         Assert.False(row.HasLegacyHours);
         Assert.True(row.IsDirty);
         Assert.False(vm.ClearLegacyHoursCommand.CanExecute(row));
+    }
+
+    [Theory]
+    [InlineData("connection")]
+    [InlineData("timeout")]
+    [InlineData("in-flight")]
+    [InlineData("invalid-json")]
+    [InlineData("null-json")]
+    public async Task UnconfirmedPilotSaveKeepsDailyEditsAndManuallyReplaysTheSameOperation(string failure)
+    {
+        using var server = new DailySaveHttpHandler
+        {
+            FirstSave = () => failure switch
+            {
+                "connection" => throw new HttpRequestException("Connection lost"),
+                "timeout" => throw new TaskCanceledException("HTTP timeout"),
+                "in-flight" => new HttpResponseMessage(HttpStatusCode.Conflict)
+                {
+                    Content = JsonContent.Create(new ApiErrorResponse("OPERATION_IN_FLIGHT", "Busy")),
+                },
+                "invalid-json" => new HttpResponseMessage(HttpStatusCode.OK) { Content = new StringContent("{") },
+                "null-json" => new HttpResponseMessage(HttpStatusCode.OK) { Content = new StringContent("null") },
+                _ => throw new ArgumentOutOfRangeException(nameof(failure)),
+            },
+        };
+        using var http = new HttpClient(server) { BaseAddress = new Uri("https://daily.example.test/") };
+        RecordingErrorSink sink = new();
+        using DailyAbsencesViewModel vm = await OpenPilotDailyAbsencesAsync(http, sink);
+        DailyAbsenceStudentRow row = Assert.Single(vm.Students);
+        row.Slots[0].IsChecked = true;
+        vm.SessionSlots[1].NotHeld = true;
+
+        await vm.SaveCommand.ExecuteAsync(null);
+
+        Assert.Contains("لم يتم تأكيد", vm.StatusMessage);
+        Assert.True(vm.IsDirty);
+        Assert.True(row.IsDirty);
+        Assert.True(row.Slots[0].IsChecked);
+        Assert.True(vm.SessionSlots[1].NotHeld);
+        Assert.False(vm.IsBusy);
+        Assert.True(vm.SaveCommand.CanExecute(null));
+        Assert.Empty(sink.Reported);
+        Assert.Single(server.Saves);
+
+        await vm.SaveCommand.ExecuteAsync(null);
+
+        Assert.Equal(2, server.Saves.Count);
+        Assert.Equal(server.Saves[0], server.Saves[1]);
+        Assert.False(vm.IsDirty);
+        Assert.False(row.IsDirty);
+        Assert.Equal("تم حفظ الغياب بنجاح", vm.StatusMessage);
+    }
+
+    [Fact]
+    public async Task PilotRetryConfirmsTheOriginalSaveBeforeSubmittingNewerDailyEdits()
+    {
+        using var server = new DailySaveHttpHandler { FirstSave = () => throw new TimeoutException() };
+        using var http = new HttpClient(server) { BaseAddress = new Uri("https://daily.example.test/") };
+        using DailyAbsencesViewModel vm = await OpenPilotDailyAbsencesAsync(http, new RecordingErrorSink());
+        DailyAbsenceStudentRow row = Assert.Single(vm.Students);
+        row.Slots[0].IsChecked = true;
+        await vm.SaveCommand.ExecuteAsync(null);
+
+        row.Slots[0].IsChecked = false;
+        await vm.SaveCommand.ExecuteAsync(null);
+
+        Assert.Equal(server.Saves[0], server.Saves[1]);
+        Assert.True(vm.IsDirty);
+        Assert.True(row.IsDirty);
+        Assert.False(row.Slots[0].IsChecked);
+        Assert.Contains("التعديلات الأحدث", vm.StatusMessage);
+
+        await vm.SaveCommand.ExecuteAsync(null);
+
+        Assert.Equal(3, server.Saves.Count);
+        Assert.NotEqual(server.Saves[0].OperationId, server.Saves[2].OperationId);
+        Assert.Contains("\"deleteStudentCodes\":[\"S1\"]", server.Saves[2].Body);
+        using var original = System.Text.Json.JsonDocument.Parse(server.Saves[0].Body);
+        using var deletion = System.Text.Json.JsonDocument.Parse(server.Saves[2].Body);
+        Assert.Equal(0, original.RootElement.GetProperty("expectedDayRows").GetArrayLength());
+        Assert.False(original.RootElement.TryGetProperty("sessionStatuses", out var statuses)
+            && statuses.ValueKind != System.Text.Json.JsonValueKind.Null);
+        Assert.False(original.RootElement.TryGetProperty("sessionStatusChanges", out _));
+        Assert.Equal(original.RootElement.GetProperty("dayRows").GetRawText(),
+            deletion.RootElement.GetProperty("expectedDayRows").GetRawText());
+        Assert.False(vm.IsDirty);
+    }
+
+    [Fact]
+    public async Task ConcurrentDailyEditPreservesTheUnsavedRowForReview()
+    {
+        using var server = new DailySaveHttpHandler
+        {
+            FirstSave = () => new HttpResponseMessage(HttpStatusCode.Conflict)
+            {
+                Content = JsonContent.Create(new ApiErrorResponse("ABSENCE_DAY_CONFLICT", "Changed")),
+            },
+        };
+        using var http = new HttpClient(server) { BaseAddress = new Uri("https://daily.example.test/") };
+        RecordingErrorSink sink = new();
+        using DailyAbsencesViewModel vm = await OpenPilotDailyAbsencesAsync(http, sink);
+        DailyAbsenceStudentRow row = Assert.Single(vm.Students);
+        row.Slots[0].IsChecked = true;
+        await vm.SaveCommand.ExecuteAsync(null);
+
+        Assert.Single(server.Saves);
+        Assert.True(row.Slots[0].IsChecked);
+        Assert.True(row.IsDirty);
+        Assert.True(vm.IsDirty);
+        Assert.Contains("جلسة أخرى", vm.StatusMessage);
+        Assert.Empty(sink.Reported);
+    }
+
+    [Fact]
+    public async Task ConcurrentSessionChangeKeepsSlotAndStudentInputsForReview()
+    {
+        using var server = new DailySaveHttpHandler
+        {
+            OpenedStatuses = [new("8-9", ClassSessionStatus.NotHeld), new("9-10", ClassSessionStatus.NoAbsence)],
+            FirstSave = () => new HttpResponseMessage(HttpStatusCode.Conflict)
+            {
+                Content = JsonContent.Create(new ApiErrorResponse("ABSENCE_SESSION_CONFLICT", "Changed")),
+            },
+        };
+        using var http = new HttpClient(server) { BaseAddress = new Uri("https://daily.example.test/") };
+        RecordingErrorSink sink = new();
+        using DailyAbsencesViewModel vm = await OpenPilotDailyAbsencesAsync(http, sink);
+        var row = Assert.Single(vm.Students);
+        row.Slots.Single(s => s.SlotKey == "10-11").IsChecked = true;
+        var slot = Assert.Single(vm.SessionSlots, s => s.Slot == "8-9");
+        slot.NotHeld = false;
+
+        await vm.SaveCommand.ExecuteAsync(null);
+
+        var sent = Assert.Single(server.Saves);
+        var request = System.Text.Json.JsonSerializer.Deserialize<SaveDailyAbsencesRequest>(
+            sent.Body, System.Text.Json.JsonSerializerOptions.Web)!;
+        Assert.Equal(new DailySessionStatusChangeDto("8-9", ClassSessionStatus.NotHeld, null),
+            Assert.Single(request.SessionStatusChanges!));
+        Assert.Null(request.SessionStatuses);
+        Assert.Single(request.DayRows);
+        Assert.False(slot.NotHeld);
+        Assert.True(row.Slots.Single(s => s.SlotKey == "10-11").IsChecked);
+        Assert.True(vm.IsDirty);
+        Assert.Contains("حالة إحدى الحصص", vm.StatusMessage);
+        Assert.Empty(sink.Reported);
+    }
+
+    [Fact]
+    public async Task SessionRetryReplaysTheSameRequestAndUsesTheConfirmedStatusForLaterEdits()
+    {
+        using var server = new DailySaveHttpHandler { FirstSave = () => throw new TimeoutException() };
+        using var http = new HttpClient(server) { BaseAddress = new Uri("https://daily.example.test/") };
+        using DailyAbsencesViewModel vm = await OpenPilotDailyAbsencesAsync(http, new RecordingErrorSink());
+        var slot = Assert.Single(vm.SessionSlots, s => s.Slot == "8-9");
+        slot.NotHeld = true;
+        await vm.SaveCommand.ExecuteAsync(null);
+        slot.NoAbsence = true;
+        await vm.SaveCommand.ExecuteAsync(null);
+
+        Assert.Equal(server.Saves[0], server.Saves[1]);
+        Assert.True(vm.IsDirty);
+        await vm.SaveCommand.ExecuteAsync(null);
+
+        Assert.Equal(3, server.Saves.Count);
+        Assert.NotEqual(server.Saves[0].OperationId, server.Saves[2].OperationId);
+        var request = System.Text.Json.JsonSerializer.Deserialize<SaveDailyAbsencesRequest>(
+            server.Saves[2].Body, System.Text.Json.JsonSerializerOptions.Web)!;
+        Assert.Equal(new DailySessionStatusChangeDto("8-9", ClassSessionStatus.NotHeld, ClassSessionStatus.NoAbsence),
+            Assert.Single(request.SessionStatusChanges!));
+        Assert.False(vm.IsDirty);
+    }
+
+    [Fact]
+    public async Task DefinitivePilotSaveRejectionUsesTheNormalErrorPathAndKeepsEdits()
+    {
+        using var server = new DailySaveHttpHandler
+        {
+            FirstSave = () => new HttpResponseMessage(HttpStatusCode.BadRequest),
+        };
+        using var http = new HttpClient(server) { BaseAddress = new Uri("https://daily.example.test/") };
+        RecordingErrorSink sink = new();
+        using DailyAbsencesViewModel vm = await OpenPilotDailyAbsencesAsync(http, sink);
+        DailyAbsenceStudentRow row = Assert.Single(vm.Students);
+        row.Slots[0].IsChecked = true;
+
+        await vm.SaveCommand.ExecuteAsync(null);
+
+        Assert.IsType<Pencil2ApiException>(Assert.Single(sink.Reported));
+        Assert.Null(vm.StatusMessage);
+        Assert.True(vm.IsDirty);
+        Assert.True(row.IsDirty);
+        await vm.SaveCommand.ExecuteAsync(null);
+        Assert.NotEqual(server.Saves[0].OperationId, server.Saves[1].OperationId);
+        Assert.False(vm.IsDirty);
+    }
+
+    [Fact]
+    public async Task DraftSurvivesAbruptTerminationWhileTypingDailyReason()
+    {
+        using var server = new DailySaveHttpHandler { FirstSave = () => throw new InvalidOperationException() };
+        using var http = new HttpClient(server) { BaseAddress = new Uri("https://daily.example.test/") };
+        await InputProtection.AbruptEditorExit.VerifyAsync<DailyAbsencesViewModelTests>(
+            nameof(DraftSurvivesAbruptTerminationWhileTypingDailyReason), async (directory, ready) =>
+            {
+                using var editor = await OpenPilotDailyAbsencesAsync(http, new(), directory);
+                var written = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+                editor.PropertyChanged += (_, e) =>
+                {
+                    if (e.PropertyName == nameof(editor.DraftStatus) && editor.DraftStatus?.StartsWith(
+                        "مسودة على هذا الجهاز", StringComparison.Ordinal) == true) { written.TrySetResult(); }
+                };
+                var row = Assert.Single(editor.Students);
+                row.Slots[0].IsChecked = true;
+                var cell = new System.Windows.Controls.TextBox { DataContext = row };
+                cell.SetBinding(System.Windows.Controls.TextBox.TextProperty, new System.Windows.Data.Binding("Reason")
+                    { UpdateSourceTrigger = System.Windows.Data.UpdateSourceTrigger.PropertyChanged });
+                cell.SetCurrentValue(System.Windows.Controls.TextBox.TextProperty, "unfinished reason ");
+                await written.Task.WaitAsync(TimeSpan.FromSeconds(12));
+                Assert.Equal("unfinished reason ", cell.Text);
+                Assert.Empty(server.Saves);
+                await ready();
+                GC.KeepAlive(cell);
+            }, async directory =>
+            {
+                using var next = await OpenPilotDailyAbsencesAsync(http, new(), directory);
+                var row = Assert.Single(next.Students);
+                Assert.Equal("unfinished reason ", row.Reason);
+                Assert.True(row.Slots[0].IsChecked);
+                Assert.True(next.IsDirty);
+                Assert.Empty(server.Saves);
+            });
+    }
+
+    [Fact]
+    public async Task DraftAfterLostDailyResponseRestoresOnlyNewInputInNewAuthenticatedSession()
+    {
+        using var server = new DailySaveHttpHandler { FirstSave = () => throw new TimeoutException() };
+        using var http = new HttpClient(server) { BaseAddress = new Uri("https://daily.example.test/") };
+        var root = System.IO.Directory.CreateTempSubdirectory();
+        try
+        {
+            using (var before = await OpenPilotDailyAbsencesAsync(http, new(), root.FullName))
+            {
+                before.Students[0].Slots[0].IsChecked = true;
+                before.Students[0].Reason = "initial synthetic reason";
+                await before.SaveAsync();
+                Assert.Single(server.Saves);
+                before.Students[0].Reason = "unfinished value ";
+                Assert.True(await before.TryLeaveAsync(default));
+            }
+            using var after = await OpenPilotDailyAbsencesAsync(http, new(), root.FullName);
+            Assert.Equal("unfinished value ", after.Students[0].Reason);
+            Assert.True(after.IsDirty);
+            Assert.Single(server.Saves);
+            Assert.Equal(server.Saves[0].OperationId, server.CheckedId);
+            await after.SaveAsync();
+            Assert.Equal(2, server.Saves.Count);
+            Assert.NotEqual(server.Saves[0].OperationId, server.Saves[1].OperationId);
+            Assert.Empty(root.GetFiles("*.draft"));
+        }
+        finally { root.Delete(true); }
+    }
+
+    [Fact]
+    public async Task RealtimeAbsenceReadKeepsReasonEnteredDuringNetworkRead()
+    {
+        using var handler = new DailySaveHttpHandler { FirstSave = () => throw new InvalidOperationException() };
+        using var http = new HttpClient(handler) { BaseAddress = new Uri("https://school.example.test/") };
+        using var vm = await OpenPilotDailyAbsencesAsync(http, new RecordingErrorSink());
+        var row = Assert.Single(vm.Students);
+        var incoming = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        handler.DelayScreenRead = incoming.Task;
+        Task<bool> read = vm.ReconcileRealtimeAsync(() => true, default);
+        Assert.False(read.IsCompleted);
+        row.Reason = "synthetic draft";
+        incoming.SetResult();
+        Assert.False(await read);
+        Assert.Same(row, Assert.Single(vm.Students));
+        Assert.Equal("synthetic draft", row.Reason);
+        Assert.True(vm.IsDirty);
+        Assert.Empty(handler.Saves);
+    }
+
+    private static async Task<DailyAbsencesViewModel> OpenPilotDailyAbsencesAsync(HttpClient http, RecordingErrorSink sink,
+        string? directory = null)
+    {
+        FixtureClock clock = new();
+        Pencil2HttpPilotClient client = new(http);
+        Uri uri = http.BaseAddress!;
+        PilotSessionState session = new(new ServerPilotOptions(Enabled: true, BaseUrl: uri.AbsoluteUri),
+            new SessionContext(), _ => client, clock) { DraftDirectory = directory };
+        session.CompleteLoginAsync(uri, new LoginResponse("daily-test-token", clock.GetUtcNow().AddHours(1),
+            new SessionInfoDto(1, "test", null, Roles.Directeur, false, [Cycle], Year, 1)));
+        session.SyncDestination(Cycle, Year);
+        var gateway = new PilotDailyAbsencesGateway(session,
+            new PilotIdempotentOperationRunner(maxTransientRetries: 0), new PilotHolidayProvider());
+        var students = new FakeStudentRepository { Students = { new Student { Section = "1AC-1", Level = "1AC" } } };
+        DailyAbsencesViewModel vm = new(CreateService(new FakeAbsenceRepository(), clock), sink, students,
+            new FakeYearProvider(), cycleCode: Cycle, timeProvider: clock, pilotGateway: gateway,
+            pilotSession: directory is null ? null : session, messages: directory is null ? null : new FakeMessages());
+        await vm.ActivateAsync();
+        vm.SelectedSection = "1AC-1";
+        await vm.RefreshCommand.ExecutionTask!;
+        Assert.True(vm.CanSave, vm.ReadError ?? vm.DateValidationError);
+        return vm;
+    }
+
+    private sealed class DailySaveHttpHandler : HttpMessageHandler
+    {
+        public required Func<HttpResponseMessage> FirstSave { get; init; }
+        public Task? DelayScreenRead { get; set; }
+        public IReadOnlyList<DailySessionStatusDto> OpenedStatuses { get; init; } = [];
+        public string? CheckedId { get; private set; }
+        public List<(string OperationId, string Body)> Saves { get; } = [];
+
+        protected override async Task<HttpResponseMessage> SendAsync(HttpRequestMessage request, CancellationToken ct)
+        {
+            if (request.RequestUri?.AbsolutePath == "/api/v1/drafts/access")
+            {
+                var body = await request.Content!.ReadFromJsonAsync<DraftAccessRequest>(ct);
+                CheckedId = body!.Receipt?.OperationId;
+                return new(HttpStatusCode.OK) { Content = JsonContent.Create(new DraftAccessResponse(1,
+                    "synthetic", "school", new byte[32], CheckedId is null ? DraftOutcome.Unknown : DraftOutcome.Applied)) };
+            }
+            if (request.Method == HttpMethod.Get)
+            {
+                Assert.Equal("/api/v1/absences/daily-screen", request.RequestUri?.AbsolutePath);
+                if (DelayScreenRead is { } delay) { await delay.WaitAsync(ct); }
+                return new HttpResponseMessage(HttpStatusCode.OK)
+                {
+                    Content = JsonContent.Create(new DailyAbsencesScreenResponse(Year, Cycle, "1AC-1",
+                        new DateOnly(2025, 12, 1), false, null, [new(1, "S1", "Student", "1AC-1", "active")],
+                        Saves.Count == 0 ? [] : [new("S1", AbsenceTypeText.Unjustified, 1, false, "8-9", "initial synthetic reason")],
+                        OpenedStatuses)),
+                };
+            }
+
+            Assert.Equal(HttpMethod.Post, request.Method);
+            string operationId = Assert.Single(request.Headers.GetValues(Pencil2HttpHeaders.OperationId));
+            string bodyText = await request.Content!.ReadAsStringAsync(ct);
+            using var payload = System.Text.Json.JsonDocument.Parse(bodyText);
+            Assert.Equal(payload.RootElement.TryGetProperty("sessionStatusChanges", out _)
+                ? "/api/v1/absences/daily-save-checked"
+                : "/api/v1/absences/daily-save", request.RequestUri?.AbsolutePath);
+            Saves.Add((operationId, bodyText));
+            return Saves.Count == 1 ? FirstSave() : new HttpResponseMessage(HttpStatusCode.OK)
+            {
+                Content = JsonContent.Create(new SaveDailyAbsencesResponse(1, operationId, 1)),
+            };
+        }
     }
 
     [Fact]

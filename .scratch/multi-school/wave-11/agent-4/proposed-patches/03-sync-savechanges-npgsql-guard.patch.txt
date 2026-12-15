@@ -1,0 +1,28 @@
+DRAFT — Wave 11 agent-4 proposal. DO NOT APPLY until Wave 10 is delivered
+and the coordinator integrates. Owner: Infrastructure Data (Pencil2DbContext).
+Server/shared change -> owner must rebuild+redeploy Pencil2.Server after.
+
+FINDING P2-5: SaveChanges(bool) synchronous path calls the snapshot-only
+ClosedYearBackstop.ThrowIfBlocked (no advisory lock, no post-lock FOR SHARE
+re-read) even on Npgsql, silently downgrading ADR-0003 protocol. The async
+path (Pencil2DbContext.cs:283-298) is correct. No sync callers exist today in
+Pencil2.Server/Pencil2.Migrator (static grep) — this makes the latent
+downgrade impossible instead of relying on caller discipline.
+
+--- a/dotnet/src/Pencil2.Infrastructure/Data/Pencil2DbContext.cs
++++ b/dotnet/src/Pencil2.Infrastructure/Data/Pencil2DbContext.cs
+@@ SaveChanges(bool acceptAllChangesOnSuccess)
+     public override int SaveChanges(bool acceptAllChangesOnSuccess)
+     {
++        if (Database.IsNpgsql())
++        {
++            throw new InvalidOperationException(
++                "Synchronous SaveChanges on PostgreSQL skips the advisory-lock school-year guard; use SaveChangesAsync.");
++        }
++
+         ClosedYearBackstop.ThrowIfBlocked(this, _snapshotAccessor, _clock);
+
+Coordinator check before merging: confirm no test/host calls sync SaveChanges
+against an Npgsql context (SQLite tests unaffected). Expected after patch:
+sync save on PG lab context throws InvalidOperationException with no writes;
+async concurrent close-vs-write scenario (lab S10) still rejects the write.

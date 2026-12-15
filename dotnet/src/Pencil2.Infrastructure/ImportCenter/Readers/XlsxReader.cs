@@ -141,6 +141,11 @@ public sealed class XlsxReader : IImportReader
                     values["schoolYear"] = metadata.SchoolYear;
                 }
 
+                if (!string.IsNullOrWhiteSpace(metadata.SchoolCode))
+                {
+                    values["__sheet_school_code"] = metadata.SchoolCode.Trim();
+                }
+
                 // Map aliases for lowercase snake_case
                 MapCanonicalKeys(values);
                 if (kind == ImportKind.MassarStudents)

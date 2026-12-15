@@ -1,4 +1,7 @@
+using System.Data.Common;
 using Microsoft.EntityFrameworkCore;
+using Microsoft.EntityFrameworkCore.Storage;
+using Pencil2.Infrastructure.Data;
 
 namespace Pencil2.Server.Persistence;
 
@@ -12,12 +15,26 @@ public sealed class ServerOperationalDbContext(DbContextOptions<ServerOperationa
     : DbContext(options)
 {
     public DbSet<ServerSessionRow> Sessions => Set<ServerSessionRow>();
+    public DbSet<ServerPasswordChangeReferenceRow> PasswordChangeReferences => Set<ServerPasswordChangeReferenceRow>();
     public DbSet<ServerUserSessionGenerationRow> UserGenerations => Set<ServerUserSessionGenerationRow>();
     public DbSet<ServerIdempotencyRow> IdempotencyOutcomes => Set<ServerIdempotencyRow>();
     public DbSet<ServerConfigStateRow> ConfigState => Set<ServerConfigStateRow>();
     public DbSet<ServerImportLeaseRow> ImportLeases => Set<ServerImportLeaseRow>();
     public DbSet<ServerImportAttemptFenceRow> ImportAttemptFences => Set<ServerImportAttemptFenceRow>();
     public DbSet<ServerStagedUploadRow> StagedUploads => Set<ServerStagedUploadRow>();
+
+    internal async Task JoinUnitAsync(AmbientDbScope ambient, TenantOperationScope? tenant, CancellationToken ct)
+    {
+        // Check both stamps before replacing the connection. A connection swap must never
+        // conceal a context that was created for a different operation.
+        tenant?.Validate(this);
+        await using var lease = ambient.Lease();
+        tenant?.Validate(lease.Context);
+        var transaction = lease.Context.Database.CurrentTransaction?.GetDbTransaction()
+            ?? throw new InvalidOperationException("An active school transaction is required.");
+        Database.SetDbConnection(lease.Context.Database.GetDbConnection());
+        await Database.UseTransactionAsync(transaction, ct).ConfigureAwait(false);
+    }
 
     protected override void OnModelCreating(ModelBuilder modelBuilder)
     {
@@ -37,7 +54,21 @@ public sealed class ServerOperationalDbContext(DbContextOptions<ServerOperationa
             b.Property(x => x.CreatedAtUtc).HasColumnName("created_at_utc");
             b.Property(x => x.AbsoluteExpiresAtUtc).HasColumnName("absolute_expires_at_utc");
             b.Property(x => x.SlidingExpiresAtUtc).HasColumnName("sliding_expires_at_utc");
+            b.Property(x => x.TenantId).HasColumnName("tenant_id");
+            b.Property(x => x.AccessGeneration).HasColumnName("access_generation");
             b.HasIndex(x => x.UserId).HasDatabaseName("ix_server_sessions_user_id");
+        });
+
+        modelBuilder.Entity<ServerPasswordChangeReferenceRow>(b =>
+        {
+            b.ToTable("server_password_change_references");
+            b.HasKey(x => x.ReferenceHash);
+            b.Property(x => x.ReferenceHash).HasColumnName("reference_hash").HasMaxLength(64);
+            b.Property(x => x.TenantId).HasColumnName("tenant_id");
+            b.Property(x => x.UserId).HasColumnName("user_id");
+            b.Property(x => x.CreatedAtUtc).HasColumnName("created_at_utc");
+            b.Property(x => x.ExpiresAtUtc).HasColumnName("expires_at_utc");
+            b.Property(x => x.ConsumedAtUtc).HasColumnName("consumed_at_utc");
         });
 
         modelBuilder.Entity<ServerUserSessionGenerationRow>(b =>
@@ -133,10 +164,11 @@ public sealed class ServerOperationalDbContext(DbContextOptions<ServerOperationa
         bool isPostgres = Database.ProviderName?.Contains("Npgsql", StringComparison.OrdinalIgnoreCase) == true;
         string boolType = isPostgres ? "BOOLEAN" : "INTEGER";
         string falseLit = isPostgres ? "FALSE" : "0";
+        string tenantIdType = isPostgres ? "UUID" : "TEXT";
 
         string[] statements =
         [
-            """
+            $"""
             CREATE TABLE IF NOT EXISTS server_sessions (
                 token_hash TEXT PRIMARY KEY,
                 user_id BIGINT NOT NULL,
@@ -147,7 +179,19 @@ public sealed class ServerOperationalDbContext(DbContextOptions<ServerOperationa
                 login_generation BIGINT NOT NULL,
                 created_at_utc TEXT NOT NULL,
                 absolute_expires_at_utc TEXT NOT NULL,
-                sliding_expires_at_utc TEXT NOT NULL
+                sliding_expires_at_utc TEXT NOT NULL,
+                tenant_id {tenantIdType} NULL,
+                access_generation BIGINT NULL
+            )
+            """,
+            $"""
+            CREATE TABLE IF NOT EXISTS server_password_change_references (
+                reference_hash TEXT PRIMARY KEY,
+                tenant_id {tenantIdType} NOT NULL,
+                user_id BIGINT NOT NULL,
+                created_at_utc TEXT NOT NULL,
+                expires_at_utc TEXT NOT NULL,
+                consumed_at_utc TEXT NULL
             )
             """,
             "CREATE INDEX IF NOT EXISTS ix_server_sessions_user_id ON server_sessions (user_id)",
@@ -228,6 +272,34 @@ public sealed class ServerOperationalDbContext(DbContextOptions<ServerOperationa
         foreach (string sql in statements)
         {
             await Database.ExecuteSqlRawAsync(sql, ct).ConfigureAwait(false);
+        }
+
+        // Tables created before the tenant binding existed keep working: add the
+        // nullable columns in place (PostgreSQL-native syntax, SQLite via a
+        // duplicate-column tolerant ALTER).
+        if (isPostgres)
+        {
+            await Database.ExecuteSqlRawAsync(
+                "ALTER TABLE server_sessions ADD COLUMN IF NOT EXISTS tenant_id UUID NULL", ct).ConfigureAwait(false);
+            await Database.ExecuteSqlRawAsync(
+                "ALTER TABLE server_sessions ADD COLUMN IF NOT EXISTS access_generation BIGINT NULL", ct).ConfigureAwait(false);
+        }
+        else
+        {
+            await AddColumnIfMissingAsync("ALTER TABLE server_sessions ADD COLUMN tenant_id TEXT NULL", ct).ConfigureAwait(false);
+            await AddColumnIfMissingAsync("ALTER TABLE server_sessions ADD COLUMN access_generation BIGINT NULL", ct).ConfigureAwait(false);
+        }
+    }
+
+    private async Task AddColumnIfMissingAsync(string sql, CancellationToken ct)
+    {
+        try
+        {
+            await Database.ExecuteSqlRawAsync(sql, ct).ConfigureAwait(false);
+        }
+        catch (DbException ex) when (ex.Message.Contains("duplicate column", StringComparison.OrdinalIgnoreCase))
+        {
+            // Column already present on a database created by a newer schema path.
         }
     }
 }

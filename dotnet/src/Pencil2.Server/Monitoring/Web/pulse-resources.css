@@ -1,0 +1,729 @@
+/* Pulse resources widgets. The palette comes from the Pulse theme variables
+   (--pulse-panel, --pulse-line, --pulse-muted, --pulse-text, --pulse-accent,
+   --pulse-purple); the fallbacks track the dashboard theme variables so the
+   widgets stay coherent if a variable is not defined yet. */
+
+.pr-host {
+  --pr-panel: var(--pulse-panel, var(--surface, #ffffff));
+  --pr-line: var(--pulse-line, var(--line, #cbd5e1));
+  --pr-muted: var(--pulse-muted, var(--muted, #526e79));
+  --pr-text: var(--pulse-text, var(--ink, #102b36));
+  --pr-accent: var(--pulse-accent, var(--accent, #087c76));
+  --pr-purple: var(--pulse-purple, #6d28d9);
+  min-width: 0;
+  color: var(--pr-text);
+}
+
+.pr-host,
+.pr-host *,
+.pr-host *::before,
+.pr-host *::after {
+  box-sizing: border-box;
+}
+
+@media (prefers-color-scheme: dark) {
+  .pr-host {
+    --pr-purple: var(--pulse-purple, #c4b5fd);
+  }
+}
+
+.pr-panel {
+  height: 100%;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 0.9rem;
+  padding: 1rem 1.1rem;
+  border: 1px solid var(--pr-line);
+  border-radius: 16px;
+  background: var(--pr-panel);
+  color: var(--pr-text);
+  box-shadow: 0 12px 32px color-mix(in srgb, var(--pr-text) 8%, transparent);
+}
+
+.pr-panel--compact {
+  padding: 0.9rem 1rem;
+}
+
+.pr-head {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 0.45rem 0.9rem;
+}
+
+.pr-title-wrap {
+  min-width: 0;
+}
+
+.pr-title {
+  margin: 0;
+  font-size: 1.08rem;
+  line-height: 1.35;
+  font-weight: 700;
+}
+
+.pr-subtitle {
+  margin: 0.15rem 0 0;
+  color: var(--pr-muted);
+  font-size: 0.85rem;
+  line-height: 1.5;
+}
+
+.pr-badge {
+  display: inline-flex;
+  align-items: center;
+  min-height: 1.8rem;
+  padding: 0.15rem 0.65rem;
+  border: 1px solid var(--pr-line);
+  border-radius: 999px;
+  color: var(--pr-muted);
+  font-size: 0.8rem;
+  font-weight: 700;
+  line-height: 1.4;
+  white-space: nowrap;
+}
+
+.pr-badge--ok {
+  color: var(--pr-accent);
+  border-color: color-mix(in srgb, var(--pr-accent) 55%, var(--pr-line));
+}
+
+.pr-badge--warn {
+  color: var(--pr-purple);
+  border-color: color-mix(in srgb, var(--pr-purple) 55%, var(--pr-line));
+}
+
+.pr-badge--unknown {
+  color: var(--pr-muted);
+}
+
+/* Dials */
+
+.pr-dials {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 0.85rem;
+  align-items: start;
+}
+
+.pr-dial {
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 0.2rem;
+  text-align: center;
+}
+
+.pr-dial-figure {
+  position: relative;
+  width: min(11rem, 100%);
+  min-width: 0;
+}
+
+.pr-panel--compact .pr-dial-figure {
+  width: min(8.75rem, 100%);
+}
+
+.pr-dial-svg {
+  display: block;
+  width: 100%;
+  height: auto;
+}
+
+.pr-dial-tick {
+  stroke: var(--pr-muted);
+  opacity: 0.5;
+}
+
+.pr-dial-tick--major {
+  opacity: 0.85;
+}
+
+.pr-dial-tick--mark {
+  stroke: var(--pr-purple);
+  opacity: 1;
+}
+
+.pr-dial-track {
+  stroke: var(--pr-line);
+  opacity: 0.65;
+}
+
+.pr-dial-value {
+  stroke: var(--pr-accent);
+}
+
+.pr-dial--purple .pr-dial-value {
+  stroke: var(--pr-purple);
+}
+
+.pr-dial--caution .pr-dial-value {
+  stroke: var(--pr-purple);
+}
+
+.pr-dial-center {
+  position: absolute;
+  inset-inline: 0;
+  bottom: 7%;
+  color: var(--pr-text);
+  font-size: 1.35rem;
+  font-weight: 700;
+  line-height: 1.25;
+  text-align: center;
+  font-variant-numeric: tabular-nums;
+}
+
+.pr-panel--compact .pr-dial-center {
+  font-size: 1.12rem;
+}
+
+.pr-dial-center--unknown {
+  color: var(--pr-muted);
+  font-size: 0.98rem;
+  font-weight: 600;
+}
+
+.pr-dial-label {
+  font-size: 0.95rem;
+  font-weight: 700;
+  line-height: 1.4;
+}
+
+.pr-dial-sub {
+  color: var(--pr-muted);
+  font-size: 0.82rem;
+  line-height: 1.55;
+  overflow-wrap: anywhere;
+}
+
+.pr-panel--compact .pr-dial-sub {
+  font-size: 0.76rem;
+}
+
+.pr-dial-sub-line {
+  display: block;
+  overflow-wrap: anywhere;
+}
+
+/* Mini statistics */
+
+.pr-stats {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(7.25rem, 1fr));
+  gap: 0.6rem;
+  min-width: 0;
+}
+
+.pr-stats--two {
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+}
+
+.pr-stats--three {
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+}
+
+.pr-stats--four {
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+}
+
+.pr-stat {
+  min-width: 0;
+  padding: 0.55rem 0.7rem;
+  border: 1px solid var(--pr-line);
+  border-radius: 12px;
+  background: color-mix(in srgb, var(--pr-text) 3%, transparent);
+}
+
+.pr-stat-label {
+  display: block;
+  margin-bottom: 0.1rem;
+  color: var(--pr-muted);
+  font-size: 0.8rem;
+  line-height: 1.45;
+}
+
+.pr-stat-value {
+  display: block;
+  color: var(--pr-text);
+  font-size: 1.08rem;
+  font-weight: 700;
+  line-height: 1.4;
+  overflow-wrap: anywhere;
+  font-variant-numeric: tabular-nums;
+}
+
+.pr-stat-value--unknown {
+  color: var(--pr-muted);
+  font-size: 0.95rem;
+  font-weight: 600;
+}
+
+.pr-stat-value--warn {
+  color: var(--pr-purple);
+}
+
+.pr-stat-note {
+  display: block;
+  margin-top: 0.1rem;
+  color: var(--pr-muted);
+  font-size: 0.75rem;
+  line-height: 1.5;
+}
+
+/* Bars (SVG geometry, filled from the inline-start side) */
+
+.pr-bar-row {
+  display: grid;
+  gap: 0.3rem;
+  min-width: 0;
+}
+
+.pr-bar-head {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 0.25rem 0.75rem;
+}
+
+.pr-bar-label {
+  color: var(--pr-muted);
+  font-size: 0.88rem;
+  font-weight: 600;
+}
+
+.pr-bar-value {
+  color: var(--pr-text);
+  font-size: 0.95rem;
+  font-weight: 700;
+  font-variant-numeric: tabular-nums;
+}
+
+.pr-bar-value--unknown {
+  color: var(--pr-muted);
+  font-weight: 600;
+}
+
+.pr-bar-svg {
+  display: block;
+  width: 100%;
+  height: 0.7rem;
+}
+
+.pr-bar-track {
+  fill: var(--pr-line);
+  opacity: 0.6;
+}
+
+.pr-bar-track--unknown {
+  fill: transparent;
+  stroke: var(--pr-muted);
+  stroke-width: 0.7;
+  stroke-dasharray: 3 2;
+  opacity: 0.7;
+}
+
+.pr-bar-fill {
+  fill: var(--pr-accent);
+}
+
+.pr-bar-fill--purple {
+  fill: var(--pr-purple);
+}
+
+/* Connection waffle: one hundred cells as shares of the reported maximum */
+
+.pr-waffle {
+  display: grid;
+  grid-template-columns: repeat(20, minmax(0, 1fr));
+  gap: 0.3rem;
+}
+
+.pr-cell {
+  height: 0.9rem;
+  border-radius: 4px;
+  background: var(--pr-line);
+}
+
+.pr-cell--active {
+  background: var(--pr-accent);
+}
+
+.pr-cell--used {
+  background: var(--pr-purple);
+}
+
+.pr-cell--free {
+  border: 1px solid var(--pr-line);
+  background: color-mix(in srgb, var(--pr-line) 45%, transparent);
+}
+
+.pr-cell--unknown {
+  border: 1px dashed var(--pr-muted);
+  background: transparent;
+}
+
+.pr-legend {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.4rem 1rem;
+  color: var(--pr-muted);
+  font-size: 0.83rem;
+  line-height: 1.5;
+}
+
+.pr-legend-item {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.4rem;
+}
+
+.pr-swatch {
+  flex: 0 0 auto;
+  width: 0.72rem;
+  height: 0.72rem;
+  border-radius: 3px;
+  background: var(--pr-line);
+}
+
+.pr-swatch--active {
+  background: var(--pr-accent);
+}
+
+.pr-swatch--used {
+  background: var(--pr-purple);
+}
+
+.pr-swatch--free {
+  border: 1px solid var(--pr-line);
+  background: color-mix(in srgb, var(--pr-line) 45%, transparent);
+}
+
+/* Tags, meta rows and notes */
+
+.pr-tags {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.45rem;
+}
+
+.pr-tag {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.4rem;
+  min-height: 1.75rem;
+  padding: 0.18rem 0.65rem;
+  border: 1px solid var(--pr-line);
+  border-radius: 999px;
+  color: var(--pr-muted);
+  font-size: 0.83rem;
+  font-weight: 600;
+  line-height: 1.45;
+}
+
+.pr-tag::before {
+  content: "";
+  flex: 0 0 auto;
+  width: 0.45rem;
+  height: 0.45rem;
+  border-radius: 50%;
+  background: currentColor;
+}
+
+.pr-tag--ok {
+  color: var(--pr-accent);
+  border-color: color-mix(in srgb, var(--pr-accent) 50%, var(--pr-line));
+}
+
+.pr-tag--warn {
+  color: var(--pr-purple);
+  border-color: color-mix(in srgb, var(--pr-purple) 55%, var(--pr-line));
+  font-weight: 700;
+}
+
+.pr-tag--unknown {
+  color: var(--pr-muted);
+}
+
+.pr-meta {
+  display: grid;
+  gap: 0.45rem;
+  min-width: 0;
+}
+
+.pr-meta-row {
+  display: flex;
+  align-items: baseline;
+  flex-wrap: wrap;
+  gap: 0.3rem 0.85rem;
+  padding-top: 0.55rem;
+  border-top: 1px solid var(--pr-line);
+}
+
+.pr-meta-label {
+  color: var(--pr-muted);
+  font-size: 0.85rem;
+}
+
+.pr-meta-value {
+  min-width: 0;
+  color: var(--pr-text);
+  font-weight: 600;
+  font-size: 0.92rem;
+  line-height: 1.55;
+  overflow-wrap: anywhere;
+}
+
+.pr-meta-value--warn {
+  color: var(--pr-purple);
+  font-weight: 700;
+}
+
+.pr-meta-ltr {
+  font-variant-numeric: tabular-nums;
+}
+
+.pr-ltr {
+  direction: ltr;
+  unicode-bidi: isolate;
+  font-family: "Cascadia Mono", "Segoe UI Mono", ui-monospace, monospace;
+  font-size: 0.88em;
+  font-variant-numeric: tabular-nums;
+}
+
+.pr-notes {
+  display: grid;
+  gap: 0.25rem;
+}
+
+.pr-note-text {
+  margin: 0;
+  color: var(--pr-muted);
+  font-size: 0.83rem;
+  line-height: 1.65;
+}
+
+.pr-note-text--warn {
+  color: var(--pr-purple);
+  font-weight: 700;
+}
+
+/* Database layout */
+
+.pr-db-grid {
+  display: grid;
+  grid-template-columns: minmax(0, 1.05fr) minmax(0, 0.95fr);
+  gap: 1rem;
+  align-items: start;
+}
+
+.pr-stack {
+  display: grid;
+  gap: 0.75rem;
+  min-width: 0;
+  align-content: start;
+}
+
+.pr-subhead {
+  margin: 0;
+  font-size: 0.98rem;
+  font-weight: 700;
+  line-height: 1.4;
+}
+
+/* Details navigation */
+
+.pr-details {
+  appearance: none;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 0.45rem;
+  align-self: flex-start;
+  margin-top: auto;
+  min-height: 44px;
+  padding: 0.5rem 1rem;
+  border: 1px solid var(--pr-line);
+  border-radius: 999px;
+  background: transparent;
+  color: var(--pr-accent);
+  font: inherit;
+  font-size: 0.92rem;
+  font-weight: 700;
+  cursor: pointer;
+}
+
+.pr-details:hover {
+  background: color-mix(in srgb, var(--pr-accent) 10%, transparent);
+}
+
+.pr-details:disabled {
+  border-color: var(--pr-line);
+  color: var(--pr-muted);
+  cursor: not-allowed;
+}
+
+.pr-details:focus-visible {
+  outline: 3px solid var(--pr-accent);
+  outline-offset: 2px;
+}
+
+.pr-details-icon {
+  flex: 0 0 auto;
+  width: 1rem;
+  height: 1rem;
+}
+
+.pr-details-arrow {
+  fill: none;
+  stroke: currentColor;
+  stroke-width: 2;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+}
+
+@media (max-width: 52rem) {
+  .pr-db-grid {
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  .pr-stats--four {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+}
+
+@media (max-width: 30rem) {
+  .pr-panel {
+    padding: 0.85rem;
+    border-radius: 14px;
+  }
+
+  .pr-dials {
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  .pr-dial-figure,
+  .pr-panel--compact .pr-dial-figure {
+    width: min(11rem, 92%);
+  }
+
+  .pr-dial-center {
+    font-size: 1.2rem;
+  }
+
+  .pr-stats--two,
+  .pr-stats--three,
+  .pr-stats--four {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+
+  .pr-details {
+    align-self: stretch;
+  }
+}
+
+.pr-head .pr-details {
+  min-height: 2rem;
+  padding: 0 .25rem;
+  border: none;
+  margin: 0;
+  font-size: .85rem;
+  align-self: center;
+}
+.pr-notes summary { color: var(--pr-muted); cursor: pointer; }
+#pulse-meters .pr-dials {
+  grid-template-columns: repeat(2,minmax(0,1fr));
+  gap: .5rem;
+  flex: 1;
+  align-content: space-evenly;
+}
+#pulse-meters .pr-dial:first-child { grid-column: 1/-1; }
+#pulse-meters .pr-dial:first-child .pr-dial-figure { width: min(11rem,100%); }
+#pulse-meters .pr-dial-figure { width: min(7rem,100%); }
+#pulse-meters .pr-dial-center { bottom: 19%; }
+#pulse-meters .pr-dial:first-child .pr-dial-center { font-size: 1.6rem; }
+#pulse-meters .pr-dial-sub { display: none; }
+#pulse-meters .pr-dial:has(.pr-dial-center--unknown) .pr-dial-sub { display: block; }
+#pulse-db .pr-stat { padding: 0; border: 0; background: transparent; }
+#pulse-db .pr-stat-value { font-size: 1.25rem; }
+@media (max-width:49rem) {
+  #pulse-meters .pr-dials { grid-template-columns: repeat(3,minmax(0,1fr)); }
+  #pulse-meters .pr-dial:first-child { grid-column: auto; }
+  #pulse-meters .pr-dial:first-child .pr-dial-figure { width: min(7rem,100%); }
+  #pulse-meters .pr-dial .pr-dial-center,
+  #pulse-meters .pr-dial:first-child .pr-dial-center { font-size: clamp(.8rem,3.8vw,1.15rem); }
+  #pulse-meters .pr-dial-label { font-size: .8rem; }
+}
+
+@media (forced-colors: active) {
+  .pr-panel,
+  .pr-stat,
+  .pr-tag,
+  .pr-badge {
+    border: 1px solid CanvasText;
+    background: transparent;
+    box-shadow: none;
+  }
+
+  .pr-dial-track {
+    stroke: CanvasText;
+  }
+
+  .pr-dial-tick {
+    stroke: CanvasText;
+  }
+
+  .pr-dial-value {
+    stroke: CanvasText;
+  }
+
+  .pr-cell--active {
+    background: CanvasText;
+  }
+
+  .pr-cell--used {
+    border: 1px solid CanvasText;
+    background: transparent;
+  }
+
+  .pr-cell--free {
+    background: transparent;
+  }
+
+  .pr-swatch--active {
+    background: CanvasText;
+  }
+
+  .pr-swatch--used {
+    border: 1px solid CanvasText;
+    background: transparent;
+  }
+
+  .pr-bar-fill {
+    fill: CanvasText;
+  }
+
+  .pr-bar-track {
+    fill: transparent;
+    stroke: CanvasText;
+  }
+
+  .pr-details {
+    border: 1px solid ButtonText;
+    color: ButtonText;
+  }
+}
+
+@media print {
+  .pr-panel {
+    box-shadow: none;
+    break-inside: avoid;
+  }
+
+  .pr-details {
+    display: none;
+  }
+}

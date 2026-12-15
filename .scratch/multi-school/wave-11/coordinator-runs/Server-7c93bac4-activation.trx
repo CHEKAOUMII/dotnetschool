@@ -1,0 +1,34 @@
+﻿<?xml version="1.0" encoding="utf-8"?>
+<TestRun id="2b81c2da-9a1c-46a9-9a3a-c79fb71a0bb3" name="cheka@LEGION052025 2026-12-15 08:36:26" runUser="LEGION052025\cheka" xmlns="http://microsoft.com/schemas/VisualStudio/TeamTest/2010">
+  <Times creation="2026-12-15T08:36:26.5136650+00:00" queuing="2026-12-15T08:36:26.5136656+00:00" start="2026-12-15T08:35:26.6455620+00:00" finish="2026-12-15T08:36:26.5261324+00:00" />
+  <TestSettings name="default" id="5673fe98-c105-4af9-8dc1-e16013308313">
+    <Deployment runDeploymentRoot="cheka_LEGION052025_2026-12-15_08_36_26" />
+  </TestSettings>
+  <Results>
+    <UnitTestResult executionId="69c00d83-3c32-4f39-8e32-37eb8f612cf4" testId="32352e7f-2711-4ed8-bedb-707e874a1d58" testName="Pencil2.Server.Tests.MultiSchool.OfficeBindingAuthTests.DesktopClientManagesOfficesWithItsOwnAssemblyVersion" computerName="LEGION052025" duration="00:00:56.3708149" startTime="2026-12-15T08:35:29.7953855+00:00" endTime="2026-12-15T08:36:26.1798883+00:00" testType="13cdc9d9-ddb5-4fa4-a97d-d965ccfc6d4b" outcome="Passed" testListId="8c84fa94-04c1-424b-9868-57a2d4851a1d" relativeResultsDirectory="69c00d83-3c32-4f39-8e32-37eb8f612cf4" />
+  </Results>
+  <TestDefinitions>
+    <UnitTest name="Pencil2.Server.Tests.MultiSchool.OfficeBindingAuthTests.DesktopClientManagesOfficesWithItsOwnAssemblyVersion" storage="d:\projects\dotnetschool\dotnet\tests\pencil2.server.tests\bin\debug\net10.0\pencil2.server.tests.dll" id="32352e7f-2711-4ed8-bedb-707e874a1d58">
+      <Execution id="69c00d83-3c32-4f39-8e32-37eb8f612cf4" />
+      <TestMethod codeBase="D:\Projects\dotnetschool\dotnet\tests\Pencil2.Server.Tests\bin\Debug\net10.0\Pencil2.Server.Tests.dll" adapterTypeName="executor://xunit/VsTestRunner3/netcore/" className="Pencil2.Server.Tests.MultiSchool.OfficeBindingAuthTests" name="DesktopClientManagesOfficesWithItsOwnAssemblyVersion" />
+    </UnitTest>
+  </TestDefinitions>
+  <TestEntries>
+    <TestEntry testId="32352e7f-2711-4ed8-bedb-707e874a1d58" executionId="69c00d83-3c32-4f39-8e32-37eb8f612cf4" testListId="8c84fa94-04c1-424b-9868-57a2d4851a1d" />
+  </TestEntries>
+  <TestLists>
+    <TestList name="Results Not in a List" id="8c84fa94-04c1-424b-9868-57a2d4851a1d" />
+    <TestList name="All Loaded Results" id="19431567-8539-422a-85d7-44ee4e166bda" />
+  </TestLists>
+  <ResultSummary outcome="Completed">
+    <Counters total="1" executed="1" passed="1" failed="0" error="0" timeout="0" aborted="0" inconclusive="0" passedButRunAborted="0" notRunnable="0" notExecuted="0" disconnected="0" warning="0" completed="0" inProgress="0" pending="0" />
+    <Output>
+      <StdOut>[xUnit.net 00:00:00.01] xUnit.net VSTest Adapter v4.0.0+05679a7ab5 (64-bit .NET 10.0.16)&#xD;
+[xUnit.net 00:00:00.73]   Discovering: Pencil2.Server.Tests&#xD;
+[xUnit.net 00:00:01.50]   Discovered:  Pencil2.Server.Tests&#xD;
+[xUnit.net 00:00:01.60]   Starting:    Pencil2.Server.Tests&#xD;
+[xUnit.net 00:00:58.08]   Finished:    Pencil2.Server.Tests&#xD;
+</StdOut>
+    </Output>
+  </ResultSummary>
+</TestRun>

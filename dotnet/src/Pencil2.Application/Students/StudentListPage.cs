@@ -1,4 +1,5 @@
 using System.Globalization;
+using Pencil2.Domain.Lookups;
 using Pencil2.Domain.Students;
 
 namespace Pencil2.Application.Students;
@@ -125,9 +126,16 @@ public interface IStudentListPageStore
 }
 
 /// <summary>
-/// <see cref="DatabasePage"/> reads at most one page, ordered by section,
-/// full name, then id. Otherwise the result is every scoped row in that same
-/// order, so the caller can filter and sort with the in-memory rules.
+/// <see cref="DatabasePage"/> reads at most one page. With no
+/// <see cref="Status"/> or <see cref="Search"/>, the page is ordered by
+/// section, full name, then id. A roster status or search uses full name,
+/// then id, and applies those predicates before the count and the page.
+/// Otherwise the result is every scoped row in section, full name, id order,
+/// so the caller can filter and sort with the in-memory rules. Status and
+/// search are ignored unless <see cref="DatabasePage"/> is true: the
+/// students-list screen uses a different text predicate.
+/// <see cref="IncludeChoices"/> defaults to true so filter dropdowns still
+/// describe the whole scoped roster. The filtered roster response omits them.
 /// </summary>
 public sealed record StudentListScopeRead(
     string SchoolYear,
@@ -135,7 +143,10 @@ public sealed record StudentListScopeRead(
     string ClassName,
     int Page,
     int PageSize,
-    bool DatabasePage);
+    bool DatabasePage,
+    string Status = "",
+    string Search = "",
+    bool IncludeChoices = true);
 
 public sealed record StudentListScopeReadResult(
     IReadOnlyList<StudentDto> Rows,
@@ -236,4 +247,39 @@ public static class StudentListChoices
         new(0, string.Empty, string.Empty, null, null, string.Empty, null,
             section.Length == 0 ? null : section, level, string.Empty, string.Empty,
             "active", "new", string.Empty);
+}
+
+/// <summary>
+/// Roster list text match. Code, full name, and family name use the raw
+/// query. The normalized full name is the fallback, and a missing stored
+/// value is computed with <see cref="LookupNormalizer"/> without being written.
+/// </summary>
+public static class RosterSearchMatch
+{
+    public static bool IsMatch(
+        string code,
+        string fullName,
+        string? familyName,
+        string? normalizedFullName,
+        string query,
+        string normalizedQuery)
+    {
+        if (code.Contains(query, StringComparison.OrdinalIgnoreCase)
+            || fullName.Contains(query, StringComparison.OrdinalIgnoreCase)
+            || (!string.IsNullOrEmpty(familyName)
+                && familyName.Contains(query, StringComparison.OrdinalIgnoreCase)))
+        {
+            return true;
+        }
+
+        if (normalizedQuery.Length == 0)
+        {
+            return false;
+        }
+
+        string normalizedName = !string.IsNullOrEmpty(normalizedFullName)
+            ? normalizedFullName
+            : LookupNormalizer.Normalize(fullName);
+        return normalizedName.Contains(normalizedQuery, StringComparison.OrdinalIgnoreCase);
+    }
 }

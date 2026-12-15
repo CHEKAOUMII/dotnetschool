@@ -1,20 +1,17 @@
 using System.Collections.ObjectModel;
 using System.ComponentModel;
 using System.Globalization;
-using System.Windows.Input;
 using CommunityToolkit.Mvvm.ComponentModel;
 using CommunityToolkit.Mvvm.Input;
 using Pencil2.App.Common.Documents;
 using Pencil2.App.Common.Errors;
 using Pencil2.App.Common.Mvvm;
-using Pencil2.App.Common.Session;
 using Pencil2.App.Navigation;
 using Pencil2.App.Services;
 using Pencil2.App.Services.Pilot;
 using Pencil2.App.Timetable.Output;
 using Pencil2.Application.Auth;
 using Pencil2.Application.ImportCenter;
-using Pencil2.Application.Levels;
 using Pencil2.Application.SettingsMin;
 using Pencil2.Application.Timetable;
 using Pencil2.Contracts;
@@ -133,6 +130,8 @@ public sealed class TimetableRedistributionViewModel : PageViewModel, IPageActiv
     private readonly IMessageService? _messages;
     private readonly TimeProvider _clock;
     private readonly IPilotTimetableRedistributionGateway? _pilotGateway;
+    private readonly INavigationService? _navigation;
+    private readonly PilotSessionState? _pilotSession;
     private readonly ITimetableSaveService? _pilotSaveService;
     private readonly CancellationToken _pageLifetime;
     private ITimetableWorkspace? _subscribedWorkspace;
@@ -210,7 +209,8 @@ public sealed class TimetableRedistributionViewModel : PageViewModel, IPageActiv
         IMessageService? messages = null,
         TimeProvider? clock = null,
         INavigationService? navigation = null,
-        IPilotTimetableRedistributionGateway? pilotGateway = null)
+        IPilotTimetableRedistributionGateway? pilotGateway = null,
+        PilotSessionState? pilotSession = null)
         : base(errors)
     {
         _session = session ?? throw new ArgumentNullException(nameof(session));
@@ -227,6 +227,8 @@ public sealed class TimetableRedistributionViewModel : PageViewModel, IPageActiv
         _messages = messages;
         _clock = clock ?? TimeProvider.System;
         _pilotGateway = pilotGateway;
+        _navigation = navigation;
+        _pilotSession = pilotSession;
         _pilotSaveService = pilotGateway is not null ? new PilotTimetableRedistributionSaveService(pilotGateway) : null;
         _pageLifetime = PageToken;
         ValidationErrors = new ReadOnlyObservableCollection<string>(_validationErrors);
@@ -236,8 +238,7 @@ public sealed class TimetableRedistributionViewModel : PageViewModel, IPageActiv
         PdfPreviewCommand = GuardedCommand(PreviewPdfAsync, () => Workspace is not null && _documents is not null && !IsBusy);
         OpenImportCommand = GuardedCommand(
             ct => navigation?.NavigateAsync("settings-imports", ImportKind.FetTimetable, ct) ?? Task.CompletedTask,
-            () => !IsBusy && navigation is not null && _actorProvider is not null
-                && AccessPolicy.IsAllowed(_actorProvider.Current, Capability.ImportWrite));
+            () => !IsBusy && CanOpenImportCenter);
         ExportXmlCommand = GuardedCommand(ct => ExportAsync(null, ct), () => Workspace is not null && _output is not null && !IsBusy);
         ExportCsvCommand = GuardedCommand(ct => ExportAsync(TimetableChangeReportFormat.Csv, ct), () => Workspace is not null && _output is not null && !IsBusy);
         ExportJsonCommand = GuardedCommand(ct => ExportAsync(TimetableChangeReportFormat.Json, ct), () => Workspace is not null && _output is not null && !IsBusy);
@@ -254,6 +255,8 @@ public sealed class TimetableRedistributionViewModel : PageViewModel, IPageActiv
         PreviousPageCommand = GuardedSyncCommand(GoToPreviousPage, () => CanGoPrevious);
         NextPageCommand = GuardedSyncCommand(GoToNextPage, () => CanGoNext);
         LastPageCommand = GuardedSyncCommand(GoToLastPage, () => CanGoLast);
+
+        PilotImportAccess.Observe(_pilotSession, RefreshImportVisibility, PageToken);
     }
 
     public ITimetableWorkspace? Workspace => IsPilotActive
@@ -268,6 +271,11 @@ public sealed class TimetableRedistributionViewModel : PageViewModel, IPageActiv
         && (!IsPilotActive || !_pilotReadOnly)
         && _actorProvider is not null && AccessPolicy.IsAllowed(_actorProvider.Current, Capability.TimetableWrite);
     public bool CanMutate => CanWrite && !IsBusy;
+    private bool CanOpenImportCenter => _navigation is not null && _actorProvider is not null
+        && (_pilotSession is { IsPilotMode: true }
+            ? PilotImportAccess.AllowsImport(_pilotSession.Bootstrap)
+            : AccessPolicy.IsAllowed(_actorProvider.Current, Capability.ImportWrite));
+    public bool ShowImport => CanOpenImportCenter;
     public bool CanUndo => CanMutate && Workspace?.CanUndo == true;
     public bool CanRedo => CanMutate && Workspace?.CanRedo == true;
     public bool CanApplyBatch => _pendingAssignments.Count > 0 && CanMutate && (!SyncGrades || _gradeReviewValid);
@@ -1208,6 +1216,7 @@ public sealed class TimetableRedistributionViewModel : PageViewModel, IPageActiv
         CancelChangesCommand.NotifyCanExecuteChanged();
         PrintCommand.NotifyCanExecuteChanged();
         PdfPreviewCommand.NotifyCanExecuteChanged();
+        OnPropertyChanged(nameof(ShowImport));
         OpenImportCommand.NotifyCanExecuteChanged();
         ExportXmlCommand.NotifyCanExecuteChanged();
         ExportCsvCommand.NotifyCanExecuteChanged();
@@ -1226,6 +1235,12 @@ public sealed class TimetableRedistributionViewModel : PageViewModel, IPageActiv
         {
             NotifyStateChanged();
         }
+    }
+
+    private void RefreshImportVisibility()
+    {
+        OnPropertyChanged(nameof(ShowImport));
+        OpenImportCommand.NotifyCanExecuteChanged();
     }
 
     private void InvalidateGradeReview()

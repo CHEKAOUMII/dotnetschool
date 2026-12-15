@@ -20,7 +20,7 @@ public sealed class PilotStudentProfileFullGateway : IDisposable
 {
     private readonly PilotSessionState _sessionState;
     private readonly PilotIdempotentOperationRunner _operations;
-    private readonly object _sync = new();
+    private readonly Lock _sync = new();
     private HttpClient? _httpClient;
     private StudentProfileFullHttpClient? _client;
     private Uri? _baseUri;
@@ -245,7 +245,7 @@ public sealed class PilotStudentProfileFullGateway : IDisposable
         Func<StudentProfileFullHttpClient, StudentProfileFullCallScope, CancellationToken, Task<T>> call,
         CancellationToken ct)
     {
-        (StudentProfileFullHttpClient client, StudentProfileFullCallScope scope) =
+        (StudentProfileFullHttpClient client, StudentProfileFullCallScope scope, PilotSessionState.RequestScope sessionScope) =
             CaptureVerifiedScope(schoolYear, cycleCode);
         try
         {
@@ -258,7 +258,7 @@ public sealed class PilotStudentProfileFullGateway : IDisposable
         }
         finally
         {
-            PublishConfigVersion(client);
+            PublishConfigVersion(client, sessionScope);
         }
     }
 
@@ -276,7 +276,7 @@ public sealed class PilotStudentProfileFullGateway : IDisposable
             Task<TResponse>> call,
         CancellationToken ct)
     {
-        (StudentProfileFullHttpClient client, StudentProfileFullCallScope scope) =
+        (StudentProfileFullHttpClient client, StudentProfileFullCallScope scope, PilotSessionState.RequestScope sessionScope) =
             CaptureVerifiedScope(schoolYear, cycleCode);
         return _operations.ExecuteAsync(
             operationKey,
@@ -296,13 +296,13 @@ public sealed class PilotStudentProfileFullGateway : IDisposable
                 }
                 finally
                 {
-                    PublishConfigVersion(client);
+                    PublishConfigVersion(client, sessionScope);
                 }
             },
             ct);
     }
 
-    private (StudentProfileFullHttpClient Client, StudentProfileFullCallScope Scope) CaptureVerifiedScope(
+    private (StudentProfileFullHttpClient Client, StudentProfileFullCallScope Scope, PilotSessionState.RequestScope SessionScope) CaptureVerifiedScope(
         string schoolYear,
         string? cycleCode)
     {
@@ -347,8 +347,11 @@ public sealed class PilotStudentProfileFullGateway : IDisposable
             requestScope.Token,
             activeCycle,
             selectedYear,
-            appVersion);
-        return (GetClient(), callScope);
+            appVersion)
+        {
+            SchoolCode = requestScope.SchoolCode,
+        };
+        return (GetClient(), callScope, requestScope);
     }
 
     private StudentProfileFullHttpClient GetClient()
@@ -386,11 +389,11 @@ public sealed class PilotStudentProfileFullGateway : IDisposable
         }
     }
 
-    private void PublishConfigVersion(StudentProfileFullHttpClient client)
+    private void PublishConfigVersion(StudentProfileFullHttpClient client, PilotSessionState.RequestScope sessionScope)
     {
         if (client.HasObservedConfigVersion)
         {
-            _sessionState.ObserveConfigVersion(client.LastObservedConfigVersion);
+            _sessionState.ObserveConfigVersion(sessionScope, client.LastObservedConfigVersion);
         }
     }
 

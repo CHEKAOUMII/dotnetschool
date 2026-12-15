@@ -2,14 +2,14 @@
 // Keeps all key/DB orchestration out of App.xaml.cs and out of the views.
 using System.Security.Cryptography;
 using Microsoft.EntityFrameworkCore;
-using Pencil2.App.Navigation;
 using Pencil2.App.Services;
 using Pencil2.App.Settings;
 using Pencil2.Application.Calendar;
+using Pencil2.Application.Auth;
 using Pencil2.Application.SettingsMin;
 using Pencil2.Domain.Calendar;
 using Pencil2.Domain.Common;
-using Pencil2.Domain.Grading;
+using Pencil2.Domain.Identity;
 using Pencil2.Infrastructure.Backup;
 using Pencil2.Infrastructure.Data;
 using Pencil2.Infrastructure.Data.Absences;
@@ -37,7 +37,6 @@ public sealed class StartupCoordinator
     private readonly DatabaseKeySource _keySource;
     private readonly IDbContextFactory<Pencil2DbContext> _factory;
     private readonly ISchoolYearProvider _schoolYearProvider;
-    private readonly ISchoolIdentityStore _identityStore;
     private readonly IBackupService _backup;
     private readonly DatabaseLifecycle _lifecycle;
     private readonly ISchoolCalendar? _calendar;
@@ -64,7 +63,7 @@ public sealed class StartupCoordinator
         _keySource = keySource;
         _factory = factory;
         _schoolYearProvider = schoolYearProvider;
-        _identityStore = identityStore;
+        _ = identityStore;
         _backup = backup;
         _lifecycle = lifecycle;
         _calendar = calendar;
@@ -429,7 +428,8 @@ public sealed class FirstRunSetupService : IFirstRunSetup
     private readonly StartupCoordinator _startup;
     private readonly DatabaseKeyManager _keys;
     private readonly DatabaseKeySource _keySource;
-    private readonly IUserAdminStore _users;
+    private readonly IDbContextFactory<Pencil2DbContext> _factory;
+    private readonly IPasswordHasher _hasher;
     private readonly IBackupService _backup;
     private readonly DatabaseLifecycle _lifecycle;
     private string? _recoveryKey;
@@ -439,14 +439,16 @@ public sealed class FirstRunSetupService : IFirstRunSetup
         StartupCoordinator startup,
         DatabaseKeyManager keys,
         DatabaseKeySource keySource,
-        IUserAdminStore users,
+        IDbContextFactory<Pencil2DbContext> factory,
+        IPasswordHasher hasher,
         IBackupService backup,
         DatabaseLifecycle lifecycle)
     {
         _startup = startup;
         _keys = keys;
         _keySource = keySource;
-        _users = users;
+        _factory = factory;
+        _hasher = hasher;
         _backup = backup;
         _lifecycle = lifecycle;
     }
@@ -496,14 +498,25 @@ public sealed class FirstRunSetupService : IFirstRunSetup
             throw new BusinessRuleException("الإعداد الأولي تم مسبقا", "SETUP_ALREADY_DONE");
         }
 
-        long adminId = await _users.CreateAsync(
-            new CreateUserRequest(
-                name.Trim(),
-                string.IsNullOrWhiteSpace(email) ? string.Empty : email.Trim().ToLowerInvariant(),
-                WellKnownRoles.Admin,
-                password,
-                [CycleCodes.Collegial, CycleCodes.Qualifiant, CycleCodes.Primary]),
-            ct).ConfigureAwait(false);
+        // Bootstrap path: the account store requires an already-active Directeur
+        // actor, and there is none on first run. The initial Directeur signs in
+        // with the password chosen here, so no forced change is flagged.
+        string userName = name.Trim();
+        await using Pencil2DbContext db = await _factory.CreateDbContextAsync(ct).ConfigureAwait(false);
+        UserAccount admin = new()
+        {
+            Name = userName,
+            FullName = userName,
+            Email = AccountIdentifier.NormalizeOptional(email)?.ToLowerInvariant(),
+            Role = Roles.Directeur,
+            PasswordHash = _hasher.Hash(password),
+            MustChangePassword = false,
+            Disabled = false,
+            Revision = 0,
+        };
+        db.Users.Add(admin);
+        await db.SaveChangesAsync(ct).ConfigureAwait(false);
+        long adminId = admin.Id;
 
         // D3: this account's login password now unwraps the DB key.
         if (_startup.EncryptionEnabled && _keys.IsInitialized && _keys.PasswordOwnerUserId == 0)

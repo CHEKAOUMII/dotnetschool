@@ -1,0 +1,109 @@
+-- Batch 15 (feature 15) subscription registry migration — PROPOSED TEXT.
+--
+-- Status: coordinator-owned integration artifact. This file is NOT applied by
+-- RegistrySchema.MigrateAsync today and changes no production behaviour by
+-- itself: subscription enforcement stays behind a disabled-by-default gate
+-- (see SubscriptionEnforcement.ProposedGateConfigurationKey) until the
+-- coordinator merges it and supplies explicit contract values. Period, grace
+-- and retention dates are all NULL-able on purpose: a missing/partial contract
+-- is the Unknown state and fails closed while the gate is on. No contractual
+-- date, grace length, retention length or export destination is decided here.
+--
+-- Apply (coordinator, with the registry owner/operator role, never PUBLIC):
+--   psql <registry-db> -f subscription-registry-migration.sql.txt
+-- The script is repeatable: every statement is idempotent, mirroring
+-- RegistrySchema.MigrateAsync.
+--
+-- Audit: subscription mutations reuse the existing append-only
+-- registry.audit_events table (actor = 'platform-operator:<operator-guid>',
+-- action in {'subscription.renew','subscription.extend','subscription.suspend'},
+-- outcome 'Applied'). No second audit table is introduced and no update or
+-- delete path exists for audit rows.
+--
+-- Privilege template for the coordinator (role names are deployment-specific
+-- and must be substituted by the coordinator; none are hardcoded here):
+--   GRANT SELECT, INSERT, UPDATE ON registry.tenant_subscriptions
+--       TO <platform-subscription-service-role>;
+--   GRANT REFERENCES (tenant_id) ON registry.tenants
+--       TO <platform-subscription-service-role>;  -- for the FK check below
+--   -- the audit appender role already holds INSERT on registry.audit_events;
+--   -- extend the routing role only if the coordinator deliberately extends
+--   -- registry.routing, which this migration does NOT do (view unchanged).
+--
+-- This migration never touches registry.tenants.status or access_generation:
+-- renewing or suspending a subscription does not reactivate a tenant and
+-- never revives sessions (spec §6.2). Operational suspension/reactivation
+-- stays the separate operator path that raises access_generation.
+
+SELECT pg_advisory_xact_lock(134546, 3015);
+
+CREATE SCHEMA IF NOT EXISTS registry;
+
+CREATE TABLE IF NOT EXISTS registry.tenant_subscriptions (
+    tenant_id uuid NOT NULL,
+    stored_state text NOT NULL DEFAULT 'Unknown',
+    period_start_utc timestamptz NULL,
+    period_end_utc timestamptz NULL,
+    grace_end_utc timestamptz NULL,
+    retention_end_utc timestamptz NULL,
+    last_renewal_operation_id text NULL,
+    last_suspension_operation_id text NULL,
+    revision bigint NOT NULL DEFAULT 1,
+    updated_at_utc timestamptz NOT NULL DEFAULT now(),
+    CONSTRAINT pk_tenant_subscriptions PRIMARY KEY (tenant_id),
+    CONSTRAINT fk_tenant_subscriptions_tenant
+        FOREIGN KEY (tenant_id) REFERENCES registry.tenants (tenant_id)
+        ON DELETE RESTRICT,
+    CONSTRAINT ck_tenant_subscriptions_stored_state
+        CHECK (stored_state IN ('Unknown', 'Active', 'Grace', 'ReadOnly', 'Expired', 'NotStarted')),
+    CONSTRAINT ck_tenant_subscriptions_period_pair
+        CHECK ((period_start_utc IS NULL) = (period_end_utc IS NULL)),
+    CONSTRAINT ck_tenant_subscriptions_period_order
+        CHECK (period_end_utc IS NULL OR period_end_utc > period_start_utc),
+    CONSTRAINT ck_tenant_subscriptions_grace_requires_period
+        CHECK (grace_end_utc IS NULL OR period_end_utc IS NOT NULL),
+    -- Wave-7 security finding S4: a stored Grace without a grace end is an
+    -- incomplete contract and must never derive Active (fail-closed Unknown).
+    CONSTRAINT ck_tenant_subscriptions_grace_state_requires_end
+        CHECK (stored_state <> 'Grace' OR grace_end_utc IS NOT NULL),
+    CONSTRAINT ck_tenant_subscriptions_grace_order
+        CHECK (grace_end_utc IS NULL OR grace_end_utc > period_end_utc),
+    CONSTRAINT ck_tenant_subscriptions_retention_requires_period
+        CHECK (retention_end_utc IS NULL OR period_start_utc IS NOT NULL),
+    CONSTRAINT ck_tenant_subscriptions_retention_order
+        CHECK (retention_end_utc IS NULL OR retention_end_utc >= period_start_utc),
+    CONSTRAINT ck_tenant_subscriptions_renewal_operation
+        CHECK (last_renewal_operation_id IS NULL OR btrim(last_renewal_operation_id) <> ''),
+    CONSTRAINT ck_tenant_subscriptions_suspension_operation
+        CHECK (last_suspension_operation_id IS NULL OR btrim(last_suspension_operation_id) <> ''),
+    CONSTRAINT ck_tenant_subscriptions_revision CHECK (revision >= 1)
+);
+
+CREATE INDEX IF NOT EXISTS ix_tenant_subscriptions_stored_state
+    ON registry.tenant_subscriptions (stored_state);
+
+CREATE OR REPLACE FUNCTION registry.tenant_subscriptions_before_update_guard()
+RETURNS trigger
+LANGUAGE plpgsql
+AS $guard$
+BEGIN
+    IF NEW.tenant_id IS DISTINCT FROM OLD.tenant_id THEN
+        RAISE EXCEPTION 'registry.tenant_subscriptions.tenant_id is immutable'
+            USING ERRCODE = '42501';
+    END IF;
+    IF NEW.revision < OLD.revision THEN
+        RAISE EXCEPTION 'registry.tenant_subscriptions.revision cannot decrease'
+            USING ERRCODE = '42501';
+    END IF;
+    NEW.revision := OLD.revision + 1;
+    NEW.updated_at_utc := clock_timestamp();
+    RETURN NEW;
+END
+$guard$;
+
+DROP TRIGGER IF EXISTS tenant_subscriptions_before_update ON registry.tenant_subscriptions;
+CREATE TRIGGER tenant_subscriptions_before_update
+    BEFORE UPDATE ON registry.tenant_subscriptions
+    FOR EACH ROW EXECUTE FUNCTION registry.tenant_subscriptions_before_update_guard();
+
+REVOKE ALL ON registry.tenant_subscriptions FROM PUBLIC;

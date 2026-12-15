@@ -37,7 +37,7 @@ public sealed class SchoolFileCorrespondenceViewTests
         var clock = new FakeTimeProvider(new DateTimeOffset(2026, 12, 9, 12, 0, 0, TimeSpan.Zero));
         var context = new SessionContext();
         context.SignIn(new SessionUser(1, "admin", null, "admin"));
-        using var session = new AppSession(context, _ => Task.FromResult<IReadOnlyList<string>>([]), clock: clock);
+        using var session = new AppSession(context, clock: clock);
         await session.InitializeAfterLoginAsync();
         await session.SetActiveSchoolYearAsync(year);
         var transfer = SampleTransfer(1, "M123", "يونس", "العماري", true, "المؤسسة الأصلية", "1APIC-5");
@@ -96,7 +96,7 @@ public sealed class SchoolFileCorrespondenceViewTests
         var clock = new FakeTimeProvider(new DateTimeOffset(2026, 12, 9, 12, 0, 0, TimeSpan.Zero));
         var context = new SessionContext();
         context.SignIn(new SessionUser(1, "admin", null, "admin"));
-        using var session = new AppSession(context, _ => Task.FromResult<IReadOnlyList<string>>([]), clock: clock);
+        using var session = new AppSession(context, clock: clock);
         await session.InitializeAfterLoginAsync();
         await session.SetActiveSchoolYearAsync("2026/2027");
         var transfer = SampleTransfer(1, "M123", "يونس", "العماري", true, "المؤسسة الأصلية", "1APIC-5");
@@ -174,7 +174,7 @@ public sealed class SchoolFileCorrespondenceViewTests
     [Theory]
     [InlineData(true, "طلب ملف مدرسي", "لائحة الوافدين")]
     [InlineData(false, "إرسال ملف مدرسي", "لائحة المغادرين")]
-    public void CorrespondenceViewRendersTabsSixColumnQueueAndFiveColumnHistoryInBothThemes(
+    public void CorrespondenceViewRendersSplitIdentityColumnsInBothThemes(
         bool isRequest, string expectedTitle, string expectedTransfersLabel) =>
         InBothThemes(() =>
         {
@@ -213,7 +213,8 @@ public sealed class SchoolFileCorrespondenceViewTests
                 Section = "1APIC-5",
             }, 3)
             {
-                VersionLabel = "إصدار أول · نسخة سابقة",
+                VersionLabel = "إصدار أول",
+                AuthorityLabel = "نسخة سابقة",
             };
 
             var state = new CorrespondenceViewState(isRequest, [preparedRow, unpreparedRow], [historyRow]);
@@ -244,7 +245,10 @@ public sealed class SchoolFileCorrespondenceViewTests
                 DataGrid queueGrid = Assert.IsType<DataGrid>(view.FindName("QueueGrid"));
                 Border selectionBar = Assert.IsType<Border>(view.FindName("SelectionActionBar"));
                 Assert.Equal(Visibility.Collapsed, selectionBar.Visibility);
-                Assert.Equal(6, queueGrid.Columns.Count);
+                Assert.Equal(3, queueGrid.FrozenColumnCount);
+                Assert.Equal(["رمز مسار", "الاسم الكامل", "القسم", "المؤسسة", "المديرية", "الأكاديمية",
+                    "الحالة", "رقم المراسلة", "تاريخ المراسلة", "السجل"],
+                    queueGrid.Columns.Skip(1).Select(c => c.Header?.ToString()));
                 Assert.Contains(FindVisualChildren<TextBlock>(queueGrid), tb => tb.Text == "جاهزة للإرسال");
                 Assert.Contains(FindVisualChildren<TextBlock>(queueGrid), tb => tb.Text == "دون مراسلة");
                 Assert.Contains(FindVisualChildren<TextBlock>(queueGrid), tb => tb.Text == "1APIC-5");
@@ -279,12 +283,17 @@ public sealed class SchoolFileCorrespondenceViewTests
                 window.UpdateLayout();
 
                 DataGrid historyGrid = Assert.IsType<DataGrid>(view.FindName("HistoryGrid"));
-                Assert.Equal(5, historyGrid.Columns.Count);
+                Assert.Equal(2, historyGrid.FrozenColumnCount);
+                Assert.Equal(["رمز مسار", "الاسم الكامل", "القسم", "رقم المراسلة", "تاريخ المراسلة", "المؤسسة",
+                    "المديرية", "الأكاديمية", "عدد الملفات", "نوع الإصدار", "اعتماد النسخة", "المرجع السابق",
+                    "رقم الطلب الوارد", "تاريخ الطلب الوارد", "مرجع الإرسال", "تاريخ الإرسال", "مرجع التوصل",
+                    "تاريخ التوصل", "الحالة"], historyGrid.Columns.Select(c => c.Header?.ToString()));
                 Assert.Contains(FindVisualChildren<TextBlock>(historyGrid), tb => tb.Text == "56");
                 Assert.Contains(FindVisualChildren<TextBlock>(historyGrid), tb => tb.Text == "3");
-                Assert.Contains(FindVisualChildren<TextBlock>(historyGrid), tb => tb.Text == "أُرسل: 07/12/2026");
+                Assert.Contains(FindVisualChildren<TextBlock>(historyGrid), tb => tb.Text == "07/12/2026");
+                Assert.Contains(FindVisualChildren<TextBlock>(historyGrid), tb => tb.Text == historyRow.AuthorityLabel);
                 Assert.Contains(FindVisualChildren<TextBlock>(historyGrid), tb => tb.Text == historyRow.VersionLabel && tb.IsVisible);
-                Assert.Equal(isRequest, FindVisualChildren<TextBlock>(historyGrid).Any(tb => tb.IsVisible && tb.Text == "توصّل: 08/12/2026"));
+                Assert.Equal(isRequest, FindVisualChildren<TextBlock>(historyGrid).Any(tb => tb.IsVisible && tb.Text == "08/12/2026"));
             }
             finally
             {

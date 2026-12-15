@@ -1,4 +1,5 @@
 using System.Windows;
+using System.Windows.Controls;
 using Pencil2.App.Navigation;
 using Pencil2.App.Services;
 using Pencil2.App.Shell;
@@ -33,6 +34,16 @@ public sealed class SidebarTests
     }
 
     [Fact]
+    public void SchoolManagementGroupsFollowDailyWorkflowRegardlessOfPageRegistrationOrder()
+    {
+        var menu = SidebarMenu.Build(["settings-school", "school-file-send", "class-council",
+            "timetable", "teachers-list", "absence-daily", "students-list", "index"]);
+
+        Assert.Equal(["students", "absences", "staff", "sessions", "results", "correspondence", "settings"],
+            menu.Select(group => group.Id));
+    }
+
+    [Fact]
     public void BuildKeepsMenuOrderAndDropsEmptySections()
     {
         var sections = SidebarMenu.Build(["absence-weekly", "students-list", "settings-users", "index"]);
@@ -53,7 +64,7 @@ public sealed class SidebarTests
     [Fact]
     public void AbsenceSidebarNamesTheRebuiltPagesByTheirExactService()
     {
-        ShellViewModel shell = NewShell("admin", out _);
+        ShellViewModel shell = NewShell("directeur", out _);
         SidebarGroup absences = Assert.Single(shell.Groups, group => group.Id == "absences");
 
         SidebarItem weekly = Assert.Single(
@@ -71,11 +82,7 @@ public sealed class SidebarTests
     public void SidebarListsOnlyRegisteredPagesForEveryRole()
     {
         string[] registered = [.. PageRegistrations.All.Select(e => e.PageId)];
-        string[] roles =
-        [
-            "admin", "developer", "principal", "director", "staff", "supervisor", "teacher", "viewer",
-            "external-guardian", "internal-guardian", "admin-assistant", "educational-specialist", "social-specialist",
-        ];
+        string[] roles = ["directeur", "censeur", "surveillant", "specialiste"];
 
         foreach (string role in roles)
         {
@@ -93,11 +100,11 @@ public sealed class SidebarTests
     [Fact]
     public void UnregisteredRegistryPagesAreHiddenFromTheSidebar()
     {
-        ShellViewModel shell = NewShell("admin", out PageRegistry registry);
+        ShellViewModel shell = NewShell("directeur", out PageRegistry registry);
 
         string[] reachable = [.. shell.Groups.SelectMany(g => g.Items).Select(i => i.PageId)
             .Distinct(StringComparer.OrdinalIgnoreCase)];
-        string[] hidden = [.. registry.GetAllowedPages("admin")
+        string[] hidden = [.. registry.GetAllowedPages("directeur")
             .Where(id => !reachable.Contains(id, StringComparer.OrdinalIgnoreCase))];
 
         Assert.Equal(23, hidden.Length);
@@ -113,8 +120,8 @@ public sealed class SidebarTests
     }
 
     [Theory]
-    [InlineData("admin")]
-    [InlineData("principal")]
+    [InlineData("directeur")]
+    [InlineData("censeur")]
     public void UnavailablePagesAreHiddenFromTheSidebar(string role)
     {
         ShellViewModel shell = NewShell(role, out _);
@@ -129,9 +136,10 @@ public sealed class SidebarTests
         Assert.Contains("absence-daily", pages);
 
         SidebarGroup students = Assert.Single(shell.Groups, group => group.Id == "students");
-        Assert.Equal(
-            ["students-list", "students-movement", "students-arrivals", "students-departures", "students-access-codes"],
-            students.Items.Select(item => item.PageId));
+        string[] expectedPages = role == "directeur"
+            ? ["students-list", "students-movement", "students-arrivals", "students-departures", "students-access-codes"]
+            : ["students-list", "students-movement", "students-arrivals", "students-departures"];
+        Assert.Equal(expectedPages, students.Items.Select(item => item.PageId));
         Assert.Contains("teachers-list", pages);
         Assert.Contains("inspectors", pages);
         // IStaffAttendanceService is real now, so the attendance page is visible.
@@ -149,7 +157,7 @@ public sealed class SidebarTests
     [Fact]
     public void TeachersListRestoresTheStaffSection()
     {
-        ShellViewModel shell = NewShell("admin", out _);
+        ShellViewModel shell = NewShell("directeur", out _);
 
         SidebarGroup staff = Assert.Single(shell.Groups, group => group.Id == "staff");
         Assert.Contains(staff.Items, item => item.PageId == "teachers-list");
@@ -172,7 +180,7 @@ public sealed class SidebarTests
         ShellViewModel shell = new(
             registry, navigation, messages, new ThemeManager(), localizer,
             new Pencil2.App.Common.Mvvm.CommandErrorSink(messages, localizer),
-            availability, null, schoolYears: null, role: "admin");
+            availability, null, schoolYears: null, role: "directeur");
 
         List<string> toasts = [];
         messages.ToastRaised += (_, toast) => toasts.Add(toast.Message);
@@ -201,7 +209,7 @@ public sealed class SidebarTests
         ShellViewModel shell = new(
             registry, navigation, messages, new ThemeManager(), localizer,
             new Pencil2.App.Common.Mvvm.CommandErrorSink(messages, localizer),
-            availability, null, schoolYears: null, role: "admin");
+            availability, null, schoolYears: null, role: "directeur");
 
         List<string> toasts = [];
         messages.ToastRaised += (_, toast) => toasts.Add(toast.Message);
@@ -215,7 +223,7 @@ public sealed class SidebarTests
     [Fact]
     public void StaffAttendanceIsVisibleOnceItsPortAdapterIsRegistered()
     {
-        ShellViewModel shell = NewShell("admin", out _, FakeModuleAvailability.AllAvailable());
+        ShellViewModel shell = NewShell("directeur", out _, FakeModuleAvailability.AllAvailable());
         string[] pages = [.. shell.Groups.SelectMany(g => g.Items).Select(i => i.PageId)];
 
         Assert.Contains("staff-attendance", pages);
@@ -226,7 +234,7 @@ public sealed class SidebarTests
     [Fact]
     public void AccordionOpensOneSectionAndCollapsedRailExpandsOnClick()
     {
-        ShellViewModel shell = NewShell("admin", out _);
+        ShellViewModel shell = NewShell("directeur", out _);
         SidebarGroup students = shell.Groups.First(g => g.Id == "students");
         SidebarGroup absences = shell.Groups.First(g => g.Id == "absences");
 
@@ -245,24 +253,64 @@ public sealed class SidebarTests
         Assert.False(absences.IsExpanded);
     }
 
-    [Fact]
-    public void ShellWindowLoadsWithSidebarOnPhysicalRight()
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public void ShellWindowLoadsWithSidebarOnPhysicalRight(bool collapsed)
     {
-        double sidebarX = 0, windowWidth = 0;
         WpfTestApp.Run(() =>
         {
-            ShellViewModel shell = NewShell("admin", out _);
+            ShellViewModel shell = NewShell("directeur", out _);
+            if (collapsed)
+            {
+                shell.ToggleSidebarCommand.Execute(null);
+            }
             ShellWindow window = new() { DataContext = shell, Width = 1000, Height = 700, ShowInTaskbar = false };
-            window.Show();
-            window.UpdateLayout();
-            FrameworkElement sidebar = (FrameworkElement)((System.Windows.Controls.Grid)window.Content)
-                .Children.OfType<System.Windows.Controls.Border>()
-                .First(b => System.Windows.Controls.Grid.GetColumn(b) == 1 && System.Windows.Controls.Grid.GetRow(b) == 1);
-            sidebarX = sidebar.TranslatePoint(new Point(0, 0), window).X;
-            windowWidth = window.ActualWidth;
-            window.Close();
+            try
+            {
+                window.Show();
+                window.UpdateLayout();
+                var root = Assert.IsType<Grid>(window.Content);
+                var sidebar = Assert.IsType<Border>(window.FindName("Sidebar"));
+                var bar = Assert.IsType<Border>(window.FindName("TopBar"));
+                Assert.Equal(root.ActualWidth, sidebar.TranslatePoint(new Point(), root).X, 1);
+                Assert.Equal(0, sidebar.TranslatePoint(new Point(), root).Y, 1);
+                Assert.Equal(root.ActualHeight, sidebar.ActualHeight, 1);
+                Assert.Equal(root.ActualWidth - sidebar.ActualWidth, bar.ActualWidth, 1);
+                Assert.InRange(Math.Abs(sidebar.ActualWidth - shell.SidebarWidth), 0, 1);
+            }
+            finally
+            {
+                window.Close();
+            }
         });
+    }
 
-        Assert.True(sidebarX > windowWidth / 2, $"sidebar x={sidebarX}, window width={windowWidth}");
+    [Fact]
+    public void PageSearchFiltersOnlyAvailableSidebarEntries()
+    {
+        WpfTestApp.Run(() =>
+        {
+            ShellViewModel shell = NewShell("directeur", out _);
+            ShellWindow window = new() { DataContext = shell, ShowInTaskbar = false };
+            try
+            {
+                window.Show();
+                var search = Assert.IsType<Button>(window.FindName("SearchButton"));
+                var query = Assert.IsType<TextBox>(window.FindName("SearchQuery"));
+                var results = Assert.IsType<ListBox>(window.FindName("SearchResults"));
+                search.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
+                query.Text = "ورقة الغياب الأسبوعية";
+                Assert.Equal("absence-weekly", Assert.IsType<SidebarItem>(results.SelectedItem).PageId);
+                query.Text = "no-such-page";
+                Assert.Empty(results.Items);
+                query.Clear();
+                Assert.Equal(shell.Groups.SelectMany(group => group.Items), results.Items.Cast<SidebarItem>());
+            }
+            finally
+            {
+                window.Close();
+            }
+        });
     }
 }

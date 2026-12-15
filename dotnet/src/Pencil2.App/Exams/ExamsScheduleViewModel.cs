@@ -6,7 +6,6 @@ using System.Windows.Input;
 using CommunityToolkit.Mvvm.Input;
 using Pencil2.App.Common.Mvvm;
 using Pencil2.App.Navigation;
-using Pencil2.App.Services;
 using Pencil2.Application.Exams;
 
 namespace Pencil2.App.Exams;
@@ -49,7 +48,7 @@ public sealed class ExamsScheduleViewModel : PageViewModel, IPageActivation
         await LoadAsync(ct).ConfigureAwait(true);
     }
 
-    public ObservableCollection<ExamSession> Sessions { get; } = new();
+    public ObservableCollection<ExamSession> Sessions { get; } = [];
 
     public string CycleCode { get; set; } = string.Empty;
     public string SchoolYear { get; set; } = string.Empty;

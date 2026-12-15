@@ -61,17 +61,15 @@ public sealed class EfAbsenceCorrectionStore : IAbsenceCorrectionStore
             return null;
         }
 
-        List<AbsenceDay> dayRows = await context.AbsenceDays.IgnoreQueryFilters().AsNoTracking()
-            .Where(row => row.StudentCode == student.Code && row.AbsenceDate == absenceDate && row.SchoolYear == year)
-            .OrderBy(row => row.Id).ToListAsync(ct).ConfigureAwait(false);
         (DateOnly monthStart, DateOnly monthEnd) = MonthRange(absenceDate);
         List<AbsenceDay> monthDayRows = await context.AbsenceDays.IgnoreQueryFilters().AsNoTracking()
             .Where(row => row.StudentCode == student.Code && row.SchoolYear == year
                 && row.AbsenceDate >= monthStart && row.AbsenceDate < monthEnd)
             .OrderBy(row => row.Id).ToListAsync(ct).ConfigureAwait(false);
 
-        List<AbsenceDayCorrectionState> dayStates = dayRows.Select(ToState).ToList();
         List<AbsenceDayCorrectionState> monthDayStates = monthDayRows.Select(ToState).ToList();
+        List<AbsenceDayCorrectionState> dayStates = monthDayStates
+            .Where(row => row.AbsenceDate == absenceDate).ToList();
         List<AbsenceDayCorrectionState> activeDays = dayStates.Where(row => row.DeletedAt is null).ToList();
         AbsenceDayCorrectionState? activeDay = activeDays.FirstOrDefault();
 

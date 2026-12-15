@@ -328,34 +328,6 @@ public sealed class DatabaseKeyManager
     }
 
     /// <summary>
-    /// Writes a DPAPI-only backup sidecar (password and recovery slots stripped).
-    /// Retained for callers that need a non-portable copy; portable backups use
-    /// <see cref="WriteBackupKeyFile"/> so another profile can supply the recovery key.
-    /// </summary>
-    public static void WriteDpapiOnlyKeyFile(string sourcePath, string destinationPath) =>
-        WriteReducedKeyFile(
-            sourcePath,
-            destinationPath,
-            root =>
-            {
-                root["Password"] = null;
-                root["Recovery"] = null;
-                if (root["Pending"] is JsonObject pending)
-                {
-                    if (pending["DataKey"] is null)
-                    {
-                        // A staged-only record (D-RF4) has nothing a restore can use.
-                        root["Pending"] = null;
-                    }
-                    else
-                    {
-                        pending["Password"] = null;
-                        pending["Recovery"] = null;
-                    }
-                }
-            });
-
-    /// <summary>
     /// D-RF3: writes a portable backup sidecar carrying the DPAPI slot plus the
     /// confirmed recovery-key slot, so the backup restores on another PC/profile
     /// with the recovery key alone. The password slot is low-entropy and never

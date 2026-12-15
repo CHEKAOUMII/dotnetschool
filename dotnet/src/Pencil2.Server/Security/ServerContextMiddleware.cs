@@ -1,5 +1,5 @@
 using System.Globalization;
-using Microsoft.AspNetCore.Http;
+using Pencil2.Server.Realtime;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Options;
 using Microsoft.Extensions.Primitives;
@@ -8,6 +8,7 @@ using Pencil2.Contracts;
 using Pencil2.Domain.Identity;
 using Pencil2.Infrastructure.Data;
 using Pencil2.Server.Reliability;
+using Pencil2.Server.Tenancy;
 
 namespace Pencil2.Server.Security;
 
@@ -40,13 +41,25 @@ public sealed class ServerContextMiddleware(RequestDelegate next)
         bool isExempt = IsExemptRoute(context.Request.Path);
         bool hideConfigVersion = IsHealthRoute(context.Request.Path)
             && context.RequestServices.GetRequiredService<IHostEnvironment>().IsProduction();
-        TryStampVersionHeaders(context.Response, serverOptions, configVersion, isExempt, hideConfigVersion);
+        TenantRequestBinding? tenantBinding = context.GetTenantBinding();
 
-        context.Response.OnStarting(() =>
+        string effectiveMinText = serverOptions.MinClientVersion;
+        Version? effectiveMinVersion = Version.TryParse(effectiveMinText, out Version? parsed) ? parsed : null;
+
+        if (tenantBinding is null)
         {
             TryStampVersionHeaders(context.Response, serverOptions, configVersion, isExempt, hideConfigVersion);
-            return Task.CompletedTask;
-        });
+
+            context.Response.OnStarting(() =>
+            {
+                TryStampVersionHeaders(context.Response, serverOptions, configVersion, isExempt, hideConfigVersion);
+                return Task.CompletedTask;
+            });
+        }
+        else
+        {
+            context.Response.Headers[Pencil2HttpHeaders.AppMinVersion] = effectiveMinText;
+        }
 
         List<string> appVersions = ReadHeaderValues(context.Request.Headers, Pencil2HttpHeaders.AppVersion);
         foreach (string rawAppVersion in appVersions)
@@ -62,14 +75,14 @@ public sealed class ServerContextMiddleware(RequestDelegate next)
                 return;
             }
 
-            if (Version.TryParse(serverOptions.MinClientVersion, out Version? minVersion)
-                && clientVersion < minVersion)
+            if (effectiveMinVersion is not null && clientVersion < effectiveMinVersion)
             {
+                context.RequestServices.GetService<Monitoring.OfficeMetrics>()?.RejectVersion();
                 await WriteErrorAsync(
                     context,
                     StatusCodes.Status426UpgradeRequired,
                     "APP_VERSION_OUTDATED",
-                    $"Client version '{clientVersion}' is below the minimum supported version '{serverOptions.MinClientVersion}'.")
+                    $"Client version '{clientVersion}' is below the minimum supported version '{effectiveMinText}'.")
                     .ConfigureAwait(false);
                 return;
             }
@@ -77,6 +90,8 @@ public sealed class ServerContextMiddleware(RequestDelegate next)
 
         if (isExempt)
         {
+            // TenantAuthentication enforces the mandatory tenant client version
+            // before school resolution. Preserve legacy single-school sign-in.
             await _next(context).ConfigureAwait(false);
             return;
         }
@@ -93,9 +108,11 @@ public sealed class ServerContextMiddleware(RequestDelegate next)
             return;
         }
 
-        OpaqueSessionRecord? session = await sessionStore
-            .ValidateAndTouchAsync(rawToken, context.RequestAborted)
-            .ConfigureAwait(false);
+        bool passive = context.Request.Path.StartsWithSegments(OfficeTelemetry.Path)
+            || OfficeRealtimeHub.IsPassiveRequest(context.Request);
+        OpaqueSessionRecord? session = await (passive
+            ? sessionStore.ValidateWithoutTouchAsync(rawToken, context.RequestAborted)
+            : sessionStore.ValidateAndTouchAsync(rawToken, context.RequestAborted)).ConfigureAwait(false);
         if (session is null)
         {
             await WriteErrorAsync(
@@ -118,8 +135,8 @@ public sealed class ServerContextMiddleware(RequestDelegate next)
             return;
         }
 
-        // Validate live account state (disabled, password-change required, role, and cycle grants)
-        // on every request so a direct account change takes effect on active tokens.
+        // Validate live account state (disabled, password-change required and role) on
+        // every request so a direct account change takes effect on active tokens.
         LiveAuthorization live = await RefreshLiveAuthorizationAsync(
             dbContextFactory, session, context.RequestAborted).ConfigureAwait(false);
         if (live.Session is null)
@@ -148,6 +165,23 @@ public sealed class ServerContextMiddleware(RequestDelegate next)
         }
 
         session = live.Session;
+
+        // The session row lives in the routed school's database, but its issuance
+        // binding must also match the live registry decision: a raised access
+        // generation (suspension, restore, destination switch) revokes it here.
+        if (tenantBinding is not null
+            && (session.TenantId != tenantBinding.TenantId
+                || session.AccessGeneration != tenantBinding.AccessGeneration))
+        {
+            await sessionStore.RevokeAsync(rawToken, context.RequestAborted).ConfigureAwait(false);
+            await WriteErrorAsync(
+                context,
+                StatusCodes.Status401Unauthorized,
+                "UNAUTHENTICATED",
+                "Session token is invalid or expired.")
+                .ConfigureAwait(false);
+            return;
+        }
 
         string? requestedCycle = ReadOptionalHeader(context.Request.Headers, Pencil2HttpHeaders.CycleCode);
         string? activeCycleCode;
@@ -182,12 +216,36 @@ public sealed class ServerContextMiddleware(RequestDelegate next)
         using IDisposable userScope = ambientCurrentUser.BeginScope(new RequestCurrentUser(session.UserId, session.UserName));
         using IDisposable requestScope = requestContextAccessor.BeginScope(requestContext);
 
+        if (tenantBinding is not null)
+        {
+            // Context and authorization are proven: capture this school's config
+            // version now and stamp the captured value when the response starts.
+            long capturedConfigVersion = configVersion.CurrentVersion;
+            context.Response.OnStarting(() =>
+            {
+                context.Response.Headers.TryAdd(Pencil2HttpHeaders.ConfigVersion,
+                    capturedConfigVersion.ToString(CultureInfo.InvariantCulture));
+                return Task.CompletedTask;
+            });
+        }
+
         await _next(context).ConfigureAwait(false);
     }
 
-    private readonly record struct LiveAuthorization(OpaqueSessionRecord? Session, bool PasswordChangeRequired);
+    internal readonly record struct LiveAuthorization(OpaqueSessionRecord? Session, bool PasswordChangeRequired);
 
-    private static async Task<LiveAuthorization> RefreshLiveAuthorizationAsync(
+    /// <summary>
+    /// Every stored role may work in every supported education cycle (ADR 0004);
+    /// legacy <c>user_cycle_access</c> rows are inert history and are never read.
+    /// </summary>
+    private static readonly string[] SupportedCycles =
+    [
+        Pencil2.Domain.Grading.CycleCodes.Primary,
+        Pencil2.Domain.Grading.CycleCodes.Collegial,
+        Pencil2.Domain.Grading.CycleCodes.Qualifiant,
+    ];
+
+    internal static async Task<LiveAuthorization> RefreshLiveAuthorizationAsync(
         IDbContextFactory<Pencil2DbContext> dbContextFactory,
         OpaqueSessionRecord session,
         CancellationToken ct)
@@ -206,30 +264,12 @@ public sealed class ServerContextMiddleware(RequestDelegate next)
             return new LiveAuthorization(null, PasswordChangeRequired: true);
         }
 
-        string liveRole = Roles.ResolveRole(user.Role);
-        IReadOnlyList<string> liveCycles;
-        if (CycleAccess.HasFullCycleAccess(liveRole))
+        // A role change can commit between token validation and this read.
+        // Never transfer the new role's grants to the session issued for the old one.
+        if (Roles.Normalize(user.Role) is not { } liveRole
+            || !string.Equals(session.Role, liveRole, StringComparison.Ordinal))
         {
-            liveCycles =
-            [
-                Pencil2.Domain.Grading.CycleCodes.Primary,
-                Pencil2.Domain.Grading.CycleCodes.Collegial,
-                Pencil2.Domain.Grading.CycleCodes.Qualifiant,
-            ];
-        }
-        else
-        {
-            List<string> granted = await db.UserCycleAccess.AsNoTracking()
-                .Where(a => a.UserId == user.Id)
-                .Select(a => a.CycleCode)
-                .ToListAsync(ct)
-                .ConfigureAwait(false);
-            liveCycles = granted
-                .Where(static c => !string.IsNullOrWhiteSpace(c))
-                .Select(static c => c.Trim())
-                .Distinct(StringComparer.Ordinal)
-                .OrderBy(static c => c, StringComparer.Ordinal)
-                .ToArray();
+            return new LiveAuthorization(null, PasswordChangeRequired: false);
         }
 
         return new LiveAuthorization(session with
@@ -237,22 +277,25 @@ public sealed class ServerContextMiddleware(RequestDelegate next)
             UserName = user.Name,
             Email = user.Email,
             Role = liveRole,
-            AllowedCycles = liveCycles,
+            AllowedCycles = SupportedCycles,
         }, PasswordChangeRequired: false);
     }
 
     private static bool IsExemptRoute(PathString path) =>
         IsHealthRoute(path)
         || path.Equals("/api/v1/auth/login", StringComparison.OrdinalIgnoreCase)
-        || path.Equals("/api/v1/auth/change-password", StringComparison.OrdinalIgnoreCase);
+        || path.Equals("/api/v1/auth/change-password", StringComparison.OrdinalIgnoreCase)
+        // Wave-8: invitation routes carry no school session (AwaitingActivation
+        // tenants cannot have one), but the client-version floor above still
+        // applies to them; the exempt branch returns before session checks.
+        || path.StartsWithSegments("/api/v1/auth/invitations", StringComparison.OrdinalIgnoreCase);
 
     private static bool IsHealthRoute(PathString path) =>
         path.Equals("/healthz", StringComparison.OrdinalIgnoreCase)
         || path.Equals("/readyz", StringComparison.OrdinalIgnoreCase);
 
     private static bool IsCycleAuthorized(OpaqueSessionRecord session, string cycleCode) =>
-        CycleAccess.HasFullCycleAccess(session.Role)
-        || session.AllowedCycles.Contains(cycleCode, StringComparer.Ordinal);
+        session.AllowedCycles.Contains(cycleCode, StringComparer.Ordinal);
 
     private static List<string> ReadHeaderValues(IHeaderDictionary headers, string headerName)
     {

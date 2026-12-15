@@ -26,6 +26,12 @@ public sealed record DailySessionStatusDto(
     string Status,
     string? Note = null);
 
+/// <summary>A slot edit. Null represents an absent status, both before and after the edit.</summary>
+public sealed record DailySessionStatusChangeDto(
+    string SlotKey,
+    [property: JsonRequired, JsonIgnore(Condition = JsonIgnoreCondition.Never)] string? ExpectedStatus,
+    [property: JsonRequired, JsonIgnore(Condition = JsonIgnoreCondition.Never)] string? Status);
+
 /// <summary>Combined daily absences screen payload for a section and date.</summary>
 public sealed record DailyAbsencesScreenResponse(
     string SchoolYear,
@@ -47,7 +53,17 @@ public sealed record SaveDailyAbsencesRequest(
     IReadOnlyList<string> DeleteStudentCodes,
     IReadOnlyList<DailySessionStatusDto>? SessionStatuses = null,
     ConfirmedCorrectionEnvelope? ConfirmedCorrection = null,
-    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] string? CycleCode = null);
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] string? CycleCode = null)
+{
+    /// <summary>Original rows for the students being saved or deleted. A missing student
+    /// in a supplied list was present in class. Null preserves the legacy wire format.</summary>
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    public IReadOnlyList<DailyAbsenceRowDto>? ExpectedDayRows { get; init; }
+
+    /// <summary>Changes to individual slots. Mutually exclusive with the legacy full replacement.</summary>
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    public IReadOnlyList<DailySessionStatusChangeDto>? SessionStatusChanges { get; init; }
+}
 
 /// <summary>Result returned after saving daily absences.</summary>
 public sealed record SaveDailyAbsencesResponse(

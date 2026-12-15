@@ -3,7 +3,7 @@ using Xunit;
 
 namespace Pencil2.App.Tests.Navigation;
 
-/// <summary>H5/D5: imported page_role_access rows override the built-in matrix.</summary>
+/// <summary>Server bootstrap may narrow the fixed page matrix for the current session.</summary>
 public sealed class PageOverrideTests
 {
     private sealed class FakeStore : IPageAccessStore
@@ -21,61 +21,41 @@ public sealed class PageOverrideTests
     }
 
     [Fact]
-    public async Task OverridesReplaceTheBuiltInRolesForSyncAccessChecks()
+    public async Task ServerCanRestrictTheBuiltInMatrixUntilSignOut()
     {
         FakeStore store = new();
-        // students-register defaults to principal/supervisor/guardian/admin-assistant.
-        store.Rows["students-register"] = ["teacher"];
-        // students-status defaults to the same set; an empty override denies everyone.
+        store.Rows["Students-Register.html"] = ["specialiste"];
         store.Rows["students-status"] = [];
         PageRegistry registry = new(store);
-
         await registry.LoadOverridesAsync();
 
-        Assert.True(registry.CanAccess("teacher", "students-register"));
-        Assert.False(registry.CanAccess("principal", "students-register"));
-        Assert.False(registry.CanAccess("principal", "students-status"));
-        Assert.True(registry.CanAccess("teacher", "students-list"), "pages without a row keep the matrix");
-        Assert.Contains("students-register", registry.GetAllowedPages("teacher"));
-        Assert.DoesNotContain("students-register", registry.GetAllowedPages("principal"));
-        Assert.DoesNotContain("students-status", registry.GetAllowedPages("principal"));
-    }
-
-    [Fact]
-    public async Task AdminAndDeveloperStillBypassOverrides()
-    {
-        FakeStore store = new();
-        store.Rows["settings-users"] = [];
-        PageRegistry registry = new(store);
-
-        await registry.LoadOverridesAsync();
-
-        Assert.True(registry.CanAccess("admin", "settings-users"));
-        Assert.True(registry.CanAccess("developer", "settings-users"));
-    }
-
-    [Fact]
-    public async Task OverridePageIdsAreNormalized()
-    {
-        FakeStore store = new();
-        store.Rows["Students-Register.html"] = ["teacher"];
-        PageRegistry registry = new(store);
-
-        await registry.LoadOverridesAsync();
-
-        Assert.True(registry.CanAccess("teacher", "students-register"));
-    }
-
-    [Fact]
-    public async Task InvalidateDropsTheLoadedOverrides()
-    {
-        FakeStore store = new();
-        store.Rows["students-register"] = ["teacher"];
-        PageRegistry registry = new(store);
-        await registry.LoadOverridesAsync();
+        Assert.True(registry.CanAccess("specialiste", "students-register"));
+        Assert.False(registry.CanAccess("directeur", "students-register"));
+        Assert.False(registry.CanAccess("directeur", "students-status"));
+        Assert.True(registry.CanAccess("directeur", "students-list"));
+        Assert.DoesNotContain("students-status", registry.GetAllowedPages("directeur"));
 
         registry.InvalidateOverrideCache();
+        Assert.True(registry.CanAccess("directeur", "students-register"));
+        Assert.True(registry.CanAccess("directeur", "students-status"));
+    }
 
-        Assert.False(registry.CanAccess("teacher", "students-register"));
+    [Theory]
+    [InlineData("admin")]
+    [InlineData("developer")]
+    [InlineData("specialiste")]
+    [InlineData("surveillant")]
+    [InlineData("censeur")]
+    public async Task NeitherLookupPathCanGrantAccountAdministration(string denied)
+    {
+        FakeStore store = new();
+        store.Rows["settings-users"] = [denied, "directeur"];
+        PageRegistry registry = new(store);
+        Assert.False(await registry.CanAccessAsync(denied, "settings-users"));
+        Assert.True(await registry.CanAccessAsync("directeur", "settings-users"));
+        await registry.LoadOverridesAsync();
+        Assert.False(registry.CanAccess(denied, "settings-users"));
+        Assert.DoesNotContain("settings-users", registry.GetAllowedPages(denied));
+        Assert.True(registry.CanAccess("directeur", "settings-users"));
     }
 }

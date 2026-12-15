@@ -8,10 +8,17 @@ namespace Pencil2.Application.ImportCenter;
 
 public static partial class ImportNormalizer
 {
-    private static readonly Regex ArabicIndicDigitsRegex = new(@"[\u0660-\u0669\u06F0-\u06F9]", RegexOptions.Compiled);
-    private static readonly Regex SchoolYearRegex = new(@"\b(20\d{2})\s*[\/\-_]\s*(20\d{2})\b", RegexOptions.Compiled);
-    private static readonly Regex DateYmdRegex = new(@"^(\d{4})[\/\.\-](\d{1,2})[\/\.\-](\d{1,2})$", RegexOptions.Compiled);
-    private static readonly Regex DateDmyRegex = new(@"^(\d{1,2})[\/\.\-](\d{1,2})[\/\.\-](\d{4})$", RegexOptions.Compiled);
+    [GeneratedRegex(@"[\u0660-\u0669\u06F0-\u06F9]")]
+    private static partial Regex ArabicIndicDigitsRegex { get; }
+
+    [GeneratedRegex(@"\b(20\d{2})\s*[\/\-_]\s*(20\d{2})\b")]
+    private static partial Regex SchoolYearRegex { get; }
+
+    [GeneratedRegex(@"^(\d{4})[\/\.\-](\d{1,2})[\/\.\-](\d{1,2})$")]
+    private static partial Regex DateYmdRegex { get; }
+
+    [GeneratedRegex(@"^(\d{1,2})[\/\.\-](\d{1,2})[\/\.\-](\d{4})$")]
+    private static partial Regex DateDmyRegex { get; }
 
     [GeneratedRegex(@"[\u064B-\u065F\u0670\u0640]")]
     private static partial Regex ArabicDiacriticOrTatweelRegex();

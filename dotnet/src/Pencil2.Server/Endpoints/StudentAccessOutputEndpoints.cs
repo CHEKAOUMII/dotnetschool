@@ -22,12 +22,11 @@ internal static class StudentAccessOutputEndpoints
     }
 
     private static async Task<IResult> RecordAsync(StudentAccessOutputNotice[] notices,
-        ServerRequestContextAccessor accessor, IDbContextFactory<Pencil2DbContext> factory,
-        IStudentAccessOutputAudit audit, TimeProvider clock, CancellationToken ct)
+        ServerRequestContextAccessor accessor, IStudentAccessOutputAudit audit, TimeProvider clock, CancellationToken ct)
     {
         ServerRequestContext context = accessor.Current
             ?? throw new AuthorizationException(AuthorizationErrorCodes.AuthRequired, "Authentication is required.");
-        await ServerPageAccessGuard.RequirePageAccessAsync(factory, context.Session.Role, PageId, ct).ConfigureAwait(false);
+        ServerPageAccessGuard.RequirePageAccess(context.Session.Role, PageId);
         if (notices.Length is < 1 or > 200 || notices.Any(notice => notice is null
             || notice.StudentCount <= 0
             || (notice.SchoolYear is not null && !StudentAccessOutputEvent.IsRecordableSchoolYear(notice.SchoolYear))

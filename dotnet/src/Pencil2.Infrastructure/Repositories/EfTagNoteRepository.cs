@@ -22,12 +22,11 @@ public sealed class EfTagNoteRepository : ITagNoteRepository
         DateOnly day, string schoolYear, CancellationToken ct = default)
     {
         ArgumentNullException.ThrowIfNull(schoolYear);
-        using DbContextLease lease = _db.Lease();
-        List<SystemTag> rows = await lease.Context.SystemTags.AsNoTracking()
+        await using DbContextLease lease = _db.Lease();
+        return await lease.Context.SystemTags.AsNoTracking()
             .Where(t => t.TagDate == day && t.SchoolYear == schoolYear)
             .OrderByDescending(t => t.CreatedAt).ThenByDescending(t => t.Id)
             .ToListAsync(ct).ConfigureAwait(false);
-        return rows;
     }
 
     public async Task<IReadOnlyList<SystemTag>> ListByEntityNameAsync(
@@ -35,12 +34,11 @@ public sealed class EfTagNoteRepository : ITagNoteRepository
     {
         ArgumentNullException.ThrowIfNull(entityName);
         ArgumentNullException.ThrowIfNull(schoolYear);
-        using DbContextLease lease = _db.Lease();
-        List<SystemTag> rows = await lease.Context.SystemTags.AsNoTracking()
+        await using DbContextLease lease = _db.Lease();
+        return await lease.Context.SystemTags.AsNoTracking()
             .Where(t => t.EntityName == entityName && t.SchoolYear == schoolYear)
             .OrderByDescending(t => t.CreatedAt).ThenByDescending(t => t.Id)
             .ToListAsync(ct).ConfigureAwait(false);
-        return rows;
     }
 
     public async Task AddGroupAsync(IReadOnlyList<SystemTag> group, CancellationToken ct = default)
@@ -51,7 +49,7 @@ public sealed class EfTagNoteRepository : ITagNoteRepository
             return;
         }
 
-        using DbContextLease lease = _db.Lease();
+        await using DbContextLease lease = _db.Lease();
         Pencil2DbContext context = lease.Context;
         context.SystemTags.AddRange(group);
         await context.SaveChangesAsync(ct).ConfigureAwait(false);
@@ -62,7 +60,7 @@ public sealed class EfTagNoteRepository : ITagNoteRepository
     {
         ArgumentNullException.ThrowIfNull(noteGroup);
         ArgumentNullException.ThrowIfNull(group);
-        using DbContextLease lease = _db.Lease();
+        await using DbContextLease lease = _db.Lease();
         Pencil2DbContext context = lease.Context;
         List<SystemTag> stale = await context.SystemTags
             .Where(t => t.NoteGroup == noteGroup).ToListAsync(ct).ConfigureAwait(false);
@@ -74,7 +72,7 @@ public sealed class EfTagNoteRepository : ITagNoteRepository
     public async Task DeleteGroupAsync(string noteGroup, CancellationToken ct = default)
     {
         ArgumentNullException.ThrowIfNull(noteGroup);
-        using DbContextLease lease = _db.Lease();
+        await using DbContextLease lease = _db.Lease();
         Pencil2DbContext context = lease.Context;
         List<SystemTag> stale = await context.SystemTags
             .Where(t => t.NoteGroup == noteGroup).ToListAsync(ct).ConfigureAwait(false);

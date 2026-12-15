@@ -1,5 +1,4 @@
 using System.Globalization;
-using System.IO;
 using System.Windows.Documents;
 using Pencil2.App.Common.Documents;
 using Pencil2.Application.SettingsMin;

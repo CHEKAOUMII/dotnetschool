@@ -5,6 +5,7 @@
 // SaveChanges, so the batch is atomic and duplicates are skipped and reported.
 using Microsoft.EntityFrameworkCore;
 using Pencil2.Application.Staff;
+using Pencil2.Domain.Common;
 using Pencil2.Domain.Staff;
 using Pencil2.Domain.Teachers;
 using Pencil2.Infrastructure.Data;
@@ -30,7 +31,7 @@ public sealed class EfStaffAttendanceRepository : IStaffAttendanceRepository
 
     public async Task<StaffAttendanceRecord?> FindByIdAsync(int id, CancellationToken ct = default)
     {
-        using DbContextLease lease = _db.Lease();
+        await using DbContextLease lease = _db.Lease();
         return await lease.Context.StaffAttendanceRecords.AsNoTracking()
             .FirstOrDefaultAsync(r => r.Id == id && !r.DeletedAt.HasValue, ct)
             .ConfigureAwait(false);
@@ -45,7 +46,7 @@ public sealed class EfStaffAttendanceRepository : IStaffAttendanceRepository
             return new StaffAttendanceBatchOutcome(0, [], []);
         }
 
-        using DbContextLease lease = _db.Lease();
+        await using DbContextLease lease = _db.Lease();
         Pencil2DbContext context = lease.Context;
         string schoolYear = records[0].SchoolYear;
         List<DateOnly> dates = [.. records.Select(r => r.AttendanceDate).Distinct()];
@@ -55,7 +56,7 @@ public sealed class EfStaffAttendanceRepository : IStaffAttendanceRepository
             : await context.Database.BeginTransactionAsync(ct).ConfigureAwait(false);
 
         // Candidates for the conflict check: live rows of the same year on any batch date.
-        List<StaffAttendanceRecord> existing = await context.StaffAttendanceRecords
+        List<StaffAttendanceRecord> existing = await context.StaffAttendanceRecords.AsNoTracking()
             .Where(r => r.SchoolYear == schoolYear && dates.Contains(r.AttendanceDate) && !r.DeletedAt.HasValue)
             .ToListAsync(ct).ConfigureAwait(false);
 
@@ -81,7 +82,7 @@ public sealed class EfStaffAttendanceRepository : IStaffAttendanceRepository
             await context.SaveChangesAsync(ct).ConfigureAwait(false);
         }
 
-        if (transaction != null)
+        if (transaction is not null)
         {
             await transaction.CommitAsync(ct).ConfigureAwait(false);
         }
@@ -155,7 +156,7 @@ public sealed class EfStaffAttendanceRepository : IStaffAttendanceRepository
     public async Task UpdateAsync(StaffAttendanceRecord record, CancellationToken ct = default)
     {
         ArgumentNullException.ThrowIfNull(record);
-        using DbContextLease lease = _db.Lease();
+        await using DbContextLease lease = _db.Lease();
         Pencil2DbContext context = lease.Context;
 
         await using var transaction = _db.HasActiveUnit
@@ -167,24 +168,24 @@ public sealed class EfStaffAttendanceRepository : IStaffAttendanceRepository
             .ConfigureAwait(false);
         if (stored is null)
         {
-            throw new Pencil2.Domain.Common.BusinessRuleException("لم يتم العثور على السجل");
+            throw new BusinessRuleException("لم يتم العثور على السجل");
         }
 
         if (!string.Equals(stored.SchoolYear, record.SchoolYear, StringComparison.Ordinal))
         {
-            throw new Pencil2.Domain.Common.BusinessRuleException("السجل غير تابع للسنة الدراسية المحددة");
+            throw new BusinessRuleException("السجل غير تابع للسنة الدراسية المحددة");
         }
 
-        List<StaffAttendanceRecord> existing = await context.StaffAttendanceRecords
+        List<StaffAttendanceRecord> existing = await context.StaffAttendanceRecords.AsNoTracking()
             .Where(r => r.SchoolYear == stored.SchoolYear
                 && r.AttendanceDate == record.AttendanceDate
                 && r.Id != record.Id
                 && !r.DeletedAt.HasValue)
             .ToListAsync(ct).ConfigureAwait(false);
 
-        if (FindConflict(existing, record) is { } conflict)
+        if (FindConflict(existing, record) is not null)
         {
-            throw new Pencil2.Domain.Common.BusinessRuleException("يوجد تعارض مع سجل غياب أو تأخر آخر لنفس اليوم");
+            throw new BusinessRuleException("يوجد تعارض مع سجل غياب أو تأخر آخر لنفس اليوم");
         }
 
         stored.TeacherId = record.TeacherId;
@@ -199,7 +200,7 @@ public sealed class EfStaffAttendanceRepository : IStaffAttendanceRepository
         stored.Notes = record.Notes;
         await context.SaveChangesAsync(ct).ConfigureAwait(false);
 
-        if (transaction != null)
+        if (transaction is not null)
         {
             await transaction.CommitAsync(ct).ConfigureAwait(false);
         }
@@ -207,7 +208,7 @@ public sealed class EfStaffAttendanceRepository : IStaffAttendanceRepository
 
     public async Task DeleteAsync(int id, CancellationToken ct = default)
     {
-        using DbContextLease lease = _db.Lease();
+        await using DbContextLease lease = _db.Lease();
         Pencil2DbContext context = lease.Context;
 
         await using var transaction = _db.HasActiveUnit
@@ -225,7 +226,7 @@ public sealed class EfStaffAttendanceRepository : IStaffAttendanceRepository
         stored.DeletedAt = _clock.GetUtcNow().UtcDateTime;
         await context.SaveChangesAsync(ct).ConfigureAwait(false);
 
-        if (transaction != null)
+        if (transaction is not null)
         {
             await transaction.CommitAsync(ct).ConfigureAwait(false);
         }
@@ -235,22 +236,21 @@ public sealed class EfStaffAttendanceRepository : IStaffAttendanceRepository
         StaffAttendanceEntryFilter filter, CancellationToken ct = default)
     {
         ArgumentNullException.ThrowIfNull(filter);
-        using DbContextLease lease = _db.Lease();
+        await using DbContextLease lease = _db.Lease();
         Pencil2DbContext context = lease.Context;
         IQueryable<StaffAttendanceRecord> rows = ApplyFilter(
             context.StaffAttendanceRecords.AsNoTracking(), filter, context.Database.IsNpgsql());
 
-        List<StaffAttendanceRecord> list = await rows
+        return await rows
             .OrderByDescending(r => r.AttendanceDate).ThenByDescending(r => r.Id)
             .ToListAsync(ct).ConfigureAwait(false);
-        return list;
     }
 
     public async Task<StaffAttendanceRecordPage> QueryPageAsync(
         StaffAttendanceEntryFilter filter, CancellationToken ct = default)
     {
         ArgumentNullException.ThrowIfNull(filter);
-        using DbContextLease lease = _db.Lease();
+        await using DbContextLease lease = _db.Lease();
         Pencil2DbContext context = lease.Context;
         IQueryable<StaffAttendanceRecord> rows = ApplyFilter(
             context.StaffAttendanceRecords.AsNoTracking(), filter, context.Database.IsNpgsql());
@@ -274,12 +274,13 @@ public sealed class EfStaffAttendanceRepository : IStaffAttendanceRepository
         return new StaffAttendanceRecordPage(total, records);
     }
 
-    public Task<int> CountAsync(string schoolYear, CancellationToken ct = default)
+    public async Task<int> CountAsync(string schoolYear, CancellationToken ct = default)
     {
         ArgumentNullException.ThrowIfNull(schoolYear);
-        using DbContextLease lease = _db.Lease();
-        return lease.Context.StaffAttendanceRecords.AsNoTracking()
-            .CountAsync(r => r.SchoolYear == schoolYear, ct);
+        await using DbContextLease lease = _db.Lease();
+        return await lease.Context.StaffAttendanceRecords.AsNoTracking()
+            .CountAsync(r => r.SchoolYear == schoolYear, ct)
+            .ConfigureAwait(false);
     }
 
     public async Task<StaffAttendanceMonthStats> GetStatsAsync(
@@ -289,7 +290,7 @@ public sealed class EfStaffAttendanceRepository : IStaffAttendanceRepository
         DateOnly monthStart = new(today.Year, today.Month, 1);
         DateOnly nextMonthStart = monthStart.AddMonths(1);
 
-        using DbContextLease lease = _db.Lease();
+        await using DbContextLease lease = _db.Lease();
         var summary = await lease.Context.StaffAttendanceRecords.AsNoTracking()
             .Where(r => r.SchoolYear == schoolYear)
             .GroupBy(_ => 1)

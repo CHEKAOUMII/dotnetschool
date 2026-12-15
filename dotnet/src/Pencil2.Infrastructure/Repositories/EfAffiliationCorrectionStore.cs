@@ -94,7 +94,7 @@ public sealed class EfAffiliationCorrectionStore : IAffiliationCorrectionStore
             await RuleRevisionPublisher.InTransactionAsync(
                 lease.Context, async () =>
                 {
-                    await ApplyAsync(lease.Context, _repo, _actorProvider, request, token).ConfigureAwait(false);
+                    await ApplyAsync(lease.Context, _actorProvider, request, token).ConfigureAwait(false);
                     return true;
                 }, token).ConfigureAwait(false);
         }, ct);
@@ -102,7 +102,6 @@ public sealed class EfAffiliationCorrectionStore : IAffiliationCorrectionStore
 
     private static async Task ApplyAsync(
         Pencil2DbContext context,
-        IAffiliationRepository repo,
         IActorProvider actorProvider,
         AffiliationCorrectionRequest request,
         CancellationToken ct)

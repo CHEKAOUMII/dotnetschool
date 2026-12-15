@@ -10,12 +10,6 @@ public enum DayPeriod
     Afternoon
 }
 
-/// <summary>Slot key (H1..H4) with its day period.</summary>
-public sealed record TimetableSlot(string Key, DayPeriod Period)
-{
-    public string NormalizedKey => Key.ToUpperInvariant();
-}
-
 public static class TimetableSlots
 {
     public static readonly IReadOnlyDictionary<string, string> MorningHourMap =
@@ -82,21 +76,13 @@ public static class TimetableSlots
         var ordered = lessons
             .OrderBy(l => l.DayIndex)
             .ThenBy(l => l.Period)
-            .ThenBy(l => l.SlotOrder)
-            .ToList();
+            .ThenBy(l => l.SlotOrder);
 
-        var merged = new List<MergedBlock>();
-        foreach (var lesson in ordered)
+        List<MergedBlock> merged = [];
+        foreach (LessonCell lesson in ordered)
         {
             var last = merged.Count > 0 ? merged[^1] : null;
-            if (last is not null
-                && last.DayIndex == lesson.DayIndex
-                && last.Period == lesson.Period
-                && last.Section == lesson.Section
-                && last.Subject == lesson.Subject
-                && last.TeacherKey == lesson.TeacherKey
-                && last.Room == lesson.Room
-                && IsConsecutive(last.LastSlotKey, lesson.SlotKey))
+            if (last is not null && CanExtend(last, lesson))
             {
                 last.Extend(lesson.SlotKey);
             }
@@ -109,9 +95,15 @@ public static class TimetableSlots
         return merged;
     }
 
-    private static bool IsConsecutive(string previous, string next) =>
-        ConsecutiveSlotMap.TryGetValue(previous, out string? expected)
-        && string.Equals(expected, next, StringComparison.OrdinalIgnoreCase);
+    private static bool CanExtend(MergedBlock block, LessonCell lesson) =>
+        block.DayIndex == lesson.DayIndex
+        && block.Period == lesson.Period
+        && block.Section == lesson.Section
+        && block.Subject == lesson.Subject
+        && block.TeacherKey == lesson.TeacherKey
+        && block.Room == lesson.Room
+        && ConsecutiveSlotMap.TryGetValue(block.LastSlotKey, out string? expected)
+        && string.Equals(expected, lesson.SlotKey, StringComparison.OrdinalIgnoreCase);
 }
 
 public sealed record LessonCell(
@@ -131,7 +123,7 @@ public sealed record LessonCell(
 
 public sealed class MergedBlock
 {
-    private readonly List<string> _slots = new();
+    private readonly List<string> _slots = [];
 
     public MergedBlock(LessonCell first)
     {

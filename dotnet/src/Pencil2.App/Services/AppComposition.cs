@@ -3,12 +3,10 @@
 // users/login, page access. Everything else is bound to UnavailablePort<T> until
 // its persistence adapter exists (see docs/dotnet-migration/decisions.md).
 using System.Net.Http;
-using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.DependencyInjection;
 using Pencil2.App.Common.Mvvm;
 using Pencil2.App.Common.Documents;
 using Pencil2.App.Absences.Documents;
-using Pencil2.App.Common.Session;
 using Pencil2.App.Correspondence;
 using Pencil2.App.Councils;
 using Pencil2.App.Dashboard;
@@ -43,7 +41,6 @@ using Pencil2.Contracts;
 using Pencil2.Contracts.Client;
 using Pencil2.App.StudentProfile;
 using Pencil2.Domain.Common;
-using Pencil2.Infrastructure.Data;
 using Pencil2.Infrastructure.Repositories;
 using Pencil2.Infrastructure.Reporting;
 using Serilog;
@@ -64,25 +61,8 @@ public static class AppComposition
         services.AddSingleton<AppSession>(sp =>
         {
             PilotSessionState? pilotSession = sp.GetService<PilotSessionState>();
-            Func<long, Task<IReadOnlyList<string>>> loadCycleAccess;
-            if (pilotSession is { IsPilotMode: true })
-            {
-                loadCycleAccess = _ => Task.FromResult(pilotSession.AllowedCycles);
-            }
-            else
-            {
-                IDbContextFactory<Pencil2DbContext> factory = sp.GetRequiredService<IDbContextFactory<Pencil2DbContext>>();
-                loadCycleAccess = async userId =>
-                {
-                    await using Pencil2DbContext db = await factory.CreateDbContextAsync().ConfigureAwait(false);
-                    return await db.UserCycleAccess.AsNoTracking().Where(a => a.UserId == userId)
-                        .Select(a => a.CycleCode).ToListAsync().ConfigureAwait(false);
-                };
-            }
-
             var session = new AppSession(
                 sp.GetRequiredService<SessionContext>(),
-                loadCycleAccess,
                 () => sp.GetRequiredService<IStudentRepository>(),
                 sp.GetService<TimeProvider>() ?? TimeProvider.System,
                 sp.GetService<Pencil2.Application.Calendar.ISchoolCalendar>(),
@@ -117,7 +97,12 @@ public static class AppComposition
     {
         services.AddCorrectionExecution();
         services.AddSingleton<IUserPrompts, WpfUserPrompts>();
-        services.AddSingleton<DocumentOutputService>();
+        // Tenant admission pin (wave-3 batch 08): the active pilot session's
+        // school identity, when a pilot session exists; null in local mode.
+        services.AddSingleton<DocumentOutputService>(sp => new DocumentOutputService(
+            sp.GetRequiredService<SessionContext>(),
+            sp.GetService<ISessionSwitchGate>(),
+            () => sp.GetService<PilotSessionState>()?.School));
         services.AddSingleton<IDocumentOutputService>(sp => sp.GetRequiredService<DocumentOutputService>());
         services.AddSingleton<IDocumentPreviewPresentation>(sp => sp.GetRequiredService<DocumentOutputService>());
         services.AddSingleton<IModuleAvailability, ModuleAvailability>();
@@ -125,8 +110,9 @@ public static class AppComposition
         services.AddTransient<Pencil2.Application.Calendar.SchoolCalendarService>();
         services.AddSingleton<StartupCoordinator>();
         services.AddSingleton<IFirstRunSetup, FirstRunSetupService>();
-        services.AddSingleton<IPageAccessStore>(sp =>
-            new RepositoryPageAccessStore(() => sp.GetRequiredService<EfPageRoleAccessRepository>()));
+        // No local IPageAccessStore: the fixed role matrix (ADR 0004) is the only
+        // local authority. Pilot mode registers PilotPageAccessStore, which
+        // narrows the matrix from the server bootstrap for the signed-in role.
 
         // Real, persistence-backed application services.
         services.AddTransient<StudentQueryService>();
@@ -224,7 +210,7 @@ public static class AppComposition
         services.AddTransient<Pencil2.Application.Teachers.TeacherProfileService>();
         services.AddTransient<Pencil2.Application.Teachers.TeacherTeachingDataService>();
 
-        // Reference-data reads/writes + the admin/principal edit gate (Tasks 6/7).
+        // Reference-data reads/writes and the RuleEdit gate.
         services.AddReferenceDataServices();
 
         // Services over ports with no adapter yet (fail closed).
@@ -341,6 +327,12 @@ public static class AppComposition
                 switchGate: sp.GetService<ISessionSwitchGate>());
         });
         services.AddTransient<Pencil2.App.ImportCenter.ImportCenterViewModel>();
+        services.AddSingleton(sp =>
+        {
+            var handoff = new Pencil2.App.ImportCenter.StudentAccessCodesHandoffStore();
+            sp.GetRequiredService<AppSession>().ContextChanged += handoff.ClearAll;
+            return handoff;
+        });
         services.AddTransient<Pencil2.App.ImportCenter.PilotMassarRosterPreviewViewModel>();
         services.AddTransient<Pencil2.App.Absences.DailyAbsencesViewModel>();
 
@@ -404,7 +396,11 @@ public static class AppComposition
                 sp.GetRequiredService<IUserAdminOperations>(),
                 sp.GetRequiredService<IUserPrompts>(),
                 sp.GetRequiredService<ICommandErrorSink>(),
-                sp.GetService<IMessageService>()));
+                sp.GetService<IMessageService>(),
+                sp.GetService<IActorProvider>(),
+                sp.GetService<PilotSessionState>(),
+                sp.GetService<SessionContext>(),
+                () => sp.GetService<PilotSessionState>()?.Bootstrap?.RoleLabels));
 
         services.AddSingleton<IPilotStudentManagementGateway, PilotStudentManagementGateway>();
         services.AddTransient<PilotStudentRepository>();
@@ -491,7 +487,7 @@ public static class AppComposition
         : IPilotMassarRosterPreviewClient, IDisposable
     {
         private readonly PilotSessionState _sessionState = sessionState ?? throw new ArgumentNullException(nameof(sessionState));
-        private readonly object _sync = new();
+        private readonly Lock _sync = new();
         private HttpClient? _httpClient;
         private PilotMassarRosterPreviewClient? _client;
         private bool _disposed;
@@ -522,7 +518,13 @@ public static class AppComposition
                 "عنوان خادم الوضع التجريبي غير متوفر.");
 
             PilotMassarRosterPreviewClient client = GetOrCreateClient(baseUri);
-            return await client.PreviewAsync(content, fileName, scope, ct).ConfigureAwait(false);
+            MassarRosterStagedPreviewResponse result = await client.PreviewAsync(content, fileName, scope, ct).ConfigureAwait(false);
+            if (client.HasObservedConfigVersion)
+            {
+                _sessionState.ObserveConfigVersion(activeScope, client.LastObservedConfigVersion);
+            }
+
+            return result;
         }
 
         public void Dispose()
@@ -556,7 +558,6 @@ public static class AppComposition
                     Timeout = TimeSpan.FromSeconds(Math.Clamp(_sessionState.Options.RequestTimeoutSeconds, 5, 120)),
                 };
                 _client = new(_httpClient);
-                _client.ConfigVersionChanged += _sessionState.ObserveConfigVersion;
                 return _client;
             }
         }
@@ -565,7 +566,6 @@ public static class AppComposition
         {
             if (_client is not null)
             {
-                _client.ConfigVersionChanged -= _sessionState.ObserveConfigVersion;
                 _client = null;
             }
 

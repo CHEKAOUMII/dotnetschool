@@ -1,6 +1,7 @@
 using System.Data;
 using System.Data.Common;
 using System.Globalization;
+using System.Buffers.Text;
 using System.Security.Cryptography;
 using System.Text;
 using System.Text.Json;
@@ -8,6 +9,7 @@ using Microsoft.EntityFrameworkCore;
 using Microsoft.EntityFrameworkCore.Storage;
 using Microsoft.Extensions.Options;
 using Pencil2.Application.Auth;
+using Pencil2.Infrastructure.Data;
 using Pencil2.Server.Security;
 
 namespace Pencil2.Server.Persistence;
@@ -19,20 +21,34 @@ namespace Pencil2.Server.Persistence;
 public sealed class DbOpaqueSessionStore(
     IDbContextFactory<ServerOperationalDbContext> contextFactory,
     TimeProvider clock,
-    IOptions<ServerOptions> options) : IOpaqueSessionStore
+    IOptions<ServerOptions> options,
+    AmbientDbScope? ambient = null,
+    TenantOperationScope? tenant = null) : IOpaqueSessionStore, IUserSessionRevocation
 {
     private readonly IDbContextFactory<ServerOperationalDbContext> _contextFactory =
         contextFactory ?? throw new ArgumentNullException(nameof(contextFactory));
     private readonly TimeProvider _clock = clock ?? throw new ArgumentNullException(nameof(clock));
     private readonly IOptions<ServerOptions> _options = options ?? throw new ArgumentNullException(nameof(options));
+    private readonly AmbientDbScope? _ambient = ambient;
 
-    public async Task<(string RawToken, OpaqueSessionRecord Session)> CreateAsync(
+    public Task<(string RawToken, OpaqueSessionRecord Session)> CreateAsync(
+        long userId, string userName, string? email, string role, IReadOnlyList<string> allowedCycles,
+        CancellationToken ct = default) =>
+        IssueAsync(userId, userName, email, role, allowedCycles, replace: false, ct);
+
+    public Task<(string RawToken, OpaqueSessionRecord Session)> ReplaceAllAsync(
+        long userId, string userName, string? email, string role, IReadOnlyList<string> allowedCycles,
+        CancellationToken ct = default) =>
+        IssueAsync(userId, userName, email, role, allowedCycles, replace: true, ct);
+
+    private async Task<(string RawToken, OpaqueSessionRecord Session)> IssueAsync(
         long userId,
         string userName,
         string? email,
         string role,
         IReadOnlyList<string> allowedCycles,
-        CancellationToken ct = default)
+        bool replace,
+        CancellationToken ct)
     {
         ArgumentOutOfRangeException.ThrowIfNegativeOrZero(userId);
         ArgumentException.ThrowIfNullOrWhiteSpace(userName);
@@ -40,9 +56,10 @@ public sealed class DbOpaqueSessionStore(
         ArgumentNullException.ThrowIfNull(allowedCycles);
         ct.ThrowIfCancellationRequested();
 
+        string resolvedRole = Roles.Normalize(role)
+            ?? throw new ArgumentException("Invalid session role.", nameof(role));
         string rawToken = EncodeBase64Url(RandomNumberGenerator.GetBytes(32));
         string tokenHash = HashToken(rawToken);
-        string resolvedRole = Roles.ResolveRole(role);
         string[] cyclesSnapshot = allowedCycles
             .Where(static c => !string.IsNullOrWhiteSpace(c))
             .Select(static c => c.Trim())
@@ -64,8 +81,29 @@ public sealed class DbOpaqueSessionStore(
         string absoluteText = FormatUtc(absoluteExpiresAtUtc);
         string slidingText = FormatUtc(slidingExpiresAtUtc);
 
-        await using ServerOperationalDbContext db = await _contextFactory.CreateDbContextAsync(ct).ConfigureAwait(false);
-        await using IDbContextTransaction tx = await db.Database.BeginTransactionAsync(ct).ConfigureAwait(false);
+        // Multi-school mode: bind the session to the routed tenant and the registry
+        // access generation observed now. Outside a tenant operation this fails
+        // closed (the tenant factory would refuse the context anyway).
+        Guid? boundTenantId = null;
+        long? boundAccessGeneration = null;
+        if (tenant is not null)
+        {
+            TenantDestination destination = tenant.RequireCurrent();
+            boundTenantId = destination.TenantId;
+            boundAccessGeneration = destination.AccessGeneration;
+        }
+
+        bool enlisted = _ambient?.HasActiveUnit == true;
+        await using ServerOperationalDbContext db = enlisted
+            ? await CreateEnlistedContextAsync(ct).ConfigureAwait(false)
+            : await _contextFactory.CreateDbContextAsync(ct).ConfigureAwait(false);
+        await using IDbContextTransaction? tx = enlisted
+            ? null
+            : await db.Database.BeginTransactionAsync(ct).ConfigureAwait(false);
+        if (replace)
+        {
+            await RevokeAllInTransactionAsync(db, userId, nowText, ct).ConfigureAwait(false);
+        }
 
         long generation = await IncrementGenerationForCreateAsync(db, userId, nowText, ct).ConfigureAwait(false);
 
@@ -81,11 +119,16 @@ public sealed class DbOpaqueSessionStore(
             CreatedAtUtc = nowText,
             AbsoluteExpiresAtUtc = absoluteText,
             SlidingExpiresAtUtc = slidingText,
+            TenantId = boundTenantId,
+            AccessGeneration = boundAccessGeneration,
         };
 
         db.Sessions.Add(row);
         await db.SaveChangesAsync(ct).ConfigureAwait(false);
-        await tx.CommitAsync(ct).ConfigureAwait(false);
+        if (tx is not null)
+        {
+            await tx.CommitAsync(ct).ConfigureAwait(false);
+        }
 
         OpaqueSessionRecord record = new(
             TokenHash: tokenHash,
@@ -97,12 +140,22 @@ public sealed class DbOpaqueSessionStore(
             LoginGeneration: generation,
             CreatedAtUtc: now,
             AbsoluteExpiresAtUtc: absoluteExpiresAtUtc,
-            SlidingExpiresAtUtc: slidingExpiresAtUtc);
+            SlidingExpiresAtUtc: slidingExpiresAtUtc)
+        {
+            TenantId = boundTenantId,
+            AccessGeneration = boundAccessGeneration,
+        };
 
         return (rawToken, record);
     }
 
-    public async Task<OpaqueSessionRecord?> ValidateAndTouchAsync(string rawToken, CancellationToken ct = default)
+    public Task<OpaqueSessionRecord?> ValidateAndTouchAsync(string rawToken, CancellationToken ct = default) =>
+        ValidateAsync(rawToken, touch: true, ct);
+
+    public Task<OpaqueSessionRecord?> ValidateWithoutTouchAsync(string rawToken, CancellationToken ct = default) =>
+        ValidateAsync(rawToken, touch: false, ct);
+
+    private async Task<OpaqueSessionRecord?> ValidateAsync(string rawToken, bool touch, CancellationToken ct)
     {
         ct.ThrowIfCancellationRequested();
         if (string.IsNullOrWhiteSpace(rawToken))
@@ -120,7 +173,9 @@ public sealed class DbOpaqueSessionStore(
             .FirstOrDefaultAsync(x => x.TokenHash == tokenHash, ct)
             .ConfigureAwait(false);
 
-        if (existing is null)
+        var currentSchool = tenant?.RequireCurrent();
+        if (existing is null || existing.TenantId != currentSchool?.TenantId
+            || existing.AccessGeneration != currentSchool?.AccessGeneration)
         {
             return null;
         }
@@ -160,38 +215,43 @@ public sealed class DbOpaqueSessionStore(
             return null;
         }
 
-        DateTimeOffset nextSliding = ComputeSlidingExpiry(
-            now,
-            _options.Value.SlidingExpirationMinutes,
-            absoluteExpiresAtUtc);
-        string nextSlidingText = FormatUtc(nextSliding);
-
-        // Monotonic conditional touch: never regress a newer sliding expiry or touch an expired/revoked session.
-        int updatedRows = await db.Database.ExecuteSqlInterpolatedAsync(
-            $"UPDATE server_sessions SET sliding_expires_at_utc = {nextSlidingText} WHERE token_hash = {tokenHash} AND absolute_expires_at_utc > {nowText} AND sliding_expires_at_utc > {nowText} AND sliding_expires_at_utc < {nextSlidingText};",
-            ct).ConfigureAwait(false);
-
-        DateTimeOffset effectiveSliding = nextSliding;
-        if (updatedRows == 0)
+        DateTimeOffset effectiveSliding = slidingExpiresAtUtc;
+        if (touch)
         {
-            // Verify session still exists and wasn't revoked/expired concurrently (it may already have >= nextSliding).
-            ServerSessionRow? current = await db.Sessions
-                .AsNoTracking()
-                .FirstOrDefaultAsync(x => x.TokenHash == tokenHash, ct)
-                .ConfigureAwait(false);
-            if (current is null)
+            DateTimeOffset nextSliding = ComputeSlidingExpiry(
+                now,
+                _options.Value.SlidingExpirationMinutes,
+                absoluteExpiresAtUtc);
+            string nextSlidingText = FormatUtc(nextSliding);
+
+            // Monotonic conditional touch: never regress a newer sliding expiry or touch an expired/revoked session.
+            int updatedRows = await db.Database.ExecuteSqlInterpolatedAsync(
+                $"UPDATE server_sessions SET sliding_expires_at_utc = {nextSlidingText} WHERE token_hash = {tokenHash} AND absolute_expires_at_utc > {nowText} AND sliding_expires_at_utc > {nowText} AND sliding_expires_at_utc < {nextSlidingText};",
+                ct).ConfigureAwait(false);
+
+            effectiveSliding = nextSliding;
+            if (updatedRows == 0)
             {
-                return null;
+                // Verify session still exists and wasn't revoked/expired concurrently (it may already have >= nextSliding).
+                ServerSessionRow? current = await db.Sessions
+                    .AsNoTracking()
+                    .FirstOrDefaultAsync(x => x.TokenHash == tokenHash, ct)
+                    .ConfigureAwait(false);
+                if (current is null)
+                {
+                    return null;
+                }
+
+                DateTimeOffset currentAbsolute = ParseUtc(current.AbsoluteExpiresAtUtc);
+                DateTimeOffset currentSliding = ParseUtc(current.SlidingExpiresAtUtc);
+                if (now >= currentAbsolute || now >= currentSliding)
+                {
+                    return null;
+                }
+
+                effectiveSliding = currentSliding;
             }
 
-            DateTimeOffset currentAbsolute = ParseUtc(current.AbsoluteExpiresAtUtc);
-            DateTimeOffset currentSliding = ParseUtc(current.SlidingExpiresAtUtc);
-            if (now >= currentAbsolute || now >= currentSliding)
-            {
-                return null;
-            }
-
-            effectiveSliding = currentSliding;
         }
 
         string[] allowedCycles = DeserializeAllowedCycles(existing.AllowedCyclesJson);
@@ -206,7 +266,11 @@ public sealed class DbOpaqueSessionStore(
             LoginGeneration: existing.LoginGeneration,
             CreatedAtUtc: createdAtUtc,
             AbsoluteExpiresAtUtc: absoluteExpiresAtUtc,
-            SlidingExpiresAtUtc: effectiveSliding);
+            SlidingExpiresAtUtc: effectiveSliding)
+        {
+            TenantId = existing.TenantId,
+            AccessGeneration = existing.AccessGeneration,
+        };
     }
 
     public async Task RevokeAsync(string rawToken, CancellationToken ct = default)
@@ -233,22 +297,68 @@ public sealed class DbOpaqueSessionStore(
         await using ServerOperationalDbContext db = await _contextFactory.CreateDbContextAsync(ct).ConfigureAwait(false);
         await using IDbContextTransaction tx = await db.Database.BeginTransactionAsync(ct).ConfigureAwait(false);
 
-        await BumpMinValidGenerationAsync(db, userId, nowText, ct).ConfigureAwait(false);
-
-        await db.Sessions
-            .Where(x => x.UserId == userId)
-            .ExecuteDeleteAsync(ct)
-            .ConfigureAwait(false);
+        await RevokeAllInTransactionAsync(db, userId, nowText, ct).ConfigureAwait(false);
 
         await tx.CommitAsync(ct).ConfigureAwait(false);
     }
 
-    private static async Task<long> IncrementGenerationForCreateAsync(
+    /// <summary>
+    /// Revokes every session of the account inside the ambient unit of work, so an
+    /// account change and its session revocation commit or roll back together.
+    /// Throws when no unit is active: without one the revocation would not be atomic
+    /// with the change that requires it.
+    /// </summary>
+    async Task IUserSessionRevocation.RevokeAllForUserAsync(long userId, CancellationToken ct)
+    {
+        ct.ThrowIfCancellationRequested();
+        string nowText = FormatUtc(_clock.GetUtcNow().ToUniversalTime());
+
+        await using ServerOperationalDbContext db = await CreateEnlistedContextAsync(ct).ConfigureAwait(false);
+        await RevokeAllInTransactionAsync(db, userId, nowText, ct).ConfigureAwait(false);
+    }
+
+    private async Task RevokeAllInTransactionAsync(
         ServerOperationalDbContext db,
         long userId,
         string updatedAtUtc,
         CancellationToken ct)
     {
+        await BumpMinValidGenerationAsync(db, userId, updatedAtUtc, ct).ConfigureAwait(false);
+        await db.Sessions
+            .Where(x => x.UserId == userId)
+            .ExecuteDeleteAsync(ct)
+            .ConfigureAwait(false);
+    }
+
+    /// <summary>Borrows the ambient unit's connection and transaction for the operational tables.</summary>
+    private async Task<ServerOperationalDbContext> CreateEnlistedContextAsync(CancellationToken ct)
+    {
+        ServerOperationalDbContext context = await _contextFactory.CreateDbContextAsync(ct).ConfigureAwait(false);
+        try
+        {
+            if (_ambient is null || !_ambient.HasActiveUnit)
+            {
+                throw new InvalidOperationException(
+                    "Session revocation must join an account change inside its unit of work.");
+            }
+
+            await context.JoinUnitAsync(_ambient, tenant, ct).ConfigureAwait(false);
+            return context;
+        }
+        catch
+        {
+            await context.DisposeAsync().ConfigureAwait(false);
+            throw;
+        }
+    }
+
+    private async Task<long> IncrementGenerationForCreateAsync(
+        ServerOperationalDbContext db,
+        long userId,
+        string updatedAtUtc,
+        CancellationToken ct)
+    {
+        tenant?.Validate(db);
         await using DbCommand command = db.Database.GetDbConnection().CreateCommand();
         command.Transaction = db.Database.CurrentTransaction?.GetDbTransaction();
         command.CommandText = """
@@ -271,12 +381,13 @@ public sealed class DbOpaqueSessionStore(
         return Convert.ToInt64(scalar, CultureInfo.InvariantCulture);
     }
 
-    private static async Task BumpMinValidGenerationAsync(
+    private async Task BumpMinValidGenerationAsync(
         ServerOperationalDbContext db,
         long userId,
         string updatedAtUtc,
         CancellationToken ct)
     {
+        tenant?.Validate(db);
         await using DbCommand command = db.Database.GetDbConnection().CreateCommand();
         command.Transaction = db.Database.CurrentTransaction?.GetDbTransaction();
         command.CommandText = """
@@ -338,9 +449,5 @@ public sealed class DbOpaqueSessionStore(
         return Convert.ToHexString(SHA256.HashData(bytes));
     }
 
-    private static string EncodeBase64Url(byte[] bytes) =>
-        Convert.ToBase64String(bytes)
-            .Replace('+', '-')
-            .Replace('/', '_')
-            .TrimEnd('=');
+    private static string EncodeBase64Url(byte[] bytes) => Base64Url.EncodeToString(bytes);
 }

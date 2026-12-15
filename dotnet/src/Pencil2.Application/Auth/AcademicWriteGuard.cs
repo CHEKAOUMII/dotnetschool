@@ -5,7 +5,6 @@ using Pencil2.Application.ImportCenter;
 using Pencil2.Application.ImportCenter.Fet;
 using Pencil2.Application.Profile;
 using Pencil2.Application.Students;
-using Pencil2.Application.StageRules;
 using Pencil2.Application.StageRules.Packages;
 using Pencil2.Application.Teachers;
 using Pencil2.Domain.Calendar;

@@ -210,6 +210,12 @@ public static class PdfDocumentTheme
         void ComposeSchoolDetails(IContainer target) => target.Column(info =>
         {
             AddNonEmptyLine(info, branding.SchoolName, 9.5f, LineWeight.Bold, LineAlignment.Left);
+            if (!string.IsNullOrWhiteSpace(branding.TenantMark))
+            {
+                // Non-production tenant mark (T28): training/demo documents must
+                // never pass as production documents.
+                AddNonEmptyLine(info, branding.TenantMark.Trim(), 9f, LineWeight.Bold, LineAlignment.Left);
+            }
             if (!string.IsNullOrWhiteSpace(branding.SchoolCode))
             {
                 AddNonEmptyLine(info, $"ر.م: {branding.SchoolCode.Trim()}", 8.2f, alignment: LineAlignment.Left);

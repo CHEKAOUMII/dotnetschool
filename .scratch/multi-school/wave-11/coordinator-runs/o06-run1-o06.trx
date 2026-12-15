@@ -1,0 +1,425 @@
+﻿<?xml version="1.0" encoding="utf-8"?>
+<TestRun id="3744d327-0156-41fc-824d-4d026ce83502" name="cheka@LEGION052025 2026-12-14 22:01:53" runUser="LEGION052025\cheka" xmlns="http://microsoft.com/schemas/VisualStudio/TeamTest/2010">
+  <Times creation="2026-12-14T22:01:53.1873828+00:00" queuing="2026-12-14T22:01:53.1873831+00:00" start="2026-12-14T22:01:51.1690724+00:00" finish="2026-12-14T22:08:08.9921740+00:00" />
+  <TestSettings name="default" id="1924067d-b297-41f9-b435-be8b4d94e910">
+    <Deployment runDeploymentRoot="cheka_LEGION052025_2026-12-14_22_01_53" />
+  </TestSettings>
+  <Results>
+    <UnitTestResult executionId="a4a54d0c-e7bd-4601-9ba4-27e67020b284" testId="a2b97cf7-4e6a-56c6-f753-a2ddbd4be2a4" testName="Pencil2.Server.Tests.MultiSchool.Batch11O06ConnectionBudgetTests.O06SchoolBConnectRevokedSchoolAContinuesAndBRecovers" computerName="LEGION052025" duration="00:00:56.0720744" startTime="2026-12-14T22:02:09.9026225+00:00" endTime="2026-12-14T22:03:05.9720014+00:00" testType="13cdc9d9-ddb5-4fa4-a97d-d965ccfc6d4b" outcome="Passed" testListId="8c84fa94-04c1-424b-9868-57a2d4851a1d" relativeResultsDirectory="a4a54d0c-e7bd-4601-9ba4-27e67020b284">
+      <Output>
+        <StdOut>C:\Users\cheka\AppData\Local\Temp\pencil2-o06-reports-lulhoyof.onh\pencil2-o06-revoke-connect-b.json&#xD;
+{&#xD;
+  "Phase": "revoke-connect-b",&#xD;
+  "LabOnly": "CONNECT revocation on synthetic B only; A evidence is the during-window sample set.",&#xD;
+  "AttemptsAgainstRevokedB": 5,&#xD;
+  "FailuresAgainstRevokedB": 5,&#xD;
+  "AWritesDuringWindow": 60,&#xD;
+  "ASuccessRateDuringWindow": 1,&#xD;
+  "Schools": [&#xD;
+    {&#xD;
+      "School": "A",&#xD;
+      "Attempts": 60,&#xD;
+      "SuccessRate": 1,&#xD;
+      "P50Ms": 911.2,&#xD;
+      "P95Ms": 2100.1,&#xD;
+      "MaxMs": 7025.8,&#xD;
+      "ByOperation": [&#xD;
+        {&#xD;
+          "Operation": "ImportPreview",&#xD;
+          "Attempts": 12,&#xD;
+          "Failures": 0,&#xD;
+          "P95Ms": 7025.8,&#xD;
+          "ErrorKinds": []&#xD;
+        },&#xD;
+        {&#xD;
+          "Operation": "ListStudents",&#xD;
+          "Attempts": 12,&#xD;
+          "Failures": 0,&#xD;
+          "P95Ms": 1158.5,&#xD;
+          "ErrorKinds": []&#xD;
+        },&#xD;
+        {&#xD;
+          "Operation": "Me",&#xD;
+          "Attempts": 12,&#xD;
+          "Failures": 0,&#xD;
+          "P95Ms": 942.4,&#xD;
+          "ErrorKinds": []&#xD;
+        },&#xD;
+        {&#xD;
+          "Operation": "SaveAbsence",&#xD;
+          "Attempts": 12,&#xD;
+          "Failures": 0,&#xD;
+          "P95Ms": 1612.7,&#xD;
+          "ErrorKinds": []&#xD;
+        },&#xD;
+        {&#xD;
+          "Operation": "SaveGrade",&#xD;
+          "Attempts": 12,&#xD;
+          "Failures": 0,&#xD;
+          "P95Ms": 1067.6,&#xD;
+          "ErrorKinds": []&#xD;
+        }&#xD;
+      ]&#xD;
+    }&#xD;
+  ]&#xD;
+}</StdOut>
+      </Output>
+    </UnitTestResult>
+    <UnitTestResult executionId="9cb1db0f-13cf-435f-a342-1c84cb350a77" testId="6193210f-4824-b837-2119-356075146ed2" testName="Pencil2.Server.Tests.MultiSchool.Batch11O06ConnectionBudgetTests.O06PgDumpOfSchoolBWhileBothSchoolsWorkHealthySchoolUnaffected" computerName="LEGION052025" duration="00:01:11.2574173" startTime="2026-12-14T22:03:05.9736291+00:00" endTime="2026-12-14T22:04:17.2421981+00:00" testType="13cdc9d9-ddb5-4fa4-a97d-d965ccfc6d4b" outcome="Failed" testListId="8c84fa94-04c1-424b-9868-57a2d4851a1d" relativeResultsDirectory="9cb1db0f-13cf-435f-a342-1c84cb350a77">
+      <Output>
+        <ErrorInfo>
+          <Message>School A p95 3138 ms exceeded the lab bound during B's dump.</Message>
+          <StackTrace>   at Pencil2.Server.Tests.MultiSchool.Batch11O06ConnectionBudgetTests.&lt;O06PgDumpOfSchoolBWhileBothSchoolsWorkHealthySchoolUnaffected&gt;b__9_0(MultiSchoolFixture db, WebApplication host) in D:\Projects\dotnetschool\dotnet\tests\Pencil2.Server.Tests\MultiSchool\Batch11O06ConnectionBudgetTests.cs:line 252&#xD;
+   at Pencil2.Server.Tests.MultiSchool.Batch11O06ConnectionBudgetTests.&lt;O06PgDumpOfSchoolBWhileBothSchoolsWorkHealthySchoolUnaffected&gt;b__9_0(MultiSchoolFixture db, WebApplication host) in D:\Projects\dotnetschool\dotnet\tests\Pencil2.Server.Tests\MultiSchool\Batch11O06ConnectionBudgetTests.cs:line 301&#xD;
+   at Pencil2.Server.Tests.MultiSchool.Batch11O06ConnectionBudgetTests.&lt;O06PgDumpOfSchoolBWhileBothSchoolsWorkHealthySchoolUnaffected&gt;b__9_0(MultiSchoolFixture db, WebApplication host) in D:\Projects\dotnetschool\dotnet\tests\Pencil2.Server.Tests\MultiSchool\Batch11O06ConnectionBudgetTests.cs:line 301&#xD;
+   at Pencil2.Server.Tests.MultiSchool.Batch11O06Harness.WithSchoolsAsync(Func`3 check, CancellationToken ct) in D:\Projects\dotnetschool\dotnet\tests\Pencil2.Server.Tests\MultiSchool\Batch11O06LoadHarness.cs:line 329&#xD;
+   at Pencil2.Server.Tests.MultiSchool.Batch11O06Harness.WithSchoolsAsync(Func`3 check, CancellationToken ct) in D:\Projects\dotnetschool\dotnet\tests\Pencil2.Server.Tests\MultiSchool\Batch11O06LoadHarness.cs:line 329&#xD;
+   at Pencil2.Server.Tests.MultiSchool.Batch11O06Harness.WithSchoolsAsync(Func`3 check, CancellationToken ct) in D:\Projects\dotnetschool\dotnet\tests\Pencil2.Server.Tests\MultiSchool\Batch11O06LoadHarness.cs:line 334&#xD;
+--- End of stack trace from previous location ---</StackTrace>
+        </ErrorInfo>
+      </Output>
+    </UnitTestResult>
+    <UnitTestResult executionId="95dda6c9-1382-4807-a3fa-23696fc84d20" testId="44e01d1f-8d15-3188-69d3-e9db759ee252" testName="Pencil2.Server.Tests.MultiSchool.Batch11O06ConnectionBudgetTests.O06SharedSourceBetweenContextsPoolWaitReleaseAndCredentialRotation" computerName="LEGION052025" duration="00:00:17.6095046" startTime="2026-12-14T22:01:52.2970748+00:00" endTime="2026-12-14T22:02:09.8973693+00:00" testType="13cdc9d9-ddb5-4fa4-a97d-d965ccfc6d4b" outcome="Passed" testListId="8c84fa94-04c1-424b-9868-57a2d4851a1d" relativeResultsDirectory="95dda6c9-1382-4807-a3fa-23696fc84d20">
+      <Output>
+        <StdOut>C:\Users\cheka\AppData\Local\Temp\pencil2-o06-reports-rfkor2qb.3xi\pencil2-o06-shared-source.json&#xD;
+{&#xD;
+  "Phase": "shared-source-rotation",&#xD;
+  "LabOnly": "Synthetic role password rotation on the lab cluster only.",&#xD;
+  "PoolWaitForSixthBorrowMs": 614.2,&#xD;
+  "PoolCeilingTested": 5,&#xD;
+  "RouterPoolCapNote": "TenantRouter caps each fingerprint-shared source at MaxPoolSize=clamp(1,8) and RESPECTS the credential string\u0027s pooling flag (wave-8 O06 fix; coordinator stopped forcing pooling after solo O06 evidence of shared-pool starvation/peak inflation, credential attempts use fresh sources); the direct-source wait above uses the spec budget of 5 to measure borrow behaviour at the ceiling."&#xD;
+}</StdOut>
+      </Output>
+    </UnitTestResult>
+    <UnitTestResult executionId="8e0a38ff-cd03-43b8-a7d9-644eef85cd80" testId="ed67395f-7419-a4a1-2b57-6e2b3e4cf01d" testName="Pencil2.Server.Tests.MultiSchool.Batch11O06ConnectionBudgetTests.O06PercentileIsNearestRankAndPermutationInvariant" computerName="LEGION052025" duration="00:00:00.0111657" startTime="2026-12-14T22:01:52.2609253+00:00" endTime="2026-12-14T22:01:52.2813741+00:00" testType="13cdc9d9-ddb5-4fa4-a97d-d965ccfc6d4b" outcome="Passed" testListId="8c84fa94-04c1-424b-9868-57a2d4851a1d" relativeResultsDirectory="8e0a38ff-cd03-43b8-a7d9-644eef85cd80" />
+    <UnitTestResult executionId="4fc37feb-ba16-467a-9b73-3d7ccf219cc5" testId="df25c89b-0144-398a-48d9-027fa2e1f759" testName="Pencil2.Server.Tests.MultiSchool.Batch11O06ConnectionBudgetTests.O06Budget8ConcurrentLoginAndLoadRespectsLabBudget" computerName="LEGION052025" duration="00:02:03.5609788" startTime="2026-12-14T22:04:17.2532375+00:00" endTime="2026-12-14T22:06:20.8017527+00:00" testType="13cdc9d9-ddb5-4fa4-a97d-d965ccfc6d4b" outcome="Passed" testListId="8c84fa94-04c1-424b-9868-57a2d4851a1d" relativeResultsDirectory="4fc37feb-ba16-467a-9b73-3d7ccf219cc5">
+      <Output>
+        <StdOut>login sample school=A success=True kind= ms=4056&#xD;
+login sample school=A success=True kind= ms=3945&#xD;
+login sample school=A success=True kind= ms=2180&#xD;
+login sample school=A success=True kind= ms=2478&#xD;
+login sample school=A success=True kind= ms=2856&#xD;
+login sample school=A success=True kind= ms=3730&#xD;
+login sample school=A success=True kind= ms=3108&#xD;
+login sample school=A success=True kind= ms=3348&#xD;
+login sample school=B success=True kind= ms=4007&#xD;
+login sample school=B success=True kind= ms=2621&#xD;
+login sample school=B success=True kind= ms=4129&#xD;
+login sample school=B success=True kind= ms=3333&#xD;
+login sample school=B success=True kind= ms=2267&#xD;
+login sample school=B success=True kind= ms=3633&#xD;
+login sample school=B success=True kind= ms=3928&#xD;
+login sample school=B success=True kind= ms=3001&#xD;
+C:\Users\cheka\AppData\Local\Temp\pencil2-o06-reports-2423xlwc.1qw\pencil2-o06-budget8.json&#xD;
+{&#xD;
+  "Phase": "budget8",&#xD;
+  "LabOnly": "D03 targets are proposed, not approved; thresholds are clause-3.4 starting budgets for review.",&#xD;
+  "WorkersPerSchool": 8,&#xD;
+  "CyclesPerWorker": 8,&#xD;
+  "ClusterMaxConnections": 100,&#xD;
+  "RoleConnectionLimitA": -1,&#xD;
+  "RoleConnectionLimitB": -1,&#xD;
+  "PeakA": 8,&#xD;
+  "PeakB": 8,&#xD;
+  "PeakRegistry": 2,&#xD;
+  "PeakTotal": 18,&#xD;
+  "ClusterCeiling": 88,&#xD;
+  "LoginP95Ms": 4128.9,&#xD;
+  "Schools": [&#xD;
+    {&#xD;
+      "School": "A",&#xD;
+      "Attempts": 320,&#xD;
+      "SuccessRate": 1,&#xD;
+      "P50Ms": 2238.7,&#xD;
+      "P95Ms": 4968.5,&#xD;
+      "MaxMs": 5953.3,&#xD;
+      "ByOperation": [&#xD;
+        {&#xD;
+          "Operation": "ImportPreview",&#xD;
+          "Attempts": 64,&#xD;
+          "Failures": 0,&#xD;
+          "P95Ms": 5610,&#xD;
+          "ErrorKinds": []&#xD;
+        },&#xD;
+        {&#xD;
+          "Operation": "ListStudents",&#xD;
+          "Attempts": 64,&#xD;
+          "Failures": 0,&#xD;
+          "P95Ms": 2394.7,&#xD;
+          "ErrorKinds": []&#xD;
+        },&#xD;
+        {&#xD;
+          "Operation": "Me",&#xD;
+          "Attempts": 64,&#xD;
+          "Failures": 0,&#xD;
+          "P95Ms": 2386.2,&#xD;
+          "ErrorKinds": []&#xD;
+        },&#xD;
+        {&#xD;
+          "Operation": "SaveAbsence",&#xD;
+          "Attempts": 64,&#xD;
+          "Failures": 0,&#xD;
+          "P95Ms": 2770.9,&#xD;
+          "ErrorKinds": []&#xD;
+        },&#xD;
+        {&#xD;
+          "Operation": "SaveGrade",&#xD;
+          "Attempts": 64,&#xD;
+          "Failures": 0,&#xD;
+          "P95Ms": 2689.6,&#xD;
+          "ErrorKinds": []&#xD;
+        }&#xD;
+      ]&#xD;
+    },&#xD;
+    {&#xD;
+      "School": "B",&#xD;
+      "Attempts": 320,&#xD;
+      "SuccessRate": 1,&#xD;
+      "P50Ms": 2267.8,&#xD;
+      "P95Ms": 4974.2,&#xD;
+      "MaxMs": 6037.8,&#xD;
+      "ByOperation": [&#xD;
+        {&#xD;
+          "Operation": "ImportPreview",&#xD;
+          "Attempts": 64,&#xD;
+          "Failures": 0,&#xD;
+          "P95Ms": 5539.2,&#xD;
+          "ErrorKinds": []&#xD;
+        },&#xD;
+        {&#xD;
+          "Operation": "ListStudents",&#xD;
+          "Attempts": 64,&#xD;
+          "Failures": 0,&#xD;
+          "P95Ms": 2455.6,&#xD;
+          "ErrorKinds": []&#xD;
+        },&#xD;
+        {&#xD;
+          "Operation": "Me",&#xD;
+          "Attempts": 64,&#xD;
+          "Failures": 0,&#xD;
+          "P95Ms": 2169.7,&#xD;
+          "ErrorKinds": []&#xD;
+        },&#xD;
+        {&#xD;
+          "Operation": "SaveAbsence",&#xD;
+          "Attempts": 64,&#xD;
+          "Failures": 0,&#xD;
+          "P95Ms": 2841.7,&#xD;
+          "ErrorKinds": []&#xD;
+        },&#xD;
+        {&#xD;
+          "Operation": "SaveGrade",&#xD;
+          "Attempts": 64,&#xD;
+          "Failures": 0,&#xD;
+          "P95Ms": 2673.4,&#xD;
+          "ErrorKinds": []&#xD;
+        }&#xD;
+      ]&#xD;
+    }&#xD;
+  ],&#xD;
+  "AllocatedMiB": 2151.9,&#xD;
+  "WorkingSetDeltaMiB": 28.7&#xD;
+}</StdOut>
+      </Output>
+    </UnitTestResult>
+    <UnitTestResult executionId="2d665e48-aa01-4699-b5ad-963048564018" testId="72ac0b0a-c84a-488b-da77-b0a6d1aa0ae3" testName="Pencil2.Server.Tests.MultiSchool.Batch11O06ConnectionBudgetTests.O06LabBudgetsKeepSpecStartingValues" computerName="LEGION052025" duration="00:00:00.0002027" startTime="2026-12-14T22:03:05.9732681+00:00" endTime="2026-12-14T22:03:05.9734688+00:00" testType="13cdc9d9-ddb5-4fa4-a97d-d965ccfc6d4b" outcome="Passed" testListId="8c84fa94-04c1-424b-9868-57a2d4851a1d" relativeResultsDirectory="2d665e48-aa01-4699-b5ad-963048564018" />
+    <UnitTestResult executionId="3a09f36c-0aee-4623-a630-7b40a496e527" testId="83f02cfd-7226-af9e-d314-1764849eadc3" testName="Pencil2.Server.Tests.MultiSchool.Batch11O06ConnectionBudgetTests.O06SuccessRateIsExactAndSampleOrderInvariant" computerName="LEGION052025" duration="00:00:00.0014160" startTime="2026-12-14T22:01:52.2961504+00:00" endTime="2026-12-14T22:01:52.2962404+00:00" testType="13cdc9d9-ddb5-4fa4-a97d-d965ccfc6d4b" outcome="Passed" testListId="8c84fa94-04c1-424b-9868-57a2d4851a1d" relativeResultsDirectory="3a09f36c-0aee-4623-a630-7b40a496e527" />
+    <UnitTestResult executionId="179e5527-3073-4220-9e41-b58a94cc1888" testId="44081718-4fe3-a1f4-d2e0-3ed06ff7b1e6" testName="Pencil2.Server.Tests.MultiSchool.Batch11O06ConnectionBudgetTests.O06Budget5ConcurrentLoginAndLoadRespectsLabBudget" computerName="LEGION052025" duration="00:01:48.0208187" startTime="2026-12-14T22:06:20.8025059+00:00" endTime="2026-12-14T22:08:08.8377440+00:00" testType="13cdc9d9-ddb5-4fa4-a97d-d965ccfc6d4b" outcome="Passed" testListId="8c84fa94-04c1-424b-9868-57a2d4851a1d" relativeResultsDirectory="179e5527-3073-4220-9e41-b58a94cc1888">
+      <Output>
+        <StdOut>login sample school=A success=True kind= ms=2710&#xD;
+login sample school=A success=True kind= ms=2551&#xD;
+login sample school=A success=True kind= ms=2367&#xD;
+login sample school=A success=True kind= ms=1945&#xD;
+login sample school=A success=True kind= ms=2197&#xD;
+login sample school=B success=True kind= ms=2174&#xD;
+login sample school=B success=True kind= ms=1956&#xD;
+login sample school=B success=True kind= ms=2399&#xD;
+login sample school=B success=True kind= ms=2583&#xD;
+login sample school=B success=True kind= ms=2727&#xD;
+C:\Users\cheka\AppData\Local\Temp\pencil2-o06-reports-tybumd3q.wzs\pencil2-o06-budget5.json&#xD;
+{&#xD;
+  "Phase": "budget5",&#xD;
+  "LabOnly": "D03 targets are proposed, not approved; thresholds are clause-3.4 starting budgets for review.",&#xD;
+  "WorkersPerSchool": 5,&#xD;
+  "CyclesPerWorker": 10,&#xD;
+  "ClusterMaxConnections": 100,&#xD;
+  "RoleConnectionLimitA": -1,&#xD;
+  "RoleConnectionLimitB": -1,&#xD;
+  "PeakA": 5,&#xD;
+  "PeakB": 5,&#xD;
+  "PeakRegistry": 2,&#xD;
+  "PeakTotal": 12,&#xD;
+  "ClusterCeiling": 88,&#xD;
+  "LoginP95Ms": 2726.6,&#xD;
+  "Schools": [&#xD;
+    {&#xD;
+      "School": "A",&#xD;
+      "Attempts": 250,&#xD;
+      "SuccessRate": 1,&#xD;
+      "P50Ms": 1503.9,&#xD;
+      "P95Ms": 3901.6,&#xD;
+      "MaxMs": 4251.1,&#xD;
+      "ByOperation": [&#xD;
+        {&#xD;
+          "Operation": "ImportPreview",&#xD;
+          "Attempts": 50,&#xD;
+          "Failures": 0,&#xD;
+          "P95Ms": 4123.5,&#xD;
+          "ErrorKinds": []&#xD;
+        },&#xD;
+        {&#xD;
+          "Operation": "ListStudents",&#xD;
+          "Attempts": 50,&#xD;
+          "Failures": 0,&#xD;
+          "P95Ms": 2013.1,&#xD;
+          "ErrorKinds": []&#xD;
+        },&#xD;
+        {&#xD;
+          "Operation": "Me",&#xD;
+          "Attempts": 50,&#xD;
+          "Failures": 0,&#xD;
+          "P95Ms": 1572.4,&#xD;
+          "ErrorKinds": []&#xD;
+        },&#xD;
+        {&#xD;
+          "Operation": "SaveAbsence",&#xD;
+          "Attempts": 50,&#xD;
+          "Failures": 0,&#xD;
+          "P95Ms": 1897.2,&#xD;
+          "ErrorKinds": []&#xD;
+        },&#xD;
+        {&#xD;
+          "Operation": "SaveGrade",&#xD;
+          "Attempts": 50,&#xD;
+          "Failures": 0,&#xD;
+          "P95Ms": 2411.3,&#xD;
+          "ErrorKinds": []&#xD;
+        }&#xD;
+      ]&#xD;
+    },&#xD;
+    {&#xD;
+      "School": "B",&#xD;
+      "Attempts": 250,&#xD;
+      "SuccessRate": 1,&#xD;
+      "P50Ms": 1509.2,&#xD;
+      "P95Ms": 3911.2,&#xD;
+      "MaxMs": 4254.2,&#xD;
+      "ByOperation": [&#xD;
+        {&#xD;
+          "Operation": "ImportPreview",&#xD;
+          "Attempts": 50,&#xD;
+          "Failures": 0,&#xD;
+          "P95Ms": 4120.1,&#xD;
+          "ErrorKinds": []&#xD;
+        },&#xD;
+        {&#xD;
+          "Operation": "ListStudents",&#xD;
+          "Attempts": 50,&#xD;
+          "Failures": 0,&#xD;
+          "P95Ms": 1774.4,&#xD;
+          "ErrorKinds": []&#xD;
+        },&#xD;
+        {&#xD;
+          "Operation": "Me",&#xD;
+          "Attempts": 50,&#xD;
+          "Failures": 0,&#xD;
+          "P95Ms": 1543.3,&#xD;
+          "ErrorKinds": []&#xD;
+        },&#xD;
+        {&#xD;
+          "Operation": "SaveAbsence",&#xD;
+          "Attempts": 50,&#xD;
+          "Failures": 0,&#xD;
+          "P95Ms": 1961,&#xD;
+          "ErrorKinds": []&#xD;
+        },&#xD;
+        {&#xD;
+          "Operation": "SaveGrade",&#xD;
+          "Attempts": 50,&#xD;
+          "Failures": 0,&#xD;
+          "P95Ms": 2313.3,&#xD;
+          "ErrorKinds": []&#xD;
+        }&#xD;
+      ]&#xD;
+    }&#xD;
+  ],&#xD;
+  "AllocatedMiB": 1650,&#xD;
+  "WorkingSetDeltaMiB": -3&#xD;
+}</StdOut>
+      </Output>
+    </UnitTestResult>
+  </Results>
+  <TestDefinitions>
+    <UnitTest name="Pencil2.Server.Tests.MultiSchool.Batch11O06ConnectionBudgetTests.O06PercentileIsNearestRankAndPermutationInvariant" storage="d:\projects\dotnetschool\dotnet\tests\pencil2.server.tests\bin\debug\net10.0\pencil2.server.tests.dll" id="ed67395f-7419-a4a1-2b57-6e2b3e4cf01d">
+      <Execution id="8e0a38ff-cd03-43b8-a7d9-644eef85cd80" />
+      <TestMethod codeBase="D:\Projects\dotnetschool\dotnet\tests\Pencil2.Server.Tests\bin\Debug\net10.0\Pencil2.Server.Tests.dll" adapterTypeName="executor://xunit/VsTestRunner3/netcore/" className="Pencil2.Server.Tests.MultiSchool.Batch11O06ConnectionBudgetTests" name="O06PercentileIsNearestRankAndPermutationInvariant" />
+    </UnitTest>
+    <UnitTest name="Pencil2.Server.Tests.MultiSchool.Batch11O06ConnectionBudgetTests.O06LabBudgetsKeepSpecStartingValues" storage="d:\projects\dotnetschool\dotnet\tests\pencil2.server.tests\bin\debug\net10.0\pencil2.server.tests.dll" id="72ac0b0a-c84a-488b-da77-b0a6d1aa0ae3">
+      <Execution id="2d665e48-aa01-4699-b5ad-963048564018" />
+      <TestMethod codeBase="D:\Projects\dotnetschool\dotnet\tests\Pencil2.Server.Tests\bin\Debug\net10.0\Pencil2.Server.Tests.dll" adapterTypeName="executor://xunit/VsTestRunner3/netcore/" className="Pencil2.Server.Tests.MultiSchool.Batch11O06ConnectionBudgetTests" name="O06LabBudgetsKeepSpecStartingValues" />
+    </UnitTest>
+    <UnitTest name="Pencil2.Server.Tests.MultiSchool.Batch11O06ConnectionBudgetTests.O06PgDumpOfSchoolBWhileBothSchoolsWorkHealthySchoolUnaffected" storage="d:\projects\dotnetschool\dotnet\tests\pencil2.server.tests\bin\debug\net10.0\pencil2.server.tests.dll" id="6193210f-4824-b837-2119-356075146ed2">
+      <Execution id="9cb1db0f-13cf-435f-a342-1c84cb350a77" />
+      <TestMethod codeBase="D:\Projects\dotnetschool\dotnet\tests\Pencil2.Server.Tests\bin\Debug\net10.0\Pencil2.Server.Tests.dll" adapterTypeName="executor://xunit/VsTestRunner3/netcore/" className="Pencil2.Server.Tests.MultiSchool.Batch11O06ConnectionBudgetTests" name="O06PgDumpOfSchoolBWhileBothSchoolsWorkHealthySchoolUnaffected" />
+    </UnitTest>
+    <UnitTest name="Pencil2.Server.Tests.MultiSchool.Batch11O06ConnectionBudgetTests.O06Budget5ConcurrentLoginAndLoadRespectsLabBudget" storage="d:\projects\dotnetschool\dotnet\tests\pencil2.server.tests\bin\debug\net10.0\pencil2.server.tests.dll" id="44081718-4fe3-a1f4-d2e0-3ed06ff7b1e6">
+      <Execution id="179e5527-3073-4220-9e41-b58a94cc1888" />
+      <TestMethod codeBase="D:\Projects\dotnetschool\dotnet\tests\Pencil2.Server.Tests\bin\Debug\net10.0\Pencil2.Server.Tests.dll" adapterTypeName="executor://xunit/VsTestRunner3/netcore/" className="Pencil2.Server.Tests.MultiSchool.Batch11O06ConnectionBudgetTests" name="O06Budget5ConcurrentLoginAndLoadRespectsLabBudget" />
+    </UnitTest>
+    <UnitTest name="Pencil2.Server.Tests.MultiSchool.Batch11O06ConnectionBudgetTests.O06Budget8ConcurrentLoginAndLoadRespectsLabBudget" storage="d:\projects\dotnetschool\dotnet\tests\pencil2.server.tests\bin\debug\net10.0\pencil2.server.tests.dll" id="df25c89b-0144-398a-48d9-027fa2e1f759">
+      <Execution id="4fc37feb-ba16-467a-9b73-3d7ccf219cc5" />
+      <TestMethod codeBase="D:\Projects\dotnetschool\dotnet\tests\Pencil2.Server.Tests\bin\Debug\net10.0\Pencil2.Server.Tests.dll" adapterTypeName="executor://xunit/VsTestRunner3/netcore/" className="Pencil2.Server.Tests.MultiSchool.Batch11O06ConnectionBudgetTests" name="O06Budget8ConcurrentLoginAndLoadRespectsLabBudget" />
+    </UnitTest>
+    <UnitTest name="Pencil2.Server.Tests.MultiSchool.Batch11O06ConnectionBudgetTests.O06SuccessRateIsExactAndSampleOrderInvariant" storage="d:\projects\dotnetschool\dotnet\tests\pencil2.server.tests\bin\debug\net10.0\pencil2.server.tests.dll" id="83f02cfd-7226-af9e-d314-1764849eadc3">
+      <Execution id="3a09f36c-0aee-4623-a630-7b40a496e527" />
+      <TestMethod codeBase="D:\Projects\dotnetschool\dotnet\tests\Pencil2.Server.Tests\bin\Debug\net10.0\Pencil2.Server.Tests.dll" adapterTypeName="executor://xunit/VsTestRunner3/netcore/" className="Pencil2.Server.Tests.MultiSchool.Batch11O06ConnectionBudgetTests" name="O06SuccessRateIsExactAndSampleOrderInvariant" />
+    </UnitTest>
+    <UnitTest name="Pencil2.Server.Tests.MultiSchool.Batch11O06ConnectionBudgetTests.O06SchoolBConnectRevokedSchoolAContinuesAndBRecovers" storage="d:\projects\dotnetschool\dotnet\tests\pencil2.server.tests\bin\debug\net10.0\pencil2.server.tests.dll" id="a2b97cf7-4e6a-56c6-f753-a2ddbd4be2a4">
+      <Execution id="a4a54d0c-e7bd-4601-9ba4-27e67020b284" />
+      <TestMethod codeBase="D:\Projects\dotnetschool\dotnet\tests\Pencil2.Server.Tests\bin\Debug\net10.0\Pencil2.Server.Tests.dll" adapterTypeName="executor://xunit/VsTestRunner3/netcore/" className="Pencil2.Server.Tests.MultiSchool.Batch11O06ConnectionBudgetTests" name="O06SchoolBConnectRevokedSchoolAContinuesAndBRecovers" />
+    </UnitTest>
+    <UnitTest name="Pencil2.Server.Tests.MultiSchool.Batch11O06ConnectionBudgetTests.O06SharedSourceBetweenContextsPoolWaitReleaseAndCredentialRotation" storage="d:\projects\dotnetschool\dotnet\tests\pencil2.server.tests\bin\debug\net10.0\pencil2.server.tests.dll" id="44e01d1f-8d15-3188-69d3-e9db759ee252">
+      <Execution id="95dda6c9-1382-4807-a3fa-23696fc84d20" />
+      <TestMethod codeBase="D:\Projects\dotnetschool\dotnet\tests\Pencil2.Server.Tests\bin\Debug\net10.0\Pencil2.Server.Tests.dll" adapterTypeName="executor://xunit/VsTestRunner3/netcore/" className="Pencil2.Server.Tests.MultiSchool.Batch11O06ConnectionBudgetTests" name="O06SharedSourceBetweenContextsPoolWaitReleaseAndCredentialRotation" />
+    </UnitTest>
+  </TestDefinitions>
+  <TestEntries>
+    <TestEntry testId="a2b97cf7-4e6a-56c6-f753-a2ddbd4be2a4" executionId="a4a54d0c-e7bd-4601-9ba4-27e67020b284" testListId="8c84fa94-04c1-424b-9868-57a2d4851a1d" />
+    <TestEntry testId="6193210f-4824-b837-2119-356075146ed2" executionId="9cb1db0f-13cf-435f-a342-1c84cb350a77" testListId="8c84fa94-04c1-424b-9868-57a2d4851a1d" />
+    <TestEntry testId="44e01d1f-8d15-3188-69d3-e9db759ee252" executionId="95dda6c9-1382-4807-a3fa-23696fc84d20" testListId="8c84fa94-04c1-424b-9868-57a2d4851a1d" />
+    <TestEntry testId="ed67395f-7419-a4a1-2b57-6e2b3e4cf01d" executionId="8e0a38ff-cd03-43b8-a7d9-644eef85cd80" testListId="8c84fa94-04c1-424b-9868-57a2d4851a1d" />
+    <TestEntry testId="df25c89b-0144-398a-48d9-027fa2e1f759" executionId="4fc37feb-ba16-467a-9b73-3d7ccf219cc5" testListId="8c84fa94-04c1-424b-9868-57a2d4851a1d" />
+    <TestEntry testId="72ac0b0a-c84a-488b-da77-b0a6d1aa0ae3" executionId="2d665e48-aa01-4699-b5ad-963048564018" testListId="8c84fa94-04c1-424b-9868-57a2d4851a1d" />
+    <TestEntry testId="83f02cfd-7226-af9e-d314-1764849eadc3" executionId="3a09f36c-0aee-4623-a630-7b40a496e527" testListId="8c84fa94-04c1-424b-9868-57a2d4851a1d" />
+    <TestEntry testId="44081718-4fe3-a1f4-d2e0-3ed06ff7b1e6" executionId="179e5527-3073-4220-9e41-b58a94cc1888" testListId="8c84fa94-04c1-424b-9868-57a2d4851a1d" />
+  </TestEntries>
+  <TestLists>
+    <TestList name="Results Not in a List" id="8c84fa94-04c1-424b-9868-57a2d4851a1d" />
+    <TestList name="All Loaded Results" id="19431567-8539-422a-85d7-44ee4e166bda" />
+  </TestLists>
+  <ResultSummary outcome="Failed">
+    <Counters total="8" executed="8" passed="7" failed="1" error="0" timeout="0" aborted="0" inconclusive="0" passedButRunAborted="0" notRunnable="0" notExecuted="0" disconnected="0" warning="0" completed="0" inProgress="0" pending="0" />
+    <Output>
+      <StdOut>[xUnit.net 00:00:00.00] xUnit.net VSTest Adapter v4.0.0+05679a7ab5 (64-bit .NET 10.0.16)&#xD;
+[xUnit.net 00:00:00.26]   Discovering: Pencil2.Server.Tests&#xD;
+[xUnit.net 00:00:00.48]   Discovered:  Pencil2.Server.Tests&#xD;
+[xUnit.net 00:00:00.52]   Starting:    Pencil2.Server.Tests&#xD;
+[xUnit.net 00:02:25.53]       School A p95 3138 ms exceeded the lab bound during B's dump.&#xD;
+[xUnit.net 00:02:25.53]       Stack Trace:&#xD;
+[xUnit.net 00:02:25.53]         D:\Projects\dotnetschool\dotnet\tests\Pencil2.Server.Tests\MultiSchool\Batch11O06ConnectionBudgetTests.cs(252,0): at Pencil2.Server.Tests.MultiSchool.Batch11O06ConnectionBudgetTests.&lt;O06PgDumpOfSchoolBWhileBothSchoolsWorkHealthySchoolUnaffected&gt;b__9_0(MultiSchoolFixture db, WebApplication host)&#xD;
+[xUnit.net 00:02:25.54]         D:\Projects\dotnetschool\dotnet\tests\Pencil2.Server.Tests\MultiSchool\Batch11O06ConnectionBudgetTests.cs(301,0): at Pencil2.Server.Tests.MultiSchool.Batch11O06ConnectionBudgetTests.&lt;O06PgDumpOfSchoolBWhileBothSchoolsWorkHealthySchoolUnaffected&gt;b__9_0(MultiSchoolFixture db, WebApplication host)&#xD;
+[xUnit.net 00:02:25.54]         D:\Projects\dotnetschool\dotnet\tests\Pencil2.Server.Tests\MultiSchool\Batch11O06ConnectionBudgetTests.cs(301,0): at Pencil2.Server.Tests.MultiSchool.Batch11O06ConnectionBudgetTests.&lt;O06PgDumpOfSchoolBWhileBothSchoolsWorkHealthySchoolUnaffected&gt;b__9_0(MultiSchoolFixture db, WebApplication host)&#xD;
+[xUnit.net 00:02:25.54]         D:\Projects\dotnetschool\dotnet\tests\Pencil2.Server.Tests\MultiSchool\Batch11O06LoadHarness.cs(329,0): at Pencil2.Server.Tests.MultiSchool.Batch11O06Harness.WithSchoolsAsync(Func`3 check, CancellationToken ct)&#xD;
+[xUnit.net 00:02:25.54]         D:\Projects\dotnetschool\dotnet\tests\Pencil2.Server.Tests\MultiSchool\Batch11O06LoadHarness.cs(329,0): at Pencil2.Server.Tests.MultiSchool.Batch11O06Harness.WithSchoolsAsync(Func`3 check, CancellationToken ct)&#xD;
+[xUnit.net 00:02:25.54]         D:\Projects\dotnetschool\dotnet\tests\Pencil2.Server.Tests\MultiSchool\Batch11O06LoadHarness.cs(334,0): at Pencil2.Server.Tests.MultiSchool.Batch11O06Harness.WithSchoolsAsync(Func`3 check, CancellationToken ct)&#xD;
+[xUnit.net 00:02:25.54]         --- End of stack trace from previous location ---&#xD;
+[xUnit.net 00:06:17.14]   Finished:    Pencil2.Server.Tests&#xD;
+</StdOut>
+    </Output>
+    <RunInfos>
+      <RunInfo computerName="LEGION052025" outcome="Error" timestamp="2026-12-14T22:04:17.2466043+00:00">
+        <Text>[xUnit.net 00:02:25.53]     Pencil2.Server.Tests.MultiSchool.Batch11O06ConnectionBudgetTests.O06PgDumpOfSchoolBWhileBothSchoolsWorkHealthySchoolUnaffected [FAIL]</Text>
+      </RunInfo>
+    </RunInfos>
+  </ResultSummary>
+</TestRun>

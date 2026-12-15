@@ -23,6 +23,7 @@
         </StackPanel>
       </Button>
         <Button Style="{StaticResource Ui.Button.ImportData}" Command="{Binding OpenImportCommand}"
+                Visibility="{Binding CanOpenImportCenter, Converter={StaticResource Ui.BoolToVisibility}}"
                 AutomationProperties.Name="استيراد سجل الغياب" />
       </WrapPanel>
     </ui:PageScaffold.Actions>

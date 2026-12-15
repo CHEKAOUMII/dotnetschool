@@ -1,5 +1,4 @@
 using Microsoft.EntityFrameworkCore;
-using Microsoft.Extensions.DependencyInjection;
 using Pencil2.Application.Auth;
 using Pencil2.Application.Students;
 using Pencil2.Contracts;
@@ -33,10 +32,10 @@ public static class RosterEndpoints
         archive.MapGet("/teachers", ListArchivedTeachersAsync);
         archive.MapGet("/students/by-code", FindArchivedStudentByCodeAsync);
         archive.MapPost("/students", ArchiveStudentAsync)
-            .WithMetadata(new IdempotencyMetadata("roster.archive.student", Capability.StudentsWrite, IdempotencyTransactionMode.AfterHandler))
+            .WithMetadata(new IdempotencyMetadata("roster.archive.student", Capability.StudentsWrite, IdempotencyTransactionMode.Filter, Immediate: true))
             .AddEndpointFilter<IdempotencyEndpointFilter>();
         archive.MapPost("/teachers", ArchiveTeacherAsync)
-            .WithMetadata(new IdempotencyMetadata("roster.archive.teacher", Capability.TeachersWrite, IdempotencyTransactionMode.AfterHandler))
+            .WithMetadata(new IdempotencyMetadata("roster.archive.teacher", Capability.TeachersWrite, IdempotencyTransactionMode.Filter, Immediate: true))
             .AddEndpointFilter<IdempotencyEndpointFilter>();
         return group;
     }
@@ -45,7 +44,6 @@ public static class RosterEndpoints
         HttpContext httpContext,
         StudentListRequest request,
         ServerRequestContextAccessor requestContextAccessor,
-        IDbContextFactory<Pencil2DbContext> dbFactory,
         IStudentRepository studentRepository,
         CancellationToken ct)
     {
@@ -61,8 +59,9 @@ public static class RosterEndpoints
             return errorResult!;
         }
 
-        await ServerPageAccessGuard.RequirePageAccessAsync(
-            dbFactory, requestContextAccessor.Current!.Session.Role, "students-list", ct).ConfigureAwait(false);
+        ServerPageAccessGuard.RequirePageAccess(
+            requestContextAccessor.Current!.Session.Role,
+            "students-list");
 
         int page = Math.Max(1, request!.Page);
         int pageSize = Math.Clamp(request.PageSize, 1, MaxPageSize);
@@ -82,8 +81,9 @@ public static class RosterEndpoints
         }
 
         IStudentListPageStore? pageStore = httpContext.RequestServices.GetService<IStudentListPageStore>();
-        if (pageStore is not null && search.Length == 0 && statusFilter.Length == 0)
+        if (pageStore is not null)
         {
+            bool rosterFiltered = search.Length > 0 || statusFilter.Length > 0;
             StudentListScopeReadResult pageResult = await pageStore
                 .ReadAsync(
                     new StudentListScopeRead(
@@ -92,7 +92,10 @@ public static class RosterEndpoints
                         section,
                         page,
                         pageSize,
-                        DatabasePage: true),
+                        DatabasePage: true,
+                        Status: statusFilter,
+                        Search: search,
+                        IncludeChoices: !rosterFiltered),
                     ct)
                 .ConfigureAwait(false);
 
@@ -100,9 +103,14 @@ public static class RosterEndpoints
                 ? []
                 : pageResult.Rows.Select(MapDto).ToList();
 
-            return Results.Ok(new StudentListResponse(pagedItems, pageResult.Total, page, pageSize,
-                pageResult.Choices.StoredPairs.Select(pair => new StudentSectionLevelDto(pair.Section, pair.Level)).ToArray(),
-                pageResult.Choices.FirstStoredLevelBySection));
+            if (!rosterFiltered)
+            {
+                return Results.Ok(new StudentListResponse(pagedItems, pageResult.Total, page, pageSize,
+                    pageResult.Choices.StoredPairs.Select(pair => new StudentSectionLevelDto(pair.Section, pair.Level)).ToArray(),
+                    pageResult.Choices.FirstStoredLevelBySection));
+            }
+
+            return Results.Ok(new StudentListResponse(pagedItems, pageResult.Total, page, pageSize));
         }
 
         IReadOnlyList<Student> students = await studentRepository
@@ -147,7 +155,6 @@ public static class RosterEndpoints
         HttpContext httpContext,
         StudentSearchRequest request,
         ServerRequestContextAccessor requestContextAccessor,
-        IDbContextFactory<Pencil2DbContext> dbFactory,
         IStudentRepository studentRepository,
         CancellationToken ct)
     {
@@ -163,8 +170,9 @@ public static class RosterEndpoints
             return errorResult!;
         }
 
-        await ServerPageAccessGuard.RequirePageAccessAsync(
-            dbFactory, requestContextAccessor.Current!.Session.Role, "students-list", ct).ConfigureAwait(false);
+        ServerPageAccessGuard.RequirePageAccess(
+            requestContextAccessor.Current!.Session.Role,
+            "students-list");
 
         string query = request!.Query?.Trim() ?? string.Empty;
         string section = request.Section?.Trim() ?? string.Empty;
@@ -282,33 +290,19 @@ public static class RosterEndpoints
             : requestContext.SelectedSchoolYear.Trim();
     }
 
-    private static bool MatchesSearch(Student student, string query, string normalizedQuery)
-    {
-        if (student.Code.Contains(query, StringComparison.OrdinalIgnoreCase)
-            || student.FullName.Contains(query, StringComparison.OrdinalIgnoreCase)
-            || (!string.IsNullOrEmpty(student.FamilyName)
-                && student.FamilyName.Contains(query, StringComparison.OrdinalIgnoreCase)))
-        {
-            return true;
-        }
-
-        if (normalizedQuery.Length == 0)
-        {
-            return false;
-        }
-
-        string normalizedName = !string.IsNullOrEmpty(student.NormalizedFullName)
-            ? student.NormalizedFullName
-            : LookupNormalizer.Normalize(student.FullName);
-
-        return normalizedName.Contains(normalizedQuery, StringComparison.OrdinalIgnoreCase);
-    }
+    private static bool MatchesSearch(Student student, string query, string normalizedQuery) =>
+        RosterSearchMatch.IsMatch(
+            student.Code,
+            student.FullName,
+            student.FamilyName,
+            student.NormalizedFullName,
+            query,
+            normalizedQuery);
 
     private static async Task<IResult> GetAgeRiskCohortAsync(
         HttpContext httpContext,
         string? schoolYear,
         ServerRequestContextAccessor requestContextAccessor,
-        IDbContextFactory<Pencil2DbContext> dbFactory,
         IStudentAgeRiskQueryService ageRisk,
         CancellationToken ct)
     {
@@ -324,8 +318,9 @@ public static class RosterEndpoints
             return errorResult!;
         }
 
-        await ServerPageAccessGuard.RequirePageAccessAsync(
-            dbFactory, requestContextAccessor.Current!.Session.Role, "students-list", ct).ConfigureAwait(false);
+        ServerPageAccessGuard.RequirePageAccess(
+            requestContextAccessor.Current!.Session.Role,
+            "students-list");
 
         AgeRiskCohortSnapshot snapshot = await ageRisk.BuildAsync(resolvedYear, activeCycle, ct).ConfigureAwait(false);
         return Results.Ok(snapshot);
@@ -336,7 +331,6 @@ public static class RosterEndpoints
         string? schoolYear,
         string? scope,
         ServerRequestContextAccessor requestContextAccessor,
-        IDbContextFactory<Pencil2DbContext> dbFactory,
         RosterArchiveService archive,
         CancellationToken ct)
     {
@@ -346,8 +340,9 @@ public static class RosterEndpoints
             return errorResult!;
         }
 
-        await ServerPageAccessGuard.RequirePageAccessAsync(
-            dbFactory, requestContextAccessor.Current!.Session.Role, "students-list", ct).ConfigureAwait(false);
+        ServerPageAccessGuard.RequirePageAccess(
+            requestContextAccessor.Current!.Session.Role,
+            "students-list");
 
         RosterListScope listScope = Enum.TryParse(scope, ignoreCase: true, out RosterListScope parsed)
             ? parsed
@@ -360,7 +355,6 @@ public static class RosterEndpoints
         string? schoolYear,
         string? scope,
         ServerRequestContextAccessor requestContextAccessor,
-        IDbContextFactory<Pencil2DbContext> dbFactory,
         RosterArchiveService archive,
         CancellationToken ct)
     {
@@ -370,8 +364,9 @@ public static class RosterEndpoints
             return errorResult!;
         }
 
-        await ServerPageAccessGuard.RequirePageAccessAsync(
-            dbFactory, requestContextAccessor.Current!.Session.Role, "teachers-list", ct).ConfigureAwait(false);
+        ServerPageAccessGuard.RequirePageAccess(
+            requestContextAccessor.Current!.Session.Role,
+            "teachers-list");
 
         RosterListScope listScope = Enum.TryParse(scope, ignoreCase: true, out RosterListScope parsed)
             ? parsed
@@ -384,7 +379,6 @@ public static class RosterEndpoints
         string? schoolYear,
         string? code,
         ServerRequestContextAccessor requestContextAccessor,
-        IDbContextFactory<Pencil2DbContext> dbFactory,
         RosterArchiveService archive,
         CancellationToken ct)
     {
@@ -394,8 +388,9 @@ public static class RosterEndpoints
             return errorResult!;
         }
 
-        await ServerPageAccessGuard.RequirePageAccessAsync(
-            dbFactory, requestContextAccessor.Current!.Session.Role, "students-list", ct).ConfigureAwait(false);
+        ServerPageAccessGuard.RequirePageAccess(
+            requestContextAccessor.Current!.Session.Role,
+            "students-list");
 
         if (string.IsNullOrWhiteSpace(code))
         {
@@ -412,7 +407,6 @@ public static class RosterEndpoints
         HttpContext httpContext,
         RosterArchiveRequest request,
         ServerRequestContextAccessor requestContextAccessor,
-        IDbContextFactory<Pencil2DbContext> dbFactory,
         RosterArchiveService archive,
         CancellationToken ct)
     {
@@ -422,8 +416,9 @@ public static class RosterEndpoints
             return errorResult!;
         }
 
-        await ServerPageAccessGuard.RequirePageAccessAsync(
-            dbFactory, requestContextAccessor.Current!.Session.Role, "students-list", ct).ConfigureAwait(false);
+        ServerPageAccessGuard.RequirePageAccess(
+            requestContextAccessor.Current!.Session.Role,
+            "students-list");
 
         RosterArchiveResult result = await archive.ArchiveStudentAsync(
             request! with { SchoolYear = resolvedYear, CycleCode = activeCycle }, ct).ConfigureAwait(false);
@@ -434,7 +429,6 @@ public static class RosterEndpoints
         HttpContext httpContext,
         RosterArchiveRequest request,
         ServerRequestContextAccessor requestContextAccessor,
-        IDbContextFactory<Pencil2DbContext> dbFactory,
         RosterArchiveService archive,
         CancellationToken ct)
     {
@@ -444,8 +438,9 @@ public static class RosterEndpoints
             return errorResult!;
         }
 
-        await ServerPageAccessGuard.RequirePageAccessAsync(
-            dbFactory, requestContextAccessor.Current!.Session.Role, "teachers-list", ct).ConfigureAwait(false);
+        ServerPageAccessGuard.RequirePageAccess(
+            requestContextAccessor.Current!.Session.Role,
+            "teachers-list");
 
         RosterArchiveResult result = await archive.ArchiveTeacherAsync(
             request! with { SchoolYear = resolvedYear, CycleCode = activeCycle }, ct).ConfigureAwait(false);

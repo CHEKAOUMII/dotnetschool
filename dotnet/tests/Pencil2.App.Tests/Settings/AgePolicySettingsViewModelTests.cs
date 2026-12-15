@@ -14,7 +14,7 @@ public sealed class AgePolicySettingsViewModelTests
     {
         InMemoryStore store = new();
         var actor = new Actor(new ActorContext(
-            1, CycleCodes.Collegial, new HashSet<string> { Roles.Admin }));
+            1, CycleCodes.Collegial, new HashSet<string> { Roles.Directeur }));
         SettingsMinService settings = new(store, actor);
         LevelAgePolicyService policies = new(settings, actor);
         AgePolicySettingsViewModel vm = new(policies, actor, new RecordingErrorSink());
@@ -42,7 +42,7 @@ public sealed class AgePolicySettingsViewModelTests
     public async Task ViewerCannotSave()
     {
         var actor = new Actor(new ActorContext(
-            1, CycleCodes.Collegial, new HashSet<string> { Roles.Teacher }));
+            1, CycleCodes.Collegial, new HashSet<string> { Roles.Censeur }));
         AgePolicySettingsViewModel vm = new(
             new LevelAgePolicyService(new SettingsMinService(new InMemoryStore(), actor), actor),
             actor,
@@ -58,7 +58,7 @@ public sealed class AgePolicySettingsViewModelTests
     {
         InMemoryStore store = new();
         var actor = new Actor(new ActorContext(
-            1, CycleCodes.Collegial, new HashSet<string> { Roles.Admin }));
+            1, CycleCodes.Collegial, new HashSet<string> { Roles.Directeur }));
         LevelAgePolicyService policies = new(new SettingsMinService(store, actor), actor);
         AgePolicySettingsViewModel vm = new(policies, actor, new RecordingErrorSink());
 

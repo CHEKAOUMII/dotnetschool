@@ -18,15 +18,9 @@
             </ContextMenu>
           </Button.ContextMenu>
         </Button>
-        <Button Style="{StaticResource Ui.Button.ImportData}" Command="{Binding LoadCommand}"
-                AutomationProperties.Name="استيراد ملف القن السري من مسار" Margin="0,0,8,0">
-          <Button.ContextMenu>
-            <ContextMenu FlowDirection="RightToLeft"
-                         DataContext="{Binding PlacementTarget.DataContext, RelativeSource={RelativeSource Self}}">
-              <MenuItem Header="استيراد مجلد" Command="{Binding LoadFolderCommand}" />
-            </ContextMenu>
-          </Button.ContextMenu>
-        </Button>
+        <Button Style="{StaticResource Ui.Button.ImportData}" Command="{Binding OpenImportCenterCommand}"
+                AutomationProperties.Name="فتح بطاقة القن السري في مركز الاستيراد" Margin="0,0,8,0"
+                Visibility="{Binding CanOpenImportCenter, Converter={StaticResource Ui.BoolToVisibility}}" />
         <Button Content="إفراغ الصفحة" Command="{Binding ClearCommand}"
                 Style="{StaticResource Ui.Button.DangerOutline.Compact}" />
       </WrapPanel>

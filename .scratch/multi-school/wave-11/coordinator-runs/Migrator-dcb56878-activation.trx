@@ -1,0 +1,34 @@
+﻿<?xml version="1.0" encoding="utf-8"?>
+<TestRun id="083ea9da-be5d-42e6-a0c9-7dab762cb559" name="cheka@LEGION052025 2026-12-15 02:06:00" runUser="LEGION052025\cheka" xmlns="http://microsoft.com/schemas/VisualStudio/TeamTest/2010">
+  <Times creation="2026-12-15T02:06:00.3825717+00:00" queuing="2026-12-15T02:06:00.3825720+00:00" start="2026-12-15T02:05:40.5451478+00:00" finish="2026-12-15T02:06:00.3872218+00:00" />
+  <TestSettings name="default" id="9ce45697-2042-4380-872d-6f89affda86e">
+    <Deployment runDeploymentRoot="cheka_LEGION052025_2026-12-15_02_06_00" />
+  </TestSettings>
+  <Results>
+    <UnitTestResult executionId="9fb41658-bf09-4e1a-9a68-8f7f99d8f1af" testId="7c8f4b6d-5ae9-f06f-4c74-40359b1e0988" testName="Pencil2.Migrator.Tests.Batch14WiredInvitationTests.Wave8BackendConcurrentActivationsHaveOneWinnerAndUniformRejections" computerName="LEGION052025" duration="00:00:18.4497751" startTime="2026-12-15T02:05:41.8005765+00:00" endTime="2026-12-15T02:06:00.2649657+00:00" testType="13cdc9d9-ddb5-4fa4-a97d-d965ccfc6d4b" outcome="Passed" testListId="8c84fa94-04c1-424b-9868-57a2d4851a1d" relativeResultsDirectory="9fb41658-bf09-4e1a-9a68-8f7f99d8f1af" />
+  </Results>
+  <TestDefinitions>
+    <UnitTest name="Pencil2.Migrator.Tests.Batch14WiredInvitationTests.Wave8BackendConcurrentActivationsHaveOneWinnerAndUniformRejections" storage="d:\projects\dotnetschool\dotnet\tests\pencil2.migrator.tests\bin\debug\net10.0\pencil2.migrator.tests.dll" id="7c8f4b6d-5ae9-f06f-4c74-40359b1e0988">
+      <Execution id="9fb41658-bf09-4e1a-9a68-8f7f99d8f1af" />
+      <TestMethod codeBase="D:\Projects\dotnetschool\dotnet\tests\Pencil2.Migrator.Tests\bin\Debug\net10.0\Pencil2.Migrator.Tests.dll" adapterTypeName="executor://xunit/VsTestRunner3/netcore/" className="Pencil2.Migrator.Tests.Batch14WiredInvitationTests" name="Wave8BackendConcurrentActivationsHaveOneWinnerAndUniformRejections" />
+    </UnitTest>
+  </TestDefinitions>
+  <TestEntries>
+    <TestEntry testId="7c8f4b6d-5ae9-f06f-4c74-40359b1e0988" executionId="9fb41658-bf09-4e1a-9a68-8f7f99d8f1af" testListId="8c84fa94-04c1-424b-9868-57a2d4851a1d" />
+  </TestEntries>
+  <TestLists>
+    <TestList name="Results Not in a List" id="8c84fa94-04c1-424b-9868-57a2d4851a1d" />
+    <TestList name="All Loaded Results" id="19431567-8539-422a-85d7-44ee4e166bda" />
+  </TestLists>
+  <ResultSummary outcome="Completed">
+    <Counters total="1" executed="1" passed="1" failed="0" error="0" timeout="0" aborted="0" inconclusive="0" passedButRunAborted="0" notRunnable="0" notExecuted="0" disconnected="0" warning="0" completed="0" inProgress="0" pending="0" />
+    <Output>
+      <StdOut>[xUnit.net 00:00:00.00] xUnit.net VSTest Adapter v4.0.0+05679a7ab5 (64-bit .NET 10.0.16)&#xD;
+[xUnit.net 00:00:00.20]   Discovering: Pencil2.Migrator.Tests&#xD;
+[xUnit.net 00:00:00.37]   Discovered:  Pencil2.Migrator.Tests&#xD;
+[xUnit.net 00:00:00.42]   Starting:    Pencil2.Migrator.Tests&#xD;
+[xUnit.net 00:00:18.94]   Finished:    Pencil2.Migrator.Tests&#xD;
+</StdOut>
+    </Output>
+  </ResultSummary>
+</TestRun>

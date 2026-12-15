@@ -42,18 +42,22 @@ public sealed class AccountProvisioning
         Assert.True(adminLogin.Succeeded);
         _output.WriteLine($"Admin login verified successfully for user: {adminLogin.User!.Name}");
 
-        // Also provision a teacher account.
+        // Also provision a teacher account. Creation forces a password change,
+        // so sign-in completes only after the temporary password is replaced.
         UserAdminService userAdmin = host.Services.GetRequiredService<UserAdminService>();
         long teacherId = await userAdmin.CreateAsync(
             new CreateUserRequest(
+                FullName: "Teacher",
                 Name: "teacher",
                 Email: "teacher@pencil2.local",
-                Role: WellKnownRoles.Teacher,
-                Password: "TeacherPassword123!",
-                CycleAccess: [CycleCodes.Collegial, CycleCodes.Qualifiant]));
+                Role: WellKnownRoles.Censeur,
+                Password: "TeacherPassword123!"));
         _output.WriteLine($"Teacher account created with ID: {teacherId}");
 
-        LoginResult teacherLogin = await login.LoginAsync("teacher", "TeacherPassword123!");
+        LoginResult challenge = await login.LoginAsync("teacher", "TeacherPassword123!");
+        Assert.True(challenge.PasswordChangeRequired);
+        LoginResult teacherLogin = await login.CompletePasswordChangeAsync(
+            challenge.UserId, "TeacherPassword123!", "Teacher-FinalPass123!");
         Assert.True(teacherLogin.Succeeded);
         _output.WriteLine($"Teacher login verified successfully for user: {teacherLogin.User!.Name}");
     }

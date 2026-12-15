@@ -1,8 +1,12 @@
+using System.IO;
 using System.Windows;
+using System.Windows.Media.Imaging;
+using Pencil2.App.Common;
 using Pencil2.App.Common.Mvvm;
 using Pencil2.App.Services;
 using Pencil2.App.Services.Pilot;
 using Pencil2.Application.Auth;
+using Pencil2.Contracts.Tenancy;
 
 namespace Pencil2.App.Startup;
 
@@ -11,7 +15,20 @@ namespace Pencil2.App.Startup;
 public partial class LoginWindow : Window, IDisposable
 {
     private readonly LoginViewModel _viewModel;
+    private readonly PilotSessionState? _pilotSession;
+    private readonly ILocalizer _localizer;
+    private readonly ICommandErrorSink _errors;
     private bool _disposed;
+
+    // Wave 9: pin captured from a wizard run in THIS login session (tenant id
+    // + login code + chosen directeur user name; routing identity only, never
+    // a credential). It lets a reopened wizard resume after an interruption
+    // before any sign-in created a pilot snapshot, and lets completion prefill
+    // the first sign-in. A new LoginWindow (new pre-shell session) starts
+    // empty, so a pin can never leak across sessions or schools.
+    private Guid? _firstSetupTenantId;
+    private string? _firstSetupLoginCode;
+    private string? _firstSetupDirecteurUserName;
 
     public LoginWindow(
         LoginService? login,
@@ -22,22 +39,55 @@ public partial class LoginWindow : Window, IDisposable
         ILocalizer? localizer = null)
     {
         InitializeComponent();
+        _pilotSession = pilotSession;
+        _localizer = localizer ?? new ResxLocalizer();
+        _errors = errors;
         _viewModel = new LoginViewModel(login, remembered, errors, pilotSession, rememberedPilot, localizer);
         DataContext = _viewModel;
         _viewModel.LoginSucceeded += () => DialogResult = true;
         _viewModel.LoginFailed += OnLoginFailed;
         _viewModel.PasswordChangeRequired += OnPasswordChangeRequired;
         _viewModel.PasswordChangeFailed += OnPasswordChangeFailed;
+        _viewModel.BindingStateChanged += OnBindingStateChanged;
+        _viewModel.BindingFailed += OnBindingFailed;
         ServerUrlBox.Text = _viewModel.ServerUrl;
+        BindServerUrlBox.Text = _viewModel.ServerUrl;
+        SchoolCodeBox.Text = _viewModel.SchoolCode;
         // Locked production builds: the authorized origin cannot be edited in the field.
         ServerUrlBox.IsReadOnly = _viewModel.IsServerUrlLocked;
+        BindServerUrlBox.IsReadOnly = _viewModel.IsServerUrlLocked;
         UserBox.Text = _viewModel.Username;
         RememberCheck.IsChecked = _viewModel.RememberMe;
+        UpdateBoundSchoolLogo();
         Loaded += (_, _) =>
         {
-            if (_viewModel.IsPilotMode && string.IsNullOrWhiteSpace(ServerUrlBox.Text))
+            if (_viewModel.IsBindOfficePanelVisible)
+            {
+                if (string.IsNullOrWhiteSpace(BindServerUrlBox.Text))
+                {
+                    BindServerUrlBox.Focus();
+                    return;
+                }
+
+                if (string.IsNullOrWhiteSpace(BindSchoolCodeBox.Text))
+                {
+                    BindSchoolCodeBox.Focus();
+                    return;
+                }
+
+                BindOfficeLabelBox.Focus();
+                return;
+            }
+
+            if (_viewModel.IsLoginServerUrlVisible && string.IsNullOrWhiteSpace(ServerUrlBox.Text))
             {
                 ServerUrlBox.Focus();
+                return;
+            }
+
+            if (_viewModel.IsSchoolCodeVisible && string.IsNullOrWhiteSpace(SchoolCodeBox.Text))
+            {
+                SchoolCodeBox.Focus();
                 return;
             }
 
@@ -60,6 +110,8 @@ public partial class LoginWindow : Window, IDisposable
 
         _disposed = true;
         PasswordBox?.Clear();
+        EnrollmentTokenBox?.Clear();
+        BindDirecteurPasswordBox?.Clear();
         CurrentPasswordBox?.Clear();
         NewPasswordBox?.Clear();
         ConfirmPasswordBox?.Clear();
@@ -70,6 +122,7 @@ public partial class LoginWindow : Window, IDisposable
     private async void Login_Click(object sender, RoutedEventArgs e)
     {
         _viewModel.ServerUrl = ServerUrlBox.Text;
+        _viewModel.SchoolCode = SchoolCodeBox.Text;
         _viewModel.Username = UserBox.Text;
         LoginButton.IsEnabled = false;
         // Clear the password control immediately after reading it, not only on failure.
@@ -84,6 +137,212 @@ public partial class LoginWindow : Window, IDisposable
         {
             PasswordBox.Clear();
             LoginButton.IsEnabled = true;
+        }
+    }
+
+    private void BindOffice_Click(object sender, RoutedEventArgs e) =>
+        BindOfficeAsync().LogFault(nameof(BindOffice_Click));
+
+    private async Task BindOfficeAsync()
+    {
+        _viewModel.ServerUrl = BindServerUrlBox.Text;
+        _viewModel.SchoolCode = BindSchoolCodeBox.Text;
+        _viewModel.OfficeLabel = BindOfficeLabelBox.Text;
+        _viewModel.DirecteurUsername = BindDirecteurUserBox.Text;
+        BindOfficeButton.IsEnabled = false;
+        string enrollmentToken = EnrollmentTokenBox.Password;
+        string directeurPassword = BindDirecteurPasswordBox.Password;
+        EnrollmentTokenBox.Clear();
+        BindDirecteurPasswordBox.Clear();
+        try
+        {
+            if (_viewModel.UseDirecteurBinding)
+            {
+                await _viewModel.BindWithDirecteurCommand.ExecuteAsync(
+                    new DirecteurBindRequest(directeurPassword));
+            }
+            else
+            {
+                await _viewModel.BindWithEnrollmentCommand.ExecuteAsync(
+                    new EnrollmentBindRequest(enrollmentToken));
+            }
+        }
+        finally
+        {
+            EnrollmentTokenBox.Clear();
+            BindDirecteurPasswordBox.Clear();
+            BindOfficeButton.IsEnabled = true;
+        }
+    }
+
+    private void ChangeSchool_Click(object sender, RoutedEventArgs e)
+    {
+        PasswordBox.Clear();
+        _viewModel.ChangeSchoolCommand.ExecuteAsync(null).LogFault(nameof(ChangeSchool_Click));
+    }
+
+    /// <summary>
+    /// Resolves which school a newly opened wizard should resume, in priority
+    /// order: (1) a pin captured earlier in this login session, (2) the
+    /// current pilot snapshot, (3) the typed login code alone (by-code resume;
+    /// tenant id unknown before sign-in). A typed code that differs from a
+    /// known pin/snapshot never resumes that other school. An unroutable
+    /// typed code yields no resume identity. Internal for tests (wave 9).
+    /// </summary>
+    internal static (Guid? TenantId, string? LoginCode) ResolveFirstSetupResumeIdentity(
+        string? typedLoginCode,
+        (Guid TenantId, string LoginCode)? capturedPin,
+        (Guid TenantId, string LoginCode)? pilotSnapshot)
+    {
+        string? typedNormalized = null;
+        bool typedPresent = !string.IsNullOrWhiteSpace(typedLoginCode);
+        if (typedPresent)
+        {
+            try
+            {
+                typedNormalized = LoginCode.Normalize(typedLoginCode!);
+            }
+            catch (ArgumentException)
+            {
+                return (null, null); // Unroutable typed code: resume nothing.
+            }
+        }
+
+        if (capturedPin is { } pin
+            && (typedNormalized is null
+                || string.Equals(typedNormalized, pin.LoginCode, StringComparison.Ordinal)))
+        {
+            return (pin.TenantId, pin.LoginCode);
+        }
+
+        if (pilotSnapshot is { } snapshot
+            && (typedNormalized is null
+                || string.Equals(typedNormalized, snapshot.LoginCode, StringComparison.Ordinal)))
+        {
+            return (snapshot.TenantId, snapshot.LoginCode);
+        }
+
+        return typedNormalized is null ? (null, null) : (null, typedNormalized);
+    }
+
+    /// <summary>Wave-8 first-setup entry (visible only when FirstSetupEnabled).
+    /// Activation issues no session: on wizard completion the ordinary login
+    /// path below is used unchanged, prefilled with the pinned school code and
+    /// the chosen directeur user name (wave 9 invitation-to-first-sign-in
+    /// binding). Resume identity comes from a pin captured earlier in this
+    /// login session, else the current pilot snapshot, else the typed code.</summary>
+    private void FirstSetup_Click(object sender, RoutedEventArgs e)
+    {
+        string rawServerUrl = _viewModel.IsBindOfficePanelVisible ? BindServerUrlBox.Text : ServerUrlBox.Text;
+        string rawSchoolCode = _viewModel.IsBindOfficePanelVisible ? BindSchoolCodeBox.Text : SchoolCodeBox.Text;
+        _viewModel.ServerUrl = rawServerUrl;
+        _viewModel.SchoolCode = rawSchoolCode;
+        if (_pilotSession is null || !_viewModel.IsFirstSetupVisible)
+        {
+            return;
+        }
+
+        ServerPilotOptions options = _pilotSession.Options;
+        if (!ServerPilotOptions.TryValidateAuthorizedBaseUrl(rawServerUrl, options, out Uri? serverUri, out string errorKey))
+        {
+            ErrorText.Text = _localizer.GetString(errorKey);
+            ErrorText.Visibility = Visibility.Visible;
+            return;
+        }
+
+        (Guid TenantId, string LoginCode)? capturedPin =
+            _firstSetupTenantId is { } capturedTenant && _firstSetupLoginCode is not null
+                ? (capturedTenant, _firstSetupLoginCode)
+                : null;
+        (Guid TenantId, string LoginCode)? snapshot =
+            _pilotSession.School is { } school
+                ? (school.TenantId, school.LoginCode)
+                : null;
+        (Guid? resumeTenantId, string? resumeLoginCode) =
+            ResolveFirstSetupResumeIdentity(rawSchoolCode, capturedPin, snapshot);
+
+        using var gateway = new PilotFirstSetupGateway(options, serverUri!);
+        using var progressStore = new FirstSetupProgressHttpStore(options, serverUri!,
+            sessionTokenProvider: code =>
+                _pilotSession.IsAuthenticated
+                && _pilotSession.School is { } school
+                && string.Equals(school.LoginCode, code, StringComparison.Ordinal)
+                    ? _pilotSession.RequireClient().SessionToken
+                    : null);
+        var viewModel = new FirstSetupWizardViewModel(
+            gateway, progressStore, _errors, new FirstSetupWizardOptions(options.FirstSetupEnabled), _localizer);
+
+        // Capture the pin as soon as activation/completion proves progress
+        // exists server-side, so closing the wizard mid-flow can resume the
+        // same school on reopen (the invitation is consumed by then and a
+        // fresh preview would fail). Values are routing identity only.
+        void CapturePin()
+        {
+            if (viewModel.PinnedTenantId is { } tenantId && viewModel.PinnedLoginCode is not null)
+            {
+                _firstSetupTenantId = tenantId;
+                _firstSetupLoginCode = viewModel.PinnedLoginCode;
+                if (!string.IsNullOrWhiteSpace(viewModel.DirecteurUserName))
+                {
+                    _firstSetupDirecteurUserName = viewModel.DirecteurUserName.Trim();
+                }
+            }
+        }
+
+        viewModel.ActivationSucceeded += CapturePin;
+        viewModel.WizardCompleted += CapturePin;
+        try
+        {
+            var wizard = new FirstSetupWizardWindow(viewModel, resumeTenantId, resumeLoginCode, _errors)
+            {
+                Owner = this,
+            };
+            bool? completed = wizard.ShowDialog();
+
+            if (completed == true
+                && _firstSetupLoginCode is not null)
+            {
+                // Invitation -> completion -> first sign-in / first-device binding:
+                // prefill with the pinned school and chosen directeur user name;
+                // the password is never retained.
+                _viewModel.SchoolCode = _firstSetupLoginCode;
+                if (_viewModel.IsOfficeBindingMode && !_viewModel.HasActiveOfficeBinding)
+                {
+                    BindSchoolCodeBox.Text = _firstSetupLoginCode;
+                    _viewModel.UseDirecteurBinding = true;
+                    BindDirecteurModeRadio.IsChecked = true;
+                    if (!string.IsNullOrWhiteSpace(_firstSetupDirecteurUserName))
+                    {
+                        _viewModel.DirecteurUsername = _firstSetupDirecteurUserName;
+                        BindDirecteurUserBox.Text = _firstSetupDirecteurUserName;
+                    }
+
+                    if (string.IsNullOrWhiteSpace(BindOfficeLabelBox.Text))
+                    {
+                        BindOfficeLabelBox.Focus();
+                    }
+                    else
+                    {
+                        BindDirecteurPasswordBox.Focus();
+                    }
+                }
+                else
+                {
+                    SchoolCodeBox.Text = _firstSetupLoginCode;
+                    if (!string.IsNullOrWhiteSpace(_firstSetupDirecteurUserName))
+                    {
+                        _viewModel.Username = _firstSetupDirecteurUserName;
+                        UserBox.Text = _firstSetupDirecteurUserName;
+                    }
+
+                    PasswordBox.Focus();
+                }
+            }
+        }
+        finally
+        {
+            viewModel.ActivationSucceeded -= CapturePin;
+            viewModel.WizardCompleted -= CapturePin;
         }
     }
 
@@ -121,9 +380,8 @@ public partial class LoginWindow : Window, IDisposable
     private void OnPasswordChangeRequired()
     {
         PasswordBox.Clear();
-        HeadingText.Text = "تغيير كلمة المرور";
-        LoginPanel.Visibility = Visibility.Collapsed;
-        ChangePanel.Visibility = Visibility.Visible;
+        EnrollmentTokenBox.Clear();
+        BindDirecteurPasswordBox.Clear();
         ErrorText.Visibility = Visibility.Collapsed;
         CurrentPasswordBox.Focus();
     }
@@ -133,5 +391,86 @@ public partial class LoginWindow : Window, IDisposable
         ErrorText.Text = _viewModel.ErrorMessage;
         ErrorText.Visibility = Visibility.Visible;
         CurrentPasswordBox.Clear();
+    }
+
+    private void OnBindingStateChanged()
+    {
+        ServerUrlBox.Text = _viewModel.ServerUrl;
+        BindServerUrlBox.Text = _viewModel.ServerUrl;
+        BindSchoolCodeBox.Text = _viewModel.SchoolCode;
+        BindOfficeLabelBox.Text = _viewModel.OfficeLabel;
+        BindDirecteurUserBox.Text = _viewModel.DirecteurUsername;
+        BindDirecteurModeRadio.IsChecked = _viewModel.UseDirecteurBinding;
+        BindEnrollmentModeRadio.IsChecked = !_viewModel.UseDirecteurBinding;
+        UserBox.Text = _viewModel.Username;
+        PasswordBox.Clear();
+        EnrollmentTokenBox.Clear();
+        BindDirecteurPasswordBox.Clear();
+        UpdateBoundSchoolLogo();
+
+        if (!string.IsNullOrWhiteSpace(_viewModel.ErrorMessage))
+        {
+            ErrorText.Text = _viewModel.ErrorMessage;
+            ErrorText.Visibility = Visibility.Visible;
+        }
+        else
+        {
+            ErrorText.Text = string.Empty;
+            ErrorText.Visibility = Visibility.Collapsed;
+        }
+
+        if (_viewModel.IsBindOfficePanelVisible)
+        {
+            BindSchoolCodeBox.Focus();
+        }
+        else if (_viewModel.IsLoginPanelVisible)
+        {
+            if (string.IsNullOrWhiteSpace(UserBox.Text))
+            {
+                UserBox.Focus();
+            }
+            else
+            {
+                PasswordBox.Focus();
+            }
+        }
+    }
+
+    private void OnBindingFailed()
+    {
+        ErrorText.Text = _viewModel.ErrorMessage;
+        ErrorText.Visibility = Visibility.Visible;
+        EnrollmentTokenBox.Clear();
+        BindDirecteurPasswordBox.Clear();
+    }
+
+    private void UpdateBoundSchoolLogo()
+    {
+        string? rawBase64 = _viewModel.BoundSchoolLogoBase64;
+        if (string.IsNullOrWhiteSpace(rawBase64))
+        {
+            BoundSchoolLogoImage.Source = null;
+            BoundSchoolLogoImage.Visibility = Visibility.Collapsed;
+            return;
+        }
+
+        try
+        {
+            byte[] bytes = Convert.FromBase64String(rawBase64);
+            using var stream = new MemoryStream(bytes);
+            var bitmap = new BitmapImage();
+            bitmap.BeginInit();
+            bitmap.CacheOption = BitmapCacheOption.OnLoad;
+            bitmap.StreamSource = stream;
+            bitmap.EndInit();
+            bitmap.Freeze();
+            BoundSchoolLogoImage.Source = bitmap;
+            BoundSchoolLogoImage.Visibility = Visibility.Visible;
+        }
+        catch (Exception)
+        {
+            BoundSchoolLogoImage.Source = null;
+            BoundSchoolLogoImage.Visibility = Visibility.Collapsed;
+        }
     }
 }

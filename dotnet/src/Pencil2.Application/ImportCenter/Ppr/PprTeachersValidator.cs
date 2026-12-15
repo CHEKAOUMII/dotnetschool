@@ -1,18 +1,22 @@
 using System.Globalization;
 using System.Text.RegularExpressions;
-using Pencil2.Application.ImportCenter;
 using Pencil2.Application.Teachers;
 using Pencil2.Domain.Teachers;
 
 namespace Pencil2.Application.ImportCenter.Ppr;
 
-public sealed class PprTeachersValidator : IKindImportValidator
+public sealed partial class PprTeachersValidator : IKindImportValidator
 {
     private static readonly IReadOnlyDictionary<string, string?> EmptyMetadata =
         new Dictionary<string, string?>(StringComparer.OrdinalIgnoreCase);
-    private static readonly Regex PprPattern = new(@"^[0-9]{5,9}$", RegexOptions.Compiled);
-    private static readonly Regex LeadingYearPattern = new(@"^(\d{4})", RegexOptions.Compiled);
-    private static readonly Regex TrailingYearPattern = new(@"(\d{4})$", RegexOptions.Compiled);
+    [GeneratedRegex(@"^[0-9]{5,9}$")]
+    private static partial Regex PprPattern { get; }
+
+    [GeneratedRegex(@"^(\d{4})")]
+    private static partial Regex LeadingYearPattern { get; }
+
+    [GeneratedRegex(@"(\d{4})$")]
+    private static partial Regex TrailingYearPattern { get; }
     private static readonly string[] DateRangeFlags =
     [
         "date_out_of_range",
@@ -363,7 +367,7 @@ public sealed class PprTeachersValidator : IKindImportValidator
         || HasProfileChanges(teacher, row)
         || HasAssignmentChanges(teacher, row)
         || HasSubjectChange(teacher, row)
-        || HasMinistryOwnedStateChange(teacher, row);
+        || HasMinistryOwnedStateChange(teacher);
 
     private static bool HasIdentityChanges(Teacher teacher, ImportRow row)
     {
@@ -434,7 +438,7 @@ public sealed class PprTeachersValidator : IKindImportValidator
             && !string.IsNullOrWhiteSpace(incomingSubject);
     }
 
-    private static bool HasMinistryOwnedStateChange(Teacher teacher, ImportRow row) =>
+    private static bool HasMinistryOwnedStateChange(Teacher teacher) =>
         teacher.Source != TeacherQuery.SourceMinistryFile || !teacher.Active;
 
     private static bool HasStringChange(string? stored, ImportRow row, string fieldName)

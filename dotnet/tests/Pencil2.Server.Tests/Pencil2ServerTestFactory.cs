@@ -23,9 +23,13 @@ namespace Pencil2.Server.Tests;
 /// </summary>
 public sealed class Pencil2ServerTestFactory : WebApplicationFactory<Program>, IAsyncLifetime
 {
+    // Usernames are preserved literally from the pre-ADR-0004 fixtures; only the
+    // stored role changed (principal -> directeur, supervisor -> censeur,
+    // external guardian -> surveillant).
     public const string PrincipalUserName = "principal";
     public const string SupervisorUserName = "supervisor";
     public const string GuardianUserName = "guardian";
+    public const string SpecialisteUserName = "specialiste";
     public const string TestPassword = "TestPassword#2026";
 
     public const string CollegialSection = "1AC-1";
@@ -56,6 +60,8 @@ public sealed class Pencil2ServerTestFactory : WebApplicationFactory<Program>, I
     public long SupervisorUserId { get; private set; }
 
     public long GuardianUserId { get; private set; }
+
+    public long SpecialisteUserId { get; private set; }
 
     protected override void ConfigureWebHost(IWebHostBuilder builder)
     {
@@ -209,11 +215,15 @@ public sealed class Pencil2ServerTestFactory : WebApplicationFactory<Program>, I
                 });
 
             string passwordHash = passwordHasher.Hash(TestPassword);
+            // FullName starts as the username, mirroring the ADR 0004 backfill for
+            // accounts created before full names existed. No per-user cycle rows
+            // are seeded: every stored role may select every supported cycle.
             UserAccount principal = new()
             {
                 Name = PrincipalUserName,
+                FullName = PrincipalUserName,
                 Email = "principal@school.local",
-                Role = Roles.Principal,
+                Role = Roles.Directeur,
                 PasswordHash = passwordHash,
                 Disabled = false,
                 MustChangePassword = false,
@@ -222,8 +232,9 @@ public sealed class Pencil2ServerTestFactory : WebApplicationFactory<Program>, I
             UserAccount supervisor = new()
             {
                 Name = SupervisorUserName,
+                FullName = SupervisorUserName,
                 Email = "supervisor@school.local",
-                Role = Roles.Supervisor,
+                Role = Roles.Censeur,
                 PasswordHash = passwordHash,
                 Disabled = false,
                 MustChangePassword = false,
@@ -232,26 +243,33 @@ public sealed class Pencil2ServerTestFactory : WebApplicationFactory<Program>, I
             UserAccount guardian = new()
             {
                 Name = GuardianUserName,
+                FullName = GuardianUserName,
                 Email = "guardian@school.local",
-                Role = Roles.ExternalGuardian,
+                Role = Roles.Surveillant,
+                PasswordHash = passwordHash,
+                Disabled = false,
+                MustChangePassword = false,
+                CreatedAt = DateTime.UtcNow,
+            };
+            UserAccount specialiste = new()
+            {
+                Name = SpecialisteUserName,
+                FullName = SpecialisteUserName,
+                Email = "specialiste@school.local",
+                Role = Roles.Specialiste,
                 PasswordHash = passwordHash,
                 Disabled = false,
                 MustChangePassword = false,
                 CreatedAt = DateTime.UtcNow,
             };
 
-            db.Users.AddRange(principal, supervisor, guardian);
+            db.Users.AddRange(principal, supervisor, guardian, specialiste);
             await db.SaveChangesAsync();
 
             PrincipalUserId = principal.Id;
             SupervisorUserId = supervisor.Id;
             GuardianUserId = guardian.Id;
-
-            db.UserCycleAccess.AddRange(
-                new UserCycleAccessRow { UserId = principal.Id, CycleCode = CycleCodes.Collegial },
-                new UserCycleAccessRow { UserId = principal.Id, CycleCode = CycleCodes.Qualifiant },
-                new UserCycleAccessRow { UserId = supervisor.Id, CycleCode = CycleCodes.Collegial },
-                new UserCycleAccessRow { UserId = guardian.Id, CycleCode = CycleCodes.Collegial });
+            SpecialisteUserId = specialiste.Id;
 
             db.Students.AddRange(
                 new Student
@@ -301,7 +319,11 @@ public sealed class Pencil2ServerTestFactory : WebApplicationFactory<Program>, I
     public new async Task DisposeAsync()
     {
         await base.DisposeAsync();
-        SqliteConnection.ClearAllPools();
+        // Other fixtures can still be using their own temporary databases.
+        using (var database = Pencil2.Infrastructure.Encryption.SqliteConnectionFactory.Create(_dbPath))
+        {
+            SqliteConnection.ClearPool(database);
+        }
 
         DeleteFileIfExists(_dbPath);
         DeleteFileIfExists(_dbPath + "-wal");

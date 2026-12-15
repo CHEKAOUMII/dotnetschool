@@ -27,14 +27,22 @@ public sealed class TokenParityTests
         Assert.Equal(dark.Count, dark.Distinct(StringComparer.Ordinal).Count());
     }
 
-    [Fact]
-    public void StandardInheritsLightAndOverridesExistingKeys()
+    [Theory]
+    [InlineData("Standard", "Light")]
+    [InlineData("Atlas.Light", "Light")]
+    [InlineData("Atlas.Dark", "Dark")]
+    [InlineData("Blue.Light", "Light")]
+    [InlineData("Blue.Dark", "Dark")]
+    [InlineData("Plum.Light", "Light")]
+    [InlineData("Plum.Dark", "Dark")]
+    public void DerivedPaletteOverridesOnlyExistingKeys(string palette, string mode)
     {
-        XDocument standard = XDocument.Load(Path.Combine(SolutionPaths.UiThemes, "Colors.Standard.xaml"));
-        XElement fallback = Assert.Single(standard.Descendants(), e => e.Attribute("Source") is not null);
-        Assert.Equal("Colors.Light.xaml", (string?)fallback.Attribute("Source"));
+        string file = $"Colors.{palette}.xaml";
+        XDocument document = XDocument.Load(Path.Combine(SolutionPaths.UiThemes, file));
+        XElement fallback = Assert.Single(document.Descendants(), e => e.Attribute("Source") is not null);
+        Assert.Equal($"Colors.{mode}.xaml", (string?)fallback.Attribute("Source"));
 
-        List<string> standardKeys = Keys("Colors.Standard.xaml");
+        List<string> standardKeys = Keys(file);
         Assert.NotEmpty(standardKeys);
         Assert.Empty(standardKeys.Except(Keys("Colors.Light.xaml")));
         Assert.Equal(standardKeys.Count, standardKeys.Distinct(StringComparer.Ordinal).Count());
@@ -47,7 +55,7 @@ public sealed class TokenParityTests
         IEnumerable<string> files = Directory.EnumerateFiles(SolutionPaths.UiThemes, "*.xaml")
             .Select(Path.GetFileName)
             .OfType<string>()
-            .Where(file => file is not ("Colors.Dark.xaml" or "Colors.Standard.xaml"));
+            .Where(file => !file.StartsWith("Colors.", StringComparison.Ordinal) || file == "Colors.Light.xaml");
         List<string> all = [.. files.SelectMany(Keys)];
         string[] duplicates = [.. all.GroupBy(k => k, StringComparer.Ordinal).Where(g => g.Count() > 1).Select(g => g.Key)];
 

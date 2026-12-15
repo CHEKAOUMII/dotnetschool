@@ -141,7 +141,7 @@ public sealed class FetSubjectMappingServiceTests
         public Task<string?> GetActiveAsync(CancellationToken ct = default) => Task.FromResult<string?>(year);
     }
 
-    private sealed class FakeActorProvider(string role = Roles.Admin, string cycle = DefaultCycle) : IActorProvider
+    private sealed class FakeActorProvider(string role = Roles.Directeur, string cycle = DefaultCycle) : IActorProvider
     {
         public ActorContext Current { get; } = new(10, cycle, new HashSet<string>(StringComparer.Ordinal) { role });
     }
@@ -358,7 +358,7 @@ public sealed class FetSubjectMappingServiceTests
             service.GetAllAsync(snapshot with { CycleCode = CycleCodes.Collegial }));
         var unauthorized = CreateService(
             new FakeSubjectAliasStore(), teachers, timetable, new FakeAuditSink(), new FakeUnitOfWork(),
-            new FakeActorProvider(role: Roles.Teacher));
+            new FakeActorProvider(role: Roles.Specialiste));
         await Assert.ThrowsAsync<AuthorizationException>(() => unauthorized.GetAllAsync(snapshot));
     }
 
@@ -386,7 +386,7 @@ public sealed class FetSubjectMappingServiceTests
             new FakeTimetableStore { Json = BuildSampleV3TimetableJson() },
             new FakeAuditSink(),
             new FakeUnitOfWork(),
-            new FakeActorProvider(role: Roles.Teacher));
+            new FakeActorProvider(role: Roles.Specialiste));
 
         await Assert.ThrowsAsync<AuthorizationException>(() => service.GetAllAsync());
     }

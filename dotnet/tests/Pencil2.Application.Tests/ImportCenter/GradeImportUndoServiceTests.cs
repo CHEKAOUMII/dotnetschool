@@ -15,10 +15,10 @@ public sealed class GradeImportUndoServiceTests
     private const int BatchId = 10;
 
     private static readonly ActorContext Writer =
-        new(7, CycleCodes.Collegial, new HashSet<string> { Roles.Admin });
+        new(7, CycleCodes.Collegial, new HashSet<string> { Roles.Directeur });
 
     private static readonly ActorContext Viewer =
-        new(7, CycleCodes.Collegial, new HashSet<string> { Roles.Viewer });
+        new(7, CycleCodes.Collegial, new HashSet<string> { Roles.Specialiste });
 
     private sealed class StubActor(ActorContext actor) : IActorProvider
     {
