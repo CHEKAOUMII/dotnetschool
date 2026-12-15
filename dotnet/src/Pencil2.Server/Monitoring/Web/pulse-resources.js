@@ -49,9 +49,9 @@
     return String(value).replace(/\B(?=(\d{3})+(?!\d))/g, ",");
   }
 
-  function formatBytes(value) {
+  function formatBytes(value, compact) {
     if (value === null || value === undefined) return "غير متوفر";
-    var units = ["بايت", "كيلوبايت", "ميغابايت", "غيغابايت", "تيرابايت"];
+    var units = compact ? ["B", "KiB", "MiB", "GiB", "TiB"] : ["بايت", "كيلوبايت", "ميغابايت", "غيغابايت", "تيرابايت"];
     var size = value;
     var unit = 0;
     while (size >= 1024 && unit < units.length - 1) {
@@ -250,6 +250,7 @@
     figure.append(svg);
 
     var center = el("strong", "pr-dial-center" + (options.unknown ? " pr-dial-center--unknown" : ""), null);
+    if (options.absolute) center.className += " pr-dial-center--bytes";
     center.append(bdi(options.centerText));
     figure.append(center);
 
@@ -276,11 +277,11 @@
   }
 
   function memorySub(model) {
-    if (model.memoryUsedBytes !== null && model.memoryLimitBytes !== null) {
+    if (model.memoryPercent !== null) {
       return [span("المستخدم "), bdi(formatBytes(model.memoryUsedBytes)), span(" من "), bdi(formatBytes(model.memoryLimitBytes))];
     }
     if (model.memoryUsedBytes !== null) {
-      return [bdi(formatBytes(model.memoryUsedBytes)), span(" مستخدم · الحد غير مُبلّغ")];
+      return [span("الذاكرة المستخدمة · الحد غير متوفر")];
     }
     if (model.memoryLimitBytes !== null) {
       return [span("الحد "), bdi(formatBytes(model.memoryLimitBytes)), span(" · المستخدم غير متوفر")];
@@ -293,7 +294,9 @@
       label: "الذاكرة (RAM)",
       variant: "purple",
       percent: model.memoryPercent,
-      centerText: model.memoryPercent === null ? "غير مقاس" : formatPercent(model.memoryPercent),
+      centerText: model.memoryPercent !== null ? formatPercent(model.memoryPercent)
+        : model.memoryUsedBytes !== null ? formatBytes(model.memoryUsedBytes, true) : "غير مقاس",
+      absolute: model.memoryPercent === null && model.memoryUsedBytes !== null,
       unknown: model.memoryPercent === null,
       sub: memorySub(model)
     });
@@ -313,7 +316,7 @@
     } else if (model.diskPercentFromView) {
       lines.push(span("النسبة من اللقطة المحمية لمسار التخزين"));
     } else {
-      lines.push(span(unavailableSub(model)));
+      lines.push(span(model.pending || !model.details ? unavailableSub(model) : "تحقّق من مسار التخزين وصلاحية قراءته"));
     }
     if (model.diskPercent !== null && model.diskPercent > 80) {
       lines.push(span("تجاوز حد التنبيه 80٪"));

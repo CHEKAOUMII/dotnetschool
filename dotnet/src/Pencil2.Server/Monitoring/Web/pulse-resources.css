@@ -186,6 +186,14 @@
   font-weight: 600;
 }
 
+.pr-dial .pr-dial-center--bytes {
+  color: var(--pr-text);
+  font-size: .85rem;
+  max-width: 78%;
+  margin-inline: auto;
+  line-height: 1.1;
+}
+
 .pr-dial-label {
   font-size: 0.95rem;
   font-weight: 700;

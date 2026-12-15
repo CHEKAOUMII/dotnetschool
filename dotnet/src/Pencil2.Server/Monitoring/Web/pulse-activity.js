@@ -438,11 +438,6 @@
     return wrap;
   }
 
-  function windowSub(perf) {
-    return isNum(perf.windowMinutes)
-      ? "نافذة قياس " + fmtInt(perf.windowMinutes) + " دقيقة"
-      : "نافذة القياس غير متوفرة في هذه القراءة";
-  }
 
   function buildPerformance(data) {
     var perf = data.performance || null;
@@ -458,7 +453,7 @@
       return outer;
     }
     var grid = el("div", "pa-grid pa-grid-2");
-    var requestsPanel = panel("الطلبات في النافذة", windowSub(perf));
+    var requestsPanel = panel("الطلبات في النافذة", data.observation);
     requestsPanel.body.appendChild(outcomeBlock(perf));
     grid.appendChild(requestsPanel.root);
 
@@ -466,7 +461,7 @@
     latencyPanel.body.appendChild(latencyBlock(perf));
     grid.appendChild(latencyPanel.root);
 
-    var modulesPanel = panel("الطلبات حسب الوحدة", windowSub(perf), "pa-span2");
+    var modulesPanel = panel("الطلبات حسب الوحدة", data.observation, "pa-span2");
     modulesPanel.body.appendChild(modulesBlock(perf, data.moduleLabels));
     grid.appendChild(modulesPanel.root);
     outer.appendChild(grid);

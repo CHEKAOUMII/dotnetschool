@@ -25,7 +25,7 @@
     for (const p of points) {
       const i = Math.min(buckets.length - 1, Math.floor(position(p) * buckets.length));
       // A failure takes precedence over a success in the same display interval.
-      buckets[i] = buckets[i] !== false && p.serviceAvailable;
+      if (p.ready !== null) buckets[i] = buckets[i] !== false && p.ready;
     }
     return { start, end, duration, points, buckets, cadence, position };
   }
@@ -51,15 +51,16 @@
   function strip(container, model) {
     const strip = node("div", "ph-strip");
     strip.setAttribute("aria-hidden", "true");
-    const labels = { true: "متاحة", false: "غير متاحة", null: "لا قياس" };
+    const labels = { true: "جاهزة", false: "غير جاهزة", null: "لا قياس" };
     for (const state of model.buckets) {
       const mark = node("span", state === null ? "gap" : state ? "up" : "down");
       mark.title = labels[state];
       strip.append(mark);
     }
-    const count = model.points.filter(p => p.serviceAvailable).length;
+    const measured = model.points.filter(p => p.ready !== null);
+    const count = measured.filter(p => p.ready).length;
     const summary = node("div", "ph-key");
-    summary.append(node("span", "", "نجاح العينات الداخلية"), node("bdi", "", count + " / " + model.points.length));
+    summary.append(node("span", "", "الجاهزية الداخلية"), node("bdi", "", measured.length ? count + " / " + measured.length : "غير مقاسة"));
     if (model.buckets.includes(null)) summary.append(node("span", "ph-gap", "فجوات"));
     container.append(strip, summary);
   }
@@ -167,10 +168,10 @@
       heading.textContent = "آخر قراءة";
       if (current.every(v => v == null)) {
         values.replaceChildren(node("span", "ph-no-requests",
-          data.performance?.requestCount === 0 ? "لا طلبات خلال آخر ساعة" : "زمن الاستجابة غير متوفر"));
+          data.performance?.requestCount === 0 ? "لا طلبات " + data.observation : "زمن الاستجابة غير متوفر"));
       }
       const reason = data.historyState === "pending" ? "بانتظار عينات التاريخ" :
-        history?.state === "disabled" ? "التسجيل التاريخي غير مفعّل" :
+        history?.state === "disabled" ? "التسجيل التاريخي غير مفعّل. يتطلب قاعدة مراقبة مستقلة وتفعيل التسجيل على الخادم." :
         !history || history.state === "unavailable" ? "تعذّرت قراءة التاريخ" : "لا عينات زمنية لهذه الفترة";
       trace.append(node("p", "ph-empty", reason));
     }

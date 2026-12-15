@@ -266,6 +266,7 @@
       started: timeParts(startedAt, now),
       responseMs: response.value,
       uptimeClock: uptimeClock,
+      uptimeSeconds: uptimeSeconds,
       storageUsedPercent: storage.value,
       evidence: evidence,
       readings: [
@@ -707,6 +708,7 @@
           measuredAt: measuredAt,
           time: timeParts(measuredAt, at),
           serviceAvailable: item.serviceAvailable,
+          ready: item.serviceAvailable ? (typeof item.databaseReady === "boolean" ? item.databaseReady : null) : false,
           databaseReady: typeof item.databaseReady === "boolean" ? item.databaseReady : null,
           responseMs: nonnegOrNull(item.responseMs),
           storageUsedPercent: percentOrNull(item.storageUsedPercent),
@@ -745,8 +747,8 @@
       });
     }
     points.sort(function (a, b) { return a.measuredAt - b.measuredAt; });
-    var okCount = 0;
-    points.forEach(function (point) { if (point.serviceAvailable) okCount += 1; });
+    var measured = points.filter(function (point) { return point.ready !== null; });
+    var readyCount = measured.filter(function (point) { return point.ready; }).length;
     // The server distinguishes disabled / unavailable / empty / ok. Older
     // payloads without a state fall back to inference from the points received.
     var historyStates = ["disabled", "unavailable", "empty", "ok"];
@@ -764,8 +766,9 @@
       intervalMs: (countOrNull(payload.sampleIntervalSeconds) || 60) * 1000,
       limit: countOrNull(payload.maxPoints) || 2000,
       pointCount: points.length,
-      okCount: okCount,
-      availabilityPercent: points.length ? Math.round(okCount / points.length * 1000) / 10 : null
+      readyCount: readyCount,
+      measuredCount: measured.length,
+      readinessPercent: measured.length ? Math.round(readyCount / measured.length * 1000) / 10 : null
     };
   }
 
@@ -2089,8 +2092,8 @@
       return rows;
     }
     if (history) {
-      if (history.availabilityPercent !== null) {
-        rows.push(factRow("availability", "نسبة نجاح العينات الداخلية", formatPercent(history.availabilityPercent), history.availabilityPercent < 100 ? "caution" : "ok", "من " + history.okCount + " من " + history.pointCount + " نقطة مستلمة. تُستبعد الفجوات من النسبة."));
+      if (history.readinessPercent !== null) {
+        rows.push(factRow("readiness", "جاهزية الخدمة وقاعدة البيانات في العينات الداخلية", formatPercent(history.readinessPercent), history.readyCount < history.measuredCount ? "caution" : "plain", history.readyCount + " من " + history.measuredCount + " عينة معلومة. لا تشمل الفجوات ولا تقيس التوافر الخارجي."));
       }
       history.events.slice().reverse().forEach(function (event) {
         var kinds = {service:"الخدمة", database:"قاعدة البيانات", process:"العملية", storage:"التخزين"};
@@ -2607,23 +2610,29 @@
       if (!summaryPanel || !currentView || sentence.dataset.tone === "blocked") return;
       var service = readingByKey(currentView, "service");
       var db = readingByKey(currentView, "database");
-      var state = service.status === "failed" ? "failed" : db.status;
+      var probe = views.details && views.details.external;
+      var state = service.status === "failed" || db.status === "failed" || probe?.status === "failed"
+        ? "failed" : probe?.status === "ok" ? db.status : "unknown";
       var level = items.length ? items[0].status === "failed" ? "failed" : "caution" : "ok";
       var total = doc.getElementById("issue-total");
       summaryPanel.hidden = false;
       summaryPanel.dataset.status = state;
       doc.getElementById("health-symbol").replaceChildren(iconFor(state,32));
-      doc.getElementById("overview-heading").textContent = "الخدمة " + service.value;
+      doc.getElementById("overview-heading").textContent = service.status === "failed" ? "الخادم لا يستجيب"
+        : probe?.status === "failed" ? "فشل الفحص الخارجي"
+        : db.status === "failed" ? "قاعدة البيانات غير جاهزة" : "الخادم يستجيب";
       var dbState = doc.getElementById("database-state");
       dbState.dataset.status = db.status;
       dbState.replaceChildren(iconFor("database",17), "قاعدة البيانات " + db.value);
       var externalState = doc.getElementById("external-state");
-      var probe = views.details && views.details.external;
       externalState.dataset.status = probe ? probe.status : "unknown";
       var probeRelative = relativeText(probe && probe.time);
       externalState.textContent = probe
         ? "الفحص الخارجي " + probe.label + (probeRelative ? " · " + probeRelative : "")
         : states.details === "pending" ? "بانتظار الفحص الخارجي" : "الفحص الخارجي غير متوفر";
+      if (probe && probe.status !== "stale") {
+        externalState.textContent += " · نجاح الوصول خلال 30 يومًا " + probe.health + " من " + probe.completed + " فحصًا منجزًا";
+      }
       total.dataset.status = level;
       var missingSources = SUPPLEMENTAL_SOURCES.filter(function (source) {
         return states[source.key] === "pending" || states[source.key] === "unavailable";
@@ -2908,6 +2917,10 @@
         data[item.key] = views[item.key];
         data[item.key + "State"] = states[item.key];
       });
+      var minutes = data.performance?.windowMinutes;
+      data.observation = minutes > 0 && currentView.uptimeSeconds < minutes * 60
+        ? "منذ بدء العملية (" + currentView.uptimeClock + ")"
+        : minutes > 0 ? "خلال آخر " + minutes + " دقيقة" : "في نافذة القياس";
       var focused = doc.activeElement;
       var focusedPanel = focused?.closest?.("[data-pulse-output]");
       if (!source || source === "details") ui.renderPulseResources?.(data);
