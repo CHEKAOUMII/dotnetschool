@@ -8,6 +8,8 @@
 // the patch notes in the wave-8 agent-5 report). Audit writes, backups and
 // authorized operator procedures are system continuations and must never be
 // routed through this gate (SubscriptionEnforcement docs).
+using Pencil2.Server.DirectorLicensing;
+
 namespace Pencil2.Server.Tenancy.Subscriptions;
 
 /// <summary>
@@ -66,7 +68,10 @@ public sealed class SubscriptionWriteDeniedException : InvalidOperationException
 
 /// <summary>
 /// Point-by-point inventory of every POST/PUT/DELETE/PATCH route in
-/// <c>dotnet/src/Pencil2.Server/Endpoints</c> (124 routes at wave-8 scan),
+/// <c>dotnet/src/Pencil2.Server/Endpoints</c> (124 routes at wave-8 scan)
+/// plus the four office-binding routes in
+/// <c>dotnet/src/Pencil2.Server/Tenancy/OfficeBindingEndpoints.cs</c>
+/// (128 entries since the stage-08 repair below),
 /// classified for the coordinator's <c>isWrite: true</c> wiring. Classification
 /// rules, applied handler by handler: mutations of school business data are
 /// <see cref="SubscriptionWritePathKind.BusinessWrite"/>; staged import
@@ -248,6 +253,23 @@ public static class SubscriptionWritePathInventory
         E("WeeklyAbsenceEndpoints.cs", "/api/v1/absences/students/save", "SaveAnnualAbsenceAsync", W),
         E("WeeklyAbsenceEndpoints.cs", "/api/v1/absences/students/{id:long}", "DeleteAnnualAbsenceAsync", W),
         E("WeeklyAbsenceEndpoints.cs", "/api/v1/absences/students/delete-year", "DeleteAnnualAbsencesByYearAsync", W),
+
+        // Tenancy/OfficeBindingEndpoints.cs (stage-08 repair, V12/V25):
+        // binding an office workstation (directeur bind or enrollment
+        // redemption) persists a new tenant binding, issuing an enrollment
+        // token persists tenant state, and revoking a binding mutates it.
+        // All four are therefore write-gated BusinessWrites — creating
+        // office bindings is denied while the entitlement is read-only,
+        // exactly like creating any other tenant state, and an unclassified
+        // office route would fail closed as UnknownSchoolWrite instead.
+        // Templates are file-local, as elsewhere in this inventory; the
+        // bind/redeem pair rides on the pre-session enrollment paths, so
+        // the host must route those through the write policy for the gate
+        // to bite there (parent wiring).
+        E("OfficeBindingEndpoints.cs", "/bind-directeur", "BindDirecteurAsync", W),
+        E("OfficeBindingEndpoints.cs", "/redeem", "RedeemAsync", W),
+        E("OfficeBindingEndpoints.cs", "/enrollments", "CreateEnrollmentAsync", W),
+        E("OfficeBindingEndpoints.cs", "/{bindingId:guid}/revoke", "RevokeAsync", W),
     ];
 
     /// <summary>
@@ -268,19 +290,50 @@ public static class SubscriptionWritePathInventory
 /// subscription never overrides them, and Unknown/missing contracts deny
 /// everything while the gate is on. Call once per tenant operation, before
 /// the mutation; never cache the decision across requests.
+/// <para>
+/// Stage-08 seam (parent wiring): when an
+/// <see cref="ITenantEntitlementEvaluator"/> is composed, it governs
+/// instead — per-tenant Legacy/Shadow/Personal/Frozen mode decides (see
+/// <see cref="DirectorEntitlementEvaluator"/>), the legacy side only where
+/// the mode consults it. The evaluator carries its own legacy gate flag,
+/// so <paramref name="gateEnabled"/> is then ignored by this gate except
+/// as the historical default. Legacy-governed outcomes are returned
+/// verbatim from the evaluator's legacy decision (identical behaviour to
+/// the store-only path); Personal/Frozen outcomes are bridged onto
+/// <see cref="SubscriptionEnforcementDecision"/> with only the stable
+/// reason code crossing the boundary. Absent an evaluator (every current
+/// call site) behaviour is exactly the store-only path above.
+/// </para>
 /// </summary>
 public sealed class SubscriptionWriteGate
 {
     private readonly RegistrySubscriptionStore _store;
     private readonly TimeProvider _clock;
     private readonly bool _gateEnabled;
+    private readonly ITenantEntitlementEvaluator? _entitlements;
 
     public SubscriptionWriteGate(RegistrySubscriptionStore store, TimeProvider? clock, bool gateEnabled)
+        : this(store, clock, gateEnabled, entitlements: null)
+    {
+    }
+
+    /// <summary>
+    /// Evaluator-composed gate (stage-08 seam for the parent host; internal
+    /// because the evaluator belongs to the director-licensing assembly
+    /// surface). When <paramref name="entitlements"/> is supplied it
+    /// governs; the store/clock/flag remain for the legacy-only path.
+    /// </summary>
+    internal SubscriptionWriteGate(
+        RegistrySubscriptionStore store,
+        TimeProvider? clock,
+        bool gateEnabled,
+        ITenantEntitlementEvaluator? entitlements)
     {
         ArgumentNullException.ThrowIfNull(store);
         _store = store;
         _clock = clock ?? TimeProvider.System;
         _gateEnabled = gateEnabled;
+        _entitlements = entitlements;
     }
 
     /// <summary>
@@ -337,6 +390,13 @@ public sealed class SubscriptionWriteGate
             throw new ArgumentException("Tenant id must not be empty.", nameof(tenantId));
         }
 
+        if (_entitlements is not null)
+        {
+            DirectorEntitlementDecision decision = await _entitlements
+                .EvaluateAsync(tenantId, operational, isWrite, ct).ConfigureAwait(false);
+            return BridgeEntitlementDecision(decision, operational, isWrite);
+        }
+
         RegistrySubscriptionRecord? subscription = null;
         if (_gateEnabled)
         {
@@ -350,5 +410,40 @@ public sealed class SubscriptionWriteGate
             _clock.GetUtcNow(),
             isWrite,
             _gateEnabled);
+    }
+
+    private static SubscriptionEnforcementDecision BridgeEntitlementDecision(
+        DirectorEntitlementDecision decision,
+        TenantOperationalState operational,
+        bool isWrite)
+    {
+        // Legacy-governed modes (Legacy and Shadow) return the legacy
+        // decision verbatim: identical allowances, reason codes and grace
+        // handling to the store-only path above.
+        if (decision.GoverningSource == DirectorEntitlementSource.Legacy
+            && decision.LegacyDecision is not null)
+        {
+            return decision.LegacyDecision;
+        }
+
+        TenantOperationalState normalizedOperational =
+            Enum.IsDefined(operational) ? operational : TenantOperationalState.Unknown;
+        SubscriptionState effective = decision.GoverningSource switch
+        {
+            DirectorEntitlementSource.Personal when decision.PersonalAllowed == true
+                => SubscriptionState.Active,
+            DirectorEntitlementSource.Personal when decision.IsReadOnlyOutcome
+                => SubscriptionState.Expired,
+            _ => SubscriptionState.Unknown,
+        };
+        return new SubscriptionEnforcementDecision(
+            normalizedOperational,
+            effective,
+            Allowed: decision.Allowed,
+            IsWrite: isWrite,
+            GateEnabled: decision.GateEnabled,
+            IsGraceWarningRequired: decision.IsGraceWarningRequired,
+            ReasonCode: decision.ReasonCode,
+            Detail: decision.Detail);
     }
 }

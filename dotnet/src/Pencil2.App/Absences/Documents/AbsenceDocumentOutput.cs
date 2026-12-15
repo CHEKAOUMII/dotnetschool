@@ -46,12 +46,13 @@ public sealed class AbsenceDocumentOutput(
         CancellationToken ct = default)
     {
         WeeklyAbsenceSheetData active = await WithBrandingAsync(sheet, ct).ConfigureAwait(true);
-        return FlowDocumentPrintHelper.PrintWithDialog(
+        return await FlowDocumentPrintHelper.PrintWithDialogAsync(
             WeeklyAbsenceSheetFlowDocumentBuilder.Build(
                 active,
                 active.Branding,
                 active.ShowSeal),
-            "ورقة الغياب الأسبوعية");
+            "ورقة الغياب الأسبوعية", WeeklyAbsenceSheetPdfDocument.CreateMetadata(active, active.Branding),
+            ct: ct).ConfigureAwait(true);
     }
 
     public async Task<bool> PrintWeeklyBatchAsync(
@@ -60,12 +61,13 @@ public sealed class AbsenceDocumentOutput(
     {
         IReadOnlyList<WeeklyAbsenceSheetData> active = await WithBrandingBatchAsync(sheets, ct)
             .ConfigureAwait(true);
-        return FlowDocumentPrintHelper.PrintWithDialog(
+        return await FlowDocumentPrintHelper.PrintWithDialogAsync(
             WeeklyAbsenceSheetFlowDocumentBuilder.BuildBatch(
                 active,
                 active[0].Branding,
                 active[0].ShowSeal),
-            "ورقة الغياب الأسبوعية");
+            "ورقة الغياب الأسبوعية", WeeklyAbsenceSheetPdfDocument.CreateBatchMetadata(active, active[0].Branding),
+            ct: ct).ConfigureAwait(true);
     }
 
     public async Task<PreviewAdmission> PreviewCorrespondenceAsync(
@@ -88,12 +90,13 @@ public sealed class AbsenceDocumentOutput(
     {
         AbsenceCorrespondenceDocumentData active = await WithBrandingAsync(batch, ct)
             .ConfigureAwait(true);
-        return FlowDocumentPrintHelper.PrintWithDialog(
+        return await FlowDocumentPrintHelper.PrintWithDialogAsync(
             AbsenceCorrespondenceFlowDocumentBuilder.Build(
                 active,
                 active.Branding,
                 active.ShowSeal),
-            "مراسلة المتغيبين");
+            "مراسلة المتغيبين", AbsenceCorrespondencePdfDocument.CreateMetadata(active, active.Branding),
+            ct: ct).ConfigureAwait(true);
     }
 
     private async Task<IReadOnlyList<WeeklyAbsenceSheetData>> WithBrandingBatchAsync(

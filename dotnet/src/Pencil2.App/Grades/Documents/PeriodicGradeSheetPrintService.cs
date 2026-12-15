@@ -49,7 +49,8 @@ public sealed class FlowDocumentPeriodicGradeSheetPrintService : IPeriodicGradeS
             ct).ConfigureAwait(true);
 
         FlowDocument document = BuildDocument(sheet, branding, showSeal);
-        FlowDocumentPrintHelper.PrintWithDialog(document, metadata.Title);
+        await FlowDocumentPrintHelper.PrintWithDialogAsync(document, metadata.Title,
+            metadata with { Branding = branding }, ct: ct).ConfigureAwait(true);
     }
 
     internal static FlowDocument BuildDocument(

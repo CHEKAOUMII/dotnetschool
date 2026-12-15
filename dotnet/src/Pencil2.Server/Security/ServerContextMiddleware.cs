@@ -7,8 +7,10 @@ using Pencil2.Application.Auth;
 using Pencil2.Contracts;
 using Pencil2.Domain.Identity;
 using Pencil2.Infrastructure.Data;
+using Pencil2.Server.DirectorLicensing;
 using Pencil2.Server.Reliability;
 using Pencil2.Server.Tenancy;
+using Pencil2.Server.Tenancy.Subscriptions;
 
 namespace Pencil2.Server.Security;
 
@@ -181,6 +183,63 @@ public sealed class ServerContextMiddleware(RequestDelegate next)
                 "Session token is invalid or expired.")
                 .ConfigureAwait(false);
             return;
+        }
+
+        // Stage 11 (director personal licence): in a migrated tenant the
+        // assignment is re-checked live in the registry on every request
+        // (session identity/version, assignment window + cutoff, school
+        // operational/entitlement state, then profile/archive/licence). No
+        // validator registered (feature not wired) or a Legacy/Shadow tenant
+        // keeps today's behaviour exactly. An expired licence with a still
+        // valid assignment keeps reads/exports alive but refuses writes the
+        // subscription inventory gates; a registry outage answers retryable
+        // 503 and never falls back to a cached allow.
+        ISchoolSessionAssignmentValidator? assignmentValidator =
+            context.RequestServices.GetService<ISchoolSessionAssignmentValidator>();
+        if (tenantBinding is not null && assignmentValidator is not null)
+        {
+            SchoolSessionDecision assignmentDecision = await assignmentValidator.ValidateAsync(
+                session, tenantBinding.TenantId, tenantBinding.AccessGeneration, context.RequestAborted)
+                .ConfigureAwait(false);
+            switch (assignmentDecision.Kind)
+            {
+                case SchoolSessionDecisionKind.Denied:
+                case SchoolSessionDecisionKind.NotFound:
+                    await sessionStore.RevokeAsync(rawToken, context.RequestAborted).ConfigureAwait(false);
+                    await WriteErrorAsync(
+                        context,
+                        StatusCodes.Status403Forbidden,
+                        assignmentDecision.ReasonCode,
+                        "School session is no longer authorized for this school.")
+                        .ConfigureAwait(false);
+                    return;
+                case SchoolSessionDecisionKind.Unavailable:
+                    await WriteErrorAsync(
+                        context,
+                        StatusCodes.Status503ServiceUnavailable,
+                        assignmentDecision.ReasonCode,
+                        "School session could not be verified. Please retry.")
+                        .ConfigureAwait(false);
+                    return;
+                case SchoolSessionDecisionKind.ReadOnlyLicenseExpired:
+                    SubscriptionWriteClassification classification = SubscriptionWritePolicy.Classify(
+                        context.Request.Method, context.Request.Path.Value);
+                    if (classification.Outcome is SubscriptionWriteClassificationOutcome.WriteGated
+                        or SubscriptionWriteClassificationOutcome.UnknownSchoolWrite)
+                    {
+                        await WriteErrorAsync(
+                            context,
+                            StatusCodes.Status403Forbidden,
+                            assignmentDecision.ReasonCode,
+                            "The personal licence has expired; this write is not permitted.")
+                            .ConfigureAwait(false);
+                        return;
+                    }
+
+                    break;
+                default:
+                    break;
+            }
         }
 
         string? requestedCycle = ReadOptionalHeader(context.Request.Headers, Pencil2HttpHeaders.CycleCode);

@@ -49,7 +49,8 @@ internal static class TenantHosting
         services.AddSingleton(sp => new SubscriptionWriteGate(
             sp.GetRequiredService<RegistrySubscriptionStore>(),
             sp.GetService<TimeProvider>(),
-            subscriptionGateEnabled));
+            subscriptionGateEnabled,
+            sp.GetService<DirectorLicensing.ITenantEntitlementEvaluator>()));
         // Wave-10 local trial export delivery (coordinator merge): inert
         // while disabled/unconfigured (fails closed per call, creates
         // nothing, no HTTP route, no retention scheduler). No existing
@@ -117,7 +118,11 @@ internal static class TenantHosting
             sp.GetService<ILogger<TenantRouter>>(),
             subscriptions: sp.GetRequiredService<RegistrySubscriptionStore>(),
             subscriptionGateEnabled: subscriptionGateEnabled,
-            subscriptionClock: sp.GetService<TimeProvider>()));
+            subscriptionClock: sp.GetService<TimeProvider>())
+        {
+            AdmissionGate = sp.GetService<DirectorLicensing.ITenantEntitlementEvaluator>() is null
+                ? null : sp.GetRequiredService<SubscriptionWriteGate>(),
+        });
         services.AddSingleton<TenantOperations>();
         // Wave-10 subscription state-advance scheduling (coordinator merge):
         // registered inert unless the caller supplies explicitly enabled

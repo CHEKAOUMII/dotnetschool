@@ -15,6 +15,7 @@ using Pencil2.Infrastructure.Data;
 using Pencil2.Infrastructure.Data.StageRules;
 using Pencil2.Infrastructure.Repositories;
 using Pencil2.Server.Endpoints;
+using Pencil2.Server.DirectorLicensing;
 using Pencil2.Server.ImportCenter;
 using Pencil2.Server.Monitoring;
 using Pencil2.Server.Persistence;
@@ -27,6 +28,12 @@ using Pencil2.Server.Tenancy;
 using Pencil2.Server.Tenancy.Invitations;
 using Serilog;
 using Pencil2.Contracts;
+
+if (args.Contains(DirectorLifecycleCommand.Flag, StringComparer.Ordinal))
+{
+    Environment.ExitCode = await DirectorLifecycleCommand.RunAsync(args);
+    return;
+}
 
 WebApplicationBuilder builder = WebApplication.CreateBuilder(args);
 
@@ -89,6 +96,11 @@ if (CandidateMultiSchoolComposition.IsEnabled(builder.Configuration))
         await candidateApp.RunAsync();
         return;
     }
+}
+
+if (builder.Configuration.GetValue<bool>("DirectorLicensing:Enabled"))
+{
+    throw new InvalidOperationException("Director licensing requires a multi-school host.");
 }
 
 builder.Services.Configure<ServerOptions>(

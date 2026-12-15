@@ -42,6 +42,22 @@ public sealed class UserAccount : IAudited
     public DateTime? LastLoginAt { get; set; }
 
     /// <summary>
+    /// Permanent personal director identity linked to this local account
+    /// (director personal license, unit 02). Null for locally managed
+    /// accounts that predate the personal-license conversion; the migration
+    /// never backfills an assumed identity onto existing rows.
+    /// </summary>
+    public Guid? DirectorAccountId { get; set; }
+
+    /// <summary>
+    /// True only for a <c>directeur</c> account whose sign-in is governed by
+    /// the linked personal director identity instead of the local password.
+    /// Enforced by database check constraints together with
+    /// <see cref="DirectorAccountId"/>.
+    /// </summary>
+    public bool IsPersonallyManagedDirector { get; set; }
+
+    /// <summary>
     /// Advanced by every administrative edit. A client sends back the revision it
     /// loaded so a stale save is refused instead of overwriting newer data. Ordinary
     /// sign-in stamps do not touch it.

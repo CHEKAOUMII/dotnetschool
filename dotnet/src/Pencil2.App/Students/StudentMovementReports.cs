@@ -32,7 +32,7 @@ public sealed class StudentMovementReports(IDocumentOutputService documents, ISc
         ct.ThrowIfCancellationRequested();
         if (print)
         {
-            Print(metadata, headers, rows);
+            await PrintAsync(metadata, headers, rows, ct).ConfigureAwait(true);
         }
         else
         {
@@ -40,7 +40,7 @@ public sealed class StudentMovementReports(IDocumentOutputService documents, ISc
         }
     }
 
-    private static void Print(PdfDocumentMetadata metadata, string[] headers, string[][] rows)
+    private static async Task PrintAsync(PdfDocumentMetadata metadata, string[] headers, string[][] rows, CancellationToken ct)
     {
         var document = new FlowDocument
         {
@@ -78,7 +78,8 @@ public sealed class StudentMovementReports(IDocumentOutputService documents, ISc
             group.Rows.Add(row);
         }
         document.Blocks.Add(table);
-        FlowDocumentPrintHelper.PrintWithDialog(document, metadata.Title, PageOrientation.Landscape);
+        await FlowDocumentPrintHelper.PrintWithDialogAsync(document, metadata.Title, metadata,
+            orientation: PageOrientation.Landscape, ct: ct).ConfigureAwait(true);
     }
 
     private sealed class ReportPdf(PdfDocumentMetadata metadata, string[] headers, string[][] rows) : IDocument

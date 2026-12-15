@@ -21,7 +21,8 @@ public static class SharedBlocksComposition
             sp.GetRequiredService<Pencil2.Infrastructure.Reporting.IReportRenderer>(),
             sp.GetRequiredService<Pencil2.Application.SettingsMin.ISchoolIdentityStore>(),
             sp.GetRequiredService<Pencil2.App.Common.Mvvm.ICommandErrorSink>(),
-            () => sp.GetService<PilotSessionState>()?.School));
+            () => sp.GetService<PilotSessionState>()?.School,
+            sp.GetService<Documents.DirectorLicenseDocumentGate>()));
         return services;
     }
 }

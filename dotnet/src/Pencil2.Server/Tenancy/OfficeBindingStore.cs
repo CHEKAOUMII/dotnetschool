@@ -12,6 +12,7 @@ using Pencil2.Domain.Common;
 using Pencil2.Domain.Identity;
 using Pencil2.Infrastructure.Audit;
 using Pencil2.Infrastructure.Data;
+using Pencil2.Server.DirectorLicensing;
 using Pencil2.Server.Persistence;
 using Pencil2.Server.Reliability;
 
@@ -82,7 +83,8 @@ internal sealed class OfficeBindingStore(
     TimeProvider clock,
     IOptions<OfficeBindingOptions> options,
     IConfigVersionService? configVersion = null,
-    TenantOperationScope? tenantScope = null)
+    TenantOperationScope? tenantScope = null,
+    ISchoolSessionAssignmentValidator? assignmentValidator = null)
 {
     internal const string DeviceKeyPrefix = "office_binding.device.";
     internal const string EnrollmentKeyPrefix = "office_binding.enrollment.";
@@ -100,6 +102,10 @@ internal sealed class OfficeBindingStore(
     private readonly IOptions<OfficeBindingOptions> _options = options ?? throw new ArgumentNullException(nameof(options));
     private readonly IConfigVersionService? _configVersion = configVersion;
     private readonly TenantOperationScope? _tenantScope = tenantScope;
+    // Optional stage-11 seam: absent (legacy hosts) preserves today's
+    // binding behaviour exactly; present, migrated tenants refuse the
+    // pre-session local-password binding paths below.
+    private readonly ISchoolSessionAssignmentValidator? _assignmentValidator = assignmentValidator;
 
     public async Task<BindDirecteurOutcome> BindWithDirecteurAsync(
         Guid tenantId,
@@ -140,6 +146,19 @@ internal sealed class OfficeBindingStore(
         await using DbContextLease lease = _ambientDb.Lease();
         Pencil2DbContext db = lease.Context;
         await PostgresAdvisoryLocks.AcquireAccountLockAsync(db, ct).ConfigureAwait(false);
+
+        // Stage 11: the local-password bind-directeur path must never mint an
+        // office binding for a personally managed directeur, nor for any
+        // local directeur of a migrated tenant. Masked as invalid
+        // credentials, exactly like a non-directeur account on this endpoint.
+        UserAccount? localUser = await db.Users.AsNoTracking()
+            .FirstOrDefaultAsync(candidate => candidate.Id == auth.User.Id, ct)
+            .ConfigureAwait(false);
+        if (localUser?.IsPersonallyManagedDirector == true
+            || await IsPersonalModeEnforcedAsync(tenantId, ct).ConfigureAwait(false))
+        {
+            return new BindDirecteurOutcome(BindDirecteurOutcomeKind.InvalidCredentials, LoginResult: auth);
+        }
 
         if (await CountActiveBindingsAsync(db, tenantId, ct).ConfigureAwait(false) >= _options.Value.EffectiveMaxActiveBindingsPerSchool)
         {
@@ -184,6 +203,13 @@ internal sealed class OfficeBindingStore(
         string rawToken = GenerateOpaqueSecret();
         string codeHash = OfficeBindingToken.ComputeSha256Hex(rawToken);
 
+        Guid? sponsor = null;
+        if (await IsPersonalModeEnforcedAsync(tenantId, ct).ConfigureAwait(false))
+        {
+            sponsor = await _assignmentValidator!.CurrentOfficeSponsorAsync(tenantId, actorUserId, ct)
+                .ConfigureAwait(false) ?? throw new InvalidOperationException("Office requires a current director.");
+        }
+
         StoredOfficeEnrollment record = new(
             EnrollmentId: enrollmentId,
             TenantId: tenantId,
@@ -195,7 +221,8 @@ internal sealed class OfficeBindingStore(
             CreatedByUserId: actorUserId,
             CreatedByUserName: actorUserName.Trim(),
             ConsumedAtUtc: null,
-            ConsumedBindingId: null);
+            ConsumedBindingId: null,
+            SponsorAssignmentId: sponsor);
 
         await using DbContextLease lease = _ambientDb.Lease();
         Pencil2DbContext db = lease.Context;
@@ -281,6 +308,16 @@ internal sealed class OfficeBindingStore(
             return new RedeemEnrollmentOutcome(RedeemEnrollmentOutcomeKind.InvalidEnrollment);
         }
 
+        // Only an invitation issued by the still-serving director can be redeemed.
+        // A legacy token can never cross the cutover into personal mode.
+        if ((matched.SponsorAssignmentId.HasValue || await IsPersonalModeEnforcedAsync(tenantId, ct).ConfigureAwait(false))
+            && (matched.SponsorAssignmentId is not Guid assignment || _assignmentValidator is null ||
+                await _assignmentValidator.CurrentOfficeSponsorAsync(tenantId, matched.CreatedByUserId, ct)
+                    .ConfigureAwait(false) != assignment))
+        {
+            return new RedeemEnrollmentOutcome(RedeemEnrollmentOutcomeKind.InvalidEnrollment);
+        }
+
         if (await CountActiveBindingsAsync(db, tenantId, ct).ConfigureAwait(false) >= _options.Value.EffectiveMaxActiveBindingsPerSchool)
         {
             return new RedeemEnrollmentOutcome(RedeemEnrollmentOutcomeKind.TooManyBindings);
@@ -346,6 +383,18 @@ internal sealed class OfficeBindingStore(
         }
 
         if (!string.Equals(stored.Status, OfficeBindingStatuses.Active, StringComparison.Ordinal))
+        {
+            return new OfficeBindingValidationResult(
+                OfficeBindingValidationStatus.Revoked,
+                stored.BindingId,
+                stored.OfficeLabel);
+        }
+
+        // Stage 11/14 separation: an assignment suspension is not a manual
+        // revoke. It denies exactly like a revoked binding until the
+        // successor re-approves the office and clears the suspension, and it
+        // never changes the stored manual status above.
+        if (stored.SuspendedByAssignmentId is not null)
         {
             return new OfficeBindingValidationResult(
                 OfficeBindingValidationStatus.Revoked,
@@ -501,6 +550,143 @@ internal sealed class OfficeBindingStore(
                 updatedConfigVersion));
     }
 
+    /// <summary>
+    /// Suspends one office binding because its director assignment reached
+    /// cutoff (stage 11 core; stage 14 drives it per office). The manual
+    /// status is preserved: a binding that was already revoked stays revoked,
+    /// and clearing the suspension later never resurrects a revoked binding
+    /// or an account disabled for another reason. Idempotent for the same
+    /// assignment. Returns false when no binding row matches this tenant.
+    /// Hooks for the parent/lifecycle worker: call at cutoff for every
+    /// binding of the ended assignment, then revoke the assignment's
+    /// session bindings (DbOpaqueSessionStore.RevokeAssignmentSessionsAsync).
+    /// </summary>
+    public async Task<bool> SuspendBindingForAssignmentAsync(
+        Guid tenantId,
+        Guid bindingId,
+        Guid assignmentId,
+        long actorUserId,
+        CancellationToken ct)
+    {
+        if (tenantId == Guid.Empty || bindingId == Guid.Empty || assignmentId == Guid.Empty)
+        {
+            return false;
+        }
+
+        DateTimeOffset now = _clock.GetUtcNow().ToUniversalTime();
+        await using DbContextLease lease = _ambientDb.Lease();
+        Pencil2DbContext db = lease.Context;
+        await PostgresAdvisoryLocks.AcquireAccountLockAsync(db, ct).ConfigureAwait(false);
+
+        SettingRow? deviceRow = await db.Settings
+            .FirstOrDefaultAsync(s => s.Key == DeviceKey(bindingId), ct)
+            .ConfigureAwait(false);
+        StoredOfficeBinding? stored = Deserialize<StoredOfficeBinding>(deviceRow?.Value);
+        if (deviceRow is null || stored is null || stored.TenantId != tenantId)
+        {
+            return false;
+        }
+
+        if (stored.SuspendedByAssignmentId == assignmentId)
+        {
+            return true;
+        }
+
+        deviceRow.Value = JsonSerializer.Serialize(
+            stored with { SuspendedByAssignmentId = assignmentId, SuspendedAtUtc = now }, JsonOptions);
+        AddAuditLog(
+            db,
+            actorUserId,
+            AuditAction.Updated,
+            "OfficeBinding",
+            bindingId.ToString("N"),
+            new { officeLabel = stored.OfficeLabel, suspendedByAssignmentId = assignmentId },
+            "office-binding-suspended-by-assignment",
+            now);
+        await db.SaveChangesAsync(ct).ConfigureAwait(false);
+        _configVersion?.Bump();
+        return true;
+    }
+
+    /// <summary>
+    /// Clears an assignment suspension after the successor re-approves this
+    /// single office (stage 14). Only the matching assignment's suspension
+    /// is cleared; a manually revoked binding stays revoked. Returns false
+    /// when the binding is unknown, belongs to another tenant, or is not
+    /// suspended by this assignment.
+    /// </summary>
+    public async Task<bool> ClearAssignmentSuspensionAsync(
+        Guid tenantId,
+        Guid bindingId,
+        Guid assignmentId,
+        long actorUserId,
+        CancellationToken ct)
+    {
+        if (tenantId == Guid.Empty || bindingId == Guid.Empty || assignmentId == Guid.Empty)
+        {
+            return false;
+        }
+
+        DateTimeOffset now = _clock.GetUtcNow().ToUniversalTime();
+        await using DbContextLease lease = _ambientDb.Lease();
+        Pencil2DbContext db = lease.Context;
+        await PostgresAdvisoryLocks.AcquireAccountLockAsync(db, ct).ConfigureAwait(false);
+
+        SettingRow? deviceRow = await db.Settings
+            .FirstOrDefaultAsync(s => s.Key == DeviceKey(bindingId), ct)
+            .ConfigureAwait(false);
+        StoredOfficeBinding? stored = Deserialize<StoredOfficeBinding>(deviceRow?.Value);
+        if (deviceRow is null || stored is null || stored.TenantId != tenantId
+            || stored.SuspendedByAssignmentId != assignmentId)
+        {
+            return false;
+        }
+
+        deviceRow.Value = JsonSerializer.Serialize(
+            stored with
+            {
+                SuspendedByAssignmentId = null, SuspendedAtUtc = null,
+                Status = stored.Status == "Suspended" ? OfficeBindingStatuses.Active : stored.Status,
+                CreatedByUserId = actorUserId,
+            }, JsonOptions);
+        AddAuditLog(
+            db,
+            actorUserId,
+            AuditAction.Updated,
+            "OfficeBinding",
+            bindingId.ToString("N"),
+            new { officeLabel = stored.OfficeLabel, clearedAssignmentId = assignmentId },
+            "office-binding-assignment-suspension-cleared",
+            now);
+        await db.SaveChangesAsync(ct).ConfigureAwait(false);
+        _configVersion?.Bump();
+        return true;
+    }
+
+    /// <summary>
+    /// True when the tenant's entitlement mode is enforced by stage 11
+    /// (Personal/Frozen). Fail-closed: a validator that cannot answer counts
+    /// as enforced so the pre-session binding paths stay closed. Absent
+    /// validator (legacy host) preserves today's behaviour.
+    /// </summary>
+    private async Task<bool> IsPersonalModeEnforcedAsync(Guid tenantId, CancellationToken ct)
+    {
+        if (_assignmentValidator is null)
+        {
+            return false;
+        }
+
+        try
+        {
+            string? mode = await _assignmentValidator.GetModeAsync(tenantId, ct).ConfigureAwait(false);
+            return SchoolSessionPolicy.IsEnforcedMode(mode);
+        }
+        catch (Exception ex) when (ex is InvalidOperationException or System.Data.Common.DbException or TimeoutException)
+        {
+            return true;
+        }
+    }
+
     public async Task PinSessionToBindingAsync(
         Guid tenantId,
         string tokenHash,
@@ -581,7 +767,8 @@ internal sealed class OfficeBindingStore(
         StoredOfficeBinding? device = Deserialize<StoredOfficeBinding>(deviceRow?.Value);
         return device is not null
             && device.TenantId == tenantId
-            && string.Equals(device.Status, OfficeBindingStatuses.Active, StringComparison.Ordinal);
+            && string.Equals(device.Status, OfficeBindingStatuses.Active, StringComparison.Ordinal)
+            && device.SuspendedByAssignmentId is null;
     }
 
     public async Task UnpinSessionAsync(string tokenHash, CancellationToken ct)
@@ -811,7 +998,19 @@ internal sealed class OfficeBindingStore(
         string CreatedByUserName,
         DateTimeOffset? LastUsedAtUtc,
         DateTimeOffset? RevokedAtUtc,
-        long? RevokedByUserId);
+        long? RevokedByUserId)
+    {
+        /// <summary>
+        /// Assignment whose cutoff suspended this office (stage 11/14),
+        /// kept separate from the manual <see cref="Status"/> revoke above:
+        /// clearing it re-approves the office without touching a manual
+        /// revoke, and rows written before this field existed deserialize
+        /// as null (never suspended).
+        /// </summary>
+        public Guid? SuspendedByAssignmentId { get; init; }
+
+        public DateTimeOffset? SuspendedAtUtc { get; init; }
+    }
 
     internal sealed record StoredOfficeEnrollment(
         Guid EnrollmentId,
@@ -824,7 +1023,8 @@ internal sealed class OfficeBindingStore(
         long CreatedByUserId,
         string CreatedByUserName,
         DateTimeOffset? ConsumedAtUtc,
-        Guid? ConsumedBindingId);
+        Guid? ConsumedBindingId,
+        Guid? SponsorAssignmentId = null);
 
     internal sealed record StoredSessionBinding(
         Guid BindingId,

@@ -36,6 +36,7 @@ public sealed class PrintPreviewService
     private readonly ISchoolIdentityStore _identity;
     private readonly ICommandErrorSink _errors;
     private readonly Func<SchoolSessionIdentity?>? _currentSchool;
+    private readonly DirectorLicenseDocumentGate? _directorLicenseGate;
 
     /// <param name="currentSchool">
     /// Optional active-session school identity source (wave-3 batch 08). When
@@ -44,16 +45,25 @@ public sealed class PrintPreviewService
     /// mixing captured rows with another school's letterhead (T15/T16). Null
     /// preserves the single-school behavior.
     /// </param>
+    /// <param name="directorLicenseGate">
+    /// Optional opt-in connected-verification gate (director personal
+    /// licence, V15/V30). When enabled, the rendered bytes are returned only
+    /// after a fresh server check confirms the captured pin; a missing
+    /// verifier, transport failure or server refusal discards the result.
+    /// Null or disabled preserves the existing local-pin behavior exactly.
+    /// </param>
     public PrintPreviewService(
         IReportRenderer renderer,
         ISchoolIdentityStore identity,
         ICommandErrorSink errors,
-        Func<SchoolSessionIdentity?>? currentSchool = null)
+        Func<SchoolSessionIdentity?>? currentSchool = null,
+        DirectorLicenseDocumentGate? directorLicenseGate = null)
     {
         _renderer = renderer;
         _identity = identity;
         _errors = errors;
         _currentSchool = currentSchool;
+        _directorLicenseGate = directorLicenseGate?.WithCurrentSchoolProvider(currentSchool);
     }
 
     /// <summary>
@@ -130,9 +140,13 @@ public sealed class PrintPreviewService
             }
             ReportData data = BuildReportData(request, identity, capturedSchool);
             byte[] pdf = await _renderer.RenderPreviewAsync(data, 1, ct).ConfigureAwait(false);
-            return SameSchoolStillActive(capturedSchool)
-                ? new PrintPreviewOutcome(true, null, pdf)
-                : new PrintPreviewOutcome(false, DocumentTenantGuard.TenantChangedMessage);
+            if (!SameSchoolStillActive(capturedSchool))
+            {
+                return new PrintPreviewOutcome(false, DocumentTenantGuard.TenantChangedMessage);
+            }
+
+            return await DirectorLicenseDeniedAsync(capturedSchool, ct).ConfigureAwait(false)
+                ?? new PrintPreviewOutcome(true, null, pdf);
         }
         catch (OperationCanceledException)
         {
@@ -169,9 +183,13 @@ public sealed class PrintPreviewService
             }
             ReportData data = BuildReportData(request, identity, capturedSchool);
             byte[] pdf = await _renderer.RenderPdfAsync(data, ct).ConfigureAwait(false);
-            return SameSchoolStillActive(capturedSchool)
-                ? new PrintPreviewOutcome(true, null, pdf)
-                : new PrintPreviewOutcome(false, DocumentTenantGuard.TenantChangedMessage);
+            if (!SameSchoolStillActive(capturedSchool))
+            {
+                return new PrintPreviewOutcome(false, DocumentTenantGuard.TenantChangedMessage);
+            }
+
+            return await DirectorLicenseDeniedAsync(capturedSchool, ct).ConfigureAwait(false)
+                ?? new PrintPreviewOutcome(true, null, pdf);
         }
         catch (OperationCanceledException)
         {
@@ -191,4 +209,29 @@ public sealed class PrintPreviewService
 
     private bool SameSchoolStillActive(SchoolSessionIdentity? capturedSchool) =>
         _currentSchool is null || DocumentTenantGuard.SameSchool(capturedSchool, _currentSchool());
+
+    /// <summary>
+    /// Fresh connected check at final delivery (V15/V30). Returns a refusal
+    /// outcome when the enabled gate denies the captured pin; cancellation
+    /// propagates to the callers' existing cancelled handling.
+    /// </summary>
+    private async Task<PrintPreviewOutcome?> DirectorLicenseDeniedAsync(
+        SchoolSessionIdentity? capturedSchool,
+        CancellationToken ct)
+    {
+        if (_directorLicenseGate is not { IsEnabled: true })
+        {
+            return null;
+        }
+
+        try
+        {
+            await _directorLicenseGate.RequireFreshAsync(capturedSchool, ct).ConfigureAwait(false);
+            return null;
+        }
+        catch (Pencil2.Domain.Common.BusinessRuleException denied)
+        {
+            return new PrintPreviewOutcome(false, denied.Message);
+        }
+    }
 }

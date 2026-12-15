@@ -14,9 +14,18 @@ public sealed class UserAccountConfiguration : IEntityTypeConfiguration<UserAcco
 
     public void Configure(EntityTypeBuilder<UserAccount> builder)
     {
-        builder.ToTable("users", table => table.HasCheckConstraint(
-            UserAccountConfiguration.RoleCheckName,
-            "role IN ('directeur', 'censeur', 'surveillant', 'specialiste')"));
+        builder.ToTable("users", table =>
+        {
+            table.HasCheckConstraint(
+                UserAccountConfiguration.RoleCheckName,
+                "role IN ('directeur', 'censeur', 'surveillant', 'specialiste')");
+            table.HasCheckConstraint(
+                "CK_users_director_account_id",
+                "director_account_id IS NULL OR director_account_id <> '00000000-0000-0000-0000-000000000000'");
+            table.HasCheckConstraint(
+                "CK_users_personally_managed_director",
+                "NOT is_personally_managed_director OR (role = 'directeur' AND director_account_id IS NOT NULL)");
+        });
         builder.HasKey(e => e.Id);
         builder.Property(e => e.Id).HasColumnName("id").ValueGeneratedOnAdd();
         builder.Property(e => e.Name).HasColumnName("name").IsRequired().UseCollation("NOCASE");
@@ -28,10 +37,15 @@ public sealed class UserAccountConfiguration : IEntityTypeConfiguration<UserAcco
         builder.Property(e => e.MustChangePassword).HasColumnName("must_change_password");
         builder.Property(e => e.TemporaryPasswordExpiresAtUtc).HasColumnName("temporary_password_expires_at_utc");
         builder.Property(e => e.LastLoginAt).HasColumnName("last_login_at");
+        builder.Property(e => e.DirectorAccountId).HasColumnName("director_account_id");
+        builder.Property(e => e.IsPersonallyManagedDirector).HasColumnName("is_personally_managed_director");
         builder.Property(e => e.Revision).HasColumnName("revision");
         builder.Property(e => e.CreatedAt).HasColumnName("created_at");
         builder.HasIndex(e => e.Email).IsUnique();
         builder.HasIndex(e => e.Name).IsUnique();
+        builder.HasIndex(e => e.DirectorAccountId)
+            .HasDatabaseName("ix_users_director_account_id")
+            .HasFilter("director_account_id IS NOT NULL");
     }
 }
 

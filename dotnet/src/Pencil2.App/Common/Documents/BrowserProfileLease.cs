@@ -24,7 +24,25 @@ internal sealed class BrowserProfileLease
 
     internal static BrowserProfileLease Create() => CreateIn(LocalRoot);
 
-    internal static BrowserProfileLease CreateIn(string root)
+    internal static BrowserProfileLease CreateIn(string root) => CreateIn(root, scopeHash: string.Empty);
+
+    /// <summary>
+    /// Creates a profile lease isolated under a director-licensing temp scope
+    /// (<c>scoped/&lt;scopeHash&gt;/&lt;token&gt;</c>), so browser data for one
+    /// school/user/access-generation never shares a readable directory tree
+    /// with another. The hash is opaque (see
+    /// <see cref="DirectorLicenseDocumentGate.ComputeTempScopeHash"/>).
+    /// </summary>
+    internal static BrowserProfileLease CreateScoped(string scopeHash) => CreateScopedIn(LocalRoot, scopeHash);
+
+    internal static BrowserProfileLease CreateScopedIn(string root, string scopeHash)
+    {
+        ArgumentNullException.ThrowIfNull(root);
+        ValidateScopeHash(scopeHash);
+        return CreateIn(Path.Combine(root, "scoped", scopeHash), scopeHash);
+    }
+
+    private static BrowserProfileLease CreateIn(string root, string scopeHash)
     {
         ValidateRoot(root);
         Directory.CreateDirectory(root);
@@ -35,7 +53,7 @@ internal sealed class BrowserProfileLease
         try
         {
             using var owner = Process.GetCurrentProcess();
-            var marker = new ProfileMarker(1, Product, token, owner.Id, owner.StartTime.ToUniversalTime().Ticks, 0, 0, false);
+            var marker = new ProfileMarker(1, Product, token, owner.Id, owner.StartTime.ToUniversalTime().Ticks, 0, 0, false, scopeHash);
             WriteMarker(path, marker);
             return new(path, lease, marker);
         }
@@ -43,6 +61,15 @@ internal sealed class BrowserProfileLease
         {
             lease.Dispose();
             throw;
+        }
+    }
+
+    private static void ValidateScopeHash(string scopeHash)
+    {
+        ArgumentException.ThrowIfNullOrWhiteSpace(scopeHash);
+        if (scopeHash.Length != 64 || scopeHash.Any(static c => !Uri.IsHexDigit(c)))
+        {
+            throw new ArgumentException("Document temp scope must be a SHA-256 hex hash.", nameof(scopeHash));
         }
     }
 
@@ -95,6 +122,23 @@ internal sealed class BrowserProfileLease
             if (TryCleanup(root, candidate))
             {
                 removed++;
+            }
+        }
+
+        // Director-licensing scoped profiles live one level deeper
+        // (scoped/<hash>/<token>); scan those with the same bound per scope.
+        string scopedRoot = Path.Combine(root, "scoped");
+        if (Directory.Exists(scopedRoot))
+        {
+            foreach (string scopeDirectory in Directory.EnumerateDirectories(scopedRoot).Take(20))
+            {
+                foreach (string candidate in Directory.EnumerateDirectories(scopeDirectory).Take(20))
+                {
+                    if (TryCleanup(scopeDirectory, candidate))
+                    {
+                        removed++;
+                    }
+                }
             }
         }
         return removed;
@@ -213,6 +257,8 @@ internal sealed class BrowserProfileLease
     private static void WriteMarker(string directory, ProfileMarker marker) =>
         File.WriteAllBytes(Path.Combine(directory, "owner.json"), JsonSerializer.SerializeToUtf8Bytes(marker));
 
+    // ScopeHash defaults to empty so markers written before director
+    // licensing opted in (unscoped profiles) still deserialize.
     private sealed record ProfileMarker(int Schema, string Product, string Token, int OwnerPid,
-        long OwnerStarted, int BrowserPid, long BrowserStarted, bool Inactive);
+        long OwnerStarted, int BrowserPid, long BrowserStarted, bool Inactive, string ScopeHash = "");
 }

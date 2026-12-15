@@ -15,6 +15,7 @@ public sealed class DocumentOutputService : ObservableObject, IDocumentOutputSer
     private readonly SessionContext _sessionContext;
     private readonly ISessionSwitchGate? _switchGate;
     private readonly Func<SchoolSessionIdentity?>? _currentSchool;
+    private readonly DirectorLicenseDocumentGate? _directorLicenseGate;
     private readonly List<PendingStageCleanup> _pendingCleanup = [];
     private PdfPreviewView? _preview;
     private bool _isPreviewVisible;
@@ -26,14 +27,24 @@ public sealed class DocumentOutputService : ObservableObject, IDocumentOutputSer
     /// admission and any open preview from that school is closed (T15). Null
     /// preserves the single-school behavior (generation-based closing only).
     /// </param>
+    /// <param name="directorLicenseGate">
+    /// Optional opt-in connected-verification gate (director personal
+    /// licence, V15/V30). When enabled, admission additionally requires a
+    /// fresh server round-trip before the document is shown, the preview
+    /// re-verifies at PDF save time, and its browser temp files are scoped
+    /// per school/user/access-generation. Null or disabled preserves the
+    /// existing local-pin behavior exactly.
+    /// </param>
     public DocumentOutputService(
         SessionContext sessionContext,
         ISessionSwitchGate? switchGate = null,
-        Func<SchoolSessionIdentity?>? currentSchool = null)
+        Func<SchoolSessionIdentity?>? currentSchool = null,
+        DirectorLicenseDocumentGate? directorLicenseGate = null)
     {
         _sessionContext = sessionContext;
         _switchGate = switchGate;
         _currentSchool = currentSchool;
+        _directorLicenseGate = directorLicenseGate?.WithCurrentSchoolProvider(currentSchool);
         _sessionContext.Changed += OwnerChanged;
     }
 
@@ -56,6 +67,23 @@ public sealed class DocumentOutputService : ObservableObject, IDocumentOutputSer
             throw new BusinessRuleException(
                 "انتظر اكتمال تغيير السنة الدراسية أو السلك التعليمي قبل فتح الوثيقة.",
                 AcademicWriteGuardErrorCodes.DestinationSwitching);
+        }
+
+        // Connected verification (V15/V30): only an enabled gate changes
+        // behavior, and the fresh server round-trip runs before any UI
+        // marshaling so the document is never delivered on a cached allow.
+        // A definitive refusal also closes any preview already open.
+        if (_directorLicenseGate is { IsEnabled: true })
+        {
+            try
+            {
+                await _directorLicenseGate.RequireFreshAsync(request.Metadata, cancellationToken).ConfigureAwait(false);
+            }
+            catch (BusinessRuleException)
+            {
+                BeginClose();
+                throw;
+            }
         }
 
         var app = System.Windows.Application.Current
@@ -92,11 +120,18 @@ public sealed class DocumentOutputService : ObservableObject, IDocumentOutputSer
         Window owner = app.MainWindow ?? throw new InvalidOperationException("PDF preview requires the main window.");
         CleanupPending();
         _ownerGeneration = _sessionContext.Generation;
-        var preview = new PdfPreviewView(request, owner, cleanup =>
-        {
-            _pendingCleanup.Add(cleanup);
-            StagingCleanupJournal.Remember(cleanup);
-        });
+        string? tempScopeHash = _directorLicenseGate?.GetTempScopeHash(
+            request.Metadata, _sessionContext.Current?.Id);
+        var preview = new PdfPreviewView(
+            request,
+            owner,
+            cleanup =>
+            {
+                _pendingCleanup.Add(cleanup);
+                StagingCleanupJournal.Remember(cleanup);
+            },
+            directorLicenseGate: _directorLicenseGate,
+            tempScopeHash: tempScopeHash);
         _preview = preview;
         preview.CloseRequested += () => IsPreviewVisible = false;
         preview.Released += () =>

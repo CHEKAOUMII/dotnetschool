@@ -1281,6 +1281,10 @@ namespace Pencil2.Infrastructure.PostgreSql.Migrations
                         .HasColumnType("boolean")
                         .HasColumnName("disabled");
 
+                    b.Property<Guid?>("DirectorAccountId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("director_account_id");
+
                     b.Property<string>("Email")
                         .HasColumnType("text")
                         .HasColumnName("email");
@@ -1289,6 +1293,10 @@ namespace Pencil2.Infrastructure.PostgreSql.Migrations
                         .IsRequired()
                         .HasColumnType("text")
                         .HasColumnName("full_name");
+
+                    b.Property<bool>("IsPersonallyManagedDirector")
+                        .HasColumnType("boolean")
+                        .HasColumnName("is_personally_managed_director");
 
                     b.Property<string>("LastLoginAt")
                         .HasColumnType("TEXT")
@@ -1330,8 +1338,16 @@ namespace Pencil2.Infrastructure.PostgreSql.Migrations
                     b.HasIndex("Name")
                         .IsUnique();
 
+                    b.HasIndex("DirectorAccountId")
+                        .HasDatabaseName("ix_users_director_account_id")
+                        .HasFilter("director_account_id IS NOT NULL");
+
                     b.ToTable("users", null, t =>
                         {
+                            t.HasCheckConstraint("CK_users_director_account_id", "director_account_id IS NULL OR director_account_id <> '00000000-0000-0000-0000-000000000000'");
+
+                            t.HasCheckConstraint("CK_users_personally_managed_director", "NOT is_personally_managed_director OR (role = 'directeur' AND director_account_id IS NOT NULL)");
+
                             t.HasCheckConstraint("CK_users_role", "role IN ('directeur', 'censeur', 'surveillant', 'specialiste')");
                         });
                 });

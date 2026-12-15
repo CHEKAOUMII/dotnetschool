@@ -1,0 +1,69 @@
+{
+  "date": "2026-12-15",
+  "scope": "Focused local runs only, synthetic data, PostgreSQL 19, loopback SMTP",
+  "passed": 371,
+  "failed": 0,
+  "skipped": 0,
+  "runs": [
+    {
+      "project": "dotnet/tests/Pencil2.Server.Tests",
+      "passed": 196,
+      "failed": 0,
+      "skipped": 0,
+      "classes": {
+        "DirectorLicense08EntitlementEvaluatorTests": 33,
+        "DirectorLicense12ATrialAllocationTests": 22,
+        "DirectorLicenseDeliveryGatewayTests": 23,
+        "DirectorLicenseMergeApprovalTests": 19,
+        "DirectorLicenseNotificationsTests": 25,
+        "DirectorLicenseSmtpTests": 40,
+        "DirectorLicenseTrialMergeDependencyTests": 3,
+        "DirectorLicenseTrialMergeTests": 29,
+        "HostTests": 2
+      },
+      "filter": "FullyQualifiedName~DirectorLicenseFullHost|FullyQualifiedName~DirectorLicenseOperations|FullyQualifiedName~DirectorLicenseTrialMerge|FullyQualifiedName~DirectorLicenseMergeApproval|FullyQualifiedName~DirectorLicenseSmtp|FullyQualifiedName~DirectorLicenseDeliveryGateway|FullyQualifiedName~DirectorLicense12A|FullyQualifiedName~DirectorLicense08|FullyQualifiedName~DirectorLicenseNotifications"
+    },
+    {
+      "project": "dotnet/tests/Pencil2.App.Tests",
+      "passed": 110,
+      "failed": 0,
+      "skipped": 0,
+      "classes": {
+        "DirectorLicenseDirectorLicensingTests": 26,
+        "DirectorLicenseDirectorLicensingUnit13Tests": 25,
+        "DirectorLicenseDocumentGateTests": 26,
+        "DirectorLicenseMergeWindowTests": 20,
+        "LoginViewModelTests": 7,
+        "OfficeBindingLoginTests": 6
+      },
+      "filter": "FullyQualifiedName~DirectorLicense|FullyQualifiedName~OfficeBindingLoginTests|FullyQualifiedName~LoginViewModelTests"
+    },
+    {
+      "project": "dotnet/tests/Pencil2.Migrator.Tests",
+      "passed": 26,
+      "failed": 0,
+      "skipped": 0,
+      "classes": {
+        "DirectorLicenseFeatureGrantsTests": 26
+      },
+      "filter": "FullyQualifiedName~DirectorLicenseFeatureGrants"
+    },
+    {
+      "project": "dotnet/tests/Pencil2.Migrator.Tests",
+      "passed": 12,
+      "failed": 0,
+      "skipped": 0,
+      "classes": {
+        "DirectorLicensePhysicalRestoreTests": 1,
+        "DirectorLicenseRestoreGateTests": 11
+      },
+      "filter": "FullyQualifiedName~DirectorLicensePhysicalRestore|FullyQualifiedName~DirectorLicenseRestoreGate"
+    },
+    {
+      "project": "dotnet/tests/DirectorLicenseWeb/platform-owner-web.test.mjs",
+      "passed": 27,
+      "failed": 0,
+      "skipped": 0
+    }
+  ]
+}

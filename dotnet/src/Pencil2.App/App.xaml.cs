@@ -26,6 +26,8 @@ namespace Pencil2.App;
 public partial class App : System.Windows.Application
 {
     private IHost? _host;
+    internal Common.Documents.DirectorLicenseDocumentGate? DocumentGate =>
+        _host?.Services.GetService<Common.Documents.DirectorLicenseDocumentGate>();
     private SingleInstanceService? _singleInstance;
     private ProcessAppRestart? _pendingRestart;
 #if DEBUG

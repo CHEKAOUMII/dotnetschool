@@ -92,11 +92,11 @@ public sealed class StudentAccessOutput
         }
         document.Blocks.Add(BuildPrintTable(report));
         bool accepted = _enqueuePrint is null
-            ? FlowDocumentPrintHelper.PrintWithDialog(
+            ? await FlowDocumentPrintHelper.PrintWithDialogAsync(
                 document,
                 report.Title,
-                PageOrientation.Portrait,
-                report.PageNumbers ? paginator => new NumberedPaginator(paginator) : null)
+                metadata, orientation: PageOrientation.Portrait,
+                preparePaginator: report.PageNumbers ? paginator => new NumberedPaginator(paginator) : null, ct: ct).ConfigureAwait(true)
             : _enqueuePrint(document, report.Title);
         if (!accepted)
         {

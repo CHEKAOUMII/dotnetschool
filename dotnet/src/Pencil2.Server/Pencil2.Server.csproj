@@ -5,6 +5,9 @@
   <ItemGroup>
     <InternalsVisibleTo Include="Pencil2.Server.Tests" />
     <EmbeddedResource Include="Monitoring/Web/*" />
+    <EmbeddedResource Include="DirectorLicensing/Web/*" />
+    <EmbeddedResource Include="DirectorLicensing/Beneficiaries/Web/*" LogicalName="Pencil2.Server.DirectorLicensing.Web.%(Filename)%(Extension)" />
+    <EmbeddedResource Include="DirectorLicensing/**/*.sql" />
     <EmbeddedResource Include="../Pencil2.UI/Fonts/IBMPlexSansArabic-Regular.ttf" LogicalName="Pencil2.Server.Monitoring.Web.regular.ttf" />
     <EmbeddedResource Include="../Pencil2.UI/Fonts/IBMPlexSansArabic-SemiBold.ttf" LogicalName="Pencil2.Server.Monitoring.Web.semibold.ttf" />
     <EmbeddedResource Include="../Pencil2.UI/Fonts/OFL.txt" LogicalName="Pencil2.Server.Monitoring.Web.OFL.txt" />

@@ -8,6 +8,7 @@
         FlowDirection="RightToLeft"
         Background="{DynamicResource Pencil.Surface}" Foreground="{DynamicResource Pencil.TextMain}">
   <StackPanel Margin="24">
+    <StackPanel x:Name="SchoolEntryPanel">
     <TextBlock x:Name="HeadingText" Text="{Binding HeadingLabel, FallbackValue='تسجيل الدخول'}"
                Style="{StaticResource Ui.Text.Display}" Margin="0,0,0,8" />
     <TextBlock Text="{Binding SubtitleLabel}"
@@ -154,6 +155,305 @@
         <Button Content="خروج" IsCancel="True"
                 Style="{StaticResource Ui.Button.Secondary.Large}" />
       </StackPanel>
+    </StackPanel>
+    <StackPanel x:Name="DirectorLicensingEntryPanel" Visibility="Collapsed" Margin="0,16,0,0">
+      <Button Content="حساب المدير والاشتراك" Style="{StaticResource Ui.Button.Secondary.Large}"
+              Click="DirectorLicensingEntry_Click"
+              AutomationProperties.Name="حساب المدير والاشتراك الشخصي" />
+    </StackPanel>
+    </StackPanel>
+    <StackPanel x:Name="DirectorLicensingPanel" Visibility="Collapsed">
+      <Button Content="العودة إلى دخول المؤسسة" HorizontalAlignment="Left" Margin="0,0,0,12"
+              Style="{StaticResource Ui.Button.Secondary.Large}" Click="DirectorBack_Click"/>
+      <TextBlock Text="{Binding ErrorMessage}" Style="{StaticResource Ui.Text.Body}"
+                 Foreground="{DynamicResource Pencil.Danger}" TextWrapping="Wrap"
+                 AutomationProperties.LiveSetting="Polite" Margin="0,0,0,8" />
+      <TextBlock Text="{Binding StatusMessage}" Style="{StaticResource Ui.Text.Body}"
+                 TextWrapping="Wrap" AutomationProperties.LiveSetting="Polite" />
+      <ScrollViewer x:Name="DirectorScroll" VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled">
+      <StackPanel Margin="0,8,8,0">
+      <TextBlock Text="حساب المدير" Style="{StaticResource Ui.Text.Title}" Margin="0,0,0,12" />
+      <StackPanel x:Name="DirectorAuthPanel">
+        <StackPanel.Style>
+          <Style TargetType="StackPanel">
+            <Style.Triggers>
+              <DataTrigger Binding="{Binding IsSignedIn}" Value="True">
+                <Setter Property="Visibility" Value="Collapsed"/>
+              </DataTrigger>
+            </Style.Triggers>
+          </Style>
+        </StackPanel.Style>
+      <TextBlock Text="وسيلة الاتصال (بريد أو هاتف)" Style="{StaticResource Ui.Text.Label}" Margin="0,0,0,4" />
+      <TextBox x:Name="DirectorContactBox" Height="{DynamicResource Pencil.ControlHeightLarge}"
+               FlowDirection="LeftToRight"
+               Text="{Binding Contact, Mode=TwoWay, UpdateSourceTrigger=PropertyChanged}"
+               Margin="0,0,0,4" AutomationProperties.Name="وسيلة اتصال المدير" />
+      <TextBlock Text="{Binding VerificationCodeDeliveryHint}"
+                 Style="{StaticResource Ui.Text.Caption}" Foreground="{DynamicResource Pencil.TextMuted}"
+                 TextWrapping="Wrap" Margin="0,0,0,12"
+                 AutomationProperties.Name="مكان استلام رمز التحقق" />
+      <TextBlock Text="كلمة مرور حساب المدير" Style="{StaticResource Ui.Text.Label}" Margin="0,0,0,4" />
+      <PasswordBox x:Name="DirectorLoginPasswordBox" Height="{DynamicResource Pencil.ControlHeightLarge}"
+                   Margin="0,0,0,12" AutomationProperties.Name="كلمة مرور دخول المدير" />
+      <Button x:Name="DirectorLoginButton" Content="دخول المدير"
+              Style="{StaticResource Ui.Button.Primary.Large}" Margin="0,0,0,16"
+              HorizontalAlignment="Left" Click="DirectorLogin_Click" />
+      <Expander Header="إنشاء حساب مدير جديد" Margin="0,0,0,12">
+      <StackPanel Margin="0,8,0,0">
+      <TextBlock Text="الاسم الكامل" Style="{StaticResource Ui.Text.Label}" Margin="0,0,0,4" />
+      <TextBox x:Name="DirectorFullNameBox" Height="{DynamicResource Pencil.ControlHeightLarge}"
+               Text="{Binding FullName, Mode=TwoWay, UpdateSourceTrigger=PropertyChanged}"
+               Margin="0,0,0,12" AutomationProperties.Name="الاسم الكامل للمدير" />
+      <TextBlock Text="كلمة مرور جديدة" Style="{StaticResource Ui.Text.Label}" Margin="0,0,0,4" />
+      <PasswordBox x:Name="DirectorRegisterPasswordBox" Height="{DynamicResource Pencil.ControlHeightLarge}"
+                   Margin="0,0,0,12" AutomationProperties.Name="كلمة مرور حساب المدير" />
+      <StackPanel Orientation="Horizontal" Margin="0,0,0,12">
+        <Button x:Name="DirectorRegisterButton" Content="إنشاء الحساب"
+                Style="{StaticResource Ui.Button.Primary.Large}" Margin="0,0,8,0"
+                Click="DirectorRegister_Click" />
+        <Button Content="تأكيد رمز التحقق"
+                Style="{StaticResource Ui.Button.Secondary.Large}"
+                Click="DirectorVerify_Click" />
+      </StackPanel>
+      <TextBlock Text="رمز التحقق" Style="{StaticResource Ui.Text.Label}" Margin="0,0,0,4" />
+      <TextBox x:Name="DirectorCodeBox" Height="{DynamicResource Pencil.ControlHeightLarge}"
+               FlowDirection="LeftToRight"
+               Text="{Binding VerificationCode, Mode=TwoWay, UpdateSourceTrigger=PropertyChanged}"
+               Margin="0,0,0,16" AutomationProperties.Name="رمز التحقق" />
+      </StackPanel>
+      </Expander>
+      </StackPanel>
+      <StackPanel Visibility="{Binding IsSignedIn, Converter={StaticResource Ui.BoolToVisibility}, FallbackValue=Collapsed}">
+        <Expander Header="طلب مؤسسة" Margin="0,0,0,12">
+        <StackPanel Margin="0,8,0,0">
+        <StackPanel Orientation="Horizontal" Margin="0,0,0,12">
+          <RadioButton x:Name="DirectorNewSchoolRadio" GroupName="DirectorSchoolKind"
+                       Content="مؤسسة جديدة" IsChecked="{Binding IsNewSchool, Mode=TwoWay}"
+                       Margin="0,0,16,0" />
+          <RadioButton x:Name="DirectorJoinSchoolRadio" GroupName="DirectorSchoolKind"
+                       Content="الالتحاق بمؤسسة قائمة"
+                       IsChecked="{Binding IsJoinExisting, Mode=TwoWay}" />
+        </StackPanel>
+        <TextBlock Text="رمز المؤسسة الرسمي" Style="{StaticResource Ui.Text.Label}" Margin="0,0,0,4" />
+        <TextBox x:Name="DirectorSchoolCodeBox" Height="{DynamicResource Pencil.ControlHeightLarge}"
+                 FlowDirection="LeftToRight"
+                 Text="{Binding SchoolCode, Mode=TwoWay, UpdateSourceTrigger=PropertyChanged}"
+                 Margin="0,0,0,12" AutomationProperties.Name="رمز المؤسسة الرسمي" />
+        <TextBlock Text="اسم المؤسسة" Style="{StaticResource Ui.Text.Label}" Margin="0,0,0,4" />
+        <TextBox x:Name="DirectorSchoolNameBox" Height="{DynamicResource Pencil.ControlHeightLarge}"
+                 Text="{Binding SchoolName, Mode=TwoWay, UpdateSourceTrigger=PropertyChanged}"
+                 Margin="0,0,0,12" AutomationProperties.Name="اسم المؤسسة" />
+        <TextBlock Text="الأكاديمية الجهوية" Style="{StaticResource Ui.Text.Label}" Margin="0,0,0,4" />
+        <TextBox x:Name="DirectorAcademyBox" Height="{DynamicResource Pencil.ControlHeightLarge}"
+                 Text="{Binding Academy, Mode=TwoWay, UpdateSourceTrigger=PropertyChanged}"
+                 Margin="0,0,0,12" AutomationProperties.Name="الأكاديمية الجهوية" />
+        <TextBlock Text="المديرية الإقليمية" Style="{StaticResource Ui.Text.Label}" Margin="0,0,0,4" />
+        <TextBox x:Name="DirectorDirectorateBox" Height="{DynamicResource Pencil.ControlHeightLarge}"
+                 Text="{Binding Directorate, Mode=TwoWay, UpdateSourceTrigger=PropertyChanged}"
+                 Margin="0,0,0,12" AutomationProperties.Name="المديرية الإقليمية" />
+        <TextBlock Text="الجماعة" Style="{StaticResource Ui.Text.Label}" Margin="0,0,0,4" />
+        <TextBox x:Name="DirectorCommuneBox" Height="{DynamicResource Pencil.ControlHeightLarge}"
+                 Text="{Binding Commune, Mode=TwoWay, UpdateSourceTrigger=PropertyChanged}"
+                 Margin="0,0,0,12" AutomationProperties.Name="الجماعة" />
+        <TextBlock Text="السلك التعليمي" Style="{StaticResource Ui.Text.Label}" Margin="0,0,0,4" />
+        <StackPanel Orientation="Horizontal" Margin="0,0,0,12">
+          <CheckBox x:Name="DirectorCyclePrimaryBox" Content="ابتدائي"
+                    IsChecked="{Binding CyclePrimary, Mode=TwoWay}" Margin="0,0,16,0" />
+          <CheckBox x:Name="DirectorCycleCollegialBox" Content="إعدادي"
+                    IsChecked="{Binding CycleCollegial, Mode=TwoWay}" Margin="0,0,16,0" />
+          <CheckBox x:Name="DirectorCycleQualifiantBox" Content="تأهيلي"
+                    IsChecked="{Binding CycleQualifiant, Mode=TwoWay}" />
+        </StackPanel>
+        <StackPanel Orientation="Horizontal" Margin="0,0,0,16">
+          <Button Content="اختيار ملف لاستخراج الهوية"
+                  Style="{StaticResource Ui.Button.Secondary.Large}" Margin="0,0,8,0"
+                  Click="DirectorInspectFile_Click"
+                  AutomationProperties.Name="اختيار ملف لاستخراج هوية المؤسسة" />
+          <Button x:Name="DirectorCreateSchoolButton" Content="إرسال طلب المؤسسة"
+                  Style="{StaticResource Ui.Button.Primary.Large}"
+                  Click="DirectorCreateSchool_Click" />
+        </StackPanel>
+        <Button Content="إعادة إرسال الطلب بعد التصحيح" Command="{Binding ResubmitSchoolCommand}"
+                Visibility="{Binding IsCorrectingSchool, Converter={StaticResource Ui.BoolToVisibility}}"
+                Style="{StaticResource Ui.Button.Primary.Large}" HorizontalAlignment="Left"/>
+        </StackPanel>
+        </Expander>
+        <Expander Header="الاشتراك والترخيص الشخصي" Margin="0,0,0,12">
+        <StackPanel Margin="0,8,0,0">
+        <StackPanel Orientation="Horizontal" Margin="0,0,0,12">
+          <RadioButton x:Name="DirectorPurchaseRadio" GroupName="DirectorSubscriptionKind"
+                       Content="شراء اشتراك جديد" IsChecked="{Binding IsPurchase, Mode=TwoWay}"
+                       Margin="0,0,16,0" />
+          <RadioButton x:Name="DirectorRenewalRadio" GroupName="DirectorSubscriptionKind"
+                       Content="تجديد الاشتراك"
+                       IsChecked="{Binding IsRenewal, Mode=TwoWay}" />
+        </StackPanel>
+        <StackPanel Orientation="Horizontal" Margin="0,0,0,12">
+          <Button x:Name="DirectorCreateSubscriptionButton" Content="إرسال طلب الاشتراك"
+                  Style="{StaticResource Ui.Button.Primary.Large}" Margin="0,0,8,0"
+                  Click="DirectorCreateSubscription_Click" />
+          <Button Content="تحديث طلبات الاشتراك"
+                  Style="{StaticResource Ui.Button.Secondary.Large}"
+                  Click="DirectorRefreshSubscriptions_Click" />
+        </StackPanel>
+        <ListBox x:Name="DirectorSubscriptionList" Height="90" Margin="0,0,0,16"
+                 SelectedIndex="{Binding SelectedSubscription, Mode=TwoWay}"
+                 ItemsSource="{Binding SubscriptionLines}"
+                 AutomationProperties.Name="طلبات اشتراك المدير" />
+        <Button Content="إعادة إرسال طلب الاشتراك المحدد بعد الاستكمال" Command="{Binding ResubmitSubscriptionCommand}"
+                Style="{StaticResource Ui.Button.Secondary.Large}" HorizontalAlignment="Left"/>
+        </StackPanel>
+        </Expander>
+        <Expander Header="الدعوة والتكليف" IsExpanded="True" Margin="0,0,0,12">
+        <StackPanel Margin="0,8,0,0">
+        <TextBlock Text="رمز الدعوة (لمرة واحدة)" Style="{StaticResource Ui.Text.Label}" Margin="0,0,0,4" />
+        <PasswordBox x:Name="DirectorInvitationCodeBox" Height="{DynamicResource Pencil.ControlHeightLarge}"
+                     FlowDirection="LeftToRight"
+                     Margin="0,0,0,12" AutomationProperties.Name="رمز الدعوة" />
+        <StackPanel Orientation="Horizontal" Margin="0,0,0,12">
+          <Button x:Name="DirectorRedeemButton" Content="استهلاك الدعوة"
+                  Style="{StaticResource Ui.Button.Primary.Large}" Margin="0,0,8,0"
+                  Click="DirectorRedeem_Click" />
+          <Button Content="التحقق من حالة طلب المؤسسة"
+                  Style="{StaticResource Ui.Button.Secondary.Large}"
+                  Click="DirectorRefreshSchoolRequest_Click" />
+        </StackPanel>
+        <TextBlock Text="رقم طلب المؤسسة" Style="{StaticResource Ui.Text.Label}" Margin="0,0,0,4" />
+        <TextBox x:Name="DirectorSchoolRequestIdBox" Height="{DynamicResource Pencil.ControlHeightLarge}"
+                 FlowDirection="LeftToRight"
+                 Text="{Binding SchoolRequestIdText, Mode=TwoWay, UpdateSourceTrigger=PropertyChanged}"
+                 Margin="0,0,0,12" AutomationProperties.Name="رقم طلب المؤسسة" />
+        <ListBox x:Name="DirectorSchoolRequestList" Height="60" Margin="0,0,0,12"
+                 ItemsSource="{Binding SchoolRequestLines}"
+                 AutomationProperties.Name="حالة طلب المؤسسة" />
+        <TextBlock Text="فتح المؤسسة عبر التكليف (الدخول المدرسي المعتاد)" Style="{StaticResource Ui.Text.Label}" Margin="0,0,0,4" />
+        <TextBox x:Name="DirectorAssignmentIdBox" Height="{DynamicResource Pencil.ControlHeightLarge}"
+                 FlowDirection="LeftToRight"
+                 Text="{Binding AssignmentIdText, Mode=TwoWay, UpdateSourceTrigger=PropertyChanged}"
+                 Margin="0,0,0,12" AutomationProperties.Name="رقم التكليف" />
+        <Button Content="استرجاع تكليفي الحالي" Command="{Binding FindAssignmentCommand}" HorizontalAlignment="Left" />
+        <Button x:Name="DirectorOpenAssignmentButton" Content="فتح المؤسسة بالتكليف"
+                Style="{StaticResource Ui.Button.Primary.Large}" Margin="0,0,0,16"
+                HorizontalAlignment="Left" Click="DirectorOpenAssignment_Click" />
+        </StackPanel>
+        </Expander>
+        <Expander Header="نقل التكليف" Margin="0,0,0,12">
+        <StackPanel Margin="0,8,0,0">
+        <TextBlock Text="رقم المؤسسة الوجهة (اختياري)" Style="{StaticResource Ui.Text.Label}" Margin="0,0,0,4" />
+        <TextBox x:Name="DirectorTargetTenantIdBox" Height="{DynamicResource Pencil.ControlHeightLarge}"
+                 FlowDirection="LeftToRight"
+                 Text="{Binding TargetTenantIdText, Mode=TwoWay, UpdateSourceTrigger=PropertyChanged}"
+                 Margin="0,0,0,12" AutomationProperties.Name="رقم المؤسسة الوجهة" />
+        <TextBlock Text="سبب النقل (اختياري)" Style="{StaticResource Ui.Text.Label}" Margin="0,0,0,4" />
+        <TextBox x:Name="DirectorTransferReasonBox" Height="{DynamicResource Pencil.ControlHeightLarge}"
+                 Text="{Binding TransferReason, Mode=TwoWay, UpdateSourceTrigger=PropertyChanged}"
+                 Margin="0,0,0,12" AutomationProperties.Name="سبب النقل" />
+        <StackPanel Orientation="Horizontal" Margin="0,0,0,12">
+          <Button x:Name="DirectorCreateTransferButton" Content="إرسال طلب النقل"
+                  Style="{StaticResource Ui.Button.Primary.Large}" Margin="0,0,8,0"
+                  Click="DirectorCreateTransfer_Click" />
+          <Button Content="تحديث حالة النقل"
+                  Style="{StaticResource Ui.Button.Secondary.Large}"
+                  Click="DirectorRefreshTransfer_Click" />
+        </StackPanel>
+        <TextBlock Text="رقم عملية النقل" Style="{StaticResource Ui.Text.Label}" Margin="0,0,0,4" />
+        <TextBox x:Name="DirectorTransferIdBox" Height="{DynamicResource Pencil.ControlHeightLarge}"
+                 FlowDirection="LeftToRight"
+                 Text="{Binding TransferIdText, Mode=TwoWay, UpdateSourceTrigger=PropertyChanged}"
+                 Margin="0,0,0,12" AutomationProperties.Name="رقم عملية النقل" />
+        <ListBox x:Name="DirectorTransferList" Height="60" Margin="0,0,0,16"
+                 ItemsSource="{Binding TransferLines}"
+                 AutomationProperties.Name="حالة عملية النقل" />
+        </StackPanel>
+        </Expander>
+        <Expander Header="التجربة" Visibility="{Binding TrialSchoolSessions, Converter={StaticResource Ui.BoolToVisibility}, FallbackValue=Collapsed}">
+        <StackPanel Margin="0,8,0,0">
+        <TextBlock Text="اختر تكليفك أولًا. تبدأ مدة التجربة عند فتح مساحتك المستقلة." TextWrapping="Wrap" Margin="0,0,0,4" />
+        <TextBox x:Name="DirectorTrialWorkspaceIdBox" Height="{DynamicResource Pencil.ControlHeightLarge}"
+                 FlowDirection="LeftToRight"
+                 Text="{Binding TrialWorkspaceIdText, Mode=OneWay}" IsReadOnly="True"
+                 Margin="0,0,0,12" AutomationProperties.Name="رقم مساحة التجربة" />
+        <Button Content="فتح مساحة التجربة"
+                Style="{StaticResource Ui.Button.Secondary.Large}" Margin="0,0,0,12"
+                HorizontalAlignment="Left" Click="DirectorOpenTrial_Click" />
+        <TextBlock Text="رقم المؤسسة لمراجعة التجربة (عند الحاجة)" Style="{StaticResource Ui.Text.Label}" Margin="0,0,0,4" />
+        <TextBox x:Name="DirectorTrialTenantIdBox" Height="{DynamicResource Pencil.ControlHeightLarge}"
+                 FlowDirection="LeftToRight"
+                 Text="{Binding TrialTenantIdText, Mode=TwoWay, UpdateSourceTrigger=PropertyChanged}"
+                 Margin="0,0,0,12" AutomationProperties.Name="رقم المؤسسة لمراجعة التجربة" />
+        <TextBlock Text="سبب طلب مراجعة التجربة" Style="{StaticResource Ui.Text.Label}" Margin="0,0,0,4" />
+        <TextBox x:Name="DirectorTrialReasonBox" Height="{DynamicResource Pencil.ControlHeightLarge}"
+                 Text="{Binding TrialReason, Mode=TwoWay, UpdateSourceTrigger=PropertyChanged}"
+                 Margin="0,0,0,12" AutomationProperties.Name="سبب طلب مراجعة التجربة" />
+        <StackPanel Orientation="Horizontal" Margin="0,0,0,12">
+          <Button x:Name="DirectorCreateTrialReviewButton" Content="إرسال طلب مراجعة التجربة"
+                  Style="{StaticResource Ui.Button.Primary.Large}" Margin="0,0,8,0"
+                  Click="DirectorCreateTrialReview_Click" />
+          <Button Content="تحديث مراجعة التجربة"
+                  Style="{StaticResource Ui.Button.Secondary.Large}"
+                  Click="DirectorRefreshTrialReview_Click" />
+        </StackPanel>
+        <TextBlock Text="رقم مراجعة التجربة" Style="{StaticResource Ui.Text.Label}" Margin="0,0,0,4" />
+        <TextBox x:Name="DirectorTrialReviewIdBox" Height="{DynamicResource Pencil.ControlHeightLarge}"
+                 FlowDirection="LeftToRight"
+                 Text="{Binding TrialReviewIdText, Mode=TwoWay, UpdateSourceTrigger=PropertyChanged}"
+                 Margin="0,0,0,12" AutomationProperties.Name="رقم مراجعة التجربة" />
+        <ListBox x:Name="DirectorTrialList" Height="60" Margin="0,0,0,16"
+                 ItemsSource="{Binding TrialLines}"
+                 AutomationProperties.Name="حالة التجربة" />
+        </StackPanel>
+        </Expander>
+        <Expander Header="نقل عمل التجربة إلى المؤسسة" Margin="0,0,0,12">
+        <StackPanel Margin="0,8,0,0">
+        <TextBlock Text="بعد تفعيل اشتراكك المدفوع، انقل العمل الذي أنجزته في مساحة التجربة إلى مؤسستك الرئيسية. تُعاين التعارضات أولًا، ولا يُنسخ أي سجل موجود محلًّا إلا باختيارك الصريح لكل تعارض." TextWrapping="Wrap" Margin="0,0,0,8" />
+        <TextBlock Text="{Binding TrialMergeDiscoveryLine}" Style="{StaticResource Ui.Text.Caption}"
+                   Foreground="{DynamicResource Pencil.TextMuted}" TextWrapping="Wrap" Margin="0,0,0,8"
+                   AutomationProperties.LiveSetting="Polite" />
+        <StackPanel Orientation="Horizontal" Margin="0,0,0,8">
+          <Button x:Name="DirectorDiscoverTrialButton" Content="اكتشاف مساحة التجربة"
+                  Style="{StaticResource Ui.Button.Secondary.Large}" Margin="0,0,8,0"
+                  Click="DirectorDiscoverTrial_Click"
+                  AutomationProperties.Name="اكتشاف مساحة التجربة" />
+          <Button x:Name="DirectorPreviewTrialMergeButton" Content="معاينة نقل عمل التجربة"
+                  Style="{StaticResource Ui.Button.Secondary.Large}" Margin="0,0,8,0"
+                  Click="DirectorPreviewTrialMerge_Click"
+                  AutomationProperties.Name="معاينة نقل عمل التجربة" />
+          <Button x:Name="DirectorCancelTrialMergeButton" Content="إلغاء النقل"
+                  Style="{StaticResource Ui.Button.Secondary.Large}"
+                  Click="DirectorCancelTrialMerge_Click"
+                  AutomationProperties.Name="إلغاء نقل عمل التجربة" />
+        </StackPanel>
+        <TextBlock Text="{Binding TrialMergeSummaryLine}" Style="{StaticResource Ui.Text.Body}"
+                   TextWrapping="Wrap" Margin="0,0,0,8"
+                   AutomationProperties.Name="أعداد معاينة نقل عمل التجربة" />
+        <ListBox x:Name="DirectorTrialMergeConflictList" Height="130" Margin="0,0,0,8"
+                 ItemsSource="{Binding TrialMergeConflicts}"
+                 AutomationProperties.Name="تعارضات نقل عمل التجربة">
+          <ListBox.ItemTemplate>
+            <DataTemplate>
+              <StackPanel Orientation="Horizontal">
+                <CheckBox Content="الاحتفاظ بالموجود" Margin="0,0,8,0" VerticalAlignment="Center"
+                          IsChecked="{Binding KeepExisting, Mode=TwoWay}"
+                          AutomationProperties.Name="الاحتفاظ بالسجل الموجود في الوجهة" />
+                <TextBlock Text="{Binding DisplayLine}" TextWrapping="Wrap" VerticalAlignment="Center" />
+              </StackPanel>
+            </DataTemplate>
+          </ListBox.ItemTemplate>
+        </ListBox>
+        <CheckBox x:Name="DirectorTrialMergeConfirmBox" Margin="0,0,0,12"
+                  Content="أؤكد أنني راجعت كل تعارض أعلاه وأوافق على الاحتفاظ بسجلات الوجهة الموجودة ونسخ البقية فقط."
+                  IsChecked="{Binding TrialMergeConfirmed, Mode=TwoWay}"
+                  AutomationProperties.Name="تأكيد صريح لنقل عمل التجربة مع الاحتفاظ بالموجود عند التعارضات" />
+        <Button x:Name="DirectorCommitTrialMergeButton" Content="تأكيد نقل عمل التجربة"
+                Style="{StaticResource Ui.Button.Primary.Large}" Margin="0,0,0,16"
+                HorizontalAlignment="Left" Click="DirectorCommitTrialMerge_Click"
+                IsEnabled="{Binding CanCommitTrialMerge}"
+                AutomationProperties.Name="تأكيد نقل عمل التجربة إلى المؤسسة" />
+        </StackPanel>
+        </Expander>
+      </StackPanel>
+      </StackPanel>
+      </ScrollViewer>
     </StackPanel>
     <StackPanel x:Name="ChangePanel"
                 Visibility="{Binding IsChangePasswordPanelVisible, Converter={StaticResource Ui.BoolToVisibility}, FallbackValue=Collapsed}">

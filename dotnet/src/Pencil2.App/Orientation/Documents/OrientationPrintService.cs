@@ -48,7 +48,8 @@ public sealed class FlowDocumentOrientationPrintService : IOrientationPrintServi
             ct).ConfigureAwait(true);
 
         FlowDocument document = BuildDocument(snapshot with { Branding = branding });
-        FlowDocumentPrintHelper.PrintWithDialog(document, OrientationDocumentSnapshot.DocumentTitle);
+        await FlowDocumentPrintHelper.PrintWithDialogAsync(document, OrientationDocumentSnapshot.DocumentTitle,
+            snapshot.ToPdfMetadata() with { Branding = branding }, ct: ct).ConfigureAwait(true);
     }
 
     internal static FlowDocument BuildDocument(OrientationDocumentSnapshot snapshot)

@@ -61,7 +61,8 @@ public sealed class FlowDocumentTeacherListPrintService : ITeacherListPrintServi
             ct).ConfigureAwait(true);
 
         FlowDocument document = BuildDocument(snapshot with { Branding = branding });
-        FlowDocumentPrintHelper.PrintWithDialog(document, TeacherListDocumentSnapshot.DocumentTitle);
+        await FlowDocumentPrintHelper.PrintWithDialogAsync(document, TeacherListDocumentSnapshot.DocumentTitle,
+            snapshot.ToPdfMetadata() with { Branding = branding }, ct: ct).ConfigureAwait(true);
     }
 
     internal static FlowDocument BuildDocument(

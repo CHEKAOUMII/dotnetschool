@@ -99,10 +99,19 @@ public static class AppComposition
         services.AddSingleton<IUserPrompts, WpfUserPrompts>();
         // Tenant admission pin (wave-3 batch 08): the active pilot session's
         // school identity, when a pilot session exists; null in local mode.
+        services.AddSingleton(sp =>
+        {
+            var pilot = sp.GetService<PilotSessionState>();
+            bool enabled = DirectorLicensing.DirectorLicensingOptions.FromEnvironment().Enabled ||
+                DirectorLicenseDocumentGate.ReadEnabled(sp.GetService<Microsoft.Extensions.Configuration.IConfiguration>());
+            return new DirectorLicenseDocumentGate(enabled,
+                pilot is null ? null : new PilotSessionDirectorLicenseVerifier(pilot), () => pilot?.School);
+        });
         services.AddSingleton<DocumentOutputService>(sp => new DocumentOutputService(
             sp.GetRequiredService<SessionContext>(),
             sp.GetService<ISessionSwitchGate>(),
-            () => sp.GetService<PilotSessionState>()?.School));
+            () => sp.GetService<PilotSessionState>()?.School,
+            sp.GetRequiredService<DirectorLicenseDocumentGate>()));
         services.AddSingleton<IDocumentOutputService>(sp => sp.GetRequiredService<DocumentOutputService>());
         services.AddSingleton<IDocumentPreviewPresentation>(sp => sp.GetRequiredService<DocumentOutputService>());
         services.AddSingleton<IModuleAvailability, ModuleAvailability>();

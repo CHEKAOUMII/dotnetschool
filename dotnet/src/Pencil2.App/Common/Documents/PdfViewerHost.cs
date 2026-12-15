@@ -8,7 +8,19 @@ namespace Pencil2.App.Common.Documents;
 
 internal sealed class PdfViewerHost
 {
-    private readonly BrowserProfileLease _profile = BrowserProfileLease.Create();
+    private readonly BrowserProfileLease _profile;
+
+    /// <param name="tempScopeHash">
+    /// Director-licensing temp scope (SHA-256 hash) isolating this viewer's
+    /// browser data per school/user/access-generation. Null preserves the
+    /// legacy unscoped profile directory.
+    /// </param>
+    internal PdfViewerHost(string? tempScopeHash = null)
+    {
+        _profile = tempScopeHash is null
+            ? BrowserProfileLease.Create()
+            : BrowserProfileLease.CreateScoped(tempScopeHash);
+    }
     private readonly List<Stream> _responses = [];
     private readonly TaskCompletionSource _browserExited = new(TaskCreationOptions.RunContinuationsAsynchronously);
     private CoreWebView2Environment? _environment;

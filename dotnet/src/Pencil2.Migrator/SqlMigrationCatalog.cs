@@ -58,6 +58,32 @@ internal static class SqlMigrationCatalog
             "reference_hash tenant_id user_id created_at_utc expires_at_utc consumed_at_utc");
     }
 
+    internal static void AddDirectorLicenseSessionObjects(HashSet<SchemaObject> objects)
+    {
+        objects.Add(new(SchemaObjectKind.Column, "assignment_id", "server_sessions"));
+        objects.Add(new(SchemaObjectKind.Column, "assignment_version", "server_sessions"));
+        objects.Add(new(SchemaObjectKind.Constraint, "ck_server_sessions_assignment_pair", "server_sessions"));
+        objects.Add(new(SchemaObjectKind.Constraint, "ck_server_sessions_assignment_version", "server_sessions"));
+        objects.Add(new(SchemaObjectKind.Index, "ix_server_sessions_assignment", "server_sessions"));
+
+        objects.Add(new(SchemaObjectKind.Column, "director_account_id", "users"));
+        objects.Add(new(SchemaObjectKind.Column, "is_personally_managed_director", "users"));
+        objects.Add(new(SchemaObjectKind.Constraint, "CK_users_director_account_id", "users"));
+        objects.Add(new(SchemaObjectKind.Constraint, "CK_users_personally_managed_director", "users"));
+        objects.Add(new(SchemaObjectKind.Index, "ix_users_director_account_id", "users"));
+
+        AddTable(objects, "office_binding_suspensions",
+            "binding_id assignment_id assignment_version suspended_at_utc suspension_reason previous_status reapproved_at_utc reapproved_by_user_id reapproved_assignment_id");
+        objects.Add(new(SchemaObjectKind.Constraint, "ck_office_binding_suspensions_assignment_version", "office_binding_suspensions"));
+        objects.Add(new(SchemaObjectKind.Constraint, "ck_office_binding_suspensions_ids", "office_binding_suspensions"));
+        objects.Add(new(SchemaObjectKind.Constraint, "ck_office_binding_suspensions_reason", "office_binding_suspensions"));
+        objects.Add(new(SchemaObjectKind.Constraint, "ck_office_binding_suspensions_previous_status", "office_binding_suspensions"));
+        objects.Add(new(SchemaObjectKind.Constraint, "ck_office_binding_suspensions_reapprove_pair", "office_binding_suspensions"));
+        objects.Add(new(SchemaObjectKind.Constraint, "ck_office_binding_suspensions_reapprove_ids", "office_binding_suspensions"));
+        objects.Add(new(SchemaObjectKind.Index, "ix_office_binding_suspensions_assignment", "office_binding_suspensions"));
+        objects.Add(new(SchemaObjectKind.Index, "ix_office_binding_suspensions_pending", "office_binding_suspensions"));
+    }
+
     private static void AddTable(HashSet<SchemaObject> objects, string table, string columns)
     {
         objects.Add(new(SchemaObjectKind.Table, table, null));

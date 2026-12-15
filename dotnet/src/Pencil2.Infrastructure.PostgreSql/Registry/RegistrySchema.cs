@@ -37,6 +37,15 @@ public static class RegistrySchema
         await using var command = new NpgsqlCommand(MigrationSql, connection, transaction);
         await command.ExecuteNonQueryAsync(ct).ConfigureAwait(false);
         await transaction.CommitAsync(ct).ConfigureAwait(false);
+
+        // Director personal license (unit 02): converge databases created
+        // before the Archiving status existed. MigrationSql already carries
+        // the current shape for fresh databases and re-applies the guard for
+        // existing ones; the incremental pass additionally rewrites the
+        // status check on pre-existing tables (CREATE TABLE IF NOT EXISTS
+        // cannot) and creates the feature-migration marker table. Both
+        // passes are idempotent, so existing callers keep one entry point.
+        await DirectorLicenseRegistrySchema.MigrateAsync(connection, ct).ConfigureAwait(false);
     }
 
     /// <summary>
@@ -133,7 +142,8 @@ public static class RegistrySchema
             BEGIN
                 FOREACH r IN ARRAY ARRAY['registry.tenant_subscriptions','registry.subscription_ledger',
                     'registry.provisioning_operations','registry.provisioning_steps',
-                    'registry.fleet_progress','registry.invitations']
+                    'registry.fleet_progress','registry.invitations',
+                    'registry.director_license_migrations']
                 LOOP
                     IF to_regclass(r) IS NOT NULL THEN
                         EXECUTE format('REVOKE ALL PRIVILEGES ON %s FROM {{revokeeList}}', r);
@@ -145,6 +155,31 @@ public static class RegistrySchema
         await using var convergenceCommand =
             new NpgsqlCommand(convergenceSql, connection, transaction);
         await convergenceCommand.ExecuteNonQueryAsync(ct).ConfigureAwait(false);
+
+        // Director personal license (unit 02): the feature-owned
+        // `director` schema (business tables are created separately by
+        // their units) must never be readable by the routing, audit-append,
+        // support or subscription roles, nor by PUBLIC. Guarded so a
+        // registry without the director schema yet converges unchanged.
+        string directorConvergenceSql = $$"""
+            DO $director$
+            DECLARE r text;
+            BEGIN
+                IF EXISTS (SELECT 1 FROM information_schema.schemata WHERE schema_name = 'director') THEN
+                    EXECUTE 'REVOKE ALL ON SCHEMA director FROM PUBLIC, {{revokeeList}}';
+                    FOR r IN SELECT 'director.' || quote_ident(tablename) FROM pg_tables WHERE schemaname = 'director' LOOP
+                        EXECUTE format('REVOKE ALL PRIVILEGES ON %s FROM PUBLIC, {{revokeeList}}', r);
+                    END LOOP;
+                    FOR r IN SELECT 'director.' || quote_ident(sequencename) FROM pg_sequences WHERE schemaname = 'director' LOOP
+                        EXECUTE format('REVOKE ALL PRIVILEGES ON SEQUENCE %s FROM PUBLIC, {{revokeeList}}', r);
+                    END LOOP;
+                END IF;
+            END
+            $director$;
+            """;
+        await using var directorConvergenceCommand =
+            new NpgsqlCommand(directorConvergenceSql, connection, transaction);
+        await directorConvergenceCommand.ExecuteNonQueryAsync(ct).ConfigureAwait(false);
 
         await using var command = new NpgsqlCommand(sql, connection, transaction);
         await command.ExecuteNonQueryAsync(ct).ConfigureAwait(false);
@@ -220,7 +255,7 @@ public static class RegistrySchema
             CONSTRAINT ck_tenants_tenant_kind
                 CHECK (tenant_kind IN ('Production', 'Trial', 'Training', 'Demo')),
             CONSTRAINT ck_tenants_status
-                CHECK (status IN ('Provisioning', 'Active', 'Suspended', 'Maintenance', 'AwaitingActivation', 'Archived')),
+                CHECK (status IN ('Provisioning', 'Active', 'Suspended', 'Maintenance', 'AwaitingActivation', 'Archiving', 'Archived')),
             CONSTRAINT ck_tenants_display_name CHECK (btrim(display_name) <> ''),
             CONSTRAINT ck_tenants_school_code
                 CHECK (school_code_normalized IS NULL OR (school_code_normalized <> '' AND school_code_normalized = upper(btrim(school_code_normalized)))),
@@ -246,6 +281,15 @@ public static class RegistrySchema
             WHERE tenant_kind = 'Production';
         CREATE INDEX IF NOT EXISTS ix_tenants_status
             ON registry.tenants (status);
+
+        -- Incremental widening for databases whose tenants table predates
+        -- the Archiving status (CREATE TABLE IF NOT EXISTS above cannot
+        -- change an existing check). Widening only: every previously valid
+        -- status stays valid, so older readers of registry.routing keep
+        -- working; the routing view itself is unchanged.
+        ALTER TABLE registry.tenants DROP CONSTRAINT IF EXISTS ck_tenants_status;
+        ALTER TABLE registry.tenants ADD CONSTRAINT ck_tenants_status
+            CHECK (status IN ('Provisioning', 'Active', 'Suspended', 'Maintenance', 'AwaitingActivation', 'Archiving', 'Archived'));
 
         CREATE TABLE IF NOT EXISTS registry.audit_events (
             operation_id uuid NOT NULL,
@@ -290,7 +334,8 @@ public static class RegistrySchema
                 RAISE EXCEPTION 'registry.tenants.access_generation cannot decrease'
                     USING ERRCODE = '42501';
             END IF;
-            IF (NEW.status = 'Suspended' AND OLD.status <> 'Suspended')
+            IF (NEW.status IN ('Suspended', 'Archiving', 'Archived')
+               AND OLD.status IS DISTINCT FROM NEW.status)
                OR (NEW.cluster_id, NEW.database_name, NEW.credential_ref, NEW.credential_version)
                   IS DISTINCT FROM (OLD.cluster_id, OLD.database_name, OLD.credential_ref, OLD.credential_version)
             THEN

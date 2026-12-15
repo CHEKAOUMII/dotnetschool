@@ -1,0 +1,263 @@
+{
+  "date": "2026-12-15",
+  "baseline": "551c34ae",
+  "scope": "Focused synthetic local tests, including PostgreSQL 19 integration",
+  "passed": 910.0,
+  "suites": [
+    {
+      "project": "dotnet/tests/Pencil2.Server.Tests",
+      "filter": "FullyQualifiedName~DirectorLicense|FullyQualifiedName~Batch15SubscriptionWriteCoverage|FullyQualifiedName~TenantOfficeWatch|FullyQualifiedName~OfficeBindingStoreTests|FullyQualifiedName~Batch15WiredSubscriptionTests|FullyQualifiedName~Batch11O04EncryptedBackupTests|FullyQualifiedName~Wave8RecoveryStaticTests",
+      "passed": 489,
+      "failed": 0,
+      "skipped": 0,
+      "classes": [
+        {
+          "testClass": "Pencil2.Server.Tests.DirectorLicensing.DirectorLicense08EntitlementEvaluatorTests",
+          "passed": 33
+        },
+        {
+          "testClass": "Pencil2.Server.Tests.DirectorLicensing.DirectorLicense12ATrialAllocationTests",
+          "passed": 22
+        },
+        {
+          "testClass": "Pencil2.Server.Tests.DirectorLicensing.DirectorLicense14TransfersTests",
+          "passed": 13
+        },
+        {
+          "testClass": "Pencil2.Server.Tests.DirectorLicensing.DirectorLicenseArchivesTests",
+          "passed": 19
+        },
+        {
+          "testClass": "Pencil2.Server.Tests.DirectorLicensing.DirectorLicenseBeneficiariesTests",
+          "passed": 10
+        },
+        {
+          "testClass": "Pencil2.Server.Tests.DirectorLicensing.DirectorLicenseDeliveryGatewayTests",
+          "passed": 23
+        },
+        {
+          "testClass": "Pencil2.Server.Tests.DirectorLicensing.DirectorLicenseEndToEndAntiRollbackTests",
+          "passed": 10
+        },
+        {
+          "testClass": "Pencil2.Server.Tests.DirectorLicensing.DirectorLicenseEndToEndCompositionTests",
+          "passed": 15
+        },
+        {
+          "testClass": "Pencil2.Server.Tests.DirectorLicensing.DirectorLicenseIdentityStage03Tests",
+          "passed": 11
+        },
+        {
+          "testClass": "Pencil2.Server.Tests.DirectorLicensing.DirectorLicenseLifecycleWorkerTests",
+          "passed": 14
+        },
+        {
+          "testClass": "Pencil2.Server.Tests.DirectorLicensing.DirectorLicenseNotificationsTests",
+          "passed": 25
+        },
+        {
+          "testClass": "Pencil2.Server.Tests.DirectorLicensing.DirectorLicenseOwnerAuthLivePostgreSqlTests",
+          "passed": 6
+        },
+        {
+          "testClass": "Pencil2.Server.Tests.DirectorLicensing.DirectorLicenseOwnerAuthTests",
+          "passed": 6
+        },
+        {
+          "testClass": "Pencil2.Server.Tests.DirectorLicensing.DirectorLicenseSchoolRequestsTests",
+          "passed": 22
+        },
+        {
+          "testClass": "Pencil2.Server.Tests.DirectorLicensing.DirectorLicenseSchoolSessionsHttpTests",
+          "passed": 19
+        },
+        {
+          "testClass": "Pencil2.Server.Tests.DirectorLicensing.DirectorLicenseSchoolSessionsPolicyTests",
+          "passed": 34
+        },
+        {
+          "testClass": "Pencil2.Server.Tests.DirectorLicensing.DirectorLicenseSchoolSessionsPostgresTests",
+          "passed": 1
+        },
+        {
+          "testClass": "Pencil2.Server.Tests.DirectorLicensing.DirectorLicenseSubscriptionRequestsTests",
+          "passed": 20
+        },
+        {
+          "testClass": "Pencil2.Server.Tests.DirectorLicensing.DirectorLicenseTrialMergeTests",
+          "passed": 29
+        },
+        {
+          "testClass": "Pencil2.Server.Tests.MultiSchool.Batch11O04EncryptedBackupTests",
+          "passed": 6
+        },
+        {
+          "testClass": "Pencil2.Server.Tests.MultiSchool.Batch15SubscriptionWriteCoverageTests",
+          "passed": 44
+        },
+        {
+          "testClass": "Pencil2.Server.Tests.MultiSchool.Batch15WiredSubscriptionTests",
+          "passed": 46
+        },
+        {
+          "testClass": "Pencil2.Server.Tests.MultiSchool.DirectorLicense07ProvisioningTests",
+          "passed": 12
+        },
+        {
+          "testClass": "Pencil2.Server.Tests.MultiSchool.DirectorLicenseBaselineV01Tests",
+          "passed": 8
+        },
+        {
+          "testClass": "Pencil2.Server.Tests.MultiSchool.DirectorLicenseBaselineV24Tests",
+          "passed": 4
+        },
+        {
+          "testClass": "Pencil2.Server.Tests.MultiSchool.DirectorLicenseSchemaTests",
+          "passed": 7
+        },
+        {
+          "testClass": "Pencil2.Server.Tests.MultiSchool.HostTests",
+          "passed": 1
+        },
+        {
+          "testClass": "Pencil2.Server.Tests.MultiSchool.TenantOfficeWatchTests",
+          "passed": 17
+        },
+        {
+          "testClass": "Pencil2.Server.Tests.MultiSchool.Wave8RecoveryStaticTests",
+          "passed": 12
+        }
+      ]
+    },
+    {
+      "project": "dotnet/tests/Pencil2.Migrator.Tests",
+      "filter": "FullyQualifiedName~DirectorLicense|FullyQualifiedName~SchemaUpgradeGateTests",
+      "passed": 129,
+      "failed": 0,
+      "skipped": 0,
+      "classes": [
+        {
+          "testClass": "Pencil2.Migrator.Tests.DirectorLicense07ProvisionerTests",
+          "passed": 8
+        },
+        {
+          "testClass": "Pencil2.Migrator.Tests.DirectorLicenseCutoverPlannerTests",
+          "passed": 21
+        },
+        {
+          "testClass": "Pencil2.Migrator.Tests.DirectorLicenseCutoverPostgresTests",
+          "passed": 6
+        },
+        {
+          "testClass": "Pencil2.Migrator.Tests.DirectorLicenseDiscoveryMatcherTests",
+          "passed": 18
+        },
+        {
+          "testClass": "Pencil2.Migrator.Tests.DirectorLicenseDiscoveryPostgresTests",
+          "passed": 1
+        },
+        {
+          "testClass": "Pencil2.Migrator.Tests.DirectorLicenseFeatureGrantsTests",
+          "passed": 26
+        },
+        {
+          "testClass": "Pencil2.Migrator.Tests.DirectorLicenseProvisionCommandTests",
+          "passed": 10
+        },
+        {
+          "testClass": "Pencil2.Migrator.Tests.DirectorLicenseRecoveryBackupCompatibilityTests",
+          "passed": 8
+        },
+        {
+          "testClass": "Pencil2.Migrator.Tests.DirectorLicenseRecoveryLedgerTests",
+          "passed": 13
+        },
+        {
+          "testClass": "Pencil2.Migrator.Tests.DirectorLicenseRestoreGateTests",
+          "passed": 11
+        },
+        {
+          "testClass": "Pencil2.Migrator.Tests.SchemaUpgradeGateTests",
+          "passed": 7
+        }
+      ]
+    },
+    {
+      "project": "dotnet/tests/Pencil2.App.Tests",
+      "filter": "FullyQualifiedName~DirectorLicense|FullyQualifiedName~OfficeBindingLoginTests|FullyQualifiedName~LoginViewModelTests|FullyQualifiedName~TenantDocumentIsolationTests|FullyQualifiedName~BrowserProfileLeaseTests|FullyQualifiedName~ViewSmokeTests|FullyQualifiedName~PrintServiceTests|FullyQualifiedName~AbsenceDocumentOutput|FullyQualifiedName~StudentAccessOutput",
+      "passed": 246,
+      "failed": 0,
+      "skipped": 0,
+      "classes": [
+        {
+          "testClass": "Pencil2.App.Tests.Common.Documents.BrowserProfileLeaseTests",
+          "passed": 4
+        },
+        {
+          "testClass": "Pencil2.App.Tests.Common.Documents.DirectorLicenseDocumentGateTests",
+          "passed": 26
+        },
+        {
+          "testClass": "Pencil2.App.Tests.Common.Documents.TenantDocumentIsolationTests",
+          "passed": 15
+        },
+        {
+          "testClass": "Pencil2.App.Tests.DirectorLicenseDirectorLicensingTests",
+          "passed": 26
+        },
+        {
+          "testClass": "Pencil2.App.Tests.DirectorLicenseDirectorLicensingUnit13Tests",
+          "passed": 25
+        },
+        {
+          "testClass": "Pencil2.App.Tests.Pilot.OfficeBindingLoginTests",
+          "passed": 6
+        },
+        {
+          "testClass": "Pencil2.App.Tests.Startup.LoginViewModelTests",
+          "passed": 7
+        },
+        {
+          "testClass": "Pencil2.App.Tests.StudentProfile.StudentProfilePrintServiceTests",
+          "passed": 4
+        },
+        {
+          "testClass": "Pencil2.App.Tests.Students.StudentAccessOutputAuditTests",
+          "passed": 3
+        },
+        {
+          "testClass": "Pencil2.App.Tests.Theming.ViewSmokeTests",
+          "passed": 128
+        },
+        {
+          "testClass": "Pencil2.App.Tests.Timetable.FlowDocumentTimetablePrintServiceTests",
+          "passed": 2
+        }
+      ]
+    },
+    {
+      "project": "dotnet/tests/Pencil2.Infrastructure.Tests",
+      "filter": "FullyQualifiedName~DirectorLicense|FullyQualifiedName~PprXmlReaderTests",
+      "passed": 23,
+      "failed": 0,
+      "skipped": 0,
+      "classes": [
+        {
+          "testClass": "Pencil2.Infrastructure.Tests.ImportCenter.DirectorLicenseSchoolIdentityFileInspectorTests",
+          "passed": 9
+        },
+        {
+          "testClass": "Pencil2.Infrastructure.Tests.ImportCenter.Ppr.PprXmlReaderTests",
+          "passed": 14
+        }
+      ]
+    },
+    {
+      "project": "dotnet/tests/DirectorLicenseWeb/platform-owner-web.test.mjs",
+      "runner": "node --test",
+      "passed": 23,
+      "failed": 0,
+      "skipped": 0
+    }
+  ]
+}
