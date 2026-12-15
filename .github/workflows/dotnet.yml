@@ -22,7 +22,9 @@ jobs:
       - name: Build
         run: dotnet build Pencil2.sln --no-restore -c Release
       - name: Test
-        run: dotnet test Pencil2.sln --no-build -c Release --filter "FullyQualifiedName!~T02LoginFailureTimingIsUniformAcrossRounds" --logger "trx;LogFileName=results.trx"
+        env:
+          VSTEST_CONNECTION_TIMEOUT: "180"
+        run: dotnet test Pencil2.sln --no-build -c Release -m:1 --filter "FullyQualifiedName!~T02LoginFailureTimingIsUniformAcrossRounds" --logger "trx;LogFileName=results.trx"
       - name: Upload test results
         if: always()
         uses: actions/upload-artifact@v4

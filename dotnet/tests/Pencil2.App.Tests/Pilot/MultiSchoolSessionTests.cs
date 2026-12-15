@@ -111,8 +111,9 @@ public sealed class MultiSchoolSessionTests
         Assert.True(session.IsAuthenticated);
         Assert.Null(session.School);
         Assert.Null(handler.LastSchoolCodeHeader);
-        Assert.Equal(ServerPilotOptions.ResolveClientAppVersion(), handler.LastAppVersionHeader);
-        Assert.NotEqual(Pencil2HttpHeaders.SyntheticTenantVersion, handler.LastAppVersionHeader);
+        // The assembly version can legitimately coincide with the multi-school minimum.
+        Version assemblyVersion = typeof(ServerPilotOptions).Assembly.GetName().Version!;
+        Assert.Equal(assemblyVersion.ToString(3), handler.LastAppVersionHeader);
     }
 
     // T05: the school entered at login stays pinned through the forced password

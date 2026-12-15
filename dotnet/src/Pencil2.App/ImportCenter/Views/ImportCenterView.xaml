@@ -136,12 +136,12 @@
                          IsChecked="{Binding IsEditManualSchoolName}"
                          IsEnabled="{Binding CanEditPilotQueueConfirmation}"
                          Content="تعديل الاسم يدوياً الآن"
-                         Margin="0,0,0,6"
+                         Margin="0,0,0,8"
                          AutomationProperties.Name="تعديل اسم المؤسسة يدوياً" />
             <TextBox Text="{Binding ManualSchoolNameInput, UpdateSourceTrigger=PropertyChanged}"
                      IsEnabled="{Binding CanEditPilotQueueConfirmation}"
                      Visibility="{Binding IsManualSchoolNameInputVisible, Converter={StaticResource Ui.BoolToVisibility}}"
-                     Margin="20,0,0,4"
+                     Margin="16,0,0,4"
                      AutomationProperties.Name="الاسم اليدوي للمؤسسة للوثائق" />
           </StackPanel>
         </Border>

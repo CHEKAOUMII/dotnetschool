@@ -109,7 +109,7 @@
                 <Border Grid.Row="0" Grid.Column="0" Grid.ColumnSpan="2"
                         Style="{StaticResource Ui.Chip.Warning}"
                         Visibility="{Binding IsSchoolNameUnset, Converter={StaticResource Ui.BoolToVisibility}}"
-                        Margin="0,0,0,12" Padding="12,10">
+                        Margin="0,0,0,12" Padding="12,8">
                   <WrapPanel VerticalAlignment="Center">
                     <TextBlock Text="{Binding SchoolNameDisplayLabel}"
                                FontWeight="SemiBold"
@@ -141,7 +141,7 @@
                     <CheckBox Content="اسم مؤقت إلى حين التأكيد من ملف رسمي"
                               IsChecked="{Binding IsSchoolNameProvisional}"
                               IsEnabled="{Binding CanWrite}"
-                              Margin="0,6,0,0"
+                              Margin="0,8,0,0"
                               AutomationProperties.Name="اسم مؤقت للوثائق" />
                   </StackPanel>
                 </ui:FormField>

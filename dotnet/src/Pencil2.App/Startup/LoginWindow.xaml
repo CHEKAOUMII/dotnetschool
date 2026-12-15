@@ -27,8 +27,8 @@
     </StackPanel>
     <StackPanel x:Name="BoundSchoolBanner"
                 Visibility="{Binding IsBoundSchoolBannerVisible, Converter={StaticResource Ui.BoolToVisibility}, FallbackValue=Collapsed}"
-                Margin="0,0,0,14">
-      <Border BorderBrush="{DynamicResource Pencil.Border}" BorderThickness="1" CornerRadius="6" Padding="10">
+                Margin="0,0,0,16">
+      <Border BorderBrush="{DynamicResource Pencil.Border}" BorderThickness="1" CornerRadius="6" Padding="12">
         <DockPanel LastChildFill="True">
           <Button x:Name="ChangeSchoolButton"
                   DockPanel.Dock="Left"
@@ -39,7 +39,7 @@
                   AutomationProperties.Name="تغيير المؤسسة" />
           <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
             <Image x:Name="BoundSchoolLogoImage" Width="36" Height="36"
-                   Stretch="Uniform" Visibility="Collapsed" Margin="0,0,10,0" />
+                   Stretch="Uniform" Visibility="Collapsed" Margin="0,0,12,0" />
             <StackPanel VerticalAlignment="Center">
               <TextBlock Text="{Binding BoundBadgeLabel, FallbackValue='المكتب المرتبط'}"
                          Style="{StaticResource Ui.Text.Caption}"
@@ -73,7 +73,7 @@
       <TextBlock Text="{Binding OfficeLabelWatermark, FallbackValue='مثال: الحراسة العامة - الشباك 1'}"
                  Style="{StaticResource Ui.Text.Caption}" Foreground="{DynamicResource Pencil.TextMuted}"
                  TextWrapping="Wrap" Margin="0,0,0,12" />
-      <StackPanel Orientation="Horizontal" Margin="0,0,0,10">
+      <StackPanel Orientation="Horizontal" Margin="0,0,0,12">
         <RadioButton x:Name="BindEnrollmentModeRadio" GroupName="OfficeBindMode"
                      Content="{Binding ModeEnrollmentLabel, FallbackValue='رمز ربط من المدير'}"
                      IsChecked="True" Margin="0,0,16,0" />

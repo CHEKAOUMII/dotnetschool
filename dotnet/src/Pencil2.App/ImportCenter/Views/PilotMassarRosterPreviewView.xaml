@@ -252,11 +252,11 @@
                           <RadioButton GroupName="PilotMassarRosterSchoolNameDecision"
                                        IsChecked="{Binding DataContext.IsEditManualSchoolName, RelativeSource={RelativeSource AncestorType=UserControl}}"
                                        Content="تعديل الاسم يدوياً الآن"
-                                       Margin="0,0,0,6"
+                                       Margin="0,0,0,8"
                                        AutomationProperties.Name="تعديل اسم المؤسسة يدوياً" />
                           <TextBox Text="{Binding DataContext.ManualSchoolNameInput, RelativeSource={RelativeSource AncestorType=UserControl}, UpdateSourceTrigger=PropertyChanged}"
                                    Visibility="{Binding DataContext.IsManualSchoolNameInputVisible, RelativeSource={RelativeSource AncestorType=UserControl}, Converter={StaticResource Ui.BoolToVisibility}}"
-                                   Margin="20,0,0,4"
+                                   Margin="16,0,0,4"
                                    AutomationProperties.Name="الاسم اليدوي للمؤسسة للوثائق" />
                         </StackPanel>
                       </Border>

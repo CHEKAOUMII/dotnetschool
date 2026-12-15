@@ -25,7 +25,10 @@ internal static class AbruptEditorExit
                     {
                         await write(directory, async () =>
                         {
-                            await File.WriteAllTextAsync(Path.Combine(directory, "ready"), "ok");
+                            // Publish readiness only after closing the file. The parent can kill us immediately.
+                            string pending = Path.Combine(directory, "ready.tmp");
+                            await File.WriteAllTextAsync(pending, "ok");
+                            File.Move(pending, Path.Combine(directory, "ready"));
                             await finished.Task.WaitAsync(TimeSpan.FromSeconds(45));
                         });
                     }
@@ -68,6 +71,7 @@ internal static class AbruptEditorExit
             {
                 if (!worker.HasExited) { worker.Kill(entireProcessTree: true); }
                 await worker.WaitForExitAsync();
+                await output.WaitAsync(TimeSpan.FromSeconds(30));
             }
             await reopen(root.FullName);
         }

@@ -25,6 +25,11 @@ public sealed class BulkWriteAllowlistTests
     /// </summary>
     private static readonly Dictionary<string, BulkWriteAllowance> RawSqlAllowlist = new(StringComparer.OrdinalIgnoreCase)
     {
+        ["src/Pencil2.Infrastructure/Repositories/EfAbsenceRepository.cs"] =
+            new(
+                1,
+                "D-RF14: the ordered pg_advisory_xact_lock SELECT only acquires transaction locks "
+                    + "over an array of month keys. It reads and writes no entity tables."),
         ["src/Pencil2.Infrastructure/Importer/LookupResolve/UnresolvedReferenceStore.cs"] =
             new(
                 3,
