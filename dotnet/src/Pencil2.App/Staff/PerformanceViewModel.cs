@@ -392,7 +392,7 @@ public sealed class PerformanceViewModel : PageViewModel, IPageActivation, IDisp
             ApplyAnalysis(analysis, inputs.TeacherKey);
             ErrorMessage = null;
         }
-        catch (OperationCanceledException)
+        catch (OperationCanceledException cancellation) when (ErrorClassifier.IsCancellation(cancellation))
         {
         }
         catch (Exception ex)
@@ -578,7 +578,7 @@ public sealed class PerformanceViewModel : PageViewModel, IPageActivation, IDisp
                 _prompts.Toast(_localizer.GetString("Performance.Exported"));
             }
         }
-        catch (OperationCanceledException)
+        catch (OperationCanceledException cancellation) when (ErrorClassifier.IsCancellation(cancellation))
         {
         }
         catch (Exception ex)
@@ -632,7 +632,7 @@ public sealed class PerformanceViewModel : PageViewModel, IPageActivation, IDisp
                 },
                 ct).ConfigureAwait(true);
         }
-        catch (OperationCanceledException)
+        catch (OperationCanceledException cancellation) when (ErrorClassifier.IsCancellation(cancellation))
         {
         }
         catch (Exception ex)

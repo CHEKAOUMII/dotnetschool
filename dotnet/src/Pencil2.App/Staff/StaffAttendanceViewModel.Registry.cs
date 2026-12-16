@@ -341,7 +341,7 @@ public sealed partial class StaffAttendanceViewModel
                 await QueryPageAsync(ct).ConfigureAwait(true);
                 Announce(CounterText);
             }
-            catch (OperationCanceledException)
+            catch (OperationCanceledException cancellation) when (ErrorClassifier.IsCancellation(cancellation))
             {
             }
             catch (Exception ex)
@@ -384,7 +384,7 @@ public sealed partial class StaffAttendanceViewModel
                 await QueryPageAsync(ct).ConfigureAwait(true);
                 Announce(CounterText);
             }
-            catch (OperationCanceledException)
+            catch (OperationCanceledException cancellation) when (ErrorClassifier.IsCancellation(cancellation))
             {
             }
             catch (Exception ex)
@@ -407,7 +407,7 @@ public sealed partial class StaffAttendanceViewModel
         {
             await QueryPageAsync(ct).ConfigureAwait(true);
         }
-        catch (OperationCanceledException)
+        catch (OperationCanceledException cancellation) when (ErrorClassifier.IsCancellation(cancellation))
         {
         }
         catch (Exception ex)
@@ -429,7 +429,7 @@ public sealed partial class StaffAttendanceViewModel
 
             await QueryPageAsync(ct).ConfigureAwait(true);
         }
-        catch (OperationCanceledException)
+        catch (OperationCanceledException cancellation) when (ErrorClassifier.IsCancellation(cancellation))
         {
         }
         catch (Exception ex)
@@ -473,7 +473,7 @@ public sealed partial class StaffAttendanceViewModel
 
             await ReloadAsync(ct).ConfigureAwait(true);
         }
-        catch (OperationCanceledException)
+        catch (OperationCanceledException cancellation) when (ErrorClassifier.IsCancellation(cancellation))
         {
         }
         catch (Exception ex)

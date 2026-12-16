@@ -620,7 +620,7 @@ public sealed partial class StaffAttendanceViewModel
             Page = 1;
             await ReloadAsync(ct).ConfigureAwait(true);
         }
-        catch (OperationCanceledException)
+        catch (OperationCanceledException cancellation) when (ErrorClassifier.IsCancellation(cancellation))
         {
         }
         catch (Exception ex)

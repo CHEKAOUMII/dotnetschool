@@ -453,7 +453,7 @@ public sealed class InspectorsViewModel : PageViewModel, IPageActivation, IDispo
             FilterSpecialties = await _service.GetFilterSpecialtiesAsync(ct).ConfigureAwait(true);
             await QueryPageAsync(ct).ConfigureAwait(true);
         }
-        catch (OperationCanceledException)
+        catch (OperationCanceledException cancellation) when (ErrorClassifier.IsCancellation(cancellation))
         {
         }
         catch (Exception ex)
@@ -489,7 +489,7 @@ public sealed class InspectorsViewModel : PageViewModel, IPageActivation, IDispo
             FilterSpecialties = await _service.GetFilterSpecialtiesAsync(ct).ConfigureAwait(true);
             await QueryPageAsync(ct).ConfigureAwait(true);
         }
-        catch (OperationCanceledException)
+        catch (OperationCanceledException cancellation) when (ErrorClassifier.IsCancellation(cancellation))
         {
         }
         catch (Exception ex)
@@ -675,7 +675,7 @@ public sealed class InspectorsViewModel : PageViewModel, IPageActivation, IDispo
             Page = 1;
             await ReloadAsync(ct).ConfigureAwait(true);
         }
-        catch (OperationCanceledException)
+        catch (OperationCanceledException cancellation) when (ErrorClassifier.IsCancellation(cancellation))
         {
         }
         catch (Exception ex)
@@ -722,7 +722,7 @@ public sealed class InspectorsViewModel : PageViewModel, IPageActivation, IDispo
             }
             await ReloadAsync(ct).ConfigureAwait(true);
         }
-        catch (OperationCanceledException)
+        catch (OperationCanceledException cancellation) when (ErrorClassifier.IsCancellation(cancellation))
         {
         }
         catch (Exception ex)
@@ -779,7 +779,7 @@ public sealed class InspectorsViewModel : PageViewModel, IPageActivation, IDispo
         {
             await QueryPageAsync(ct).ConfigureAwait(true);
         }
-        catch (OperationCanceledException)
+        catch (OperationCanceledException cancellation) when (ErrorClassifier.IsCancellation(cancellation))
         {
         }
         catch (Exception ex)
@@ -825,7 +825,7 @@ public sealed class InspectorsViewModel : PageViewModel, IPageActivation, IDispo
             FilterSpecialties = await _service.GetFilterSpecialtiesAsync(ct).ConfigureAwait(true);
             await QueryPageAsync(ct).ConfigureAwait(true);
         }
-        catch (OperationCanceledException)
+        catch (OperationCanceledException cancellation) when (ErrorClassifier.IsCancellation(cancellation))
         {
         }
         catch (Exception ex)

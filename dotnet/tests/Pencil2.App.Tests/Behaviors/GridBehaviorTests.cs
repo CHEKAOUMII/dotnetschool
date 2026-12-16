@@ -139,6 +139,7 @@ public sealed class GridBehaviorTests
             CheckBox middle = new() { Content = "9-10" };
             CheckBox last = new() { Content = "10-11" };
             CheckBox[] slots = [first, middle, last];
+            Assert.False(SlotRangeBehavior.GetIsEnabled(first));
 
             for (int index = 0; index < slots.Length; index++)
             {

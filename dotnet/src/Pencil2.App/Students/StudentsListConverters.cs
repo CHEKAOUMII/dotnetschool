@@ -82,7 +82,7 @@ public sealed class AvatarBrushConverter : IValueConverter
             hash = ch + ((hash << 5) - hash);
         }
 
-        int index = Math.Abs(hash) % Palette.Length;
+        int index = Math.Abs(hash % Palette.Length);
         return ThemeBrushes.Get("Pencil.Avatar" + (index + 1), Palette[index]);
     }
 

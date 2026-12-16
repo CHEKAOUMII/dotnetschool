@@ -31,7 +31,7 @@ public static class SlotRangeBehavior
 
     public static readonly DependencyProperty IsEnabledProperty = DependencyProperty.RegisterAttached(
         "IsEnabled", typeof(bool), typeof(SlotRangeBehavior),
-        new PropertyMetadata(true, OnIsEnabledChanged));
+        new PropertyMetadata(false, OnIsEnabledChanged));
 
     public static readonly DependencyProperty IsSelectedProperty = DependencyProperty.RegisterAttached(
         "IsSelected", typeof(bool), typeof(SlotRangeBehavior),

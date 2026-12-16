@@ -1,3 +1,4 @@
+using Pencil2.App.Common.Errors;
 using Pencil2.App.InputProtection;
 using Pencil2.App.Services;
 using Pencil2.Contracts;
@@ -39,7 +40,7 @@ public sealed partial class DailyAbsencesViewModel
             }
             else if (!_correctionDisposed) { revert(); }
         }
-        catch (OperationCanceledException) { }
+        catch (OperationCanceledException cancellation) when (ErrorClassifier.IsCancellation(cancellation)) { }
         catch (Exception ex) { if (!_correctionDisposed) { revert(); ReportError(ex); } }
     }
 

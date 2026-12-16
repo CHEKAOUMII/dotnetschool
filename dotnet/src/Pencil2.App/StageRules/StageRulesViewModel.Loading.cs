@@ -268,7 +268,7 @@ public sealed partial class StageRulesViewModel
                 IsInitialized = true;
             }
         }
-        catch (OperationCanceledException)
+        catch (OperationCanceledException cancellation) when (ErrorClassifier.IsCancellation(cancellation))
         {
         }
         catch (Exception ex)
@@ -324,7 +324,7 @@ public sealed partial class StageRulesViewModel
             MarkClean();
             StatusMessage = "تم تحديث المعطيات المرجعية.";
         }
-        catch (OperationCanceledException)
+        catch (OperationCanceledException cancellation) when (ErrorClassifier.IsCancellation(cancellation))
         {
         }
         catch (Exception ex)

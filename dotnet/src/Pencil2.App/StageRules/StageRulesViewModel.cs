@@ -838,7 +838,7 @@ public sealed partial class StageRulesViewModel : PageViewModel, IDisposable, IP
             StatusMessage = successMessage;
             MarkClean();
         }
-        catch (OperationCanceledException)
+        catch (OperationCanceledException cancellation) when (ErrorClassifier.IsCancellation(cancellation))
         {
         }
         catch (Exception ex)

@@ -18,6 +18,24 @@ namespace Pencil2.App.Tests;
 public sealed class CompositionTests
 {
     [Fact]
+    public void DisposablePilotStoresAreOwnedOnceByTheApplicationHost()
+    {
+        IServiceCollection services = new ServiceCollection().AddPencil2PilotOverrides();
+        Type[] stores =
+        [
+            typeof(Pencil2.App.Services.Pilot.PilotTimetableDataStore), typeof(Pencil2.App.Services.Pilot.PilotTimetableAuditSink),
+            typeof(Pencil2.App.Services.Pilot.PilotSubjectAliasStore), typeof(Pencil2.App.Services.Pilot.PilotSectionStore),
+            typeof(Pencil2.App.Services.Pilot.PilotFetSectionMappingStore), typeof(Pencil2.App.Services.Pilot.PilotGradeStore),
+            typeof(Pencil2.App.Services.Pilot.PilotGradeCorrectionStore), typeof(Pencil2.App.Services.Pilot.PilotGradeTeacherCorrectionStore),
+        ];
+        foreach (Type store in stores)
+        {
+            var registration = Assert.Single(services, x => !x.IsKeyedService && x.ImplementationType == store);
+            Assert.Equal(ServiceLifetime.Singleton, registration.Lifetime);
+        }
+    }
+
+    [Fact]
     public void ProductionHostBuildsWithValidationAndResolvesEveryPage()
     {
         string dir = Path.Combine(Path.GetTempPath(), "pencil2-composition-" + Guid.NewGuid().ToString("N"));

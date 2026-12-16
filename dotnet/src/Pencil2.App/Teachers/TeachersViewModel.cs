@@ -1409,7 +1409,7 @@ public sealed partial class TeachersViewModel : PageViewModel, IPageActivation, 
                 UnresolvedGroups = groups;
             }
         }
-        catch (OperationCanceledException)
+        catch (OperationCanceledException cancellation) when (ErrorClassifier.IsCancellation(cancellation))
         {
         }
         catch (Exception ex)

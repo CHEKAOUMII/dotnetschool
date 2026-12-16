@@ -577,7 +577,7 @@ public sealed class CompensationViewModel : PageViewModel, IPageActivation, IDis
             await QueryPageAsync(from, to, ct).ConfigureAwait(true);
             ErrorMessage = null;
         }
-        catch (OperationCanceledException)
+        catch (OperationCanceledException cancellation) when (ErrorClassifier.IsCancellation(cancellation))
         {
         }
         catch (Exception ex)
@@ -685,7 +685,7 @@ public sealed class CompensationViewModel : PageViewModel, IPageActivation, IDis
             _prompts.Toast(_localizer.GetString("Compensation.Toggled", row.Ids.Count));
             await RefreshCoreAsync(seed: false, ct).ConfigureAwait(true);
         }
-        catch (OperationCanceledException)
+        catch (OperationCanceledException cancellation) when (ErrorClassifier.IsCancellation(cancellation))
         {
         }
         catch (Exception ex)
@@ -738,7 +738,7 @@ public sealed class CompensationViewModel : PageViewModel, IPageActivation, IDis
                 },
                 ct).ConfigureAwait(true);
         }
-        catch (OperationCanceledException)
+        catch (OperationCanceledException cancellation) when (ErrorClassifier.IsCancellation(cancellation))
         {
         }
         catch (Exception ex)
@@ -791,7 +791,7 @@ public sealed class CompensationViewModel : PageViewModel, IPageActivation, IDis
         {
             await QueryPageAsync(from, to, ct).ConfigureAwait(true);
         }
-        catch (OperationCanceledException)
+        catch (OperationCanceledException cancellation) when (ErrorClassifier.IsCancellation(cancellation))
         {
         }
         catch (Exception ex)
@@ -834,7 +834,7 @@ public sealed class CompensationViewModel : PageViewModel, IPageActivation, IDis
             {
                 await QueryPageAsync(from, to, ct).ConfigureAwait(true);
             }
-            catch (OperationCanceledException)
+            catch (OperationCanceledException cancellation) when (ErrorClassifier.IsCancellation(cancellation))
             {
             }
             catch (Exception ex)

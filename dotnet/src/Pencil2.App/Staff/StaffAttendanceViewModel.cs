@@ -413,7 +413,7 @@ public sealed partial class StaffAttendanceViewModel : PageViewModel, IPageActiv
                 TriggerImpactReload();
             }
         }
-        catch (OperationCanceledException)
+        catch (OperationCanceledException cancellation) when (ErrorClassifier.IsCancellation(cancellation))
         {
         }
         catch (Exception ex)
