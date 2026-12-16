@@ -20,6 +20,8 @@ public partial class PdfPreviewView : UserControl, IDisposable
     private readonly Window _ownerWindow;
     private readonly CancellationTokenSource _lifetime = new();
     private readonly Action<PendingStageCleanup> _rememberCleanup;
+    private readonly DirectorLicenseDocumentGate? _directorLicenseGate;
+    private readonly string? _tempScopeHash;
     private readonly ILocalizer _localizer;
     private IDocument? _document;
     private ISealToggleablePdfDocument? _sealDocument;
@@ -44,13 +46,17 @@ public partial class PdfPreviewView : UserControl, IDisposable
         PdfPreviewRequest request,
         Window owner,
         Action<PendingStageCleanup> rememberCleanup,
-        ILocalizer? localizer = null)
+        ILocalizer? localizer = null,
+        DirectorLicenseDocumentGate? directorLicenseGate = null,
+        string? tempScopeHash = null)
     {
         _metadata = request.Metadata;
         _document = request.Document;
         _sealDocument = request.Document is ISealToggleablePdfDocument { CanToggleSeal: true } sealDocument
             ? sealDocument : null;
         _rememberCleanup = rememberCleanup;
+        _directorLicenseGate = directorLicenseGate;
+        _tempScopeHash = tempScopeHash;
         _ownerWindow = owner;
         _localizer = localizer ?? new ResxLocalizer();
         _currentSealState = _metadata.ShowSeal;
@@ -163,7 +169,7 @@ public partial class PdfPreviewView : UserControl, IDisposable
             _lifetime.Token.ThrowIfCancellationRequested();
             _ = CoreWebView2Environment.GetAvailableBrowserVersionString();
             stage = "profile";
-            _viewer = new PdfViewerHost();
+            _viewer = new PdfViewerHost(_tempScopeHash);
             BrowserHost.Content = _viewer.View;
             _viewer.Failed += ViewerFailed;
             stage = "runtime";
@@ -344,7 +350,7 @@ public partial class PdfPreviewView : UserControl, IDisposable
         {
             _viewer.Failed -= ViewerFailed;
         }
-        _viewer = new PdfViewerHost();
+        _viewer = new PdfViewerHost(_tempScopeHash);
         BrowserHost.Content = _viewer.View;
         _viewer.Failed += ViewerFailed;
         await _viewer.InitializeAsync().ConfigureAwait(true);
@@ -404,6 +410,33 @@ public partial class PdfPreviewView : UserControl, IDisposable
                 }
                 policy = DestinationPolicy.ConfirmedReplacement;
             }
+
+            // Connected verification at final delivery (V15/V30): the check
+            // runs after the destination is confirmed and immediately before
+            // the staged write, so time spent in the dialogs and any cutoff
+            // during them are covered. A definitive refusal (tenant changed)
+            // closes this preview and its scoped temp profile; an
+            // unavailable check leaves the reviewed PDF in place but writes
+            // nothing, and a later save attempt must verify afresh.
+            if (_directorLicenseGate is { IsEnabled: true })
+            {
+                StatusText.Text = "جار التحقق من الجلسة…";
+                try
+                {
+                    await _directorLicenseGate.RequireFreshAsync(_metadata, _lifetime.Token).ConfigureAwait(true);
+                }
+                catch (BusinessRuleException denied)
+                {
+                    StatusText.Text = denied.Message;
+                    if (string.Equals(denied.Code, DocumentTenantGuard.TenantChangedCode, StringComparison.Ordinal))
+                    {
+                        BeginClose();
+                    }
+
+                    return;
+                }
+            }
+
             RetainedPdf pdf = _pdf!;
             var destination = new SaveDestination(picker.FileName, policy);
             StatusText.Text = "جار الحفظ…";

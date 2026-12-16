@@ -33,7 +33,8 @@ public sealed class FlowDocumentExamPaperTrackingPrintService : IExamPaperTracki
             ct).ConfigureAwait(true);
 
         FlowDocument document = BuildDocument(snapshot with { Branding = branding });
-        FlowDocumentPrintHelper.PrintWithDialog(document, snapshot.DocumentTitle);
+        await FlowDocumentPrintHelper.PrintWithDialogAsync(document, snapshot.DocumentTitle,
+            snapshot.ToPdfMetadata() with { Branding = branding }, ct: ct).ConfigureAwait(true);
     }
 
     internal static FlowDocument BuildDocument(ExamPaperTrackingDocumentSnapshot snapshot)

@@ -67,6 +67,9 @@ public sealed record TenantDestination
     /// </summary>
     public string? RegisteredSchoolCode { get; init; }
 
+    /// <summary>The registry login code used by authenticated school requests.</summary>
+    public string? RoutingLoginCode { get; init; }
+
     public string ClusterId { get; init; }
 
     public string DatabaseName { get; init; }

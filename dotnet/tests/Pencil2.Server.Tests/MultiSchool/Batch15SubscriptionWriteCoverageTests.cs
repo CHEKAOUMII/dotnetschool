@@ -21,6 +21,10 @@ namespace Pencil2.Server.Tests.MultiSchool;
 /// zero guard/store calls on every ungated or excluded path. Live cases run
 /// on the disposable loopback PostgreSQL 19 fixture with synthetic data
 /// only. No contractual period/grace value is asserted as decided.
+/// Stage-08 repair: the scan also covers Tenancy/OfficeBindingEndpoints.cs
+/// (creating/redeeming/revoking office bindings and issuing enrollment
+/// tokens are write-gated BusinessWrites, V12/V25), and the middleware
+/// cases prove those routes call the guard and fail closed when denied.
 /// </summary>
 public sealed class Batch15SubscriptionWriteCoverageTests(DisposableCluster cluster) : IClassFixture<DisposableCluster>
 {
@@ -62,6 +66,10 @@ public sealed class Batch15SubscriptionWriteCoverageTests(DisposableCluster clus
         DirectoryInfo endpoints = LocateEndpointsDirectory(callerFilePath);
         var groupPattern = new Regex(
             @"RouteGroupBuilder\s+(\w+)\s*=\s*\w+\.MapGroup\(""([^""]*)""\)", RegexOptions.CultureInvariant);
+        // Stage-08: OfficeBindingEndpoints maps its auth group via the
+        // OfficeBindingRequestGuard.BaseAuthPath constant, not a literal.
+        var groupConstPattern = new Regex(
+            @"RouteGroupBuilder\s+(\w+)\s*=\s*\w+\.MapGroup\(([\w.]+)\)", RegexOptions.CultureInvariant);
         var loopPattern = new Regex(
             @"foreach\s*\(\s*string\s+(\w+)\s+in\s+new\[\]\s*\{([^}]*)\}\)", RegexOptions.CultureInvariant);
         var routePattern = new Regex(
@@ -69,14 +77,44 @@ public sealed class Batch15SubscriptionWriteCoverageTests(DisposableCluster clus
             RegexOptions.CultureInvariant);
         var quotedPattern = new Regex("\"([^\"]*)\"", RegexOptions.CultureInvariant);
 
+        // String constants of OfficeBindingRequestGuard (BaseAuthPath etc.),
+        // resolved so the scan sees the same prefixes routing uses.
+        var guardConstants = new Dictionary<string, string>(StringComparer.Ordinal);
+        string guardPath = Path.Combine(endpoints.FullName, "..", "Tenancy", "OfficeBindingRequestGuard.cs");
+        if (File.Exists(guardPath))
+        {
+            var constPattern = new Regex(
+                @"const string (\w+) = ""([^""]*)"";", RegexOptions.CultureInvariant);
+            foreach (Match match in constPattern.Matches(File.ReadAllText(guardPath)))
+            {
+                guardConstants[match.Groups[1].Value] = match.Groups[2].Value;
+            }
+        }
+
         var scanned = new List<ScannedRoute>();
-        foreach (FileInfo file in endpoints.GetFiles("*.cs").OrderBy(f => f.Name, StringComparer.Ordinal))
+        IEnumerable<FileInfo> files = endpoints.GetFiles("*.cs")
+            .OrderBy(f => f.Name, StringComparer.Ordinal)
+            .Concat(
+            [
+                new FileInfo(Path.Combine(endpoints.FullName, "..", "Tenancy", "OfficeBindingEndpoints.cs")),
+            ]);
+        foreach (FileInfo file in files)
         {
             string text = File.ReadAllText(file.FullName);
             var groups = new Dictionary<string, string>(StringComparer.Ordinal);
             foreach (Match match in groupPattern.Matches(text))
             {
                 groups[match.Groups[1].Value] = match.Groups[2].Value;
+            }
+
+            foreach (Match match in groupConstPattern.Matches(text))
+            {
+                string reference = match.Groups[2].Value;
+                string constName = reference[(reference.LastIndexOf('.') + 1)..];
+                if (guardConstants.TryGetValue(constName, out string? prefix))
+                {
+                    groups[match.Groups[1].Value] = prefix;
+                }
             }
 
             var loopRoutes = new Dictionary<string, List<string>>(StringComparer.Ordinal);
@@ -118,9 +156,11 @@ public sealed class Batch15SubscriptionWriteCoverageTests(DisposableCluster clus
         List<ScannedRoute> scanned = ScanEndpointWriteRoutes();
         List<SubscriptionWriteRouteRule> rules = SubscriptionWritePolicy.Rules.ToList();
 
-        // 124 syntactic mappings; the daily-save loop maps two runtime templates.
-        Assert.Equal(125, scanned.Count);
-        Assert.Equal(125, rules.Count);
+        // 124 syntactic Endpoints mappings (the daily-save loop maps two
+        // runtime templates -> 125) plus the 4 stage-08 Tenancy
+        // office-binding mappings scanned above -> 129 of each.
+        Assert.Equal(129, scanned.Count);
+        Assert.Equal(129, rules.Count);
 
         var scannedSet = scanned.Select(r => (r.Method, r.FullTemplate, r.HandlerName, r.EndpointFile)).ToHashSet();
         var ruleSet = rules.Select(r => (r.Method, r.FullTemplate, r.HandlerName, r.EndpointFile)).ToHashSet();
@@ -133,18 +173,21 @@ public sealed class Batch15SubscriptionWriteCoverageTests(DisposableCluster clus
     [Fact]
     public void PolicyRulesExpandTheWave8InventoryExactlyOnce()
     {
+        // Stage-08: +4 office-binding BusinessWrites from
+        // Tenancy/OfficeBindingEndpoints.cs (124 -> 128 entries,
+        // 100 -> 104 gated inventory entries; 125 -> 129 rules, 101 -> 105 gated).
         IReadOnlyList<SubscriptionWritePathEntry> entries = SubscriptionWritePathInventory.Entries;
-        Assert.Equal(124, entries.Count);
-        Assert.Equal(100, SubscriptionWritePathInventory.WriteGatedEntries.Count());
+        Assert.Equal(128, entries.Count);
+        Assert.Equal(104, SubscriptionWritePathInventory.WriteGatedEntries.Count());
 
         IReadOnlyList<SubscriptionWriteRouteRule> rules = SubscriptionWritePolicy.Rules;
-        Assert.Equal(98, rules.Count(r => r.Kind == SubscriptionWritePathKind.BusinessWrite));
+        Assert.Equal(102, rules.Count(r => r.Kind == SubscriptionWritePathKind.BusinessWrite));
         Assert.Equal(2, rules.Count(r => r.Kind == SubscriptionWritePathKind.ImportPreview));
         Assert.Equal(1, rules.Count(r => r.Kind == SubscriptionWritePathKind.SideEffectRead));
         Assert.Equal(19, rules.Count(r => r.Kind == SubscriptionWritePathKind.ReadQuery));
         Assert.Equal(3, rules.Count(r => r.Kind == SubscriptionWritePathKind.Authentication));
         Assert.Equal(2, rules.Count(r => r.Kind == SubscriptionWritePathKind.AuditContinuation));
-        Assert.Equal(101, rules.Count(r => r.IsWriteGated));
+        Assert.Equal(105, rules.Count(r => r.IsWriteGated));
         Assert.Equal(24, rules.Count(r => !r.IsWriteGated));
 
         foreach (SubscriptionWritePathEntry entry in entries)
@@ -164,7 +207,11 @@ public sealed class Batch15SubscriptionWriteCoverageTests(DisposableCluster clus
         {
             string concretePath = "/" + string.Join("/", rule.FullTemplate
                 .Split('/', StringSplitOptions.RemoveEmptyEntries)
-                .Select(segment => segment.StartsWith('{') ? "42" : segment));
+                .Select(segment => segment.StartsWith('{')
+                    ? segment.EndsWith(":guid}", StringComparison.Ordinal)
+                        ? "22222222-2222-2222-2222-222222222222"
+                        : "42"
+                    : segment));
             SubscriptionWriteClassification result = SubscriptionWritePolicy.Classify(rule.Method, concretePath);
             Assert.Equal(
                 rule.IsWriteGated
@@ -183,7 +230,15 @@ public sealed class Batch15SubscriptionWriteCoverageTests(DisposableCluster clus
     [InlineData("POST", "/api/v1/office-telemetry", SubscriptionWriteClassificationOutcome.ExplicitlyExcluded)]
     [InlineData("POST", "/api/v1/office-realtime/negotiate", SubscriptionWriteClassificationOutcome.ExplicitlyExcluded)]
     [InlineData("POST", "/monitor/login", SubscriptionWriteClassificationOutcome.ExplicitlyExcluded)]
+    // Stage-08 office bindings: creating/redeeming a binding, issuing an
+    // enrollment token and revoking a binding are write-gated (V12/V25).
+    [InlineData("POST", "/api/v1/auth/office-bindings/bind-directeur", SubscriptionWriteClassificationOutcome.WriteGated)]
+    [InlineData("POST", "/api/v1/auth/office-bindings/redeem", SubscriptionWriteClassificationOutcome.WriteGated)]
+    [InlineData("POST", "/api/v1/admin/office-bindings/enrollments", SubscriptionWriteClassificationOutcome.WriteGated)]
+    [InlineData("POST", "/api/v1/admin/office-bindings/22222222-2222-2222-2222-222222222222/revoke", SubscriptionWriteClassificationOutcome.WriteGated)]
     // Read methods are never gated, even on a gated template.
+    [InlineData("GET", "/api/v1/auth/office-bindings/current", SubscriptionWriteClassificationOutcome.ReadMethod)]
+    [InlineData("GET", "/api/v1/admin/office-bindings", SubscriptionWriteClassificationOutcome.ReadMethod)]
     [InlineData("GET", "/api/v1/grades/store/save", SubscriptionWriteClassificationOutcome.ReadMethod)]
     [InlineData("GET", "/api/v1/imports/commit", SubscriptionWriteClassificationOutcome.ReadMethod)]
     // Unclassified school writes fail closed; writes outside /api/v1/ are not ours.
@@ -389,6 +444,49 @@ public sealed class Batch15SubscriptionWriteCoverageTests(DisposableCluster clus
             "POST", "/api/v1/absences/daily-save-checked", TenantId, tenantKind: "Trial");
         await allowedMiddleware.InvokeAsync(allowedContext);
         Assert.Equal(1, allowedNext());
+    }
+
+    [Theory]
+    [InlineData("POST", "/api/v1/auth/office-bindings/bind-directeur")]
+    [InlineData("POST", "/api/v1/auth/office-bindings/redeem")]
+    [InlineData("POST", "/api/v1/admin/office-bindings/enrollments")]
+    [InlineData("POST", "/api/v1/admin/office-bindings/22222222-2222-2222-2222-222222222222/revoke")]
+    public async Task MiddlewareGateOnOfficeBindingWritesCallGuardOnce(string method, string path)
+    {
+        // Stage-08 (V25): office binding creation/revocation rows are
+        // write-gated like every other business write while the
+        // entitlement is valid.
+        var probe = new GuardProbe();
+        SubscriptionWritePolicyMiddleware middleware = Middleware(probe, enabled: true, out Func<int> nextCalls);
+        (DefaultHttpContext context, _) = MakeContext(method, path, TenantId);
+
+        await middleware.InvokeAsync(context);
+
+        Assert.Equal(1, nextCalls());
+        Assert.Equal(1, probe.Calls);
+        Assert.Equal(TenantId, probe.TenantId);
+    }
+
+    [Fact]
+    public async Task MiddlewareGateOnOfficeBindingCreationDeniedWhileReadOnly()
+    {
+        // V12: with an expired (read-only) entitlement, creating an office
+        // binding is denied; only the stable reason code reaches the body.
+        var probe = new GuardProbe
+        {
+            Behavior = () => throw new SubscriptionWriteDeniedException("DirectorLicenseExpired"),
+        };
+        SubscriptionWritePolicyMiddleware middleware = Middleware(probe, enabled: true, out Func<int> nextCalls);
+        (DefaultHttpContext context, MemoryStream body) = MakeContext(
+            "POST", "/api/v1/auth/office-bindings/bind-directeur", TenantId);
+
+        await middleware.InvokeAsync(context);
+
+        Assert.Equal(0, nextCalls());
+        Assert.Equal(StatusCodes.Status403Forbidden, context.Response.StatusCode);
+        string payload = Encoding.UTF8.GetString(body.ToArray());
+        Assert.Contains("DirectorLicenseExpired", payload);
+        Assert.DoesNotContain(TenantId.ToString(), payload);
     }
 
     [Fact]

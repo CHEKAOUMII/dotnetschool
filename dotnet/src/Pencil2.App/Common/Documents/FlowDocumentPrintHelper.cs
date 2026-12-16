@@ -62,10 +62,18 @@ internal static class FlowDocumentPrintHelper
         FlowDocument document,
         string jobDescription,
         PageOrientation orientation = PageOrientation.Portrait,
-        Func<DocumentPaginator, DocumentPaginator>? preparePaginator = null)
+        Func<DocumentPaginator, DocumentPaginator>? preparePaginator = null,
+        DirectorLicenseDocumentGate? directorLicenseGate = null)
     {
         ArgumentNullException.ThrowIfNull(document);
         ArgumentException.ThrowIfNullOrWhiteSpace(jobDescription);
+
+        // A synchronous print dialog cannot await the fresh connected check
+        // (V30), so an enabled gate fails closed here; use
+        // PrintWithDialogAsync, which verifies after the dialog is confirmed
+        // and immediately before spooling.
+        (directorLicenseGate ?? (System.Windows.Application.Current as App)?.DocumentGate)
+            ?.RequireSynchronousDeliveryAllowed();
 
         PrintDialog dialog = new();
         if (orientation != PageOrientation.Portrait && dialog.PrintTicket is { } ticket)
@@ -77,6 +85,61 @@ internal static class FlowDocumentPrintHelper
             return false;
         }
 
+        ApplyPrintableAreaAndPrint(
+            document,
+            dialog.PrintableAreaWidth,
+            dialog.PrintableAreaHeight,
+            paginator => dialog.PrintDocument(preparePaginator?.Invoke(paginator) ?? paginator, jobDescription));
+        return true;
+    }
+
+    /// <summary>
+    /// Print entry point for director-licensing mode (V15/V30). While the
+    /// gate is enabled it requires document metadata carrying the capture
+    /// pin, shows the print dialog, then performs a fresh connected
+    /// verification immediately before spooling, so a cutoff or a lost
+    /// registry connection during the dialog still prevents printing. While
+    /// disabled (or no gate supplied) it behaves like
+    /// <see cref="PrintWithDialog"/>.
+    /// </summary>
+    internal static async Task<bool> PrintWithDialogAsync(
+        FlowDocument document,
+        string jobDescription,
+        PdfDocumentMetadata? metadata,
+        DirectorLicenseDocumentGate? directorLicenseGate = null,
+        PageOrientation orientation = PageOrientation.Portrait,
+        Func<DocumentPaginator, DocumentPaginator>? preparePaginator = null,
+        CancellationToken ct = default)
+    {
+        ArgumentNullException.ThrowIfNull(document);
+        ArgumentException.ThrowIfNullOrWhiteSpace(jobDescription);
+
+        directorLicenseGate ??= (System.Windows.Application.Current as App)?.DocumentGate;
+        if (directorLicenseGate is not { IsEnabled: true })
+        {
+            return PrintWithDialog(document, jobDescription, orientation, preparePaginator);
+        }
+
+        if (metadata is null || (metadata.School ?? metadata.Branding.ToSessionIdentity()) is null)
+        {
+            // No capture pin to verify against: fail closed, never spool.
+            directorLicenseGate.RequireSynchronousDeliveryAllowed();
+            throw new BusinessRuleException(
+                DirectorLicenseDocumentGate.VerificationUnavailableMessage,
+                DirectorLicenseDocumentGate.VerificationUnavailableCode);
+        }
+
+        PrintDialog dialog = new();
+        if (orientation != PageOrientation.Portrait && dialog.PrintTicket is { } ticket)
+        {
+            ticket.PageOrientation = orientation;
+        }
+        if (dialog.ShowDialog() != true)
+        {
+            return false;
+        }
+
+        await directorLicenseGate.RequireFreshAsync(metadata, ct).ConfigureAwait(true);
         ApplyPrintableAreaAndPrint(
             document,
             dialog.PrintableAreaWidth,

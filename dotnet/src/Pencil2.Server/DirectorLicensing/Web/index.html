@@ -1,0 +1,253 @@
+<!DOCTYPE html>
+<html lang="ar" dir="rtl">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="referrer" content="no-referrer">
+  <meta name="robots" content="noindex">
+  <meta name="color-scheme" content="light dark">
+  <meta name="theme-color" content="#f2efe8" media="(prefers-color-scheme: light)">
+  <meta name="theme-color" content="#101613" media="(prefers-color-scheme: dark)">
+  <title>إدارة نِبراس — مالك المنصة</title>
+  <link rel="stylesheet" href="/platform/styles.css">
+</head>
+<body class="page-platform">
+  <a class="skip" href="#main">تخطي إلى المحتوى</a>
+  <div class="shell">
+
+    <section id="login-view" aria-labelledby="login-title">
+      <div class="brand">
+        <span class="brand-mark" aria-hidden="true">
+          <svg width="34" height="34" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linejoin="round" stroke-linecap="round"><path d="M2 8 12 3 22 8 12 13Z M2 12 12 17 22 12 M2 16 12 21 22 16"/></svg>
+        </span>
+        <div>
+          <h1 id="login-title">إدارة نِبراس</h1>
+          <p class="lede">فضاء مالك المنصة — مراجعة طلبات المؤسسات والاشتراكات واعتماد القرارات.</p>
+        </div>
+      </div>
+
+      <div class="login-layout">
+        <form id="owner-login-form" action="/api/v1/platform/owner/login" method="post" novalidate aria-labelledby="login-title">
+          <div class="field">
+            <label for="contact">وسيلة الاتصال</label>
+            <input id="contact" name="contact" type="text" dir="ltr" lang="en" autocomplete="username" autocapitalize="none" autocorrect="off" spellcheck="false" maxlength="254" aria-required="true">
+            <p id="contact-error" class="error"></p>
+          </div>
+          <div class="field">
+            <label for="password">كلمة المرور</label>
+            <input id="password" name="password" type="password" dir="ltr" autocomplete="current-password" maxlength="512" aria-required="true">
+            <p id="password-error" class="error"></p>
+          </div>
+          <div class="field">
+            <label for="code">رمز التحقق</label>
+            <input id="code" name="code" type="text" dir="ltr" lang="en" inputmode="numeric" autocomplete="one-time-code" autocapitalize="none" autocorrect="off" spellcheck="false" maxlength="14" aria-required="true" aria-describedby="code-hint" enterkeyhint="go">
+            <p id="code-hint" class="hint">ستة أرقام من أداة التحقق.</p>
+            <p id="code-error" class="error"></p>
+          </div>
+          <button id="login-submit" class="button primary" type="submit">دخول مالك المنصة</button>
+          <p id="login-status" class="error" aria-live="assertive" aria-atomic="true"></p>
+        </form>
+
+        <aside class="notes" aria-label="حدود هذا الفضاء">
+          <h2>وصول مالك المنصة فقط</h2>
+          <p>هذا الفضاء مستقل عن لوحة المراقبة التقنية وعن حسابات المؤسسات. لا يمنح الدخول إلى المراقبة أو إلى حساب مدير أي سلطة قرار هنا.</p>
+          <p>كل قرار يُنشئ تحدي تحقق خاصًا به مرتبطًا بالطلب ونسخته الحالية قبل التنفيذ. الرسالة التي تصل إلى المدير منفصلة عن الملاحظة الداخلية.</p>
+          <p>عند انتهاء الجلسة تُزال التفاصيل المعروضة ويُطلب تسجيل الدخول مجددًا.</p>
+        </aside>
+      </div>
+    </section>
+
+    <section id="workspace-view" hidden aria-labelledby="workspace-title">
+      <header class="workspace-head">
+        <div>
+          <p class="workspace-eyebrow">مالك المنصة</p>
+          <h1 id="workspace-title">إدارة نِبراس</h1>
+        </div>
+        <div class="workspace-actions">
+          <button id="refresh-button" class="button" type="button">تحديث القائمة</button>
+          <button id="logout-button" class="button" type="button">تسجيل الخروج</button>
+        </div>
+      </header>
+      <p id="session-notice" class="session-notice" hidden></p>
+      <p id="logout-status" class="error" role="status" aria-live="polite" aria-atomic="true"></p>
+
+      <nav class="queue-nav" aria-label="أقسام إدارة المنصة">
+        <a id="nav-school-requests" href="/platform/school-requests">طلبات المؤسسات <span id="pending-school-count" class="count-badge" aria-label="طلبات بانتظار القرار"></span></a>
+        <a id="nav-subscription-requests" href="/platform/subscription-requests">طلبات الاشتراكات <span id="pending-subscription-count" class="count-badge" aria-label="طلبات بانتظار القرار"></span></a>
+        <a id="nav-transfers" href="/platform/transfers">نقل التكليف</a>
+        <a id="nav-trial-reviews" href="/platform/trial-reviews">مراجعات التجربة</a>
+        <a id="nav-merge-approvals" href="/platform/merge-approvals">اعتماد وجهة النقل من التجربة <span id="pending-merge-count" class="count-badge" aria-label="طلبات اعتماد الوجهة بانتظار القرار"></span></a>
+        <a id="nav-beneficiaries" href="/platform/beneficiaries">المؤسسات المستفيدة</a>
+      </nav>
+
+      <div id="requests-view">
+        <h2 id="queue-title">طلبات الاشتراكات</h2>
+        <p id="queue-intro" class="intro">طلبات شراء أو تجديد بانتظار قرار المالك. لا تظهر إلا الطلبات التي يرجعها الخادم.</p>
+
+        <form id="filters-form" role="search" aria-label="تصفية الطلبات" novalidate>
+          <div class="field filter-search">
+            <label for="search-input">بحث</label>
+            <input id="search-input" name="search" type="search" autocomplete="off" maxlength="128" aria-describedby="search-hint">
+            <p id="search-hint" class="hint">بالاسم أو رمز المؤسسة أو معرّف الطلب أو المدير.</p>
+          </div>
+          <div class="field" id="status-field">
+            <label for="status-filter">الحالة</label>
+            <select id="status-filter" name="status">
+              <option value="">كل الحالات</option>
+              <option value="Pending">قيد الانتظار</option>
+              <option value="NeedsInfo">مطلوب استكمال المعلومات</option>
+              <option value="Approved">مقبول</option>
+              <option value="AwaitingHandover">بانتظار التسليم</option>
+              <option value="Rejected">مرفوض</option>
+            </select>
+          </div>
+          <div class="field" id="kind-field">
+            <label for="kind-filter">النوع</label>
+            <select id="kind-filter" name="kind">
+              <option value="">كل الأنواع</option>
+            </select>
+          </div>
+          <div class="field">
+            <label for="from-date">من تاريخ</label>
+            <input id="from-date" name="from" type="date">
+          </div>
+          <div class="field">
+            <label for="to-date">إلى تاريخ</label>
+            <input id="to-date" name="to" type="date">
+          </div>
+          <div class="filter-actions">
+            <button id="clear-filters" class="button" type="button">مسح المرشحات</button>
+          </div>
+        </form>
+
+        <p id="list-status" class="list-status" role="status" aria-live="polite" aria-atomic="true"></p>
+        <div id="list-alert" class="alert" role="alert" hidden>
+          <p id="list-alert-text"></p>
+          <button id="retry-button" class="button" type="button">إعادة المحاولة</button>
+        </div>
+
+        <div id="list-loading" class="loading-line" hidden>
+          <span class="spinner" aria-hidden="true"></span>
+          <span>جارٍ تحميل الطلبات من الخادم…</span>
+        </div>
+
+        <p id="list-empty" class="empty" hidden>لا توجد طلبات مطابقة للمرشحات الحالية. وسّع البحث أو امسح المرشحات ثم أعد المحاولة.</p>
+        <ul id="request-list" class="request-list" aria-label="قائمة الطلبات"></ul>
+      </div>
+
+      <div id="transfers-view" hidden>
+        <h2>نقل التكليف</h2>
+        <p class="intro">لا يرجع الخادم قائمة نقل؛ تُحمّل العملية بمعرّفها ثم يؤكَّد وقت القطع أو يُرفض النقل برمز تحقق جديد. رصيد المدير الشخصي لا يتغير بهذا القرار.</p>
+        <form id="transfer-lookup-form" class="lookup-form" novalidate aria-label="تحميل عملية نقل بالمعرّف">
+          <div class="field">
+            <label for="transfer-id-input">معرّف عملية النقل</label>
+            <input id="transfer-id-input" name="transferId" type="text" dir="ltr" lang="en" autocomplete="off" autocapitalize="none" autocorrect="off" spellcheck="false" maxlength="40" aria-describedby="transfer-status">
+          </div>
+          <button id="transfer-load-button" class="button primary" type="submit">عرض تفاصيل النقل</button>
+        </form>
+        <p id="transfer-status" class="list-status" role="status" aria-live="polite" aria-atomic="true"></p>
+      </div>
+
+      <div id="trial-reviews-view" hidden>
+        <h2>مراجعات التجربة</h2>
+        <p class="intro">لا يرجع الخادم قائمة مراجعات؛ تُحمّل المراجعة بمعرّفها ثم يقرر المالك التأهيل أو المنع أو التعليق. الرسالة المعلنة تصل إلى المدير وحده.</p>
+        <form id="trial-lookup-form" class="lookup-form" novalidate aria-label="تحميل مراجعة تجربة بالمعرّف">
+          <div class="field">
+            <label for="trial-id-input">معرّف مراجعة التجربة</label>
+            <input id="trial-id-input" name="trialReviewId" type="text" dir="ltr" lang="en" autocomplete="off" autocapitalize="none" autocorrect="off" spellcheck="false" maxlength="40" aria-describedby="trial-status">
+          </div>
+          <button id="trial-load-button" class="button primary" type="submit">عرض تفاصيل المراجعة</button>
+        </form>
+        <p id="trial-status" class="list-status" role="status" aria-live="polite" aria-atomic="true"></p>
+      </div>
+
+      <section id="detail-view" hidden aria-labelledby="detail-title">
+          <div class="detail-head">
+            <h2 id="detail-title" tabindex="-1">تفاصيل الطلب</h2>
+            <button id="detail-retry" class="button" type="button" hidden>إعادة تحميل تفاصيل الطلب</button>
+          </div>
+          <p id="detail-note" class="hint"></p>
+          <dl id="detail-fields" class="detail-fields"></dl>
+          <p id="detail-status" class="field-status" role="status" aria-live="polite" aria-atomic="true"></p>
+
+          <form id="decision-form" novalidate aria-labelledby="decision-title">
+            <h3 id="decision-title">قرار المالك</h3>
+            <p class="hint">يربط الخادم تحقق القرار بهذا الطلب ونسخته الحالية والمدخلات أدناه. أي تعديل بعد المراجعة يتطلب مراجعة جديدة.</p>
+            <p id="merge-approval-note" class="hint merge-note" hidden>اعتماد الوجهة لا ينقل البيانات ولا يبدّل التكليف بحدّ ذاته، ولا يُعتمد أي طلب تلقائيًا. بعد هذا الاعتماد يعاين المدير النقل ويؤكّد النقل الفعلي منفصلًا في تطبيق Windows. لا يوجد رفض في هذه الصفحة؛ لإلغاء تأكيد الاعتماد قبل التنفيذ استعمل زر الإلغاء ولن يُرسل شيء.</p>
+
+            <fieldset id="decision-fields">
+              <legend>إجراء القرار</legend>
+              <div class="action-options">
+                <span class="action-option">
+                  <input id="action-approve" name="decision-action" type="radio" value="Approve">
+                  <label id="action-approve-label" for="action-approve">قبول وتفعيل</label>
+                </span>
+                <span class="action-option">
+                  <input id="action-reject" name="decision-action" type="radio" value="Reject">
+                  <label id="action-reject-label" for="action-reject">رفض</label>
+                </span>
+                <span class="action-option">
+                  <input id="action-needsinfo" name="decision-action" type="radio" value="NeedsInfo">
+                  <label id="action-needsinfo-label" for="action-needsinfo">طلب استكمال معلومات</label>
+                </span>
+              </div>
+              <p id="action-error" class="error"></p>
+
+              <div class="field" id="message-field">
+                <label id="message-label" for="message-input">الرسالة إلى المدير</label>
+                <textarea id="message-input" name="message" rows="4" maxlength="2000" aria-describedby="message-hint"></textarea>
+                <p id="message-hint" class="hint">سبب الرفض أو تحديد المعلومة الناقصة. تصل هذه الرسالة إلى المدير صاحب الطلب.</p>
+                <p id="message-error" class="error"></p>
+              </div>
+
+              <div class="field" id="cutoff-field" hidden>
+                <label id="cutoff-label" for="cutoff-input">وقت قطع النقل</label>
+                <input id="cutoff-input" name="cutoffUtc" type="datetime-local" dir="ltr" lang="en" aria-describedby="cutoff-hint">
+                <p id="cutoff-hint" class="hint">مطلوب عند تأكيد النقل، ولا يكون في الماضي.</p>
+                <p id="cutoff-error" class="error"></p>
+              </div>
+
+              <div class="field" id="payment-field">
+                <label id="payment-label" for="payment-input">مرجع التسوية</label>
+                <input id="payment-input" name="paymentRef" type="text" dir="ltr" lang="en" autocomplete="off" autocapitalize="none" autocorrect="off" spellcheck="false" maxlength="200" aria-describedby="payment-hint">
+                <p id="payment-hint" class="hint">مطلوب عند قبول طلب اشتراك بعد التحقق اليدوي من التسوية (حتى 200 حرف).</p>
+                <p id="payment-error" class="error"></p>
+              </div>
+
+              <div class="field" id="note-field">
+                <label id="note-label" for="note-input">ملاحظة داخلية للمالك</label>
+                <textarea id="note-input" name="internalNote" rows="3" maxlength="2000" aria-describedby="note-hint"></textarea>
+                <p id="note-hint" class="hint">لا تصل هذه الملاحظة إلى المدير. تُحفظ مع سجل القرار.</p>
+                <p id="note-error" class="error"></p>
+              </div>
+            </fieldset>
+
+            <p id="decision-summary" class="decision-summary" aria-live="polite" aria-atomic="true"></p>
+            <button id="review-decision" class="button primary" type="submit">مراجعة القرار قبل التأكيد</button>
+          </form>
+
+          <section id="decision-confirm" class="confirm-panel" hidden aria-labelledby="confirm-title">
+            <h3 id="confirm-title" tabindex="-1">تأكيد تنفيذ القرار</h3>
+            <p id="confirm-summary" class="confirm-summary"></p>
+            <p class="hint">سيُنشئ التأكيد تحدي تحقق جديدًا خاصًا بهذا القرار ثم ينفّذه مرة واحدة. لا تعدّل المدخلات أثناء التأكيد.</p>
+            <div class="field">
+              <label for="decision-code">رمز التحقق لهذا القرار</label>
+              <input id="decision-code" name="decisionCode" type="text" dir="ltr" lang="en" inputmode="numeric" autocomplete="one-time-code" autocapitalize="none" autocorrect="off" spellcheck="false" maxlength="14" aria-required="true" aria-describedby="decision-code-hint" enterkeyhint="done">
+              <p id="decision-code-hint" class="hint">رمز جديد من ستة أرقام من أداة التحقق، خاص بهذا القرار وحده. لا يعاد استعمال رمز الدخول.</p>
+              <p id="decision-code-error" class="error"></p>
+            </div>
+            <div class="confirm-actions">
+              <button id="confirm-decision" class="button primary" type="button">تأكيد تنفيذ القرار</button>
+              <button id="cancel-confirm" class="button" type="button">رجوع إلى تعديل القرار</button>
+            </div>
+          </section>
+
+          <p id="decision-status" class="field-status" role="status" aria-live="polite" aria-atomic="true"></p>
+      </section>
+    </section>
+
+    <p class="scope">صفحة مالك المنصة على المسار /platform منفصلة عن صفحات المراقبة. جميع البيانات المعروضة هنا تأتي من واجهات المنصة على الخادم نفسه.</p>
+  </div>
+  <script src="/platform/app.js"></script>
+</body>
+</html>

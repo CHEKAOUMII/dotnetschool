@@ -832,7 +832,7 @@ test("Pulse draws validated readings, synchronizes periods and clears all panels
 test("Pulse distinguishes missing data, no requests and disabled recording", async () => {
   const missing = { status:"unknown", measuredAtUtc:null };
   const env = bindDashboard(routedFetch({
-    snapshot:snapshot({localBackup:missing, externalBackup:missing, restoreDrill:missing, storageUsedPercent:null}),
+    snapshot:snapshot({localBackup:missing, externalBackup:missing, restoreDrill:missing, storageUsedPercent:null, startedAtUtc:"2026-12-12T11:57:28Z"}),
     history:jsonResponse({state:"disabled",points:[],events:[]}),
     performance:jsonResponse({requestCount:0, errorCount:0, windowMinutes:60}),
     details:jsonResponse({memoryUsedBytes:187170816, memoryLimitBytes:null, cpuPercent:1.8}),
@@ -842,7 +842,11 @@ test("Pulse distinguishes missing data, no requests and disabled recording", asy
   const get = env.doc.getElementById;
   assert.equal(get("pulse-strip").textContent, "");
   assert.match(get("pulse-trace").textContent, /غير مفعّل/);
-  assert.match(get("pulse-meters").textContent, /178\.5/);
+  assert.match(get("pulse-meters").textContent, /178\.5 MiB/);
+  assert.match(get("pulse-meters").textContent, /مسار التخزين/);
+  assert.match(get("pulse-values").textContent, /منذ بدء العملية.*00:02:32/);
+  assert.match(get("pulse-backup-mini").textContent, /مجلد الأدلة/);
+  assert.equal(get("health-summary").dataset.status, "unknown");
   assert.match(get("pulse-backup-mini").textContent, /لا دليل/);
   assert.match(get("pulse-performance").textContent, /لا طلبات/);
   assert.doesNotMatch(get("pulse-values").textContent, /0 ms/);
@@ -851,7 +855,7 @@ test("Pulse distinguishes missing data, no requests and disabled recording", asy
 
 test("Pulse breaks each series on missing values and restarts and labels P95 overflow", async () => {
   const points = [1,null,3,4,5].map((value,i) => ({
-    measuredAtUtc: new Date(+NOW-(4-i)*60000).toISOString(), serviceAvailable:i!==2,
+    measuredAtUtc: new Date(+NOW-(4-i)*60000).toISOString(), serviceAvailable:true, databaseReady:i!==2,
     startedAtUtc: i < 3 ? "2026-12-12T08:00:00Z" : "2026-12-12T12:28:15Z",
     httpMeanMs:value, httpP95Ms:60000
   }));
@@ -932,13 +936,33 @@ test("details, performance, and history interpreters keep real values and drop i
   const history = dashboardApi.interpretHistory(historySample(), NOW);
   assert.equal(history.pointCount, 2);
   assert.equal(history.events.length, 1);
-  assert.equal(history.availabilityPercent, 50);
+  assert.equal(history.readinessPercent, 50);
   assert.equal(history.events[0].kind, "database");
   assert.equal(dashboardApi.interpretHistory(null, NOW), null);
   assert.equal(dashboardApi.interpretHistory(snapshot(), NOW), null);
   const emptyHistory = dashboardApi.interpretHistory({ points: [], events: [] }, NOW);
   assert.equal(emptyHistory.pointCount, 0);
-  assert.equal(emptyHistory.availabilityPercent, null);
+  assert.equal(emptyHistory.readinessPercent, null);
+});
+
+test("internal readiness excludes unknown probes and never substitutes for external availability", async () => {
+  const points = [true, false, null].map((databaseReady, i) => ({
+    measuredAtUtc: new Date(+NOW-i*60000).toISOString(), serviceAvailable:true, databaseReady
+  }));
+  const history = dashboardApi.interpretHistory({points}, NOW);
+  assert.equal(history.measuredCount, 2);
+  assert.equal(history.readinessPercent, 50);
+  for (const [stale, healthOk, status] of [[false,false,"failed"], [true,true,"unknown"], [false,true,"ok"]]) {
+    const externalProbes = {measuredAtUtc:NOW.toISOString(), completed:10, healthSuccess:9,
+      readySuccess:9, healthOk, readyOk:healthOk, stale};
+    const env = bindDashboard(routedFetch({details:jsonResponse(detailsSample({externalProbes})),
+      history:jsonResponse({points,events:[]})}), {charts:true,pulse:true});
+    await env.bound;
+    const get = env.doc.getElementById;
+    assert.equal(get("health-summary").dataset.status, status);
+    assert.match(get("pulse-strip").textContent, /1 \/ 2/);
+    assert.equal(get("external-state").textContent.includes("9 من 10"), !stale);
+  }
 });
 
 test("priorities are sorted failed, caution, stale, unknown and are not duplicated", () => {

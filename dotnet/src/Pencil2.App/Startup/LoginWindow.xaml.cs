@@ -1,8 +1,12 @@
 using System.IO;
 using System.Windows;
+using System.Windows.Controls;
 using System.Windows.Media.Imaging;
+using CommunityToolkit.Mvvm.Input;
+using Microsoft.Win32;
 using Pencil2.App.Common;
 using Pencil2.App.Common.Mvvm;
+using Pencil2.App.DirectorLicensing;
 using Pencil2.App.Services;
 using Pencil2.App.Services.Pilot;
 using Pencil2.Application.Auth;
@@ -15,6 +19,7 @@ namespace Pencil2.App.Startup;
 public partial class LoginWindow : Window, IDisposable
 {
     private readonly LoginViewModel _viewModel;
+    private readonly DirectorLicensingViewModel? _directorViewModel;
     private readonly PilotSessionState? _pilotSession;
     private readonly ILocalizer _localizer;
     private readonly ICommandErrorSink _errors;
@@ -36,7 +41,10 @@ public partial class LoginWindow : Window, IDisposable
         RememberedLogin? remembered = null,
         PilotSessionState? pilotSession = null,
         RememberedPilotLogin? rememberedPilot = null,
-        ILocalizer? localizer = null)
+        ILocalizer? localizer = null,
+        DirectorLicensingOptions? directorLicensingOptions = null,
+        IDirectorLicensingClient? directorLicensingClient = null,
+        IDirectorSchoolIdentityFileInspector? directorSchoolIdentityInspector = null)
     {
         InitializeComponent();
         _pilotSession = pilotSession;
@@ -59,6 +67,27 @@ public partial class LoginWindow : Window, IDisposable
         UserBox.Text = _viewModel.Username;
         RememberCheck.IsChecked = _viewModel.RememberMe;
         UpdateBoundSchoolLogo();
+
+        // Stage 13 director journeys: separate panel, separate view-model,
+        // visible only when this workstation opted in (disabled by default)
+        // and a pilot server transport exists to reuse. School sign-in above
+        // is untouched; the panel additionally requires the server-side
+        // capabilities probe before it opens (see DirectorLicensingEntry_Click).
+        DirectorLicensingOptions directorOptions =
+            directorLicensingOptions ?? DirectorLicensingOptions.FromEnvironment();
+        if (directorOptions.Enabled && _pilotSession is not null)
+        {
+            _directorViewModel = new DirectorLicensingViewModel(
+                errors,
+                directorLicensingClient ?? new DirectorLicensingHttpClient(_pilotSession.Options),
+                directorSchoolIdentityInspector ?? new InfrastructureDirectorSchoolIdentityFileInspector(),
+                serverUriProvider: ResolveDirectorServerUri,
+                officeBindingHeaderProvider: ResolveDirectorOfficeBindingHeader,
+                boundSchoolCodeProvider: () => _viewModel.BoundSchoolCode);
+            _directorViewModel.AssignmentSchoolSessionReady += OnDirectorAssignmentSchoolSessionReady;
+            DirectorLicensingPanel.DataContext = _directorViewModel;
+            DirectorLicensingEntryPanel.Visibility = Visibility.Visible;
+        }
         Loaded += (_, _) =>
         {
             if (_viewModel.IsBindOfficePanelVisible)
@@ -115,6 +144,15 @@ public partial class LoginWindow : Window, IDisposable
         CurrentPasswordBox?.Clear();
         NewPasswordBox?.Clear();
         ConfirmPasswordBox?.Clear();
+        DirectorRegisterPasswordBox?.Clear();
+        DirectorLoginPasswordBox?.Clear();
+        DirectorInvitationCodeBox?.Clear();
+        if (_directorViewModel is not null)
+        {
+            _directorViewModel.AssignmentSchoolSessionReady -= OnDirectorAssignmentSchoolSessionReady;
+        }
+
+        _directorViewModel?.Dispose();
         _viewModel.Dispose();
         GC.SuppressFinalize(this);
     }
@@ -369,6 +407,313 @@ public partial class LoginWindow : Window, IDisposable
             ChangePasswordButton.IsEnabled = true;
         }
     }
+
+    private string DirectorServerUrlText =>
+        _viewModel.IsBindOfficePanelVisible ? BindServerUrlBox.Text : ServerUrlBox.Text;
+
+    /// <summary>
+    /// Resolves the configured central-server address for director calls with
+    /// the same authorized-origin validation as school sign-in. Returns null
+    /// (and makes no network call) when the address is outside policy.
+    /// </summary>
+    private Uri? ResolveDirectorServerUri()
+    {
+        if (_pilotSession is null)
+        {
+            return null;
+        }
+
+        string rawServerUrl = DirectorServerUrlText;
+        _viewModel.ServerUrl = rawServerUrl;
+        return ServerPilotOptions.TryValidateAuthorizedBaseUrl(
+            rawServerUrl, _pilotSession.Options, out Uri? serverUri, out _)
+            ? serverUri
+            : null;
+    }
+
+    private void DirectorLicensingEntry_Click(object sender, RoutedEventArgs e) =>
+        DirectorLicensingEntryAsync().LogFault(nameof(DirectorLicensingEntry_Click));
+
+    private async Task DirectorLicensingEntryAsync()
+    {
+        if (_directorViewModel is null || _pilotSession is null)
+        {
+            return;
+        }
+
+        if (!ServerPilotOptions.TryValidateAuthorizedBaseUrl(
+                DirectorServerUrlText, _pilotSession.Options, out _, out string errorKey))
+        {
+            ErrorText.Text = _localizer.GetString(errorKey);
+            ErrorText.Visibility = Visibility.Visible;
+            return;
+        }
+
+        bool supported = await _directorViewModel.ProbeCapabilitiesAsync().ConfigureAwait(true);
+        if (supported)
+        {
+            ErrorText.Visibility = Visibility.Collapsed;
+            DirectorLicensingEntryPanel.Visibility = Visibility.Collapsed;
+            SchoolEntryPanel.Visibility = Visibility.Collapsed;
+            PasswordBox.Clear();
+            DirectorScroll.MaxHeight = Math.Max(200, SystemParameters.WorkArea.Height - 282);
+            Width = Math.Min(600, SystemParameters.WorkArea.Width);
+            DirectorLicensingPanel.Visibility = Visibility.Visible;
+            DirectorScroll.ScrollToTop();
+            DirectorContactBox.Focus();
+        }
+        else if (!string.IsNullOrWhiteSpace(_directorViewModel.ErrorMessage))
+        {
+            ErrorText.Text = _directorViewModel.ErrorMessage;
+            ErrorText.Visibility = Visibility.Visible;
+        }
+    }
+
+    private static async Task RunDirectorCommandAsync(
+        IAsyncRelayCommand? command, Button button, PasswordBox? secretBox = null)
+    {
+        if (command is null)
+        {
+            return;
+        }
+
+        button.IsEnabled = false;
+        try
+        {
+            // Passwords and one-time invitation codes go directly to the command.
+            string? secret = secretBox?.Password;
+            secretBox?.Clear();
+            await command.ExecuteAsync(secret).ConfigureAwait(true);
+        }
+        finally
+        {
+            secretBox?.Clear();
+            button.IsEnabled = true;
+        }
+    }
+
+    private void DirectorRegister_Click(object sender, RoutedEventArgs e) =>
+        RunDirectorCommandAsync(_directorViewModel?.RegisterCommand, DirectorRegisterButton, DirectorRegisterPasswordBox)
+            .LogFault(nameof(DirectorRegister_Click));
+
+    private void DirectorVerify_Click(object sender, RoutedEventArgs e) =>
+        _directorViewModel?.VerifyCommand.ExecuteAsync(null)
+            .LogFault(nameof(DirectorVerify_Click));
+
+    private void DirectorBack_Click(object sender, RoutedEventArgs e) =>
+        DirectorBackAsync().LogFault(nameof(DirectorBack_Click));
+
+    private async Task DirectorBackAsync()
+    {
+        if (_directorViewModel is null || _directorViewModel.IsBusy || _disposed)
+        {
+            return;
+        }
+
+        DirectorLicensingPanel.IsEnabled = false;
+        try
+        {
+            if (!await _directorViewModel.SignOutAsync().ConfigureAwait(true))
+            {
+                ErrorText.Text = "تم تسجيل الخروج على هذا الجهاز. تعذر تأكيد إنهاء الجلسة على الخادم.";
+                ErrorText.Visibility = Visibility.Visible;
+            }
+            DirectorInvitationCodeBox.Clear();
+            DirectorRegisterPasswordBox.Clear();
+            DirectorLoginPasswordBox.Clear();
+            DirectorLicensingPanel.Visibility = Visibility.Collapsed;
+            Width = 400;
+            DirectorLicensingEntryPanel.Visibility = Visibility.Visible;
+            SchoolEntryPanel.Visibility = Visibility.Visible;
+        }
+        finally
+        {
+            DirectorLicensingPanel.IsEnabled = true;
+        }
+    }
+
+    private void DirectorLogin_Click(object sender, RoutedEventArgs e) =>
+        RunDirectorCommandAsync(_directorViewModel?.LoginCommand, DirectorLoginButton, DirectorLoginPasswordBox)
+            .LogFault(nameof(DirectorLogin_Click));
+
+    private void DirectorInspectFile_Click(object sender, RoutedEventArgs e) =>
+        DirectorInspectFileAsync().LogFault(nameof(DirectorInspectFile_Click));
+
+    private async Task DirectorInspectFileAsync()
+    {
+        if (_directorViewModel is null)
+        {
+            return;
+        }
+
+        var dialog = new OpenFileDialog
+        {
+            Title = "اختر ملف استخراج هوية المؤسسة",
+            Filter = "ملفات هوية المؤسسة (*.xlsx;*.xml)|*.xlsx;*.xml",
+            CheckFileExists = true,
+        };
+        if (dialog.ShowDialog(this) == true)
+        {
+            await _directorViewModel.InspectFileAsync(dialog.FileName).ConfigureAwait(true);
+        }
+    }
+
+    private void DirectorCreateSchool_Click(object sender, RoutedEventArgs e) =>
+        RunDirectorCommandAsync(_directorViewModel?.CreateSchoolRequestCommand, DirectorCreateSchoolButton)
+            .LogFault(nameof(DirectorCreateSchool_Click));
+
+    private void DirectorCreateSubscription_Click(object sender, RoutedEventArgs e) =>
+        RunDirectorCommandAsync(_directorViewModel?.CreateSubscriptionRequestCommand, DirectorCreateSubscriptionButton)
+            .LogFault(nameof(DirectorCreateSubscription_Click));
+
+    private void DirectorRefreshSubscriptions_Click(object sender, RoutedEventArgs e) =>
+        _directorViewModel?.RefreshSubscriptionsCommand.ExecuteAsync(null)
+            .LogFault(nameof(DirectorRefreshSubscriptions_Click));
+
+    private void DirectorRedeem_Click(object sender, RoutedEventArgs e) =>
+        RunDirectorCommandAsync(_directorViewModel?.RedeemInvitationCommand, DirectorRedeemButton, DirectorInvitationCodeBox)
+            .LogFault(nameof(DirectorRedeem_Click));
+
+    private void DirectorRefreshSchoolRequest_Click(object sender, RoutedEventArgs e) =>
+        _directorViewModel?.RefreshSchoolRequestCommand.ExecuteAsync(null)
+            .LogFault(nameof(DirectorRefreshSchoolRequest_Click));
+
+    private void DirectorOpenAssignment_Click(object sender, RoutedEventArgs e) =>
+        RunDirectorCommandAsync(_directorViewModel?.OpenAssignmentCommand, DirectorOpenAssignmentButton)
+            .LogFault(nameof(DirectorOpenAssignment_Click));
+
+    private void DirectorCreateTransfer_Click(object sender, RoutedEventArgs e) =>
+        RunDirectorCommandAsync(_directorViewModel?.CreateTransferCommand, DirectorCreateTransferButton)
+            .LogFault(nameof(DirectorCreateTransfer_Click));
+
+    private void DirectorRefreshTransfer_Click(object sender, RoutedEventArgs e) =>
+        _directorViewModel?.RefreshTransferCommand.ExecuteAsync(null)
+            .LogFault(nameof(DirectorRefreshTransfer_Click));
+
+    private void DirectorOpenTrial_Click(object sender, RoutedEventArgs e) =>
+        _directorViewModel?.OpenTrialWorkspaceCommand.ExecuteAsync(null)
+            .LogFault(nameof(DirectorOpenTrial_Click));
+
+    private void DirectorCreateTrialReview_Click(object sender, RoutedEventArgs e) =>
+        RunDirectorCommandAsync(_directorViewModel?.CreateTrialReviewCommand, DirectorCreateTrialReviewButton)
+            .LogFault(nameof(DirectorCreateTrialReview_Click));
+
+    private void DirectorRefreshTrialReview_Click(object sender, RoutedEventArgs e) =>
+        _directorViewModel?.RefreshTrialReviewCommand.ExecuteAsync(null)
+            .LogFault(nameof(DirectorRefreshTrialReview_Click));
+
+    private void DirectorDiscoverTrial_Click(object sender, RoutedEventArgs e) =>
+        _directorViewModel?.DiscoverTrialWorkspaceCommand.ExecuteAsync(null)
+            .LogFault(nameof(DirectorDiscoverTrial_Click));
+
+    private void DirectorPreviewTrialMerge_Click(object sender, RoutedEventArgs e) =>
+        RunDirectorCommandAsync(_directorViewModel?.PreviewTrialMergeCommand, DirectorPreviewTrialMergeButton)
+            .LogFault(nameof(DirectorPreviewTrialMerge_Click));
+
+    // Keep IsEnabled bound to CanCommitTrialMerge. The command guards against re-entry.
+    private void DirectorCommitTrialMerge_Click(object sender, RoutedEventArgs e) =>
+        _directorViewModel?.CommitTrialMergeCommand.ExecuteAsync(null)
+            .LogFault(nameof(DirectorCommitTrialMerge_Click));
+
+    private void DirectorCancelTrialMerge_Click(object sender, RoutedEventArgs e)
+    {
+        if (_directorViewModel is null)
+        {
+            return;
+        }
+
+        _directorViewModel.CancelTrialMergeCommand.Execute(null);
+        DirectorCommitTrialMergeButton.IsEnabled = false;
+    }
+
+    /// <summary>
+    /// The single controlled crossing from a personal director session into the
+    /// school shell: the view-model already proved (server-side) that the assignment
+    /// is entitled and that <c>/auth/me</c> describes the opened tenant. This window
+    /// re-checks the workstation's bound school against that tenant (stale-context
+    /// guard, independent of the view-model's own check), then feeds the verified
+    /// login response into the ordinary pilot session setup — the same establishment
+    /// path as a normal school sign-in. Any failure leaves the window open with an
+    /// error: no session is established and no local-password fallback is attempted.
+    /// The school token is handed to <see cref="PilotSessionState"/> in memory only;
+    /// nothing is written to the remembered-login stores from this flow.
+    /// </summary>
+    private void OnDirectorAssignmentSchoolSessionReady(DirectorAssignmentSchoolSessionReady ready)
+    {
+        if (_pilotSession is null || _directorViewModel is null)
+        {
+            return;
+        }
+
+        string? readyCode = DirectorAssignmentSchoolSessionGuard.TryNormalizeSchoolCode(ready.SchoolCode);
+        string? boundCode = DirectorAssignmentSchoolSessionGuard.TryNormalizeSchoolCode(_viewModel.BoundSchoolCode);
+        if (readyCode is null
+            || (boundCode is not null && !string.Equals(boundCode, readyCode, StringComparison.Ordinal)))
+        {
+            ErrorText.Text = "هذا المكتب مرتبط بمؤسسة أخرى. غيّر المؤسسة المرتبطة أولًا ثم افتح هذا التكليف.";
+            ErrorText.Visibility = Visibility.Visible;
+            return;
+        }
+
+        try
+        {
+            string? officeBindingHeader = null;
+            if (_viewModel.IsBoundLoginMode)
+            {
+                OfficeDeviceBindingWithSecret? binding = LoadBoundOfficeBinding();
+                string? bindingCode = binding is null
+                    ? null
+                    : DirectorAssignmentSchoolSessionGuard.TryNormalizeSchoolCode(binding.Binding.SchoolCode);
+                if (binding is null
+                    || binding.Binding.TenantId != ready.TenantId
+                    || !string.Equals(bindingCode, readyCode, StringComparison.Ordinal))
+                {
+                    ErrorText.Text = "ربط المكتب الحالي لا يطابق مؤسسة التكليف المفتوح. لم يتم الدخول إلى المؤسسة.";
+                    ErrorText.Visibility = Visibility.Visible;
+                    return;
+                }
+
+                officeBindingHeader = binding.HeaderValue;
+            }
+
+            _pilotSession.CompleteLoginAsync(
+                ready.ServerUri, ready.LoginResponse, ready.SchoolCode, officeBindingHeader);
+        }
+        catch (Exception)
+        {
+            ErrorText.Text = "تعذر إنشاء جلسة المؤسسة من التكليف المفتوح. لم يتم الدخول؛ أعد المحاولة أو سجّل دخول المؤسسة بالطريقة المعتادة.";
+            ErrorText.Visibility = Visibility.Visible;
+            return;
+        }
+
+        ErrorText.Visibility = Visibility.Collapsed;
+        DialogResult = true;
+    }
+
+    /// <summary>
+    /// Loads the bound-workstation credential for the currently resolved server origin,
+    /// or null when this workstation is not bound. The secret never leaves memory here:
+    /// it is forwarded only as the office-binding header the normal pilot flow already uses.
+    /// </summary>
+    private OfficeDeviceBindingWithSecret? LoadBoundOfficeBinding()
+    {
+        if (_pilotSession is null || !_viewModel.IsBoundLoginMode)
+        {
+            return null;
+        }
+
+        try
+        {
+            return _pilotSession.OfficeBindingStore?.Load(_viewModel.ServerUrl);
+        }
+        catch (Exception)
+        {
+            return null;
+        }
+    }
+
+    private string? ResolveDirectorOfficeBindingHeader() =>
+        LoadBoundOfficeBinding()?.HeaderValue;
 
     private void OnLoginFailed()
     {

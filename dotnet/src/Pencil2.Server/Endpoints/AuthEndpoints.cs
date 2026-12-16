@@ -1,3 +1,5 @@
+using System.Data.Common;
+using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Primitives;
 using Pencil2.Application.Auth;
@@ -6,6 +8,9 @@ using Pencil2.Application.Data;
 using Pencil2.Contracts;
 using Pencil2.Domain.Calendar;
 using Pencil2.Domain.Grading;
+using Pencil2.Domain.Identity;
+using Pencil2.Infrastructure.Data;
+using Pencil2.Server.DirectorLicensing;
 using Pencil2.Server.Reliability;
 using Pencil2.Server.Security;
 using Pencil2.Server.Tenancy;
@@ -105,6 +110,16 @@ public static class AuthEndpoints
 
         SessionUser user = result.User;
 
+        // Stage 11: a personally managed directeur (or any local directeur
+        // in a migrated Personal/Frozen tenant) must open the school through
+        // assignment open with the personal session, never through the local
+        // password. Checked only after the credential proved correct, before
+        // any session is minted; legacy accounts are untouched.
+        if (await TryPersonalDirectorDenialAsync(httpContext, user.Id, ct).ConfigureAwait(false) is { } denial)
+        {
+            return denial;
+        }
+
         ISchoolCalendar? calendar = httpContext.RequestServices.GetService<ISchoolCalendar>();
         (string rawToken, OpaqueSessionRecord session) = await sessionStore
             .CreateAsync(user.Id, user.Name, user.Email, user.Role, FullAccessCycles, ct)
@@ -160,6 +175,15 @@ public static class AuthEndpoints
             }
 
             return await MapLoginFailureAsync(httpContext, authentication, ct).ConfigureAwait(false);
+        }
+
+        // Stage 11: setting a local password must never (re)create a usable
+        // local credential for a personally managed directeur, nor for any
+        // local directeur of a migrated tenant. Refuse before consuming the
+        // one-use reference below.
+        if (await TryPersonalDirectorDenialAsync(httpContext, authentication.UserId, ct).ConfigureAwait(false) is { } personalDenial)
+        {
+            return personalDenial;
         }
 
         // Multi-school mode: the password change must present the one-use reference
@@ -325,6 +349,16 @@ public static class AuthEndpoints
         if (result.PasswordChangeRequired
             || string.Equals(result.ErrorCode, LoginService.PasswordChangeRequiredCode, StringComparison.Ordinal))
         {
+            // Stage 11: never issue a local password-change reference that
+            // would let a personally managed directeur regain local-password
+            // entry into the school.
+            LocalDirectorFlags flags = await LoadLocalDirectorFlagsAsync(httpContext, result.UserId, ct)
+                .ConfigureAwait(false);
+            if (flags.PersonallyManaged)
+            {
+                return PersonalDirectorRequired(httpContext);
+            }
+
             ApiErrorResponse passwordChangeError = new(
                 LoginService.PasswordChangeRequiredCode,
                 string.IsNullOrWhiteSpace(result.Message)
@@ -387,6 +421,91 @@ public static class AuthEndpoints
 
         return string.IsNullOrWhiteSpace(resolved) ? fallbackYear : resolved;
     }
+
+    private sealed record LocalDirectorFlags(bool PersonallyManaged, string? Role);
+
+    private static async Task<LocalDirectorFlags> LoadLocalDirectorFlagsAsync(
+        HttpContext httpContext, long userId, CancellationToken ct)
+    {
+        if (userId <= 0)
+        {
+            return new LocalDirectorFlags(false, null);
+        }
+
+        IDbContextFactory<Pencil2DbContext>? factory =
+            httpContext.RequestServices.GetService<IDbContextFactory<Pencil2DbContext>>();
+        if (factory is null)
+        {
+            return new LocalDirectorFlags(false, null);
+        }
+
+        await using Pencil2DbContext db = await factory.CreateDbContextAsync(ct).ConfigureAwait(false);
+        UserAccount? user = await db.Users.AsNoTracking()
+            .FirstOrDefaultAsync(candidate => candidate.Id == userId, ct)
+            .ConfigureAwait(false);
+        return user is null
+            ? new LocalDirectorFlags(false, null)
+            : new LocalDirectorFlags(user.IsPersonallyManagedDirector, Roles.Normalize(user.Role));
+    }
+
+    /// <summary>
+    /// Stage-11 local-password closure: returns a denial when the proven
+    /// local account is a personally managed directeur, or any local
+    /// directeur of a migrated (Personal/Frozen) tenant. Returns null for
+    /// every legacy account/tenant so single-school and unmigrated behaviour
+    /// is preserved exactly. A registry failure while the tenant mode is in
+    /// question fails closed with 503 instead of issuing a local session.
+    /// </summary>
+    private static async Task<IResult?> TryPersonalDirectorDenialAsync(
+        HttpContext httpContext, long userId, CancellationToken ct)
+    {
+        LocalDirectorFlags flags = await LoadLocalDirectorFlagsAsync(httpContext, userId, ct)
+            .ConfigureAwait(false);
+        if (flags.PersonallyManaged)
+        {
+            return PersonalDirectorRequired(httpContext);
+        }
+
+        if (!string.Equals(flags.Role, Roles.Directeur, StringComparison.Ordinal))
+        {
+            return null;
+        }
+
+        ISchoolSessionAssignmentValidator? validator =
+            httpContext.RequestServices.GetService<ISchoolSessionAssignmentValidator>();
+        TenantRequestBinding? tenantBinding = httpContext.GetTenantBinding();
+        if (validator is null || tenantBinding is null)
+        {
+            return null;
+        }
+
+        string? mode;
+        try
+        {
+            mode = await validator.GetModeAsync(tenantBinding.TenantId, ct).ConfigureAwait(false);
+        }
+        catch (Exception ex) when (ex is InvalidOperationException or DbException or TimeoutException)
+        {
+            return Results.Json(
+                new ApiErrorResponse(
+                    SchoolSessionReasonCodes.Unavailable,
+                    "School session could not be verified. Please retry.",
+                    "Authentication",
+                    httpContext.TraceIdentifier),
+                statusCode: StatusCodes.Status503ServiceUnavailable);
+        }
+
+        return SchoolSessionPolicy.IsEnforcedMode(mode) ? PersonalDirectorRequired(httpContext) : null;
+    }
+
+    private static IResult PersonalDirectorRequired(HttpContext httpContext) =>
+        Results.Json(
+            new ApiErrorResponse(
+                "DIRECTOR_PERSONAL_LOGIN_REQUIRED",
+                "Use your personal director sign-in to open this school.",
+                "Authentication",
+                httpContext.TraceIdentifier),
+            statusCode: StatusCodes.Status403Forbidden);
 
     private static string? ReadOptionalHeader(IHeaderDictionary headers, string headerName)
     {

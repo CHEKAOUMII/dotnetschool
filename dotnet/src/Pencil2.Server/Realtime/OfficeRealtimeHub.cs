@@ -5,6 +5,7 @@ using Pencil2.Application.Students;
 using Pencil2.Contracts;
 using Pencil2.Infrastructure.Data;
 using Pencil2.Server.Security;
+using Pencil2.Server.DirectorLicensing;
 using Pencil2.Server.Tenancy;
 using Pencil2.Server.Tenancy.Routing;
 
@@ -23,7 +24,8 @@ public sealed class OfficeRealtimeHub(
     IDbContextFactory<Pencil2DbContext> database,
     OfficeRevisionReader revisions,
     TenantRouter? tenantRouter = null,
-    TenantOperationScope? tenantScope = null) : Hub
+    TenantOperationScope? tenantScope = null,
+    ISchoolSessionAssignmentValidator? assignmentValidator = null) : Hub
 {
     private const string Watching = "watching";
     private static readonly TimeSpan CheckInterval = TimeSpan.FromMilliseconds(750);
@@ -33,7 +35,7 @@ public sealed class OfficeRealtimeHub(
         database,
         revisions,
         tenantRouter is null ? null : new OfficeWatchGate.TenantRouterAdapter(tenantRouter),
-        tenantScope);
+        tenantScope, assignmentValidator: assignmentValidator);
 
     public async IAsyncEnumerable<bool> Watch(OfficeWatch target,
         [EnumeratorCancellation] CancellationToken cancellationToken)

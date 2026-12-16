@@ -1,0 +1,22 @@
+# Add to the app stack alongside the existing monitoring authentication settings.
+# Both host directories must already exist. Never mount the PostgreSQL data directory.
+services:
+  pencil2-server:
+    environment:
+      Monitoring__EvidenceDirectory: /run/nibras-evidence
+      Monitoring__StoragePath: /run/nibras-storage
+      Monitoring__HistoryEnabled: "true"
+      Monitoring__HistoryConnectionString: ${Monitoring__HistoryConnectionString:?Set the dedicated monitoring database connection}
+    volumes:
+      - type: bind
+        source: ${PENCIL2_MONITORING_DIR:?Set the backup evidence directory}
+        target: /run/nibras-evidence
+        read_only: true
+        bind:
+          create_host_path: false
+      - type: bind
+        source: ${PENCIL2_STORAGE_MARKER_DIR:?Set an empty directory on the monitored filesystem}
+        target: /run/nibras-storage
+        read_only: true
+        bind:
+          create_host_path: false

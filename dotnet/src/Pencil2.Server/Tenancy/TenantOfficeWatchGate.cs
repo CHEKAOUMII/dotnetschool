@@ -4,6 +4,7 @@ using Pencil2.Application.Auth;
 using Pencil2.Contracts;
 using Pencil2.Contracts.Tenancy;
 using Pencil2.Infrastructure.Data;
+using Pencil2.Server.DirectorLicensing;
 using Pencil2.Server.Realtime;
 using Pencil2.Server.Security;
 using Pencil2.Server.Tenancy.Routing;
@@ -41,6 +42,7 @@ public sealed class OfficeWatchGate
     private readonly TenantOperationScope? _tenantScope;
     private readonly IOfficeWatchLiveAuthorization? _liveAuthorization;
     private readonly Func<OfficeWatch, string, string, CancellationToken, Task<string>>? _revisionReader;
+    private readonly ISchoolSessionAssignmentValidator? _assignmentValidator;
 
     public OfficeWatchGate(
         IOpaqueSessionStore sessions,
@@ -49,7 +51,8 @@ public sealed class OfficeWatchGate
         ITenantOfficeWatchRouter? tenantRouter = null,
         TenantOperationScope? tenantScope = null,
         IOfficeWatchLiveAuthorization? liveAuthorization = null,
-        Func<OfficeWatch, string, string, CancellationToken, Task<string>>? revisionReader = null)
+        Func<OfficeWatch, string, string, CancellationToken, Task<string>>? revisionReader = null,
+        ISchoolSessionAssignmentValidator? assignmentValidator = null)
     {
         _sessions = sessions ?? throw new ArgumentNullException(nameof(sessions));
         _database = database ?? throw new ArgumentNullException(nameof(database));
@@ -58,6 +61,10 @@ public sealed class OfficeWatchGate
         _tenantScope = tenantScope;
         _liveAuthorization = liveAuthorization;
         _revisionReader = revisionReader;
+        // Optional stage-11 seam: absent (every legacy host) preserves the
+        // original gate exactly. The hub composition passes the validator
+        // when director licensing is wired (parent integration hook).
+        _assignmentValidator = assignmentValidator;
     }
 
     /// <summary>
@@ -154,7 +161,8 @@ public sealed class OfficeWatchGate
         try
         {
             using var operation = tenantScope.Enter(destination, ct);
-            await RequireLiveAsync(token, cycle, page, ct).ConfigureAwait(false);
+            await RequireLiveAsync(token, cycle, page, ct, destination.TenantId, destination.AccessGeneration)
+                .ConfigureAwait(false);
             string revision = await ReadRevisionAsync(target, year, cycle, ct).ConfigureAwait(false);
             return (revision, pin);
         }
@@ -182,7 +190,9 @@ public sealed class OfficeWatchGate
         }
     }
 
-    private async Task RequireLiveAsync(string token, string cycle, string page, CancellationToken ct)
+    private async Task RequireLiveAsync(
+        string token, string cycle, string page, CancellationToken ct,
+        Guid? tenantId = null, long? accessGeneration = null)
     {
         OpaqueSessionRecord? session = await _sessions.ValidateWithoutTouchAsync(token, ct).ConfigureAwait(false);
         if (session is null)
@@ -196,6 +206,24 @@ public sealed class OfficeWatchGate
         if (!live)
         {
             throw new HubException(DeniedMessage);
+        }
+
+        // Stage 11: every tenant tick (at most the hub's periodic interval,
+        // with no grace and no cached catalogue decision) also re-checks the
+        // director assignment live. Legacy/Shadow tenants pass through; an
+        // ended/stale assignment, a frozen tenant or an unverifiable
+        // registry ends the stream generically within one tick. An expired
+        // licence keeps the read-shaped watch alive (reads stay permitted).
+        if (_assignmentValidator is not null && tenantId is { } scopedTenant && accessGeneration is { } scopedGeneration)
+        {
+            SchoolSessionDecision decision = await _assignmentValidator.ValidateAsync(
+                session, scopedTenant, scopedGeneration, ct).ConfigureAwait(false);
+            if (decision.Kind is SchoolSessionDecisionKind.Denied
+                or SchoolSessionDecisionKind.NotFound
+                or SchoolSessionDecisionKind.Unavailable)
+            {
+                throw new HubException(DeniedMessage);
+            }
         }
     }
 

@@ -345,7 +345,7 @@ public sealed class SchoolAdoptionRehearsalTests(ITestOutputHelper output)
         }
     }
 
-    private static async Task RunArchiveToolAsync(
+    internal static async Task RunArchiveToolAsync(
         string bin, MigratorPostgresDatabase database, string archive, bool restore)
     {
         NpgsqlConnectionStringBuilder cs = new(database.ConnectionString);

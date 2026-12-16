@@ -403,6 +403,9 @@
       true, overall.tone, overall.label
     ));
     panel.append(backupSteps(doc, data, mini));
+    if (overall.tone === "unknown" && BACKUP_STAGES.every(stage => stageInfo(evidenceOf(data.view, stage.key)).tone === "unknown")) {
+      panel.append(el(doc, "p", "pb-note-line", "تحقّق من مجلد الأدلة وصلاحيات القراءة. غياب الأدلة لا يثبت فشل النسخ."));
+    }
     panel.append(nextBackupNode(doc, data, mini));
     if (!mini) {
       var facts = backupFacts(doc, data);

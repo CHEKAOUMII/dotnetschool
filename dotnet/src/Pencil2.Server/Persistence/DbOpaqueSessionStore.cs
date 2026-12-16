@@ -10,6 +10,7 @@ using Microsoft.EntityFrameworkCore.Storage;
 using Microsoft.Extensions.Options;
 using Pencil2.Application.Auth;
 using Pencil2.Infrastructure.Data;
+using Pencil2.Server.DirectorLicensing;
 using Pencil2.Server.Security;
 
 namespace Pencil2.Server.Persistence;
@@ -23,13 +24,15 @@ public sealed class DbOpaqueSessionStore(
     TimeProvider clock,
     IOptions<ServerOptions> options,
     AmbientDbScope? ambient = null,
-    TenantOperationScope? tenant = null) : IOpaqueSessionStore, IUserSessionRevocation
+    TenantOperationScope? tenant = null,
+    ISchoolSessionBindingStore? assignmentBindings = null) : IOpaqueSessionStore, IUserSessionRevocation
 {
     private readonly IDbContextFactory<ServerOperationalDbContext> _contextFactory =
         contextFactory ?? throw new ArgumentNullException(nameof(contextFactory));
     private readonly TimeProvider _clock = clock ?? throw new ArgumentNullException(nameof(clock));
     private readonly IOptions<ServerOptions> _options = options ?? throw new ArgumentNullException(nameof(options));
     private readonly AmbientDbScope? _ambient = ambient;
+    private readonly ISchoolSessionBindingStore? _assignmentBindings = assignmentBindings;
 
     public Task<(string RawToken, OpaqueSessionRecord Session)> CreateAsync(
         long userId, string userName, string? email, string role, IReadOnlyList<string> allowedCycles,
@@ -40,6 +43,78 @@ public sealed class DbOpaqueSessionStore(
         long userId, string userName, string? email, string role, IReadOnlyList<string> allowedCycles,
         CancellationToken ct = default) =>
         IssueAsync(userId, userName, email, role, allowedCycles, replace: true, ct);
+
+    /// <summary>
+    /// Issues a school session bound to a verified director assignment
+    /// (stage 11): the ordinary opaque issuance runs inside the caller's
+    /// verified tenant operation, then the token hash is durably bound to
+    /// (assignment, assignment version, director, tenant, local user, access
+    /// generation) so <c>ServerContextMiddleware</c> and the office-watch
+    /// gate can re-check the assignment live on every request. Without a
+    /// binding store this fails closed instead of minting an unbound
+    /// directeur session that could bypass the assignment. If recording the
+    /// binding fails, the just-issued session is revoked before the failure
+    /// propagates.
+    /// </summary>
+    public async Task<(string RawToken, OpaqueSessionRecord Session)> CreateForAssignmentAsync(
+        long userId, string userName, string? email, string role, IReadOnlyList<string> allowedCycles,
+        Guid assignmentId, long assignmentVersion, Guid directorId, CancellationToken ct = default)
+    {
+        ArgumentOutOfRangeException.ThrowIfEqual(assignmentId, Guid.Empty);
+        ArgumentOutOfRangeException.ThrowIfNegativeOrZero(assignmentVersion);
+        ArgumentOutOfRangeException.ThrowIfEqual(directorId, Guid.Empty);
+        ISchoolSessionBindingStore bindings = _assignmentBindings ?? throw new InvalidOperationException(
+            "Assignment-bound session issuance requires a school-session binding store; refusing to issue an unbound session.");
+
+        (string rawToken, OpaqueSessionRecord session) = await IssueAsync(
+            userId, userName, email, role, allowedCycles, replace: false, ct).ConfigureAwait(false);
+        try
+        {
+            await bindings.RecordAsync(new SchoolSessionBindingRecord(
+                session.TokenHash,
+                assignmentId,
+                assignmentVersion,
+                directorId,
+                session.TenantId ?? Guid.Empty,
+                userId,
+                session.AccessGeneration ?? 0,
+                _clock.GetUtcNow().ToUniversalTime()), ct).ConfigureAwait(false);
+        }
+        catch
+        {
+            try
+            {
+                await RevokeAsync(rawToken, CancellationToken.None).ConfigureAwait(false);
+            }
+            catch (Exception ex) when (ex is InvalidOperationException or System.Data.Common.DbException or TimeoutException)
+            {
+                // Best-effort cleanup only; the original recording failure is what propagates.
+            }
+
+            throw;
+        }
+
+        return (rawToken, session);
+    }
+
+    /// <summary>
+    /// Deletes every school-session binding issued for an assignment. The
+    /// opaque session rows live in the tenant's own database; removing the
+    /// bindings makes the live validator deny those sessions immediately
+    /// (a directeur session without a binding is refused in Personal mode),
+    /// which is the enforcement point stage 14 hooks into at cutoff.
+    /// Returns the number of binding rows removed.
+    /// </summary>
+    public async Task<int> RevokeAssignmentSessionsAsync(Guid assignmentId, CancellationToken ct = default)
+    {
+        ArgumentOutOfRangeException.ThrowIfEqual(assignmentId, Guid.Empty);
+        if (_assignmentBindings is null)
+        {
+            return 0;
+        }
+
+        return await _assignmentBindings.RevokeForAssignmentAsync(assignmentId, ct).ConfigureAwait(false);
+    }
 
     private async Task<(string RawToken, OpaqueSessionRecord Session)> IssueAsync(
         long userId,
@@ -287,6 +362,21 @@ public sealed class DbOpaqueSessionStore(
             .Where(x => x.TokenHash == tokenHash)
             .ExecuteDeleteAsync(ct)
             .ConfigureAwait(false);
+
+        // Best-effort assignment-binding cleanup: the session row is already
+        // gone, and the validator denies unbound directeur sessions anyway,
+        // so a registry hiccup here must never mask the revocation itself.
+        if (_assignmentBindings is not null)
+        {
+            try
+            {
+                await _assignmentBindings.DeleteByTokenHashAsync(tokenHash, ct).ConfigureAwait(false);
+            }
+            catch (Exception ex) when (ex is InvalidOperationException or System.Data.Common.DbException or TimeoutException)
+            {
+                // Binding cleanup is opportunistic; see above.
+            }
+        }
     }
 
     public async Task RevokeAllForUserAsync(long userId, CancellationToken ct = default)

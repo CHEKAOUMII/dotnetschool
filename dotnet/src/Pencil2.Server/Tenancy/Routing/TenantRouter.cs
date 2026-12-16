@@ -70,6 +70,7 @@ public sealed partial class TenantRouter
     private readonly RegistrySubscriptionStore? _subscriptions;
     private readonly bool _subscriptionGateEnabled;
     private readonly TimeProvider _subscriptionClock;
+    internal SubscriptionWriteGate? AdmissionGate { get; init; }
 
     public TenantRouter(NpgsqlDataSource registry, ITenantCredentialResolver credentials,
         ILogger<TenantRouter>? logger = null,
@@ -255,9 +256,20 @@ public sealed partial class TenantRouter
         RegistrySubscriptionRecord? subscription;
         try
         {
+            if (AdmissionGate is not null)
+            {
+                await AdmissionGate.RequireAllowedAsync(row.TenantId, TenantOperationalState.Active,
+                    isWrite: false, ct).ConfigureAwait(false);
+                return;
+            }
+
             subscription = _subscriptions is null
                 ? null
                 : await _subscriptions.GetAsync(row.TenantId, ct).ConfigureAwait(false);
+        }
+        catch (SubscriptionWriteDeniedException denied)
+        {
+            throw new TenantNotActiveException("Tenant is not active.", row.TenantId, denied.ReasonCode);
         }
         catch (OperationCanceledException) when (ct.IsCancellationRequested)
         {
@@ -422,6 +434,7 @@ public sealed partial class TenantRouter
                     TenantKind = row.TenantKind,
                     IsSharedSource = true,
                     RegisteredSchoolCode = row.SchoolCodeNormalized,
+                    RoutingLoginCode = row.LoginCodeNormalized,
                 };
             }
 
@@ -516,6 +529,7 @@ public sealed partial class TenantRouter
                 TenantKind = row.TenantKind,
                 IsSharedSource = sharedSource,
                 RegisteredSchoolCode = row.SchoolCodeNormalized,
+                RoutingLoginCode = row.LoginCodeNormalized,
             };
             return (destination, fence);
         }

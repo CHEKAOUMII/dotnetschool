@@ -33,29 +33,30 @@ public sealed class StaffDocumentOutput(
         ct.ThrowIfCancellationRequested();
         DocumentBrandingSnapshot branding = DocumentBrandingSnapshot.FromIdentity(identity, content.SchoolYear);
 
+        var metadata = new PdfDocumentMetadata
+        {
+            Kind = content.Kind,
+            Title = content.Title,
+            Context = content.Context,
+            SchoolYear = content.SchoolYear,
+            CapturedAt = clock.GetLocalNow(),
+            SuggestedFileName = content.SuggestedFileName() + ".pdf",
+            Branding = branding,
+            RowCount = content.ShowRowCount ? content.RowCount : null,
+        };
         switch (format)
         {
             case StaffOutputFormat.Preview:
-                var metadata = new PdfDocumentMetadata
-                {
-                    Kind = content.Kind,
-                    Title = content.Title,
-                    Context = content.Context,
-                    SchoolYear = content.SchoolYear,
-                    CapturedAt = clock.GetLocalNow(),
-                    SuggestedFileName = content.SuggestedFileName() + ".pdf",
-                    Branding = branding,
-                    RowCount = content.ShowRowCount ? content.RowCount : null,
-                };
                 var request = new PdfPreviewRequest(metadata, content.CreatePdfDocument(metadata), content.InputSize());
                 DocumentPreviewFeedback.NotifyIfClosing(
                     await previews.TryOpenPreviewAsync(request, ct).ConfigureAwait(true), messages);
                 break;
             case StaffOutputFormat.Print:
-                FlowDocumentPrintHelper.PrintWithDialog(
+                await FlowDocumentPrintHelper.PrintWithDialogAsync(
                     content.BuildPrintDocument(branding),
-                    content.Title,
-                    content.Landscape ? System.Printing.PageOrientation.Landscape : System.Printing.PageOrientation.Portrait);
+                    content.Title, metadata,
+                    orientation: content.Landscape ? System.Printing.PageOrientation.Landscape : System.Printing.PageOrientation.Portrait,
+                    ct: ct).ConfigureAwait(true);
                 break;
             case StaffOutputFormat.Word:
             case StaffOutputFormat.Excel:

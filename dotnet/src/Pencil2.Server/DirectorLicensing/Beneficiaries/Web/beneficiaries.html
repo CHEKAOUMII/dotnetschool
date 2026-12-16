@@ -1,0 +1,185 @@
+<!DOCTYPE html>
+<html lang="ar" dir="rtl">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="referrer" content="no-referrer">
+  <meta name="robots" content="noindex">
+  <meta name="color-scheme" content="light dark">
+  <title>المؤسسات المستفيدة | نبراس</title>
+  <link rel="stylesheet" href="/platform/beneficiaries.css">
+</head>
+<body>
+  <a class="skip" href="#main">تخطي إلى المحتوى</a>
+  <div class="shell">
+    <header class="top">
+      <div class="top-row">
+        <div>
+          <p class="eyebrow">لوحة المنصة</p>
+          <h1>المؤسسات المستفيدة</h1>
+        </div>
+        <div class="actions">
+          <button type="button" class="button primary" id="refresh-button" aria-controls="main">تحديث</button>
+        </div>
+      </div>
+      <p id="status-sentence" class="status" aria-live="polite" aria-atomic="true" data-tone="loading">جارٍ قراءة المؤسسات من سجل المنصة…</p>
+      <p class="status-note">آخر تحديث للإحصائيات: <time id="generated-at" datetime="">—</time></p>
+      <div id="error-banner" class="alert" role="alert" hidden>
+        <span id="error-message">تعذّرت قراءة البيانات.</span>
+        <button type="button" class="button" id="retry-button">إعادة المحاولة</button>
+      </div>
+    </header>
+
+    <main id="main" tabindex="-1">
+      <section aria-labelledby="cards-heading">
+        <h2 id="cards-heading" class="visually-hidden">مؤشرات المؤسسات</h2>
+        <div class="cards" role="group" aria-label="تصفية حسب المؤشر">
+          <button type="button" class="card" data-activity="" aria-pressed="true">
+            <span class="card-label">المسجّلة</span>
+            <span class="card-count" id="count-registered">—</span>
+            <span class="card-note">كل المؤسسات المعتمدة، بما فيها المؤرشفة</span>
+          </button>
+          <button type="button" class="card" data-activity="benefited" aria-pressed="false">
+            <span class="card-label">المستفيدة فعلياً</span>
+            <span class="card-count" id="count-benefited">—</span>
+            <span class="card-note">بدأت تجربة حقيقية أو فُعّلت باشتراك أو منحة</span>
+          </button>
+          <button type="button" class="card" data-activity="active" aria-pressed="false">
+            <span class="card-label">المفعّلة حالياً</span>
+            <span class="card-count" id="count-active">—</span>
+            <span class="card-note">تكليف سارٍ مع اشتراك مدفوع أو منحة تشغيل سارية</span>
+          </button>
+          <button type="button" class="card" data-activity="trial" aria-pressed="false">
+            <span class="card-label">قيد التجربة</span>
+            <span class="card-count" id="count-trial">—</span>
+            <span class="card-note">تجربة مدير جارية، ولو كانت الفترة السابقة مؤرشفة</span>
+          </button>
+          <button type="button" class="card" data-activity="archived" aria-pressed="false">
+            <span class="card-label">المؤرشفة</span>
+            <span class="card-count" id="count-archived">—</span>
+            <span class="card-note">أرشيف مغلق ينتظر الاستلام أو الحذف · منها تنتهي مهلته خلال 7 أيام: <strong id="count-expiring">—</strong></span>
+          </button>
+        </div>
+        <p class="cards-footnote">تُحسب كل مؤسسة مرة واحدة داخل المؤشر نفسه، وقد تظهر في أكثر من مؤشر. العدادات والتوزيع والجدول يستعملون المرشحات نفسها.</p>
+      </section>
+
+      <section aria-labelledby="filters-heading">
+        <h2 id="filters-heading">البحث والتصفية</h2>
+        <form id="filters" role="search" aria-label="بحث وتصفية المؤسسات">
+          <div class="field field-wide">
+            <label for="filter-search">بحث بالاسم أو الرمز الرسمي</label>
+            <input id="filter-search" name="q" type="search" autocomplete="off" placeholder="مثال: اسم المؤسسة أو SIM-A001">
+          </div>
+          <div class="field">
+            <label for="filter-academy">الجهة</label>
+            <select id="filter-academy" name="academy"></select>
+          </div>
+          <div class="field">
+            <label for="filter-directorate">المديرية</label>
+            <select id="filter-directorate" name="directorate"></select>
+          </div>
+          <div class="field">
+            <label for="filter-commune">الجماعة</label>
+            <select id="filter-commune" name="commune"></select>
+          </div>
+          <div class="field">
+            <label for="filter-cycle">السلك التعليمي</label>
+            <select id="filter-cycle" name="cycle"></select>
+          </div>
+          <div class="field">
+            <label for="filter-archive">حالة الأرشيف</label>
+            <select id="filter-archive" name="archiveStatus">
+              <option value="">كل الحالات</option>
+              <option value="Archiving">قيد الأرشفة</option>
+              <option value="Sealed">مؤرشفة ومختومة</option>
+              <option value="Reserved">محجوزة للاستلام</option>
+              <option value="Restoring">قيد الاستعادة</option>
+              <option value="Restored">مستلمة</option>
+              <option value="Hold">موقوفة للمراجعة</option>
+              <option value="PurgePending">بانتظار الحذف</option>
+              <option value="PurgeOverdue">حذف متأخر</option>
+              <option value="Purging">قيد الحذف</option>
+              <option value="OperationallyDeleted">حُذفت تشغيلياً</option>
+              <option value="BackupExpiryVerified">انقضت النسخ الاحتياطية</option>
+            </select>
+          </div>
+          <div class="field">
+            <label for="filter-license">نوع الترخيص الحالي للمفعّلة</label>
+            <select id="filter-license" name="licenseKind">
+              <option value="">الكل</option>
+              <option value="Paid">اشتراك مدفوع</option>
+              <option value="Grant">منحة تشغيل</option>
+            </select>
+          </div>
+          <div class="field field-actions">
+            <button type="submit" class="button primary">تطبيق المرشحات</button>
+            <button type="button" class="button" id="clear-filters">مسح المرشحات</button>
+          </div>
+        </form>
+      </section>
+
+      <div class="panels">
+        <section class="panel" aria-labelledby="geo-heading">
+          <h2 id="geo-heading">التوزيع الجغرافي</h2>
+          <h3>الجهات</h3>
+          <ul id="geo-academies" class="chips"></ul>
+          <h3>المديريات</h3>
+          <ul id="geo-directorates" class="chips"></ul>
+          <h3>الجماعات</h3>
+          <ul id="geo-communes" class="chips"></ul>
+        </section>
+        <section class="panel" aria-labelledby="cycles-heading">
+          <h2 id="cycles-heading">التوزيع حسب السلك</h2>
+          <p class="panel-note">تظهر المؤسسة متعددة الأسلاك مرة في كل سلك، مع احتسابها مرة واحدة في الإجمالي.</p>
+          <ul id="cycle-list" class="chips"></ul>
+        </section>
+      </div>
+
+      <section aria-labelledby="table-heading">
+        <div class="table-head">
+          <h2 id="table-heading">المؤسسات</h2>
+          <p id="total-label" class="total-label" aria-live="polite">—</p>
+        </div>
+        <div class="table-wrap" id="table-wrap" tabindex="0" role="region" aria-label="جدول المؤسسات المستفيدة" aria-busy="true">
+          <table id="beneficiaries-table">
+            <caption class="visually-hidden">جدول المؤسسات المستفيدة مع حالة النشاط وحالة الأرشيف في عمودين مستقلين</caption>
+            <thead>
+              <tr>
+                <th scope="col">الرمز الرسمي</th>
+                <th scope="col">اسم المؤسسة</th>
+                <th scope="col">الموقع</th>
+                <th scope="col">الأسلاك التعليمية</th>
+                <th scope="col">حالة النشاط</th>
+                <th scope="col">حالة الأرشيف</th>
+                <th scope="col">أول استفادة</th>
+                <th scope="col">آخر استفادة</th>
+                <th scope="col">التفاصيل</th>
+              </tr>
+            </thead>
+            <tbody id="rows">
+              <tr><td colspan="9" class="empty-cell">جارٍ القراءة…</td></tr>
+            </tbody>
+          </table>
+        </div>
+        <nav class="pagination" aria-label="التنقل بين صفحات المؤسسات">
+          <button type="button" class="button" id="prev-page">السابق</button>
+          <span id="page-label" aria-live="polite">—</span>
+          <button type="button" class="button" id="next-page">التالي</button>
+        </nav>
+      </section>
+    </main>
+  </div>
+
+  <dialog id="detail-dialog" aria-labelledby="detail-title">
+    <div class="dialog-head">
+      <h2 id="detail-title">بطاقة المؤسسة</h2>
+      <button type="button" class="button" id="detail-close" aria-label="إغلاق بطاقة المؤسسة">إغلاق</button>
+    </div>
+    <div id="detail-body">
+      <p class="status" aria-live="polite">اختر «تفاصيل» بجانب مؤسسة لعرض بطاقتها.</p>
+    </div>
+  </dialog>
+
+  <script src="/platform/beneficiaries.js" defer></script>
+</body>
+</html>

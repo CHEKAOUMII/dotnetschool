@@ -12,6 +12,7 @@
   </ItemGroup>
   <ItemGroup>
     <InternalsVisibleTo Include="Pencil2.Migrator.Tests" />
+    <EmbeddedResource Include="../Pencil2.Server/DirectorLicensing/**/*.sql" LogicalName="DirectorLicense.%(Filename)%(Extension)" />
   </ItemGroup>
   <ItemGroup>
     <ProjectReference Include="..\Pencil2.Domain\Pencil2.Domain.csproj" />

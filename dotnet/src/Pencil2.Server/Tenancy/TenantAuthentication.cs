@@ -126,7 +126,8 @@ internal static class TenantAuthentication
 
         app.Use(async (context, next) =>
         {
-            if (IsBypassedPath(context.Request.Path))
+            if (IsBypassedPath(context.Request.Path) ||
+                DirectorLicensing.DirectorLicenseHost.IsPlatformAsset(context))
             {
                 await next(context).ConfigureAwait(false);
                 return;
@@ -149,7 +150,8 @@ internal static class TenantAuthentication
                 return;
             }
 
-            if (IsInvitationPath(context.Request.Path))
+            if (IsInvitationPath(context.Request.Path) ||
+                DirectorLicensing.DirectorLicenseHost.IsDirectorApi(context))
             {
                 await next(context).ConfigureAwait(false);
                 return;
@@ -299,7 +301,7 @@ internal static class TenantAuthentication
                         .ConfigureAwait(false);
                 }
             }
-            catch (TenantNotActiveException)
+            catch (TenantNotActiveException ex)
             {
                 if (isCredentialPath)
                 {
@@ -326,6 +328,13 @@ internal static class TenantAuthentication
                         OfficeBindingErrorCodes.OfficeBindingInvalid,
                         OfficeBindingRequestGuard.InvalidBindingMessage,
                         "Authentication").ConfigureAwait(false);
+                }
+                else if (ex.Status is DirectorLicensing.DirectorEntitlementReasonCodes.AssignmentEnded
+                    or DirectorLicensing.DirectorEntitlementReasonCodes.AssignmentMissing
+                    or DirectorLicensing.DirectorEntitlementReasonCodes.AssignmentNotActive)
+                {
+                    await WriteErrorAsync(context, StatusCodes.Status403Forbidden, "ASSIGNMENT_ACCESS_DENIED",
+                        "School access is no longer authorized.", "Authorization").ConfigureAwait(false);
                 }
                 else
                 {
@@ -358,8 +367,7 @@ internal static class TenantAuthentication
         // Tenancy:SubscriptionEnforcementEnabled key as the router gate.
         // Disabled by default = pure pass-through, zero store queries.
         // Runs only where a tenant binding was proven above.
-        app.UseWhen(ctx => ctx.GetTenantBinding() is not null
-                && !OfficeBindingRequestGuard.IsPreSessionOfficeBindingPath(ctx.Request.Path),
+        app.UseWhen(ctx => ctx.GetTenantBinding() is not null,
             branch => branch.UseMiddleware<SubscriptionWritePolicyMiddleware>());
         app.MapAuthEndpoints();
         app.MapOfficeBindingEndpoints();

@@ -302,6 +302,9 @@ internal static class SchemaOperationReader
             case SqlOperation when migrationId == "20261214140000_0010_TemporaryPasswordExpiry":
                 objects.Add(new(SchemaObjectKind.Column, "temporary_password_expires_at_utc", "users"));
                 return true;
+            case SqlOperation when migrationId == "20261215100000_0011_DirectorLicenseSessionBinding":
+                SqlMigrationCatalog.AddDirectorLicenseSessionObjects(objects);
+                return true;
             case CreateTableOperation create:
                 return TryAddCreateTable(migrationId, create, objects, out error);
             case CreateIndexOperation index:

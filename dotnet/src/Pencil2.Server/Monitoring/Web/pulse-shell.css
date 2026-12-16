@@ -100,8 +100,8 @@ body.page-dashboard .shell {
   display: grid;
   grid-template-columns: 15.5rem minmax(0, 1fr);
   align-items: start;
-  width: min(96rem, 100%);
-  max-width: 96rem;
+  width: 100%;
+  max-width: 120rem;
   min-height: 100dvh;
   margin-inline: auto;
   padding: 0;

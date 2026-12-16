@@ -92,7 +92,8 @@ public sealed class FlowDocumentClassCouncilPrintService : IClassCouncilPrintSer
         PdfDocumentMetadata metadata = BuildCollectiveMetadata(request);
         DocumentBrandingSnapshot? branding = await FlowDocumentPrintHelper.ResolveBrandingAsync(metadata, _identityStore, ct).ConfigureAwait(true);
         FlowDocument doc = BuildCollectiveFlowDocument(request, branding);
-        FlowDocumentPrintHelper.PrintWithDialog(doc, metadata.Title);
+        await FlowDocumentPrintHelper.PrintWithDialogAsync(doc, metadata.Title,
+            metadata with { Branding = branding }, ct: ct).ConfigureAwait(true);
     }
 
     public async Task PreviewIndividualPdfAsync(ClassCouncilIndividualPrintRequest request, CancellationToken ct = default)
@@ -115,7 +116,8 @@ public sealed class FlowDocumentClassCouncilPrintService : IClassCouncilPrintSer
         PdfDocumentMetadata metadata = BuildIndividualMetadata(request);
         DocumentBrandingSnapshot? branding = await FlowDocumentPrintHelper.ResolveBrandingAsync(metadata, _identityStore, ct).ConfigureAwait(true);
         FlowDocument doc = BuildIndividualFlowDocument(request, branding);
-        FlowDocumentPrintHelper.PrintWithDialog(doc, metadata.Title);
+        await FlowDocumentPrintHelper.PrintWithDialogAsync(doc, metadata.Title,
+            metadata with { Branding = branding }, ct: ct).ConfigureAwait(true);
     }
 
     private static PdfDocumentMetadata BuildCollectiveMetadata(ClassCouncilCollectivePrintRequest request)

@@ -39,6 +39,21 @@ internal static class Program
         }
 
         string command = args[0].Trim().ToLowerInvariant();
+        if (command == "director-grant-features")
+        {
+            return await DirectorFeatureGrantsCommand.RunAsync(args[1..]).ConfigureAwait(false);
+        }
+
+        if (command == "director-provision")
+        {
+            return await DirectorProvisionCommand.RunAsync(args[1..]).ConfigureAwait(false);
+        }
+
+        if (command is "director-discover" or "director-apply-schema")
+        {
+            return await DirectorRegistryCommand.RunAsync(command, args[1..]).ConfigureAwait(false);
+        }
+
         if (command == "school")
         {
             return await Schools.SchoolCommand.RunAsync(args[1..], Console.Out, Console.Error).ConfigureAwait(false);
@@ -539,6 +554,13 @@ internal static class Program
               Pencil2.Migrator reconcile --sqlite <path> [key-option] [--postgres-env <ENV>] [--report-out <file>]
               Pencil2.Migrator apply-schema [--postgres-env <ENV>] [--dry-run] [--report-out <file>]
               Pencil2.Migrator account-preflight [--postgres-env <ENV>] [--report-out <file>]
+              Pencil2.Migrator director-discover --postgres-env <ENV>
+              Pencil2.Migrator director-apply-schema --postgres-env <ENV>
+              Pencil2.Migrator director-grant-features --postgres-env <ENV>
+              Pencil2.Migrator director-provision --help
+
+            director-discover reads school connections from PENCIL2_DISCOVERY_<tenant GUID, N format>.
+            A missing connection flags that school for review. Only director-apply-schema writes registry DDL.
 
             Key options (at most one; value read from environment variable):
               --desktop-key-base64-env <ENV>  Production desktop 32-byte raw key (Base64) via sqlite3_key

@@ -104,6 +104,10 @@ public sealed class ArchitectureTests
                 $"owner: tenancy routing; reason: per-operation tenant data source created from the verified destination; review by: {ReviewPoint}",
             ["dotnet/src/Pencil2.Server/Tenancy/TenantHosting.cs"] =
                 $"owner: tenancy hosting; reason: registry routing data source for the composition root; review by: {ReviewPoint}",
+            ["dotnet/src/Pencil2.Server/DirectorLicensing/DirectorLicenseHost.cs"] =
+                $"owner: director licensing; reason: startup registers separate registry data sources for identity, owner, entitlement reads and reports from required host settings; review by: {ReviewPoint}",
+            ["dotnet/src/Pencil2.Server/DirectorLicensing/LifecycleWorker/DirectorLifecycleComposition.cs"] =
+                $"owner: director lifecycle; reason: offline worker uses its configured registry and checks the routed database name and school identity before caching a tenant source; review by: {ReviewPoint}",
             // Wave-10 coordinator additions (reviewed 2026-12-14): each site
             // creates connections only from operator/coordinator-supplied
             // registry or destination material at a composition seam, never

@@ -29,16 +29,14 @@ public sealed class FlowDocumentTeacherDocumentPrintService : ITeacherDocumentPr
     {
         ArgumentNullException.ThrowIfNull(snapshot);
         ct.ThrowIfCancellationRequested();
-        FlowDocumentPrintHelper.PrintWithDialog(BuildCard(snapshot), snapshot.Title);
-        return Task.CompletedTask;
+        return FlowDocumentPrintHelper.PrintWithDialogAsync(BuildCard(snapshot), snapshot.Title, snapshot.ToPdfMetadata(), ct: ct);
     }
 
     public Task PrintPersonalFormAsync(TeacherDocumentSnapshot snapshot, CancellationToken ct = default)
     {
         ArgumentNullException.ThrowIfNull(snapshot);
         ct.ThrowIfCancellationRequested();
-        FlowDocumentPrintHelper.PrintWithDialog(BuildPersonalForm(snapshot), snapshot.Title);
-        return Task.CompletedTask;
+        return FlowDocumentPrintHelper.PrintWithDialogAsync(BuildPersonalForm(snapshot), snapshot.Title, snapshot.ToPdfMetadata(), ct: ct);
     }
     internal static FlowDocument BuildCard(TeacherDocumentSnapshot snapshot)
     {

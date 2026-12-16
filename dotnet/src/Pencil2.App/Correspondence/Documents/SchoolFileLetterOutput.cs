@@ -59,7 +59,8 @@ public sealed class SchoolFileLetterOutput(
         ct.ThrowIfCancellationRequested();
         if (print)
         {
-            FlowDocumentPrintHelper.PrintWithDialog(PrintDocument(metadata, content), title);
+            await FlowDocumentPrintHelper.PrintWithDialogAsync(PrintDocument(metadata, content), title,
+                metadata, ct: ct).ConfigureAwait(true);
         }
         else
         {

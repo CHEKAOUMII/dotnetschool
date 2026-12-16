@@ -17,6 +17,52 @@ namespace Pencil2.Migrator.Tests;
 public sealed class PostgresSchemaUpgradeTests
 {
     [Fact]
+    public async Task PublisherPreflightLeaves0011PendingUntilSeparateSchoolUpgrade()
+    {
+        await using MigratorPostgresDatabase? database = await MigratorPostgresDatabase.TryCreateAsync();
+        if (database is null)
+        {
+            return;
+        }
+
+        const string previous = "20261214140000_0010_TemporaryPasswordExpiry";
+        const string binding = "20261215100000_0011_DirectorLicenseSessionBinding";
+        string cs = database.ConnectionString;
+        await MigratorPostgresSql.MigrateToAsync(cs, previous);
+        await MigratorPostgresSql.ExecuteAsync(cs, """
+            INSERT INTO users (name, full_name, role, password_hash, disabled, must_change_password, revision, created_at)
+            VALUES ('publisher.probe', 'Publisher Probe', 'directeur', 'synthetic', FALSE, FALSE, 1, '2026-12-15T00:00:00Z');
+            INSERT INTO server_sessions (token_hash, user_id, user_name, role, allowed_cycles_json, login_generation,
+                created_at_utc, absolute_expires_at_utc, sliding_expires_at_utc)
+            SELECT 'publisher-session', id, name, role, '[]', 1, '0', '0', '0' FROM users WHERE name='publisher.probe';
+            """);
+        string readOnly = new NpgsqlConnectionStringBuilder(cs)
+        {
+            Options = "-c default_transaction_read_only=on",
+        }.ConnectionString;
+        SchemaApplyResult check = await PostgresSchemaApplicator.ApplyAsync(readOnly, dryRun: true);
+        Assert.True(check.Succeeded, string.Join("; ", check.Errors));
+        Assert.True(check.WasDryRun);
+        Assert.Equal(0, check.MigrationsApplied);
+        Assert.Equal(binding, check.PendingMigrationIds[0]);
+        Assert.Equal(previous, (await MigratorPostgresSql.HistoryAsync(cs))[^1]);
+
+        SchemaApplyResult upgrade = await PostgresSchemaApplicator.ApplyAsync(cs, dryRun: false);
+        Assert.True(upgrade.Succeeded, string.Join("; ", upgrade.Errors));
+        Assert.Equal(check.PendingMigrationIds, upgrade.AppliedThisRunMigrationIds);
+        SchemaApplyResult ready = await PostgresSchemaApplicator.ApplyAsync(readOnly, dryRun: true);
+        Assert.True(ready.Succeeded, string.Join("; ", ready.Errors));
+        Assert.Empty(ready.PendingMigrationIds);
+        Assert.True(await MigratorPostgresSql.ScalarAsync<bool>(cs, """
+            SELECT count(*)=1 FROM users u JOIN server_sessions s ON s.user_id=u.id
+            WHERE u.name='publisher.probe' AND u.role='directeur' AND NOT u.disabled AND u.revision=1
+              AND NOT u.is_personally_managed_director AND u.director_account_id IS NULL
+              AND s.token_hash='publisher-session' AND s.assignment_id IS NULL AND s.assignment_version IS NULL
+              AND NOT EXISTS (SELECT 1 FROM office_binding_suspensions);
+            """));
+    }
+
+    [Fact]
     public async Task EmptyDatabaseApplySchemaReachesHeadAndKeepsOperationalRow()
     {
         await using MigratorPostgresDatabase? database = await MigratorPostgresDatabase.TryCreateAsync();

@@ -6,6 +6,7 @@
   </PropertyGroup>
   <ItemGroup>
     <FrameworkReference Include="Microsoft.AspNetCore.App" />
+    <Compile Include="..\..\src\Pencil2.Migrator\Schools\DirectorLicenses\Grants\DirectorFeatureGrantMatrix.cs" Link="TestSupport\DirectorFeatureGrantMatrix.cs" />
     <Compile Include="..\Shared\ConcurrentOfficeWrites.cs" Link="TestSupport\ConcurrentOfficeWrites.cs" />
   </ItemGroup>
   <ItemGroup>

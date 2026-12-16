@@ -1,4 +1,5 @@
 using Pencil2.Server.Endpoints;
+using Pencil2.Server.DirectorLicensing;
 using Pencil2.Server.ImportCenter;
 using Pencil2.Server.Security;
 using Pencil2.Server.Tenancy.Routing;
@@ -59,8 +60,16 @@ internal static class TenantSchoolHost
         services.AddImportCenterServerServices();
         services.AddTenantResources(storageRoot);
 
+        if (builder.Configuration.GetValue<bool>("DirectorLicensing:Enabled") &&
+            !builder.Environment.IsEnvironment("Testing") && !builder.Environment.IsDevelopment() &&
+            string.Equals(builder.Configuration["DirectorLicensing:Identity:Delivery"], "Synthetic", StringComparison.OrdinalIgnoreCase))
+        {
+            throw new InvalidOperationException("Synthetic director verification requires a test host.");
+        }
+        var directorLicensing = DirectorLicenseHost.Configure(services, builder.Configuration);
         var host = builder.Build();
         host.UseExceptionHandler();
+        directorLicensing?.Map(host);
         host.MapTenantHealth();
         host.MapTenantOfficeRealtime();
         // Wave-8 feature-15 panel: maps NOTHING while Tenancy:PlatformPanelEnabled
