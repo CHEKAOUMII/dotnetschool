@@ -267,15 +267,26 @@ public sealed class StaffOperationsPilotModeTests
         Assert.False(vm.CanWrite);
     }
 
-    [Fact]
-    public async Task CompensationViewModelInPilotModeSurfacesUnauthorizedWithoutFallingBackToGet()
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task CompensationDoesNotFallBackToGetAfterUnauthorizedOrChangedSession(bool changedSession)
     {
         RecordingPilotClient pilot = new();
         using PilotSessionState session = await OpenSessionAsync(pilot, StaffOperationsClient.CompensationPageId);
         FakeTimeProvider clock = new(FixedNow);
         FakeStaffOperationsClient client = new()
         {
-            SeedHandler = (_, _) => throw new Pencil2ApiException(HttpStatusCode.Unauthorized, "UNAUTHENTICATED", "Expired"),
+            SeedHandler = (_, _) =>
+            {
+                if (changedSession)
+                {
+                    pilot.SessionToken = "next-session";
+                    throw new Pencil2ApiException(HttpStatusCode.Forbidden, "SubscriptionReadOnly", "Read-only");
+                }
+
+                throw new Pencil2ApiException(HttpStatusCode.Unauthorized, "UNAUTHENTICATED", "Expired");
+            },
         };
         using StaffOperationsPilotGateway gateway = new(
             session,

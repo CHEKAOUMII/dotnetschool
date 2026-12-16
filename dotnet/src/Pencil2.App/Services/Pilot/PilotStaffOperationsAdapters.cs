@@ -358,7 +358,7 @@ public sealed class PilotCompensationService(
     private readonly StaffOperationsPilotGateway _gateway = gateway ?? throw new ArgumentNullException(nameof(gateway));
     private readonly TimeProvider _clock = clock ?? TimeProvider.System;
     private readonly Lock _refusalSync = new();
-    private (string CycleCode, string SchoolYear, AcademicWriteDecision Refusal)? _cachedPostRefusal;
+    private (long Epoch, string? School, string Cycle, string Year, AcademicWriteDecision Refusal)? _cachedPostRefusal;
 
     public async Task<CompensationScreenSnapshot> LoadScreenAsync(
         CompensationFilter filter,
@@ -368,6 +368,7 @@ public sealed class PilotCompensationService(
     {
         ArgumentNullException.ThrowIfNull(filter);
 
+        var scope = _gateway.SessionState.CaptureScope();
         CompensationSeedOutcome seedOutcome = new(0, 0);
         AcademicWriteDecision? postRefusal = null;
         if (seed)
@@ -377,7 +378,6 @@ public sealed class PilotCompensationService(
                 CompensationSeedResponse seedResponse = await SeedCoreAsync(filter.SchoolYear, filter.From, filter.To, ct)
                     .ConfigureAwait(false);
                 seedOutcome = seedResponse.Outcome;
-                ClearCachedPostRefusal();
             }
             catch (Pencil2ApiException apiEx) when (IsSeedingDisallowed(apiEx))
             {
@@ -385,15 +385,12 @@ public sealed class PilotCompensationService(
             }
         }
 
-        string? capturedCycle = null;
-        string? capturedYear = null;
         CompensationScreenResponse response = await _gateway.ExecuteReadAsync(
             filter.SchoolYear,
             StaffOperationsClient.CompensationPageId,
-            (client, cycle, year, token) =>
+            (client, _, year, token) =>
             {
-                capturedCycle = cycle;
-                capturedYear = year;
+                _gateway.SessionState.RequireCurrentScope(scope);
                 return client.GetCompensationScreenAsync(
                     year,
                     filter.From,
@@ -411,18 +408,20 @@ public sealed class PilotCompensationService(
             static r => (r.CycleCode, r.SchoolYear),
             ct).ConfigureAwait(false);
 
-        if (capturedCycle is not null && capturedYear is not null)
+        _gateway.SessionState.RequireCurrentScope(scope);
+        lock (_refusalSync)
         {
             if (seed)
             {
-                if (postRefusal is not null)
-                {
-                    SetCachedPostRefusal(capturedCycle, capturedYear, postRefusal);
-                }
+                _cachedPostRefusal = postRefusal is null
+                    ? null
+                    : (scope.Epoch, scope.SchoolCode, response.CycleCode, response.SchoolYear, postRefusal);
             }
-            else
+            else if (_cachedPostRefusal is { } cached && cached.Epoch == scope.Epoch
+                && cached.School == scope.SchoolCode && cached.Cycle == response.CycleCode
+                && cached.Year == response.SchoolYear)
             {
-                postRefusal = GetCachedPostRefusal(capturedCycle, capturedYear);
+                postRefusal = cached.Refusal;
             }
         }
 
@@ -588,26 +587,6 @@ public sealed class PilotCompensationService(
             _ => string.IsNullOrWhiteSpace(ex.Message) ? AcademicWriteGuard.DefaultForbiddenReason : ex.Message,
         };
         return AcademicWriteDecision.Refused(code, reason);
-    }
-
-    private void SetCachedPostRefusal(string cycleCode, string schoolYear, AcademicWriteDecision refusal)
-    {
-        lock (_refusalSync)
-        {
-            _cachedPostRefusal = (cycleCode.Trim(), schoolYear.Trim(), refusal);
-        }
-    }
-
-    private AcademicWriteDecision? GetCachedPostRefusal(string cycleCode, string schoolYear)
-    {
-        lock (_refusalSync)
-        {
-            return _cachedPostRefusal is { } cached
-                && string.Equals(cached.CycleCode, cycleCode.Trim(), StringComparison.Ordinal)
-                && string.Equals(cached.SchoolYear, schoolYear.Trim(), StringComparison.Ordinal)
-                    ? cached.Refusal
-                    : null;
-        }
     }
 
     private void ClearCachedPostRefusal()
