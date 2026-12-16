@@ -78,7 +78,6 @@ public sealed class OfficeDirectoryViewModel : PageViewModel, IPageActivation
 
     private SessionStamp? _observedStamp;
     private int _applyGeneration;
-    private int _appliedGeneration = -1;
     private bool _closed;
     private string? _issuedToken;
     private string _issuedOffice = string.Empty;
@@ -445,7 +444,6 @@ public sealed class OfficeDirectoryViewModel : PageViewModel, IPageActivation
 
             _bindings = bindings;
             _enrollments = enrollments;
-            _appliedGeneration = generation;
         }
 
         NotifyDirectory();
@@ -662,7 +660,7 @@ public sealed class OfficeDirectoryViewModel : PageViewModel, IPageActivation
 
     private void OnSessionChanged()
     {
-        if (!DropSecretForNewStamp(out bool hadContent))
+        if (!InvalidateSessionData(out bool hadContent))
         {
             return;
         }
@@ -677,7 +675,7 @@ public sealed class OfficeDirectoryViewModel : PageViewModel, IPageActivation
         Publish();
     }
 
-    private bool DropSecretForNewStamp(out bool hadContent)
+    private bool InvalidateSessionData(out bool hadContent)
     {
         hadContent = false;
         SessionStamp? now = ReadStamp();
@@ -690,6 +688,9 @@ public sealed class OfficeDirectoryViewModel : PageViewModel, IPageActivation
 
             hadContent = _issuedToken is not null || _bindings.Length > 0 || _enrollments.Length > 0;
             _observedStamp = now;
+            // Invalidate rows under the same lock as ApplyDirectory, before dispatching notifications.
+            _bindings = [];
+            _enrollments = [];
             _issuedToken = null;
             _issuedOffice = string.Empty;
             _issuedExpires = string.Empty;
@@ -705,12 +706,6 @@ public sealed class OfficeDirectoryViewModel : PageViewModel, IPageActivation
             if (_closed)
             {
                 return;
-            }
-
-            if (_appliedGeneration != Volatile.Read(ref _applyGeneration))
-            {
-                _bindings = [];
-                _enrollments = [];
             }
         }
 

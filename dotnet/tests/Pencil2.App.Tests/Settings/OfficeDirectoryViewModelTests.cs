@@ -19,6 +19,7 @@ using Xunit;
 
 namespace Pencil2.App.Tests.Settings;
 
+[Collection(WpfUiCollectionDefinition.Name)]
 public sealed class OfficeDirectoryViewModelTests
 {
     private const string Secret = "office-enrollment-one-time-secret";
@@ -234,7 +235,16 @@ public sealed class OfficeDirectoryViewModelTests
 
         Task issue = vm.IssueCommand.ExecuteAsync(CancellationToken.None);
         await harness.Handler.EnrollmentStarted!.Task.WaitAsync(TimeSpan.FromSeconds(5));
-        harness.Session.ClearLocalSession();
+        // Keep the dispatcher occupied until the background session change has
+        // returned. Old rows must already be gone before UI notifications run.
+        WpfTestApp.Run(() =>
+        {
+            var worker = new Thread(harness.Session.ClearLocalSession);
+            worker.Start();
+            Assert.True(worker.Join(TimeSpan.FromSeconds(5)));
+            Assert.Empty(vm.Bindings);
+            Assert.Empty(vm.Enrollments);
+        });
         harness.Handler.ReleaseEnrollment(Secret);
 
         await issue.WaitAsync(TimeSpan.FromSeconds(5));
