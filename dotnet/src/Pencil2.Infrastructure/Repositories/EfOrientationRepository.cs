@@ -26,19 +26,14 @@ public sealed class EfOrientationRepository : IOrientationRepository
         _actorProvider = actorProvider;
     }
 
-    public IReadOnlyList<OrientationRecord> List(string schoolYear, CancellationToken ct = default)
+    public IReadOnlyList<OrientationRecord> List(string schoolYear, string cycleCode, CancellationToken ct = default)
     {
         string year = (schoolYear ?? string.Empty).Trim();
-        string? cycle = TryResolveActorCycle();
+        AccessPolicy.Require(RequireActorForCycle(cycleCode), Capability.PageView(OrientationService.OrientationPageId));
         using DbContextLease lease = _db.Lease();
         IQueryable<StudentOrientation> query = lease.Context.Set<StudentOrientation>()
             .AsNoTracking()
-            .Where(o => o.SchoolYear == year);
-
-        if (cycle is not null)
-        {
-            query = query.Where(o => o.CycleCode == cycle);
-        }
+            .Where(o => o.SchoolYear == year && o.CycleCode == cycleCode);
 
         return query
             .OrderBy(o => o.StudentCode)
@@ -52,11 +47,13 @@ public sealed class EfOrientationRepository : IOrientationRepository
             .ToList();
     }
 
-    public OrientationImportResult BulkUpsert(
+    public async Task<OrientationImportResult> BulkUpsertAsync(
         string schoolYear,
+        string cycleCode,
         IReadOnlyList<OrientationRecord> records,
         CancellationToken ct = default)
     {
+        AccessPolicy.Require(RequireActorForCycle(cycleCode), Capability.OrientationWrite);
         OrientationImportResult validation = OrientationImportValidator.Validate(schoolYear, records);
         if (!validation.Ok)
         {
@@ -64,24 +61,25 @@ public sealed class EfOrientationRepository : IOrientationRepository
         }
 
         string year = schoolYear.Trim();
-        string? cycle = TryResolveActorCycle();
         using DbContextLease lease = _db.Lease();
         Pencil2DbContext db = lease.Context;
 
-        Dictionary<string, Student> studentsByCode = db.Students
+        Dictionary<string, Student> studentsByCode = await db.Students
             .AsNoTracking()
-            .Where(s => s.SchoolYear == year)
-            .ToDictionary(s => s.Code, StringComparer.OrdinalIgnoreCase);
+            .Where(s => s.SchoolYear == year && s.CycleCode == cycleCode)
+            .ToDictionaryAsync(s => s.Code, StringComparer.OrdinalIgnoreCase, ct).ConfigureAwait(false);
+
+        // Preserve the import diagnostic without loading another cycle's student records.
+        HashSet<string> foreignCodes = await db.Students
+            .Where(s => s.SchoolYear == year && s.CycleCode != cycleCode)
+            .Select(s => s.Code)
+            .ToHashSetAsync(StringComparer.OrdinalIgnoreCase, ct).ConfigureAwait(false);
 
         IQueryable<StudentOrientation> existingQuery = db.Set<StudentOrientation>()
-            .Where(o => o.SchoolYear == year);
-        if (cycle is not null)
-        {
-            existingQuery = existingQuery.Where(o => o.CycleCode == cycle);
-        }
+            .Where(o => o.SchoolYear == year && o.CycleCode == cycleCode);
 
-        Dictionary<string, StudentOrientation> existingByCode = existingQuery
-            .ToDictionary(o => o.StudentCode, StringComparer.OrdinalIgnoreCase);
+        Dictionary<string, StudentOrientation> existingByCode = await existingQuery
+            .ToDictionaryAsync(o => o.StudentCode, StringComparer.OrdinalIgnoreCase, ct).ConfigureAwait(false);
 
         int inserted = 0;
         int updated = 0;
@@ -102,14 +100,8 @@ public sealed class EfOrientationRepository : IOrientationRepository
             if (!studentsByCode.TryGetValue(code, out Student? student))
             {
                 rejected++;
-                skipReasons.Add($"row {index + 1}: STUDENT_NOT_FOUND ({code})");
-                continue;
-            }
-
-            if (cycle is not null && !string.Equals(student.CycleCode, cycle, StringComparison.OrdinalIgnoreCase))
-            {
-                rejected++;
-                skipReasons.Add($"row {index + 1}: {OrientationWorkflowErrorCodes.ForeignCycle} ({code})");
+                string reason = foreignCodes.Contains(code) ? OrientationWorkflowErrorCodes.ForeignCycle : "STUDENT_NOT_FOUND";
+                skipReasons.Add($"row {index + 1}: {reason} ({code})");
                 continue;
             }
 
@@ -177,7 +169,7 @@ public sealed class EfOrientationRepository : IOrientationRepository
         {
             using (AuditSaveChangesInterceptor.WithReason("استيراد/تحديث سجلات التوجيه"))
             {
-                db.SaveChanges();
+                await db.SaveChangesAsync(ct).ConfigureAwait(false);
             }
         }
 
@@ -191,21 +183,17 @@ public sealed class EfOrientationRepository : IOrientationRepository
             skipReasons.Take(OrientationErrors.MaxSkipReasons).ToList());
     }
 
-    public int ClearYear(string schoolYear, CancellationToken ct = default)
+    public async Task<int> ClearYearAsync(string schoolYear, string cycleCode, CancellationToken ct = default)
     {
         string year = (schoolYear ?? string.Empty).Trim();
-        string? cycle = TryResolveActorCycle();
+        AccessPolicy.Require(RequireActorForCycle(cycleCode), Capability.OrientationWrite);
         using DbContextLease lease = _db.Lease();
         Pencil2DbContext db = lease.Context;
 
         IQueryable<StudentOrientation> query = db.Set<StudentOrientation>()
-            .Where(o => o.SchoolYear == year);
-        if (cycle is not null)
-        {
-            query = query.Where(o => o.CycleCode == cycle);
-        }
+            .Where(o => o.SchoolYear == year && o.CycleCode == cycleCode);
 
-        List<StudentOrientation> rows = query.ToList();
+        List<StudentOrientation> rows = await query.ToListAsync(ct).ConfigureAwait(false);
 
         if (rows.Count == 0)
         {
@@ -215,28 +203,24 @@ public sealed class EfOrientationRepository : IOrientationRepository
         db.Set<StudentOrientation>().RemoveRange(rows);
         using (AuditSaveChangesInterceptor.WithReason("مسح سجلات التوجيه للسنة"))
         {
-            db.SaveChanges();
+            await db.SaveChangesAsync(ct).ConfigureAwait(false);
         }
 
         return rows.Count;
     }
 
-    public bool Delete(string studentCode, string schoolYear, CancellationToken ct = default)
+    public async Task<bool> DeleteAsync(string studentCode, string schoolYear, string cycleCode, CancellationToken ct = default)
     {
         string code = (studentCode ?? string.Empty).Trim();
         string year = (schoolYear ?? string.Empty).Trim();
-        string? cycle = TryResolveActorCycle();
+        AccessPolicy.Require(RequireActorForCycle(cycleCode), Capability.OrientationWrite);
         using DbContextLease lease = _db.Lease();
         Pencil2DbContext db = lease.Context;
 
         IQueryable<StudentOrientation> query = db.Set<StudentOrientation>()
-            .Where(o => o.StudentCode == code && o.SchoolYear == year);
-        if (cycle is not null)
-        {
-            query = query.Where(o => o.CycleCode == cycle);
-        }
+            .Where(o => o.StudentCode == code && o.SchoolYear == year && o.CycleCode == cycleCode);
 
-        StudentOrientation? row = query.SingleOrDefault();
+        StudentOrientation? row = await query.SingleOrDefaultAsync(ct).ConfigureAwait(false);
 
         if (row is null)
         {
@@ -246,7 +230,7 @@ public sealed class EfOrientationRepository : IOrientationRepository
         db.Set<StudentOrientation>().Remove(row);
         using (AuditSaveChangesInterceptor.WithReason("حذف سجل التوجيه"))
         {
-            db.SaveChanges();
+            await db.SaveChangesAsync(ct).ConfigureAwait(false);
         }
 
         return true;
@@ -835,22 +819,16 @@ public sealed class EfOrientationRepository : IOrientationRepository
             skipReasons.Take(OrientationErrors.MaxSkipReasons).ToList());
     }
 
-    private string? TryResolveActorCycle()
+    private ActorContext RequireActorForCycle(string cycleCode)
     {
-        if (_actorProvider is null)
+        ActorContext actor = _actorProvider?.Current
+            ?? throw new AuthorizationException(AuthorizationErrorCodes.AuthRequired, string.Empty);
+        if (!string.Equals(AccessPolicy.RequireCycle(actor), cycleCode, StringComparison.Ordinal))
         {
-            return null;
+            throw new AuthorizationException(AuthorizationErrorCodes.Forbidden, string.Empty);
         }
 
-        try
-        {
-            string? cycle = _actorProvider.Current?.CycleCode?.Trim();
-            return string.IsNullOrWhiteSpace(cycle) ? null : cycle;
-        }
-        catch (AuthorizationException)
-        {
-            return null;
-        }
+        return actor;
     }
 
     private static async Task<string> GetCurrentSchoolNameAsync(Pencil2DbContext db, CancellationToken ct) =>

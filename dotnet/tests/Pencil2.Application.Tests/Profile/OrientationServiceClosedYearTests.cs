@@ -29,29 +29,29 @@ public sealed class OrientationServiceClosedYearTests
         public int ClearYearCalls { get; private set; }
         public int DeleteCalls { get; private set; }
 
-        public IReadOnlyList<OrientationRecord> List(string schoolYear, CancellationToken ct = default)
+        public IReadOnlyList<OrientationRecord> List(string schoolYear, string cycleCode, CancellationToken ct = default)
         {
             ListCalls++;
             return [];
         }
 
-        public OrientationImportResult BulkUpsert(
-            string schoolYear, IReadOnlyList<OrientationRecord> records, CancellationToken ct = default)
+        public Task<OrientationImportResult> BulkUpsertAsync(
+            string schoolYear, string cycleCode, IReadOnlyList<OrientationRecord> records, CancellationToken ct = default)
         {
             BulkUpsertCalls++;
-            return new OrientationImportResult(true, null, records.Count, 0, 0, 0, []);
+            return Task.FromResult(new OrientationImportResult(true, null, records.Count, 0, 0, 0, []));
         }
 
-        public int ClearYear(string schoolYear, CancellationToken ct = default)
+        public Task<int> ClearYearAsync(string schoolYear, string cycleCode, CancellationToken ct = default)
         {
             ClearYearCalls++;
-            return 1;
+            return Task.FromResult(1);
         }
 
-        public bool Delete(string studentCode, string schoolYear, CancellationToken ct = default)
+        public Task<bool> DeleteAsync(string studentCode, string schoolYear, string cycleCode, CancellationToken ct = default)
         {
             DeleteCalls++;
-            return true;
+            return Task.FromResult(true);
         }
     }
 
@@ -70,52 +70,52 @@ public sealed class OrientationServiceClosedYearTests
     }
 
     [Fact]
-    public void BulkUpsertRefusesWriteWhenYearIsClosed()
+    public async Task BulkUpsertRefusesWriteWhenYearIsClosed()
     {
         ActorContext actor = CreateActor();
         FakeCalendarSnapshot snapshot = new(ClosedYear);
         var (service, repo) = CreateService(actor, snapshot);
 
-        BusinessRuleException exception = Assert.Throws<BusinessRuleException>(() =>
-            service.BulkUpsert(ClosedYear, []));
+        BusinessRuleException exception = await Assert.ThrowsAsync<BusinessRuleException>(() =>
+            service.BulkUpsertAsync(ClosedYear, []));
         Assert.Equal(AcademicWriteGuardErrorCodes.YearClosed, exception.Code);
         Assert.Equal(0, repo.BulkUpsertCalls);
     }
 
     [Fact]
-    public void ClearYearRefusesWriteWhenYearIsClosed()
+    public async Task ClearYearRefusesWriteWhenYearIsClosed()
     {
         ActorContext actor = CreateActor();
         FakeCalendarSnapshot snapshot = new(ClosedYear);
         var (service, repo) = CreateService(actor, snapshot);
 
-        BusinessRuleException exception = Assert.Throws<BusinessRuleException>(() =>
-            service.ClearYear(ClosedYear));
+        BusinessRuleException exception = await Assert.ThrowsAsync<BusinessRuleException>(() =>
+            service.ClearYearAsync(ClosedYear));
         Assert.Equal(AcademicWriteGuardErrorCodes.YearClosed, exception.Code);
         Assert.Equal(0, repo.ClearYearCalls);
     }
 
     [Fact]
-    public void DeleteRefusesWriteWhenYearIsClosed()
+    public async Task DeleteRefusesWriteWhenYearIsClosed()
     {
         ActorContext actor = CreateActor();
         FakeCalendarSnapshot snapshot = new(ClosedYear);
         var (service, repo) = CreateService(actor, snapshot);
 
-        BusinessRuleException exception = Assert.Throws<BusinessRuleException>(() =>
-            service.Delete("S123", ClosedYear));
+        BusinessRuleException exception = await Assert.ThrowsAsync<BusinessRuleException>(() =>
+            service.DeleteAsync("S123", ClosedYear));
         Assert.Equal(AcademicWriteGuardErrorCodes.YearClosed, exception.Code);
         Assert.Equal(0, repo.DeleteCalls);
     }
 
     [Fact]
-    public void BulkUpsertAllowsWriteWhenYearIsOpen()
+    public async Task BulkUpsertAllowsWriteWhenYearIsOpen()
     {
         ActorContext actor = CreateActor();
         FakeCalendarSnapshot snapshot = new(ClosedYear);
         var (service, repo) = CreateService(actor, snapshot);
 
-        OrientationImportResult result = service.BulkUpsert(OpenYear, []);
+        OrientationImportResult result = await service.BulkUpsertAsync(OpenYear, []);
         Assert.True(result.Ok);
         Assert.Equal(1, repo.BulkUpsertCalls);
     }

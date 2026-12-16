@@ -215,15 +215,15 @@ public sealed class OrientationServerModeTests
             Assert.Equal("ينتقل للثانوي التأهيلي", snapshot.Cases[0].CouncilDecisionLabel);
             Assert.Empty(await councilReader.ListApprovedByYearAsync(SchoolYear, CycleCodes.Collegial));
 
-            // Local-only synchronous / batch SQLite operations fail closed with PILOT_WRITE_NOT_SUPPORTED.
+            // Local-only operations fail closed with PILOT_WRITE_NOT_SUPPORTED.
             Assert.Equal("PILOT_WRITE_NOT_SUPPORTED", Assert.Throws<BusinessRuleException>(() =>
-                repo.List(SchoolYear)).Code);
-            Assert.Equal("PILOT_WRITE_NOT_SUPPORTED", Assert.Throws<BusinessRuleException>(() =>
-                repo.BulkUpsert(SchoolYear, [])).Code);
-            Assert.Equal("PILOT_WRITE_NOT_SUPPORTED", Assert.Throws<BusinessRuleException>(() =>
-                repo.ClearYear(SchoolYear)).Code);
-            Assert.Equal("PILOT_WRITE_NOT_SUPPORTED", Assert.Throws<BusinessRuleException>(() =>
-                repo.Delete("S1", SchoolYear)).Code);
+                repo.List(SchoolYear, CycleCodes.Collegial)).Code);
+            Assert.Equal("PILOT_WRITE_NOT_SUPPORTED", (await Assert.ThrowsAsync<BusinessRuleException>(() =>
+                repo.BulkUpsertAsync(SchoolYear, CycleCodes.Collegial, []))).Code);
+            Assert.Equal("PILOT_WRITE_NOT_SUPPORTED", (await Assert.ThrowsAsync<BusinessRuleException>(() =>
+                repo.ClearYearAsync(SchoolYear, CycleCodes.Collegial))).Code);
+            Assert.Equal("PILOT_WRITE_NOT_SUPPORTED", (await Assert.ThrowsAsync<BusinessRuleException>(() =>
+                repo.DeleteAsync("S1", SchoolYear, CycleCodes.Collegial))).Code);
             Assert.Equal("PILOT_WRITE_NOT_SUPPORTED", (await Assert.ThrowsAsync<BusinessRuleException>(() =>
                 repo.ApplyChoicesBatchAsync(SchoolYear, CycleCodes.Collegial, [], "principal"))).Code);
 

@@ -324,17 +324,17 @@ public sealed class PilotOrientationRepository(
     private readonly PilotSessionState _sessionState = sessionState ?? throw new ArgumentNullException(nameof(sessionState));
     private readonly IPilotOrientationScreenGateway _gateway = gateway ?? throw new ArgumentNullException(nameof(gateway));
 
-    public IReadOnlyList<OrientationRecord> List(string schoolYear, CancellationToken ct = default) =>
+    public IReadOnlyList<OrientationRecord> List(string schoolYear, string cycleCode, CancellationToken ct = default) =>
         throw UnsupportedPilotOperation();
 
-    public OrientationImportResult BulkUpsert(
-        string schoolYear, IReadOnlyList<OrientationRecord> records, CancellationToken ct = default) =>
+    public Task<OrientationImportResult> BulkUpsertAsync(
+        string schoolYear, string cycleCode, IReadOnlyList<OrientationRecord> records, CancellationToken ct = default) =>
         throw UnsupportedPilotOperation();
 
-    public int ClearYear(string schoolYear, CancellationToken ct = default) =>
+    public Task<int> ClearYearAsync(string schoolYear, string cycleCode, CancellationToken ct = default) =>
         throw UnsupportedPilotOperation();
 
-    public bool Delete(string studentCode, string schoolYear, CancellationToken ct = default) =>
+    public Task<bool> DeleteAsync(string studentCode, string schoolYear, string cycleCode, CancellationToken ct = default) =>
         throw UnsupportedPilotOperation();
 
     public async Task<OrientationRepositorySnapshot> LoadWorkspaceAsync(

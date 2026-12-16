@@ -195,11 +195,11 @@ public sealed class OrientationWorkflowTests
 
         private readonly Dictionary<string, StudentOrientation> _rows = new(StringComparer.OrdinalIgnoreCase);
 
-        public IReadOnlyList<OrientationRecord> List(string schoolYear, CancellationToken ct = default) => [];
-        public OrientationImportResult BulkUpsert(string schoolYear, IReadOnlyList<OrientationRecord> records, CancellationToken ct = default) =>
-            new(true, null, 0, 0, 0, 0, []);
-        public int ClearYear(string schoolYear, CancellationToken ct = default) => 0;
-        public bool Delete(string studentCode, string schoolYear, CancellationToken ct = default) => false;
+        public IReadOnlyList<OrientationRecord> List(string schoolYear, string cycleCode, CancellationToken ct = default) => [];
+        public Task<OrientationImportResult> BulkUpsertAsync(string schoolYear, string cycleCode, IReadOnlyList<OrientationRecord> records, CancellationToken ct = default) =>
+            Task.FromResult(new OrientationImportResult(true, null, 0, 0, 0, 0, []));
+        public Task<int> ClearYearAsync(string schoolYear, string cycleCode, CancellationToken ct = default) => Task.FromResult(0);
+        public Task<bool> DeleteAsync(string studentCode, string schoolYear, string cycleCode, CancellationToken ct = default) => Task.FromResult(false);
 
         public Task<OrientationRepositorySnapshot> LoadWorkspaceAsync(string schoolYear, string cycleCode, CancellationToken ct = default)
         {
