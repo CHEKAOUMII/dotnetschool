@@ -583,6 +583,9 @@
   <data name="Compensation.StatusDone" xml:space="preserve"><value>Effectuée</value></data>
   <data name="Compensation.StatusAll" xml:space="preserve"><value>Toutes</value></data>
   <data name="Compensation.NoYear" xml:space="preserve"><value>Année scolaire non définie.</value></data>
+  <data name="Compensation.Switching" xml:space="preserve"><value>Attendez la fin du changement d’année scolaire ou de cycle.</value></data>
+  <data name="Compensation.LicenseExpired" xml:space="preserve"><value>Lecture seule. Votre licence personnelle a expiré. Vous ne pouvez plus générer ni modifier les séances.</value></data>
+  <data name="Compensation.SubscriptionReadOnly" xml:space="preserve"><value>Lecture seule. Votre abonnement ne permet pas de générer ni de modifier les séances.</value></data>
   <data name="Compensation.LoadError" xml:space="preserve"><value>Impossible de charger les heures de compensation.</value></data>
   <data name="Compensation.InvalidDate" xml:space="preserve"><value>Plage de dates invalide (du plus ancien au plus récent, format : JJ/MM/AAAA).</value></data>
   <data name="Compensation.Seeded" xml:space="preserve"><value>{0} séance(s) générée(s).</value></data>

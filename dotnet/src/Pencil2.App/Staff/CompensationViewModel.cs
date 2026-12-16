@@ -178,7 +178,16 @@ public sealed class CompensationViewModel : PageViewModel, IPageActivation, IDis
 
     public bool CanWrite => AccessPolicy.IsAllowed(_actor.Current, Capability.StaffWrite) && _writeDecision.IsAllowed;
 
-    public string? WriteReason => _writeDecision.IsRefused ? _writeDecision.Reason : null;
+    public string? WriteReason => _writeDecision.IsAllowed ? null : _localizer.GetString(_writeDecision.Code switch
+    {
+        AcademicWriteGuardErrorCodes.YearClosed => "Errors.YEAR_CLOSED",
+        AcademicWriteGuardErrorCodes.NonCurrentYear => "Errors.NON_CURRENT_SCHOOL_YEAR",
+        AcademicWriteGuardErrorCodes.TermClosed => "Errors.TERM_CLOSED",
+        AcademicWriteGuardErrorCodes.DestinationSwitching => "Compensation.Switching",
+        "LICENSE_EXPIRED" or "DirectorLicenseExpired" => "Compensation.LicenseExpired",
+        string code when code.StartsWith("Subscription", StringComparison.OrdinalIgnoreCase) => "Compensation.SubscriptionReadOnly",
+        _ => "Errors.FORBIDDEN",
+    });
 
     public bool CanPrint => Rows.Count > 0;
 
@@ -880,7 +889,7 @@ public sealed class CompensationViewModel : PageViewModel, IPageActivation, IDis
         {
             refusal = AcademicWriteDecision.Refused(
                 AuthorizationErrorCodes.Forbidden,
-                string.IsNullOrWhiteSpace(authEx.Message) ? AcademicWriteGuard.DefaultForbiddenReason : authEx.Message);
+                AcademicWriteGuard.DefaultForbiddenReason);
             return true;
         }
 
@@ -892,7 +901,7 @@ public sealed class CompensationViewModel : PageViewModel, IPageActivation, IDis
         {
             refusal = AcademicWriteDecision.Refused(
                 bre.Code!,
-                string.IsNullOrWhiteSpace(bre.Message) ? AcademicWriteGuard.DefaultYearClosedReason : bre.Message);
+                AcademicWriteGuard.DefaultYearClosedReason);
             return true;
         }
 

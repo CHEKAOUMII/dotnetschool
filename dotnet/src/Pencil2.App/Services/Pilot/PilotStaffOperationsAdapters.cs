@@ -559,9 +559,10 @@ public sealed class PilotCompensationService(
     {
         if (ex.StatusCode == System.Net.HttpStatusCode.Forbidden)
         {
-            return !string.Equals(ex.ErrorCode, AuthorizationErrorCodes.CycleRequired, StringComparison.OrdinalIgnoreCase)
-                && !string.Equals(ex.ErrorCode, "CYCLE_FORBIDDEN", StringComparison.OrdinalIgnoreCase)
-                && !string.Equals(ex.ErrorCode, "PASSWORD_CHANGE_REQUIRED", StringComparison.OrdinalIgnoreCase);
+            return string.Equals(ex.ErrorCode, AuthorizationErrorCodes.Forbidden, StringComparison.OrdinalIgnoreCase)
+                || string.Equals(ex.ErrorCode, "LICENSE_EXPIRED", StringComparison.OrdinalIgnoreCase)
+                || string.Equals(ex.ErrorCode, "DirectorLicenseExpired", StringComparison.OrdinalIgnoreCase)
+                || ex.ErrorCode?.StartsWith("Subscription", StringComparison.OrdinalIgnoreCase) == true;
         }
 
         if (ex.StatusCode == System.Net.HttpStatusCode.Conflict)
@@ -584,7 +585,8 @@ public sealed class PilotCompensationService(
                 "وضع القراءة فقط: انتهت صلاحية الترخيص الشخصي ولا يمكن توليد أو تعديل الحصص.",
             _ when code.StartsWith("Subscription", StringComparison.OrdinalIgnoreCase) =>
                 "وضع القراءة فقط: الاشتراك الحالي لا يسمح بتوليد أو تعديل الحصص.",
-            _ => string.IsNullOrWhiteSpace(ex.Message) ? AcademicWriteGuard.DefaultForbiddenReason : ex.Message,
+            AcademicWriteGuardErrorCodes.YearClosed => AcademicWriteGuard.DefaultYearClosedReason,
+            _ => AcademicWriteGuard.DefaultForbiddenReason,
         };
         return AcademicWriteDecision.Refused(code, reason);
     }

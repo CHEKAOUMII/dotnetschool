@@ -583,6 +583,9 @@
   <data name="Compensation.StatusDone" xml:space="preserve"><value>مكتمل</value></data>
   <data name="Compensation.StatusAll" xml:space="preserve"><value>الكل</value></data>
   <data name="Compensation.NoYear" xml:space="preserve"><value>لم يتم تحديد السنة الدراسية.</value></data>
+  <data name="Compensation.Switching" xml:space="preserve"><value>انتظر اكتمال تغيير السنة الدراسية أو السلك التعليمي.</value></data>
+  <data name="Compensation.LicenseExpired" xml:space="preserve"><value>وضع القراءة فقط: انتهت صلاحية الترخيص الشخصي ولا يمكن توليد أو تعديل الحصص.</value></data>
+  <data name="Compensation.SubscriptionReadOnly" xml:space="preserve"><value>وضع القراءة فقط: الاشتراك الحالي لا يسمح بتوليد أو تعديل الحصص.</value></data>
   <data name="Compensation.LoadError" xml:space="preserve"><value>تعذر تحميل الحصص التعويضية. حاول مرة أخرى.</value></data>
   <data name="Compensation.InvalidDate" xml:space="preserve"><value>نطاق تاريخ غير صحيح (من الأقدم إلى الأحدث، الصيغة: dd/MM/yyyy)</value></data>
   <data name="Compensation.Seeded" xml:space="preserve"><value>تم توليد {0} حصة</value></data>

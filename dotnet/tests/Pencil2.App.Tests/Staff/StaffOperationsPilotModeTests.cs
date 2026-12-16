@@ -184,6 +184,8 @@ public sealed class StaffOperationsPilotModeTests
 
     [Theory]
     [InlineData(HttpStatusCode.Conflict, "YEAR_CLOSED", false)]
+    [InlineData(HttpStatusCode.Conflict, "TERM_CLOSED", true)]
+    [InlineData(HttpStatusCode.Forbidden, "FORBIDDEN", true)]
     [InlineData(HttpStatusCode.Forbidden, "LICENSE_EXPIRED", true)]
     [InlineData(HttpStatusCode.Forbidden, "SubscriptionReadOnly", true)]
     public async Task CompensationViewModelInPilotModeDegradesToUsableReadOnlyViewingWhenSeedingIsDisallowed(
@@ -253,6 +255,8 @@ public sealed class StaffOperationsPilotModeTests
         Assert.Null(vm.SeedNotice);
         Assert.False(vm.CanWrite);
         Assert.False(string.IsNullOrWhiteSpace(vm.WriteReason));
+        Assert.DoesNotContain("Read-only refusal", vm.WriteReason, StringComparison.Ordinal);
+        Assert.DoesNotContain("!", vm.WriteReason, StringComparison.Ordinal);
         Assert.True(vm.CanPrint);
         Assert.Single(vm.Rows);
         Assert.False(vm.ToggleDoneCommand.CanExecute(vm.Rows[0]));
@@ -268,9 +272,11 @@ public sealed class StaffOperationsPilotModeTests
     }
 
     [Theory]
-    [InlineData(false)]
-    [InlineData(true)]
-    public async Task CompensationDoesNotFallBackToGetAfterUnauthorizedOrChangedSession(bool changedSession)
+    [InlineData(HttpStatusCode.Unauthorized, "UNAUTHENTICATED", false)]
+    [InlineData(HttpStatusCode.Forbidden, "PAGE_DENIED", false)]
+    [InlineData(HttpStatusCode.Forbidden, "SubscriptionReadOnly", true)]
+    public async Task CompensationDoesNotFallBackToGetAfterUnauthorizedOrChangedSession(
+        HttpStatusCode status, string errorCode, bool changedSession)
     {
         RecordingPilotClient pilot = new();
         using PilotSessionState session = await OpenSessionAsync(pilot, StaffOperationsClient.CompensationPageId);
@@ -282,10 +288,9 @@ public sealed class StaffOperationsPilotModeTests
                 if (changedSession)
                 {
                     pilot.SessionToken = "next-session";
-                    throw new Pencil2ApiException(HttpStatusCode.Forbidden, "SubscriptionReadOnly", "Read-only");
                 }
 
-                throw new Pencil2ApiException(HttpStatusCode.Unauthorized, "UNAUTHENTICATED", "Expired");
+                throw new Pencil2ApiException(status, errorCode, "Access denied");
             },
         };
         using StaffOperationsPilotGateway gateway = new(
