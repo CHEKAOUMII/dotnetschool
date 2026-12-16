@@ -161,7 +161,11 @@
 }
 
 .pr-dial--caution .pr-dial-value {
-  stroke: var(--pr-purple);
+  stroke: var(--stale, #ffca7b);
+}
+
+.pr-dial--caution .pr-dial-sub {
+  color: var(--stale, #ffca7b);
 }
 
 .pr-dial-center {
@@ -502,6 +506,10 @@
   font-variant-numeric: tabular-nums;
 }
 
+.pr-meta-time {
+  font-variant-numeric: tabular-nums;
+}
+
 .pr-notes {
   display: grid;
   gap: 0.25rem;
@@ -593,46 +601,6 @@
   stroke-linejoin: round;
 }
 
-@media (max-width: 52rem) {
-  .pr-db-grid {
-    grid-template-columns: minmax(0, 1fr);
-  }
-
-  .pr-stats--four {
-    grid-template-columns: repeat(2, minmax(0, 1fr));
-  }
-}
-
-@media (max-width: 30rem) {
-  .pr-panel {
-    padding: 0.85rem;
-    border-radius: 14px;
-  }
-
-  .pr-dials {
-    grid-template-columns: minmax(0, 1fr);
-  }
-
-  .pr-dial-figure,
-  .pr-panel--compact .pr-dial-figure {
-    width: min(11rem, 92%);
-  }
-
-  .pr-dial-center {
-    font-size: 1.2rem;
-  }
-
-  .pr-stats--two,
-  .pr-stats--three,
-  .pr-stats--four {
-    grid-template-columns: repeat(2, minmax(0, 1fr));
-  }
-
-  .pr-details {
-    align-self: stretch;
-  }
-}
-
 .pr-head .pr-details {
   min-height: 2rem;
   padding: 0 .25rem;
@@ -655,15 +623,78 @@
 #pulse-meters .pr-dial:first-child .pr-dial-center { font-size: 1.6rem; }
 #pulse-meters .pr-dial-sub { display: none; }
 #pulse-meters .pr-dial:has(.pr-dial-center--unknown) .pr-dial-sub { display: block; }
+#pulse-meters .pr-dial--caution .pr-dial-sub { display: block; color: var(--stale, #ffca7b); }
 #pulse-db .pr-stat { padding: 0; border: 0; background: transparent; }
 #pulse-db .pr-stat-value { font-size: 1.25rem; }
-@media (max-width:49rem) {
+
+@media (max-width: 52rem) {
+  .pr-db-grid {
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  .pr-stats--four {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+}
+
+@media (max-width: 49rem) {
   #pulse-meters .pr-dials { grid-template-columns: repeat(3,minmax(0,1fr)); }
   #pulse-meters .pr-dial:first-child { grid-column: auto; }
   #pulse-meters .pr-dial:first-child .pr-dial-figure { width: min(7rem,100%); }
   #pulse-meters .pr-dial .pr-dial-center,
   #pulse-meters .pr-dial:first-child .pr-dial-center { font-size: clamp(.8rem,3.8vw,1.15rem); }
   #pulse-meters .pr-dial-label { font-size: .8rem; }
+}
+
+@media (max-width: 30rem) {
+  .pr-panel {
+    padding: 0.85rem;
+    border-radius: 14px;
+  }
+
+  .pr-dials,
+  #pulse-meters .pr-dials {
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  .pr-dial-figure,
+  .pr-panel--compact .pr-dial-figure,
+  #pulse-meters .pr-dial-figure,
+  #pulse-meters .pr-dial:first-child .pr-dial-figure {
+    width: min(11rem, 92%);
+  }
+
+  .pr-dial-center,
+  #pulse-meters .pr-dial .pr-dial-center,
+  #pulse-meters .pr-dial:first-child .pr-dial-center {
+    font-size: 1.2rem;
+  }
+
+  #pulse-meters .pr-dial-label {
+    font-size: 0.9rem;
+  }
+
+  .pr-stats--two,
+  .pr-stats--three,
+  .pr-stats--four {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+
+  .pr-waffle {
+    grid-template-columns: repeat(10, minmax(0, 1fr));
+  }
+
+  .pr-details {
+    align-self: stretch;
+  }
+}
+
+@media (pointer: coarse) {
+  .pr-details,
+  .pr-head .pr-details,
+  .pr-notes summary {
+    min-height: 44px;
+  }
 }
 
 @media (forced-colors: active) {
@@ -677,11 +708,15 @@
   }
 
   .pr-dial-track {
-    stroke: CanvasText;
+    stroke: GrayText;
   }
 
   .pr-dial-tick {
     stroke: CanvasText;
+  }
+
+  .pr-dial-tick--mark {
+    stroke: Highlight;
   }
 
   .pr-dial-value {

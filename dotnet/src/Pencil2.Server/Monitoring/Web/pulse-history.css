@@ -96,7 +96,7 @@ body.page-dashboard .ph-pair > [data-pulse-output] > :only-child { height:100%; 
   #pulse-page-title { font-size:1.3rem; }
 }
 @media (forced-colors: active) {
-  .ph-trace { background: Canvas; border: 1px solid CanvasText; }
+  #pulse-trace { background: Canvas; border: 1px solid CanvasText; }
   .ph-line, .ph-cursor { stroke: CanvasText; }
   .ph-line.ph-p95 { stroke: Highlight; stroke-dasharray: 5 3; }
   .ph-grid { stroke: GrayText; }
