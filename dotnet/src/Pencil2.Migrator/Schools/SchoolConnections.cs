@@ -10,6 +10,9 @@ internal static class SchoolConnections
 
     internal static NpgsqlConnection Create(string connectionString) => new(Dedicated(connectionString));
 
+    internal static NpgsqlDataSource CreateDataSource(string connectionString) =>
+        NpgsqlDataSource.Create(Dedicated(connectionString));
+
     internal static Pencil2DbContextFactory Factory(string connectionString) =>
         Pencil2DbContextFactory.CreatePostgreSql(Dedicated(connectionString));
 }

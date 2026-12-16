@@ -2,6 +2,7 @@ using System.Text.Json;
 using System.Text.Json.Serialization;
 using Npgsql;
 using Pencil2.Infrastructure.PostgreSql.Registry;
+using Pencil2.Migrator.Schools;
 using Pencil2.Migrator.Schools.DirectorLicenses.Discovery;
 
 namespace Pencil2.Migrator;
@@ -40,7 +41,7 @@ internal static class DirectorRegistryCommand
             }
 
             var steps = LoadSteps();
-            await using var connection = new NpgsqlConnection(connectionString);
+            await using var connection = SchoolConnections.Create(connectionString);
             await connection.OpenAsync().ConfigureAwait(false);
             await RegistrySchema.MigrateAsync(connection).ConfigureAwait(false);
             await DirectorLicenseRegistrySchema.MigrateAsync(connection, steps).ConfigureAwait(false);

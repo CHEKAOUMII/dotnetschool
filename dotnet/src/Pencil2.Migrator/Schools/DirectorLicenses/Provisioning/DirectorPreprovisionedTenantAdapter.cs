@@ -106,7 +106,7 @@ public sealed class DirectorPreprovisionedTenantAdapter : IDirectorTenantDatabas
         string tenantConnectionString = ResolveTenantConnectionString(context);
 
         bool verified;
-        await using (NpgsqlConnection tenantConnection = new(tenantConnectionString))
+        await using (NpgsqlConnection tenantConnection = SchoolConnections.Create(tenantConnectionString))
         {
             await tenantConnection.OpenAsync(ct).ConfigureAwait(false);
             verified = await DirectorTenantIdentityVerifier.VerifyAsync(
@@ -149,7 +149,7 @@ public sealed class DirectorPreprovisionedTenantAdapter : IDirectorTenantDatabas
             return false;
         }
 
-        await using NpgsqlConnection tenantConnection = new(tenantConnectionString);
+        await using NpgsqlConnection tenantConnection = SchoolConnections.Create(tenantConnectionString);
         await tenantConnection.OpenAsync(ct).ConfigureAwait(false);
         return await DirectorTenantIdentityVerifier.VerifyAsync(
             tenantConnection, context.TenantId, context.DatabaseName, context.SchoolCode, ct)
@@ -326,7 +326,6 @@ public sealed class DirectorPreprovisionedTenantAdapter : IDirectorTenantDatabas
             return null;
         }
 
-        builder.Pooling = false;
         builder.PersistSecurityInfo = false;
         builder.IncludeErrorDetail = false;
         return builder.ConnectionString;

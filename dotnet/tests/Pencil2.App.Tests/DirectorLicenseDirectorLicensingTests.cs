@@ -446,6 +446,22 @@ public sealed class DirectorLicenseDirectorLicensingTests
         Assert.Contains("بيانات الدخول غير صحيحة", viewModel.ErrorMessage, StringComparison.Ordinal);
     }
 
+    [Theory]
+    [InlineData(HttpStatusCode.UnprocessableEntity, "بعض الحقول ناقصة أو غير صالحة.")]
+    [InlineData(HttpStatusCode.InternalServerError, "تعذر إتمام العملية. تحقق من الاتصال ثم أعد المحاولة.")]
+    public async Task LoginShowsLocalGuidanceWithoutServerExceptionDetails(HttpStatusCode status, string expected)
+    {
+        var client = new FakeDirectorClient
+        {
+            LoginException = new Pencil2ApiException(status, "UNKNOWN", "internal server details"),
+        };
+        DirectorLicensingViewModel viewModel = NewViewModel(client);
+        viewModel.Contact = "director@example.test";
+
+        Assert.False(await viewModel.DirectorLoginAsync("wrong-password"));
+        Assert.Equal(expected, viewModel.ErrorMessage);
+    }
+
     [Fact]
     public async Task LoginWithoutTokenIsRejected()
     {

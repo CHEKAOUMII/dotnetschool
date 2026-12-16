@@ -5,6 +5,7 @@ using System.Security.Principal;
 using System.Text;
 using System.Text.Json;
 using Npgsql;
+using Pencil2.Migrator.Schools;
 using Pencil2.Migrator.Schools.DirectorLicenses.Provisioning;
 
 namespace Pencil2.Migrator;
@@ -290,7 +291,6 @@ internal static class DirectorProvisionCommand
         {
             registryConnectionString = new NpgsqlConnectionStringBuilder(registryRaw)
             {
-                Pooling = false,
                 IncludeErrorDetail = false,
                 PersistSecurityInfo = false,
             }.ConnectionString;
@@ -303,7 +303,7 @@ internal static class DirectorProvisionCommand
             return 2;
         }
 
-        await using NpgsqlDataSource registry = NpgsqlDataSource.Create(registryConnectionString);
+        await using NpgsqlDataSource registry = SchoolConnections.CreateDataSource(registryConnectionString);
         var provisioner = new DirectorSchoolProvisioner(
             registry,
             clock ?? TimeProvider.System,

@@ -1,4 +1,5 @@
 using Npgsql;
+using Pencil2.Migrator.Schools;
 
 namespace Pencil2.Migrator;
 
@@ -89,7 +90,7 @@ internal static class DirectorFeatureGrantsCommand
 
         try
         {
-            await using var connection = new NpgsqlConnection(connectionString);
+            await using var connection = SchoolConnections.Create(connectionString);
             await connection.OpenAsync().ConfigureAwait(false);
             await using var transaction = await connection.BeginTransactionAsync().ConfigureAwait(false);
 
