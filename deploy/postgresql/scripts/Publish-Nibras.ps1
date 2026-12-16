@@ -106,7 +106,78 @@ function Get-NibrasConnection {
     return @{ Target="ubuntu@$address"; Key=$keys[0]; Recipient=$recipient }
 }
 
-function Invoke-NibrasRemote([string[]]$CommandArguments) {
+function Get-NibrasRehearsalBackup([string]$Descriptor) {
+    if ($Descriptor -cnotmatch '^([a-f0-9]{64})\.([a-f0-9]{64})\.(pencil2_[A-Za-z0-9_]+_\d{8}T\d{6}Z\.dump\.age)$') {
+        throw 'Invalid encrypted backup confirmation.'
+    }
+    $restoreTicket = $Matches[1]
+    $expected = $Matches[2]
+    $archive = $Matches[3]
+    $dest = Join-Path $env:LOCALAPPDATA ('Pencil2-Backup-Recovery\archives\verified-download-' + [Guid]::NewGuid().ToString('N'))
+    New-Item -ItemType Directory -Path $dest -Force | Out-Null
+    $file = Join-Path $dest $archive
+    & $pscp -batch -sftp -P 22 -i $connection.Key ($connection.Target + ':/var/backups/pencil2/' + $archive) $file
+    if ($LASTEXITCODE -ne 0 -or (Get-NibrasHash $file) -cne $expected) {
+        throw 'Encrypted backup download or SHA256 verification failed. No upgrade.'
+    }
+    [IO.File]::WriteAllText("$file.sha256","$expected  $archive" + [char]10,$utf8)
+    Write-Host "Encrypted backup verified and saved: $file"
+    return @{ File=$file; Ticket=$restoreTicket }
+}
+
+function Invoke-NibrasRestoreStream([string]$ScriptFile, [string]$BackupFile) {
+    # Windows PowerShell text pipelines corrupt binary pg_dump archives.
+    $decrypt = New-Object System.Diagnostics.Process
+    $tunnel = New-Object System.Diagnostics.Process
+    $started = $false
+    $connected = $false
+    try {
+        $identity = Join-Path $env:LOCALAPPDATA 'Pencil2-Backup-Recovery\pencil2-backup-identity.age'
+        $decrypt.StartInfo.FileName = $age
+        $decrypt.StartInfo.Arguments = '--decrypt -i "{0}" "{1}"' -f $identity,$BackupFile
+        $decrypt.StartInfo.UseShellExecute = $false
+        $decrypt.StartInfo.RedirectStandardOutput = $true
+        $tunnel.StartInfo.FileName = $plink
+        $tunnel.StartInfo.Arguments = '-batch -T -ssh -a -P 22 -i "{0}" -m "{1}" {2}' -f $connection.Key,$ScriptFile,$connection.Target
+        $tunnel.StartInfo.UseShellExecute = $false
+        $tunnel.StartInfo.RedirectStandardInput = $true
+        $tunnel.StartInfo.RedirectStandardOutput = $true
+        Write-Host 'Enter the recovery passphrase again at the local age prompt to verify the real backup.'
+        $started = $decrypt.Start()
+        $data = $decrypt.StandardOutput.BaseStream
+        $header = [Text.Encoding]::ASCII.GetBytes('PGDMP')
+        foreach ($byte in $header) {
+            if ($data.ReadByte() -ne $byte) { throw 'Cannot open the PostgreSQL backup. No upgrade.' }
+        }
+        $connected = $tunnel.Start()
+        $response = $tunnel.StandardOutput.ReadToEndAsync()
+        $pipe = $tunnel.StandardInput.BaseStream
+        try {
+            $pipe.Write($header,0,$header.Length)
+            $data.CopyTo($pipe)
+            $decrypt.WaitForExit()
+            if ($decrypt.ExitCode -ne 0) { throw 'Backup authentication failed. No upgrade.' }
+        } finally {
+            $pipe.Close()
+        }
+        if (!$tunnel.WaitForExit(1800000) -or $tunnel.ExitCode -ne 0) {
+            throw 'Remote restore rehearsal failed. No upgrade.'
+        }
+        $reply = $response.GetAwaiter().GetResult().Trim()
+        if ($reply -cnotmatch '^NIBRAS_RESULT ([a-f0-9]{64})$') { throw 'Missing rehearsal proof. No upgrade.' }
+        return $Matches[1]
+    } finally {
+        if ($started -and !$decrypt.HasExited) { $decrypt.Kill() }
+        if ($connected -and !$tunnel.HasExited) {
+            $tunnel.StandardInput.BaseStream.Close()
+            if (!$tunnel.WaitForExit(30000)) { $tunnel.Kill() }
+        }
+        $decrypt.Dispose()
+        $tunnel.Dispose()
+    }
+}
+
+function Invoke-NibrasRemote([string[]]$CommandArguments, [string]$BackupFile = '') {
     foreach ($word in $CommandArguments) {
         if ($word -cnotmatch '^[A-Za-z0-9_.-]+$') { throw 'Invalid deployment argument.' }
     }
@@ -117,6 +188,16 @@ function Invoke-NibrasRemote([string[]]$CommandArguments) {
             'if [ -O .env ] && [ -w . ]; then set -- python3 -I; else set -- sudo -n python3 -I; fi' + [char]10 +
             '"$@" - ' + ($CommandArguments -join ' ') + " $($connection.Recipient) <<'NIBRAS_PY'" + [char]10 +
             $body + [char]10 + 'NIBRAS_PY' + [char]10
+        if ($CommandArguments[0] -eq 'rehearse') {
+            # Pass the Python source as one shell argument so stdin stays binary, even under sudo.
+            if (!$BackupFile) { throw 'Encrypted backup required.' }
+            $command = "set -eu" + [char]10 + "cd /opt/pencil2/production" + [char]10 +
+                'if [ -O .env ] && [ -w . ]; then set -- python3 -I; else set -- sudo -n python3 -I; fi' + [char]10 +
+                'exec "$@" -c "$(cat <<''NIBRAS_PY''' + [char]10 + $body + [char]10 + 'NIBRAS_PY' + [char]10 +
+                ')" ' + ($CommandArguments -join ' ') + " $($connection.Recipient)" + [char]10
+            [IO.File]::WriteAllText($scriptFile,$command,$utf8)
+            return Invoke-NibrasRestoreStream $scriptFile $BackupFile
+        }
         [IO.File]::WriteAllText($scriptFile,$command,$utf8)
         $lines = & $plink -batch -ssh -T -a -P 22 -i $connection.Key -m $scriptFile $connection.Target
         $remoteExit = $LASTEXITCODE
@@ -172,6 +253,37 @@ function Invoke-NibrasPublication {
         if ($LASTEXITCODE -ne 0) { throw 'Upload failed. No activation requested.' }
         Write-NibrasStatus 'TRANSFERRED, VERIFICATION PENDING' $package.Name
         $ticket = Invoke-NibrasRemote @('prepare',$folder,$package.Sha)
+        if ($ticket -cmatch '^pending\.([0-9a-f]{64})\.([A-Za-z0-9_]+(?:\.[A-Za-z0-9_]+)*)$') {
+            $snapshotTicket = $Matches[1]
+            $ids = $Matches[2].Replace('.',', ')
+            Write-NibrasStatus "UPGRADE AVAILABLE $ids" $package.Name
+            Write-Host "Pending school migrations: $ids" -ForegroundColor Yellow
+            Write-Host 'Rehearsal runs an encrypted backup, downloads it here and streams it over SSH to an isolated database.'
+            Write-Host 'Use an authorized workstation in Morocco. The live school database will not be upgraded yet.'
+            if ((Read-NibrasConfirmation 'Type REHEARSE to test the upgrade, Enter to stop') -cne 'REHEARSE') {
+                Write-NibrasStatus 'REHEARSAL DECLINED' $package.Name
+                Write-Host 'No upgrade or activation requested.'; return
+            }
+            $copy = Get-NibrasRehearsalBackup (Invoke-NibrasRemote @('snapshot',$snapshotTicket))
+            Write-NibrasStatus 'ENCRYPTED BACKUP VERIFIED' $package.Name
+            $upgradeTicket = Invoke-NibrasRemote @('rehearse',$copy.Ticket) $copy.File
+            if ($upgradeTicket -cnotmatch '^[0-9a-f]{64}$') { throw 'Unexpected rehearsal ticket.' }
+            Write-NibrasStatus 'RESTORE AND UPGRADE REHEARSAL PASSED' $package.Name
+            Write-Host 'Restore and upgrade rehearsal passed. Close the office clients now.' -ForegroundColor Green
+            Write-Host "UPGRADE will stop the server briefly, back up again, apply $ids and activate $($package.Name)." -ForegroundColor Yellow
+            Write-Host 'An image rollback cannot undo a database upgrade. Do not close this window once confirmed.'
+            if ((Read-NibrasConfirmation 'Type UPGRADE within 30 minutes to upgrade AND activate, Enter to stop') -cne 'UPGRADE') {
+                Write-NibrasStatus 'UPGRADE DECLINED' $package.Name
+                Write-Host 'No upgrade or activation requested.'; return
+            }
+            Write-NibrasStatus "UPGRADE AND ACTIVATION REQUESTED $ids" $package.Name
+            $result = Invoke-NibrasRemote @('upgrade',$upgradeTicket)
+            if ($result -cne 'healthy') { throw 'Upgrade outcome unknown. Verify database and service before retrying.' }
+            Write-NibrasStatus "UPGRADE VERIFIED $ids" $package.Name
+            Write-NibrasStatus 'ACTIVATION HEALTHY' $package.Name
+            Write-Host 'School database upgraded. Server image, readiness and HTTPS verified.' -ForegroundColor Green
+            return
+        }
         if ($ticket -cnotmatch '^[0-9a-f]{64}$') { throw 'Unexpected release ticket.' }
         Write-NibrasStatus 'PREFLIGHT PASSED' $package.Name
         Write-Host 'Upload and preflight passed. Activation runs an encrypted backup and replaces only pencil2-server.' -ForegroundColor Green

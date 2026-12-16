@@ -87,6 +87,7 @@ public sealed class OfficeDirectoryViewModel : PageViewModel, IPageActivation
     private string _statusMessage = string.Empty;
     private OfficeBindingRow[] _bindings = [];
     private OfficeEnrollmentRow[] _enrollments = [];
+    private SuspendedOfficeBindingDto[] _suspended = [];
 
     public OfficeDirectoryViewModel(
         PilotSessionState session,
@@ -112,6 +113,9 @@ public sealed class OfficeDirectoryViewModel : PageViewModel, IPageActivation
             IssueAsync,
             () => IsDirector && !IsBusy && !string.IsNullOrWhiteSpace(EnrollmentLabel));
         _revokeCommand = GuardedCommand<OfficeBindingRow>(RevokeAsync, CanStartRevoke);
+        LoadSuspensionsCommand = GuardedCommand(LoadSuspensionsAsync, () => IsDirector && !IsBusy);
+        ReapproveCommand = GuardedCommand<SuspendedOfficeBindingDto>(ReapproveAsync,
+            row => IsDirector && !IsBusy && row is { CanReapprove: true } && _suspended.Contains(row));
         DismissIssuedCommand = GuardedSyncCommand(DismissIssued);
         CopyIssuedCommand = GuardedSyncCommand(CopyIssued, () => HasIssuedEnrollment);
     }
@@ -119,6 +123,12 @@ public sealed class OfficeDirectoryViewModel : PageViewModel, IPageActivation
     public IAsyncRelayCommand LoadCommand => _loadCommand;
     public IAsyncRelayCommand IssueCommand => _issueCommand;
     public IAsyncRelayCommand<OfficeBindingRow> RevokeCommand => _revokeCommand;
+    public IAsyncRelayCommand LoadSuspensionsCommand { get; }
+    public IAsyncRelayCommand<SuspendedOfficeBindingDto> ReapproveCommand { get; }
+    public IReadOnlyList<SuspendedOfficeBindingDto> Suspended => _suspended;
+    public string SuspendedLabel => Text("Offices.Suspended");
+    public string ReapproveLabel => Text("Offices.Reapprove");
+    public bool ShowSuspensions => IsDirector && DirectorLicensing.DirectorLicensingOptions.FromEnvironment().Enabled;
     public IRelayCommand DismissIssuedCommand { get; }
     public IRelayCommand CopyIssuedCommand { get; }
 
@@ -277,6 +287,71 @@ public sealed class OfficeDirectoryViewModel : PageViewModel, IPageActivation
         catch (Exception ex) when (HandleExpected(ex))
         {
         }
+    }
+
+    private async Task LoadSuspensionsAsync(CancellationToken ct)
+    {
+        _suspended = [];
+        OnPropertyChanged(nameof(Suspended));
+        if (!IsDirector)
+        {
+            return;
+        }
+        int generation = CurrentGeneration;
+        try
+        {
+            var scope = _session.CaptureScope();
+            SuspendedOfficesResponse result = await _session.ExecuteAsync(scope,
+                static (client, token) => client.GetSuspendedOfficesAsync(token), ct).ConfigureAwait(true);
+            if (ScopeStillCurrent(generation, scope))
+            {
+                _suspended = result.Offices.Where(o => o.BindingId != Guid.Empty && o.CanReapprove
+                    && o.PreviousStatus == OfficeBindingStatuses.Active).ToArray();
+                OnPropertyChanged(nameof(Suspended));
+                StatusMessage = _suspended.Length == 0 ? Text("Offices.NoneSuspended") : string.Empty;
+            }
+        }
+        catch (Exception ex) when (HandleExpected(ex)) { }
+    }
+
+    private async Task ReapproveAsync(SuspendedOfficeBindingDto row, CancellationToken ct)
+    {
+        if (!IsDirector || !row.CanReapprove || !_suspended.Contains(row))
+        {
+            return;
+        }
+        int generation = CurrentGeneration;
+        try
+        {
+            var scope = _session.CaptureScope();
+            string message = Text("Offices.ConfirmReapprove", row.OfficeLabel);
+            bool confirmed = _messages is not null
+                ? (await _messages.ConfirmAsync(new ConfirmRequest(ReapproveLabel, message, ConfirmType.Danger,
+                    ConfirmText: ReapproveLabel, CancelText: Text("Offices.Cancel")), ct).ConfigureAwait(true)).Confirmed
+                : _prompts is not null && await _prompts.ConfirmAsync(ReapproveLabel, message, ct).ConfigureAwait(true);
+            if (!confirmed || !ScopeStillCurrent(generation, scope) || !_suspended.Contains(row))
+            {
+                return;
+            }
+            DropIssuedSecret();
+            NotifyIssued();
+            CreateOfficeEnrollmentResponse created = await _session.ExecuteAsync(scope,
+                (client, token) => client.ReapproveOfficeAsync(row.BindingId, token), ct).ConfigureAwait(true);
+            if (string.IsNullOrWhiteSpace(created.EnrollmentToken) || !TryStoreIssued(generation, scope, created))
+            {
+                StatusMessage = Text("Offices.RequestFailed");
+                return;
+            }
+            _suspended = _suspended.Where(o => o.BindingId != row.BindingId).ToArray();
+            OnPropertyChanged(nameof(Suspended));
+            NotifyIssued();
+            await LoadDirectoryAsync(rememberFailure: true, ct).ConfigureAwait(true);
+            if (generation == CurrentGeneration && HasIssuedEnrollment)
+            {
+                StatusMessage = Text("Offices.IssuedOnce");
+            }
+        }
+        catch (Exception ex) when (HandleExpected(ex)) { }
     }
 
     private async Task RevokeAsync(OfficeBindingRow row, CancellationToken ct)
@@ -639,6 +714,9 @@ public sealed class OfficeDirectoryViewModel : PageViewModel, IPageActivation
             }
         }
 
+        _suspended = [];
+        OnPropertyChanged(nameof(Suspended));
+        OnPropertyChanged(nameof(ShowSuspensions));
         NotifyIssued();
         NotifyDirectory();
         OnPropertyChanged(nameof(IsDirector));
@@ -726,6 +804,7 @@ public sealed class OfficeDirectoryViewModel : PageViewModel, IPageActivation
     {
         OfficeBindingStatuses.Active => Text("Offices.Status.Active"),
         OfficeBindingStatuses.Revoked => Text("Offices.Status.Revoked"),
+        OfficeBindingStatuses.Suspended => Text("Offices.Status.Suspended"),
         OfficeEnrollmentStatuses.Issued => Text("Offices.Status.Issued"),
         OfficeEnrollmentStatuses.Consumed => Text("Offices.Status.Consumed"),
         _ => Text("Offices.Status.Unknown"),
@@ -760,6 +839,8 @@ public sealed class OfficeDirectoryViewModel : PageViewModel, IPageActivation
 
     private void RefreshCommands()
     {
+        LoadSuspensionsCommand.NotifyCanExecuteChanged();
+        ReapproveCommand.NotifyCanExecuteChanged();
         _loadCommand.NotifyCanExecuteChanged();
         _issueCommand.NotifyCanExecuteChanged();
         _revokeCommand.NotifyCanExecuteChanged();

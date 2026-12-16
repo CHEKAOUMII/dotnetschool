@@ -46,6 +46,9 @@ internal static class DirectorArchiveReasonCodes
     internal const string PartialPurgeFailure = "PartialPurgeFailure";
     internal const string OwnerProofRejected = "OwnerProofRejected";
     internal const string InvalidPayload = "InvalidPayload";
+    internal const string PendingPreDeadlineRequest = "PendingPreDeadlineRequest";
+    internal const string PreDeadlineRightRequiresReview = "PreDeadlineRightRequiresReview";
+    internal const string PurgeDeadlineNotReached = "PurgeDeadlineNotReached";
 }
 
 /// <summary>Options for unit 15. Purge execution is disabled unless explicitly switched on; this unit registers no executor either way.</summary>
@@ -93,7 +96,33 @@ internal sealed record DirectorArchiveTransitionResult(
     Guid? ClaimId = null);
 
 /// <summary>Counts produced by one due-sweep pass.</summary>
-internal sealed record DirectorArchiveSweepResult(int BecamePurgePending, int BecamePurgeOverdue);
+internal sealed record DirectorArchiveSweepResult(
+    int BecamePurgePending,
+    int BecamePurgeOverdue,
+    int BecameReserved = 0,
+    int BecameHold = 0);
+
+/// <summary>Outcome of verifying and building an archive's integrity manifest before sealing.</summary>
+internal sealed record DirectorArchiveSealVerificationResult(
+    bool IsReady,
+    bool IntegrityVerified,
+    string? ManifestRef,
+    string? FailureReasonCode = null);
+
+/// <summary>Counts produced by one sealing pass over <c>Archiving</c> rows.</summary>
+internal sealed record DirectorArchiveSealPassResult(
+    int SealedCount,
+    int HeldCount,
+    int DeferredCount,
+    IReadOnlyList<Guid> SealedTenantIds);
+
+/// <summary>Trusted archive-sealing integrity verifier (outside HTTP). Reports transient unavailability separately from explicit integrity failure.</summary>
+internal interface IDirectorArchiveSealVerifier
+{
+    Task<DirectorArchiveSealVerificationResult> VerifyAndBuildManifestAsync(
+        DirectorArchiveSnapshot archive,
+        CancellationToken ct);
+}
 
 /// <summary>Result of one external purge-executor item attempt (the physical deletion belongs to the executor, outside this unit).</summary>
 internal sealed record DirectorArchivePurgeItemOutcome(bool Deleted, string? Error = null);
@@ -109,6 +138,9 @@ internal interface IDirectorArchiveExternalProof
     Task<bool> VerifyPurgeDecisionAsync(Guid archiveId, Guid tenantId, long generation, string proofRef, CancellationToken ct);
 
     Task<bool> VerifyBackupExpiryAsync(Guid archiveId, Guid tenantId, long generation, string proofRef, CancellationToken ct);
+
+    Task<bool> VerifyDeletionAsync(Guid archiveId, Guid tenantId, long generation, long accessGeneration,
+        string proofRef, CancellationToken ct) => Task.FromResult(false);
 }
 
 /// <summary>Physical purge executor port. Deliberately NOT registered by this unit: production purge execution stays disabled until a separate lifecycle worker is composed by the parent.</summary>

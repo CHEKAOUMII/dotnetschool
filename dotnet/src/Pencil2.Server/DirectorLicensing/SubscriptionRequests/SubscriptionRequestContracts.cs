@@ -71,7 +71,9 @@ public sealed record SubscriptionRequestOwnerListResponse(
 /// <summary>
 /// Owner detail: the queue fields plus the purchase inputs they must judge
 /// (announced message, settlement reference and internal note are kept apart;
-/// only <c>message</c> ever reaches the director).
+/// only <c>message</c> ever reaches the director), along with the current
+/// personal-licence revision/period and server-computed expected start/end
+/// dates on approval.
 /// </summary>
 public sealed record SubscriptionRequestOwnerDetailResponse(
     Guid Id,
@@ -91,7 +93,13 @@ public sealed record SubscriptionRequestOwnerDetailResponse(
     DateTimeOffset? LicenseEndsAt,
     Guid? DecidedBy,
     DateTimeOffset? DecidedAt,
-    DateTimeOffset UpdatedAt);
+    DateTimeOffset UpdatedAt,
+    long CurrentLicenseRevision = 0,
+    string? CurrentLicenseKind = null,
+    DateTimeOffset? CurrentLicenseStartsAt = null,
+    DateTimeOffset? CurrentLicenseEndsAt = null,
+    DateTimeOffset? ExpectedLicenseStartsAt = null,
+    DateTimeOffset? ExpectedLicenseEndsAt = null);
 
 /// <summary>
 /// Decision result: the request status and revision after the decision, the
@@ -201,11 +209,12 @@ internal static class SubscriptionRequestActions
         : SubscriptionRequestStatuses.NeedsInfo;
 }
 
-/// <summary>Validated decision payload: announced message, settlement reference and internal note, kept apart.</summary>
+/// <summary>Validated decision payload: announced message, settlement reference, internal note and bound licence revision.</summary>
 internal sealed record SubscriptionRequestDecisionPayload(
     string? Message,
     string? PaymentRef,
-    string? InternalNote);
+    string? InternalNote,
+    long? LicenseRevision = null);
 
 internal static class SubscriptionRequestValidation
 {
@@ -245,6 +254,7 @@ internal static class SubscriptionRequestValidation
             string? message = null;
             string? paymentRef = null;
             string? internalNote = null;
+            long? licenseRevision = null;
             var seen = new HashSet<string>(StringComparer.Ordinal);
             foreach (JsonProperty property in root.EnumerateObject())
             {
@@ -252,6 +262,27 @@ internal static class SubscriptionRequestValidation
                 {
                     errorField = property.Name;
                     return false;
+                }
+
+                if (string.Equals(property.Name, "licenseRevision", StringComparison.Ordinal))
+                {
+                    if (property.Value.ValueKind == JsonValueKind.Null)
+                    {
+                        licenseRevision = null;
+                    }
+                    else if (property.Value.ValueKind == JsonValueKind.Number
+                             && property.Value.TryGetInt64(out long parsedRevision)
+                             && parsedRevision >= 0)
+                    {
+                        licenseRevision = parsedRevision;
+                    }
+                    else
+                    {
+                        errorField = "licenseRevision";
+                        return false;
+                    }
+
+                    continue;
                 }
 
                 string? target;
@@ -307,7 +338,7 @@ internal static class SubscriptionRequestValidation
                 }
             }
 
-            parsed = new SubscriptionRequestDecisionPayload(message, paymentRef, internalNote);
+            parsed = new SubscriptionRequestDecisionPayload(message, paymentRef, internalNote, licenseRevision);
             return true;
         }
         catch (JsonException)
@@ -326,6 +357,13 @@ internal static class SubscriptionRequestValidation
         if (SubscriptionRequestActions.RequiresPaymentRef(action) && string.IsNullOrEmpty(parsed.PaymentRef))
         {
             errorField = "paymentRef";
+            return false;
+        }
+
+        if (string.Equals(action, SubscriptionRequestActions.Approve, StringComparison.Ordinal)
+            && parsed.LicenseRevision is null or < 0)
+        {
+            errorField = "licenseRevision";
             return false;
         }
 
@@ -426,5 +464,11 @@ internal static class SubscriptionRequestResponses
             record.LicenseEndsAt,
             record.DecidedBy,
             record.DecidedAt,
-            record.UpdatedAt);
+            record.UpdatedAt,
+            record.LicensePreview?.CurrentRevision ?? 0,
+            record.LicensePreview?.CurrentKind,
+            record.LicensePreview?.CurrentStartsAt,
+            record.LicensePreview?.CurrentEndsAt,
+            record.LicensePreview?.ExpectedStartsAt,
+            record.LicensePreview?.ExpectedEndsAt);
 }

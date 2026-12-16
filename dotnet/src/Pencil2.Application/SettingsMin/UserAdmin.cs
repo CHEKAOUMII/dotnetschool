@@ -174,6 +174,21 @@ public interface IUserAdminDirectory
     Task<IReadOnlyList<UserAdminDto>> ListAsync(CancellationToken ct = default);
 }
 
+/// <summary>
+/// Optional tenant-mode guard for local-director account administration (B3).
+/// Absent in single-school or legacy hosts; when registered, Personal/Frozen
+/// mode blocks local creation, promotion, reactivation, or password reset of
+/// <c>directeur</c> accounts from UserAdminService itself.
+/// </summary>
+public interface ILocalDirectorAdminPolicy
+{
+    Task EnsureLocalDirectorCreateAllowedAsync(CancellationToken ct = default);
+
+    Task EnsureLocalDirectorRoleTransitionAllowedAsync(long targetUserId, string targetRole, CancellationToken ct = default);
+
+    Task EnsureLocalDirectorPasswordResetAllowedAsync(long targetUserId, CancellationToken ct = default);
+}
+
 public interface IUserAdminOperations : IUserAdminDirectory
 {
     Task<UserAdminDto?> GetByIdAsync(long id, CancellationToken ct = default);
@@ -209,6 +224,7 @@ public sealed class UserAdminService : IUserAdminOperations
     private readonly IPasswordHasher? _hasher;
     private readonly Action<Exception, long>? _reportPromotionFailure;
     private readonly IUserAccountHistoryReader? _history;
+    private readonly ILocalDirectorAdminPolicy? _localDirectorPolicy;
 
     public UserAdminService(
         IUserAdminStore store,
@@ -216,7 +232,8 @@ public sealed class UserAdminService : IUserAdminOperations
         IDatabaseKeyPasswordSlot? keySlot = null,
         IPasswordHasher? hasher = null,
         Action<Exception, long>? reportPromotionFailure = null,
-        IUserAccountHistoryReader? history = null)
+        IUserAccountHistoryReader? history = null,
+        ILocalDirectorAdminPolicy? localDirectorPolicy = null)
     {
         ArgumentNullException.ThrowIfNull(store);
         ArgumentNullException.ThrowIfNull(actor);
@@ -226,6 +243,7 @@ public sealed class UserAdminService : IUserAdminOperations
         _hasher = hasher;
         _reportPromotionFailure = reportPromotionFailure;
         _history = history;
+        _localDirectorPolicy = localDirectorPolicy;
     }
 
     public async Task<IReadOnlyList<UserAdminDto>> ListAsync(CancellationToken ct = default)
@@ -247,6 +265,10 @@ public sealed class UserAdminService : IUserAdminOperations
 
         string role = RequireRole(request.Role);
         RequirePassword(request.Password);
+        if (_localDirectorPolicy is not null && string.Equals(role, WellKnownRoles.Directeur, StringComparison.Ordinal))
+        {
+            await _localDirectorPolicy.EnsureLocalDirectorCreateAllowedAsync(ct).ConfigureAwait(false);
+        }
 
         // The slow hash runs before the unit so no write lock is held during it.
         return await _store.CreateAsync(
@@ -286,8 +308,15 @@ public sealed class UserAdminService : IUserAdminOperations
         ArgumentNullException.ThrowIfNull(request);
         RequireId(id);
 
+        string canonicalRole = RequireRole(request.Role);
+        if (_localDirectorPolicy is not null)
+        {
+            await _localDirectorPolicy.EnsureLocalDirectorRoleTransitionAllowedAsync(id, canonicalRole, ct)
+                .ConfigureAwait(false);
+        }
+
         return await _store.SetRoleAsync(
-            id, request with { Role = RequireRole(request.Role) }, _actor.Current.UserId, ct).ConfigureAwait(false);
+            id, request with { Role = canonicalRole }, _actor.Current.UserId, ct).ConfigureAwait(false);
     }
 
     public async Task<UserAdminDto> SetDisabledAsync(
@@ -325,6 +354,12 @@ public sealed class UserAdminService : IUserAdminOperations
             role = RequireRole(request.Role);
         }
 
+        if (_localDirectorPolicy is not null)
+        {
+            await _localDirectorPolicy.EnsureLocalDirectorRoleTransitionAllowedAsync(
+                id, role ?? string.Empty, ct).ConfigureAwait(false);
+        }
+
         return await _store.SetDisabledAsync(
             id, request with { Role = role }, actor.UserId, ct).ConfigureAwait(false);
     }
@@ -341,6 +376,10 @@ public sealed class UserAdminService : IUserAdminOperations
         ArgumentNullException.ThrowIfNull(request);
         RequireId(id);
         RequirePassword(request.NewPassword);
+        if (_localDirectorPolicy is not null)
+        {
+            await _localDirectorPolicy.EnsureLocalDirectorPasswordResetAllowedAsync(id, ct).ConfigureAwait(false);
+        }
 
         long owner = _keySlot is null
             ? 0

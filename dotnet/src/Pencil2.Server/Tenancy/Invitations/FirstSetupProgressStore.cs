@@ -173,6 +173,15 @@ public sealed record FirstSetupProgressResult(
 /// (requested tenant id + login code) against that school, and load/save
 /// exactly one progress row inside that school's own database.
 /// </summary>
+public interface IFirstSetupProgressCutoverGuard
+{
+    Task<bool> IsClosedByCutoverAsync(
+        string normalizedLoginCode,
+        Guid? tenantId,
+        long? ownerUserId,
+        CancellationToken ct);
+}
+
 public interface IFirstSetupProgressStore
 {
     Task<FirstSetupProgressResult> LoadAsync(
@@ -248,7 +257,8 @@ public sealed class DbFirstSetupProgressStore(
     IInvitationTenantDestinationResolver? resolver,
     TimeProvider clock,
     IFirstSetupProgressAuthorizer? authorizer = null,
-    FirstSetupProgressOptions? options = null) : IFirstSetupProgressStore
+    FirstSetupProgressOptions? options = null,
+    IFirstSetupProgressCutoverGuard? cutoverGuard = null) : IFirstSetupProgressStore
 {
     internal const string PayloadSettingKey = "first_setup.progress";
     internal const string RevisionSettingKey = "first_setup.progress.revision";
@@ -266,6 +276,7 @@ public sealed class DbFirstSetupProgressStore(
     private readonly IInvitationTenantDestinationResolver? _resolver = resolver;
     private readonly TimeProvider _clock = clock ?? throw new ArgumentNullException(nameof(clock));
     private readonly IFirstSetupProgressAuthorizer? _authorizer = authorizer;
+    private readonly IFirstSetupProgressCutoverGuard? _cutoverGuard = cutoverGuard;
 
     // Wave-10 bound-session switch. Absent options (direct construction in
     // older compositions/tests) mean false: the wave-9 tier selection below
@@ -285,6 +296,16 @@ public sealed class DbFirstSetupProgressStore(
         if (destination is null)
         {
             return Unavailable();
+        }
+
+        if (_cutoverGuard is not null
+            && await _cutoverGuard.IsClosedByCutoverAsync(
+                destination.LoginCodeNormalized,
+                destination.TenantId,
+                ownerUserId: null,
+                ct).ConfigureAwait(false))
+        {
+            return Forbidden();
         }
 
         // Wave-9 by-code variant: Guid.Empty means the caller knows only the
@@ -311,6 +332,7 @@ public sealed class DbFirstSetupProgressStore(
             bool useSessionTier = _sessionBindingEnabled
                 ? !string.IsNullOrWhiteSpace(sessionToken)
                 : _authorizer is not null;
+            long? principalUserId = null;
             if (useSessionTier)
             {
                 FirstSetupProgressPrincipal? principal = await AuthorizeAsync(
@@ -318,6 +340,17 @@ public sealed class DbFirstSetupProgressStore(
                 if (principal is null
                     || (_sessionBindingEnabled && principal.TenantId != destination.TenantId)
                     || await FindEnabledDirecteurAsync(db, principal.UserId, ct).ConfigureAwait(false) is null)
+                {
+                    return Forbidden();
+                }
+
+                principalUserId = principal.UserId;
+                if (_cutoverGuard is not null
+                    && await _cutoverGuard.IsClosedByCutoverAsync(
+                        destination.LoginCodeNormalized,
+                        destination.TenantId,
+                        principalUserId,
+                        ct).ConfigureAwait(false))
                 {
                     return Forbidden();
                 }
@@ -335,7 +368,26 @@ public sealed class DbFirstSetupProgressStore(
                 return Mismatch();
             }
 
-            if (!useSessionTier && await FindActivationProofAsync(db, ct).ConfigureAwait(false) is null)
+            if (!useSessionTier)
+            {
+                UserAccount? proof = await FindActivationProofAsync(db, ct).ConfigureAwait(false);
+                if (proof is null)
+                {
+                    return Forbidden();
+                }
+
+                if (_cutoverGuard is not null
+                    && await _cutoverGuard.IsClosedByCutoverAsync(
+                        destination.LoginCodeNormalized,
+                        destination.TenantId,
+                        proof.Id,
+                        ct).ConfigureAwait(false))
+                {
+                    return Forbidden();
+                }
+            }
+
+            if (string.Equals(stored.Wire.CurrentStep, "Completed", StringComparison.OrdinalIgnoreCase))
             {
                 return Forbidden();
             }
@@ -371,6 +423,16 @@ public sealed class DbFirstSetupProgressStore(
             return Unavailable();
         }
 
+        if (_cutoverGuard is not null
+            && await _cutoverGuard.IsClosedByCutoverAsync(
+                destination.LoginCodeNormalized,
+                destination.TenantId,
+                ownerUserId: null,
+                ct).ConfigureAwait(false))
+        {
+            return Forbidden();
+        }
+
         // Pin first: the body's tenant/login code must be exactly the
         // header-resolved school. A foreign pin never reaches the database.
         if (wire.TenantId != destination.TenantId
@@ -403,6 +465,13 @@ public sealed class DbFirstSetupProgressStore(
                 {
                     await RollbackQuietlyAsync(transaction).ConfigureAwait(false);
                     return Mismatch();
+                }
+
+                if (stored is not null
+                    && string.Equals(stored.Wire.CurrentStep, "Completed", StringComparison.OrdinalIgnoreCase))
+                {
+                    await RollbackQuietlyAsync(transaction).ConfigureAwait(false);
+                    return Forbidden();
                 }
 
                 // Same wave-10 tier selection as LoadAsync: binding mode
@@ -441,6 +510,17 @@ public sealed class DbFirstSetupProgressStore(
                     }
 
                     ownerUserId = proof.Id;
+                }
+
+                if (_cutoverGuard is not null
+                    && await _cutoverGuard.IsClosedByCutoverAsync(
+                        destination.LoginCodeNormalized,
+                        destination.TenantId,
+                        ownerUserId,
+                        ct).ConfigureAwait(false))
+                {
+                    await RollbackQuietlyAsync(transaction).ConfigureAwait(false);
+                    return Forbidden();
                 }
 
                 long currentRevision = stored?.Revision ?? 0;

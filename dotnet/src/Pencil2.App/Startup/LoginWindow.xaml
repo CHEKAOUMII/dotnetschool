@@ -198,6 +198,17 @@
       <Button x:Name="DirectorLoginButton" Content="دخول المدير"
               Style="{StaticResource Ui.Button.Primary.Large}" Margin="0,0,0,16"
               HorizontalAlignment="Left" Click="DirectorLogin_Click" />
+      <Expander Header="{Binding [Recovery]}" Margin="0,0,0,12">
+        <StackPanel Margin="0,8,0,0">
+          <Button Content="{Binding [SendCode]}" Click="DirectorRequestCode_Click" Style="{StaticResource Ui.Button.Secondary.Large}" />
+          <TextBlock Text="{Binding [Code]}" Style="{StaticResource Ui.Text.Label}" Margin="0,8,0,4"/>
+          <PasswordBox x:Name="DirectorRecoveryCodeBox" AutomationProperties.Name="{Binding [Code]}" />
+          <TextBlock Text="{Binding [NewPassword]}" Style="{StaticResource Ui.Text.Label}" Margin="0,8,0,4"/>
+          <PasswordBox x:Name="DirectorRecoveryPasswordBox" AutomationProperties.Name="{Binding [NewPassword]}" />
+          <Button Content="{Binding [Reset]}" Click="DirectorRecover_Click" Style="{StaticResource Ui.Button.Primary.Large}" Margin="0,8"/>
+          <Button Content="{Binding [Manual]}" Click="DirectorManualRecovery_Click" Style="{StaticResource Ui.Button.Secondary.Large}" />
+        </StackPanel>
+      </Expander>
       <Expander Header="إنشاء حساب مدير جديد" Margin="0,0,0,12">
       <StackPanel Margin="0,8,0,0">
       <TextBlock Text="الاسم الكامل" Style="{StaticResource Ui.Text.Label}" Margin="0,0,0,4" />
@@ -224,6 +235,21 @@
       </Expander>
       </StackPanel>
       <StackPanel Visibility="{Binding IsSignedIn, Converter={StaticResource Ui.BoolToVisibility}, FallbackValue=Collapsed}">
+        <Expander Header="{Binding [Devices]}" Margin="0,0,0,12">
+          <StackPanel Margin="0,8,0,0">
+            <Button Content="{Binding [LoadDevices]}" Click="DirectorDevices_Click" Style="{StaticResource Ui.Button.Secondary.Large}"/>
+            <ListBox x:Name="DirectorDevicesList" ItemsSource="{Binding PersonalDevices}" DisplayMemberPath="Label"
+                     AutomationProperties.Name="{Binding [Devices]}" Margin="0,8"/>
+            <Button Content="{Binding [Revoke]}" Click="DirectorRevoke_Click" Style="{StaticResource Ui.Button.Secondary.Large}" />
+          </StackPanel>
+        </Expander>
+        <Expander Header="{Binding [Closure]}" Margin="0,0,0,12">
+          <StackPanel Margin="0,8,0,0">
+            <TextBlock Text="{Binding [Password]}" Style="{StaticResource Ui.Text.Label}" />
+            <PasswordBox x:Name="DirectorClosurePasswordBox" AutomationProperties.Name="{Binding [Password]}" Margin="0,4,0,8"/>
+            <Button Content="{Binding [Closure]}" Click="DirectorClosure_Click" Style="{StaticResource Ui.Button.Secondary.Large}" />
+          </StackPanel>
+        </Expander>
         <Expander Header="طلب مؤسسة" Margin="0,0,0,12">
         <StackPanel Margin="0,8,0,0">
         <StackPanel Orientation="Horizontal" Margin="0,0,0,12">

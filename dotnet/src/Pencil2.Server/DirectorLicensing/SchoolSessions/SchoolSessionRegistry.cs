@@ -61,6 +61,9 @@ public interface ISchoolSessionAssignmentValidator
 internal interface ISchoolSessionDestinationResolver
 {
     Task<TenantDestination> ResolveAsync(Guid tenantId, CancellationToken ct);
+
+    Task<TenantDestination> ResolveTrialMergeSourceAsync(Guid workspaceId, long generation, CancellationToken ct) =>
+        ResolveAsync(workspaceId, ct);
 }
 
 /// <summary>Issues the opaque school session inside the caller's entered tenant operation.</summary>
@@ -79,27 +82,56 @@ internal sealed class DirectorSchoolSessionBindingStore(
         ArgumentNullException.ThrowIfNull(binding);
         NpgsqlDataSource dataSource = RequireDataSource();
         await using NpgsqlConnection connection = await dataSource.OpenConnectionAsync(ct).ConfigureAwait(false);
-        await using NpgsqlCommand command = SchoolSessionRegistryQueries.Command(connection, """
+        await using NpgsqlTransaction tx = await connection.BeginTransactionAsync(ct).ConfigureAwait(false);
+
+        if (binding.DeviceId is { } deviceId)
+        {
+            await using NpgsqlCommand hasDevices = new(
+                "SELECT to_regclass('director.director_devices') IS NOT NULL;", connection, tx);
+            if (await hasDevices.ExecuteScalarAsync(ct).ConfigureAwait(false) is true)
+            {
+                await using NpgsqlCommand checkDevice = new("""
+                    SELECT status, revoked_at
+                    FROM director.director_devices
+                    WHERE id = @p1 AND director_id = @p2
+                    FOR UPDATE;
+                    """, connection, tx);
+                checkDevice.Parameters.AddWithValue("p1", deviceId);
+                checkDevice.Parameters.AddWithValue("p2", binding.DirectorId);
+                await using NpgsqlDataReader reader = await checkDevice.ExecuteReaderAsync(ct).ConfigureAwait(false);
+                if (!await reader.ReadAsync(ct).ConfigureAwait(false)
+                    || !string.Equals(reader.GetString(0), "Active", StringComparison.Ordinal)
+                    || !reader.IsDBNull(1))
+                {
+                    throw new InvalidOperationException("Personal device is not active for this director.");
+                }
+            }
+        }
+
+        await using NpgsqlCommand command = new("""
             INSERT INTO director.school_session_bindings
-                (token_hash, assignment_id, assignment_version, director_id, tenant_id, local_user_id, access_generation, created_at)
-            VALUES (@p1, @p2, @p3, @p4, @p5, @p6, @p7, @p8)
+                (token_hash, assignment_id, assignment_version, director_id, tenant_id, local_user_id, access_generation, created_at, device_id)
+            VALUES (@p1, @p2, @p3, @p4, @p5, @p6, @p7, @p8, @p9)
             ON CONFLICT (token_hash) DO UPDATE SET
                 assignment_id = EXCLUDED.assignment_id,
                 assignment_version = EXCLUDED.assignment_version,
                 director_id = EXCLUDED.director_id,
                 tenant_id = EXCLUDED.tenant_id,
                 local_user_id = EXCLUDED.local_user_id,
-                access_generation = EXCLUDED.access_generation;
-            """,
-            SchoolSessionRegistryQueries.P("p1", binding.TokenHash),
-            SchoolSessionRegistryQueries.P("p2", binding.AssignmentId),
-            SchoolSessionRegistryQueries.P("p3", binding.AssignmentVersion),
-            SchoolSessionRegistryQueries.P("p4", binding.DirectorId),
-            SchoolSessionRegistryQueries.P("p5", binding.TenantId),
-            SchoolSessionRegistryQueries.P("p6", binding.LocalUserId),
-            SchoolSessionRegistryQueries.P("p7", binding.AccessGeneration),
-            SchoolSessionRegistryQueries.P("p8", binding.CreatedAtUtc.ToUniversalTime()));
+                access_generation = EXCLUDED.access_generation,
+                device_id = EXCLUDED.device_id;
+            """, connection, tx);
+        command.Parameters.Add(SchoolSessionRegistryQueries.P("p1", binding.TokenHash));
+        command.Parameters.Add(SchoolSessionRegistryQueries.P("p2", binding.AssignmentId));
+        command.Parameters.Add(SchoolSessionRegistryQueries.P("p3", binding.AssignmentVersion));
+        command.Parameters.Add(SchoolSessionRegistryQueries.P("p4", binding.DirectorId));
+        command.Parameters.Add(SchoolSessionRegistryQueries.P("p5", binding.TenantId));
+        command.Parameters.Add(SchoolSessionRegistryQueries.P("p6", binding.LocalUserId));
+        command.Parameters.Add(SchoolSessionRegistryQueries.P("p7", binding.AccessGeneration));
+        command.Parameters.Add(SchoolSessionRegistryQueries.P("p8", binding.CreatedAtUtc.ToUniversalTime()));
+        command.Parameters.Add(SchoolSessionRegistryQueries.P("p9", binding.DeviceId));
         await command.ExecuteNonQueryAsync(ct).ConfigureAwait(false);
+        await tx.CommitAsync(ct).ConfigureAwait(false);
     }
 
     public async Task<SchoolSessionBindingRecord?> FindByTokenHashAsync(string tokenHash, CancellationToken ct)
@@ -277,6 +309,10 @@ internal sealed class TenantRouterSchoolSessionDestinationResolver(TenantRouter?
             "School-session destination resolver has no tenant router; tenant hosting is not wired.");
         return router.ResolveAsync(tenantId, ct);
     }
+
+    public Task<TenantDestination> ResolveTrialMergeSourceAsync(Guid workspaceId, long generation, CancellationToken ct) =>
+        (_router ?? throw new InvalidOperationException("Trial merge requires tenant routing."))
+            .ResolveTrialMergeSourceAsync(workspaceId, generation, ct);
 }
 
 internal static class SchoolSessionRegistryQueries
@@ -293,7 +329,7 @@ internal static class SchoolSessionRegistryQueries
         NpgsqlConnection connection, string tokenHash, CancellationToken ct)
     {
         await using NpgsqlCommand command = Command(connection, """
-            SELECT assignment_id, assignment_version, director_id, tenant_id, local_user_id, access_generation, created_at
+            SELECT assignment_id, assignment_version, director_id, tenant_id, local_user_id, access_generation, created_at, device_id
             FROM director.school_session_bindings WHERE token_hash = @p1;
             """, P("p1", tokenHash));
         await using NpgsqlDataReader reader = await command.ExecuteReaderAsync(ct).ConfigureAwait(false);
@@ -310,7 +346,8 @@ internal static class SchoolSessionRegistryQueries
             reader.GetFieldValue<Guid>(3),
             reader.GetFieldValue<long>(4),
             reader.GetFieldValue<long>(5),
-            reader.GetFieldValue<DateTimeOffset>(6).ToUniversalTime());
+            reader.GetFieldValue<DateTimeOffset>(6).ToUniversalTime(),
+            reader.IsDBNull(7) ? null : reader.GetFieldValue<Guid>(7));
     }
 
     internal static async Task<SchoolSessionAssignmentSnapshot?> LoadAssignmentAsync(
@@ -384,7 +421,8 @@ internal static class SchoolSessionRegistryQueries
         NpgsqlConnection connection, Guid tenantId, CancellationToken ct)
     {
         await using NpgsqlCommand command = Command(connection, """
-            SELECT status, generation, cutoff FROM director.archives
+            SELECT status, generation, cutoff, (to_jsonb(ar)->>'replacement_access_generation')::bigint
+            FROM director.archives ar
             WHERE tenant_id = @p1 ORDER BY generation DESC LIMIT 1;
             """, P("p1", tenantId));
         await using NpgsqlDataReader reader = await command.ExecuteReaderAsync(ct).ConfigureAwait(false);
@@ -396,7 +434,8 @@ internal static class SchoolSessionRegistryQueries
         return new SchoolSessionArchiveSnapshot(
             reader.GetString(0),
             reader.GetFieldValue<long>(1),
-            reader.GetFieldValue<DateTimeOffset>(2).ToUniversalTime());
+            reader.GetFieldValue<DateTimeOffset>(2).ToUniversalTime(),
+            reader.IsDBNull(3) ? null : reader.GetInt64(3));
     }
 
     internal static async Task<SchoolSessionOpenSnapshot?> LoadOpenSnapshotAsync(

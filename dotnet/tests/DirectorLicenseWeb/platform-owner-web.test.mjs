@@ -185,6 +185,12 @@ function subscriptionItem(overrides = {}) {
     status: "Pending",
     revision: 3,
     createdAt: "2026-12-10T09:00:00.000Z",
+    currentLicenseRevision: 0,
+    currentLicenseKind: null,
+    currentLicenseStartsAt: null,
+    currentLicenseEndsAt: null,
+    expectedLicenseStartsAt: "2026-12-15T10:00:00.000Z",
+    expectedLicenseEndsAt: "2027-12-15T10:00:00.000Z",
     ...overrides
   };
 }
@@ -603,7 +609,13 @@ test("pure helpers validate login, routes, items, filters and decision payloads 
     api.buildPayload({ message: "  أ ", paymentRef: " ب ", internalNote: " ج " }),
     "{\"message\":\"أ\",\"paymentRef\":\"ب\",\"internalNote\":\"ج\"}"
   );
-  assert.equal(api.validateDecision("subscription-requests", "Approve", { paymentRef: "" }).field, "paymentRef");
+  const approvePreview = {
+    licenseRevision: 2,
+    expectedLicenseStartsAt: "2026-12-15T10:00:00.000Z",
+    expectedLicenseEndsAt: "2027-12-15T10:00:00.000Z"
+  };
+  assert.equal(api.validateDecision("subscription-requests", "Approve", { ...approvePreview, paymentRef: "" }).field, "paymentRef");
+  assert.equal(api.validateDecision("subscription-requests", "Approve", { paymentRef: "PAY-1" }).field, "action");
   assert.equal(api.validateDecision("school-requests", "Approve", {}).ok, true);
   assert.equal(api.validateDecision("subscription-requests", "Reject", {}).field, "message");
   assert.equal(api.validateDecision("subscription-requests", "NeedsInfo", { message: "ناقص" }).ok, true);
@@ -614,10 +626,10 @@ test("pure helpers validate login, routes, items, filters and decision payloads 
   });
   assert.equal(schoolDecision.payload, "{\"message\":\"ناقص\"}");
   assert.equal(
-    api.validateDecision("subscription-requests", "Approve", { paymentRef: "x".repeat(201) }).field,
+    api.validateDecision("subscription-requests", "Approve", { ...approvePreview, paymentRef: "x".repeat(201) }).field,
     "paymentRef"
   );
-  assert.equal(api.validateDecision("subscription-requests", "Approve", { paymentRef: "x".repeat(200) }).ok, true);
+  assert.equal(api.validateDecision("subscription-requests", "Approve", { ...approvePreview, paymentRef: "x".repeat(200) }).ok, true);
   const transferConfirm = api.validateDecision("transfers", "Confirm", {
     cutoffUtc: localInputValue(new Date(Date.now() + 3600000)), reason: " مغادرة "
   });
@@ -867,7 +879,7 @@ test("detail loads by id and the decision flow challenges then posts the exact p
   assert.equal(decisionCall.options.headers["X-CSRF-Token"], "csrf-test-token");
   assert.equal(typeof decisionCall.options.headers["Idempotency-Key"], "string");
   assert.match(decisionCall.options.headers["Idempotency-Key"], /^[0-9a-f-]{36}$/);
-  const expectedPayload = JSON.stringify({ message: "تم التحقق", paymentRef: "PAY-99", internalNote: "ملاحظة-داخلية" });
+  const expectedPayload = JSON.stringify({ message: "تم التحقق", paymentRef: "PAY-99", internalNote: "ملاحظة-داخلية", licenseRevision: 0 });
   assert.deepEqual(JSON.parse(challengeCall.options.body), {
     resource: "subscription-requests",
     resourceId: "11111111-1111-4111-8111-111111111111",
@@ -1452,4 +1464,86 @@ test("an already approved merge row is read-only and a malformed merge list show
   assert.equal(broken.doc.getElementById("request-list").children.length, 0);
   assert.equal(broken.doc.getElementById("list-alert").hidden, false);
   assert.match(broken.doc.getElementById("list-alert-text").textContent, /لا يمكن قراءتها/);
+});
+
+test("D3 / V14: owner detail renders expected dates and binds licenseRevision into Approve proof; 409 reloads updated revision", async () => {
+  let licenseRev = 1;
+  let bumpDone = false;
+  const { env, calls, doc } = await freshAuthedEnv({
+    detail: () => Promise.resolve(jsonResponse(subscriptionItem({
+      currentLicenseRevision: licenseRev,
+      currentLicenseKind: "Paid",
+      currentLicenseStartsAt: "2025-12-15T10:00:00.000Z",
+      currentLicenseEndsAt: licenseRev === 1 ? "2026-12-15T10:00:00.000Z" : "2027-12-15T10:00:00.000Z",
+      expectedLicenseStartsAt: licenseRev === 1 ? "2026-12-15T10:00:00.000Z" : "2027-12-15T10:00:00.000Z",
+      expectedLicenseEndsAt: licenseRev === 1 ? "2027-12-15T10:00:00.000Z" : "2028-12-15T10:00:00.000Z"
+    }))),
+    decision: () => {
+      if (!bumpDone) {
+        bumpDone = true;
+        licenseRev = 2;
+        return Promise.resolve(http(409, { json: { error: "license_revision_changed" } }));
+      }
+      return Promise.resolve(jsonResponse({ status: "Approved", revision: 4 }));
+    }
+  });
+
+  await openDetail(env);
+  const detailText = doc.getElementById("detail-fields").textContent;
+  assert.match(detailText, /نسخة الرصيد الحالي/);
+  assert.match(detailText, /1/);
+  assert.match(detailText, /البداية المتوقعة عند القبول/);
+  assert.match(detailText, /2026/);
+  assert.match(detailText, /النهاية المتوقعة عند القبول/);
+  assert.match(detailText, /2027/);
+
+  doc.getElementById("action-approve").checked = true;
+  await dispatch(doc.getElementById("action-approve"), "change");
+  doc.getElementById("payment-input").value = "PAY-D3-1";
+  await dispatch(doc.getElementById("decision-form"), "submit");
+  assert.equal(doc.getElementById("decision-confirm").hidden, false);
+  assert.match(doc.getElementById("decision-summary").textContent, /نسخة الرصيد: 1/);
+  assert.match(doc.getElementById("confirm-summary").textContent, /PAY-D3-1/);
+  assert.match(doc.getElementById("confirm-summary").textContent, /2026/);
+  assert.match(doc.getElementById("confirm-summary").textContent, /2027/);
+
+  // Escape cancels confirmation cleanly and returns focus to #review-decision.
+  await dispatch(doc.getElementById("decision-confirm"), "keydown", { key: "Escape" });
+  assert.equal(doc.getElementById("decision-confirm").hidden, true);
+  assert.equal(doc.getElementById("review-decision").focused, true);
+
+  // Re-open confirm and submit stale revision -> 409 license_revision_changed reloads rev 2 + new dates.
+  await dispatch(doc.getElementById("decision-form"), "submit");
+  setDecisionCode(doc);
+  await dispatch(doc.getElementById("confirm-decision"), "click");
+  await flush(6);
+  const firstChallenge = calls.find((c) => c.url === "/api/v1/platform/decision-challenges");
+  assert.equal(JSON.parse(JSON.parse(firstChallenge.options.body).payload).licenseRevision, 1);
+  assert.match(doc.getElementById("decision-status").textContent, /نسخة الطلب|الترخيص/);
+  assert.match(doc.getElementById("detail-fields").textContent, /2028/);
+  assert.equal(doc.getElementById("decision-form").hidden, false);
+});
+
+test("D3 / V14: Approve fails closed when server preview dates or licenseRevision are absent", async () => {
+  const { env, calls, doc } = await freshAuthedEnv({
+    detail: () => Promise.resolve(jsonResponse({
+      id: "11111111-1111-4111-8111-111111111111",
+      directorId: "22222222-2222-4222-8222-222222222222",
+      fullName: "مدير اختبار",
+      schoolName: "مؤسسة اختبار",
+      schoolCode: "ORG-001",
+      kind: "Renewal",
+      status: "Pending",
+      revision: 3,
+      createdAt: "2026-12-10T09:00:00.000Z"
+    }))
+  });
+
+  await openDetail(env);
+  doc.getElementById("action-approve").checked = true;
+  doc.getElementById("payment-input").value = "PAY-NO-PREVIEW";
+  await dispatch(doc.getElementById("decision-form"), "submit");
+  assert.equal(doc.getElementById("decision-confirm").hidden, true);
+  assert.equal(calls.some((c) => c.url.includes("decision-challenges")), false);
+  assert.match(doc.getElementById("decision-status").textContent, /نسخة الرصيد وتواريخ السريان/);
 });

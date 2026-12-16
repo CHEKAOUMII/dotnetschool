@@ -44,15 +44,18 @@ internal sealed class DirectorLifecycleComposition : IAsyncDisposable
 
     private readonly NpgsqlDataSource _lifecycleSource;
     private readonly DirectorLifecycleSchoolSourceResolver _schoolResolver;
+    private readonly DirectorLifecycleOptions _options;
 
     private DirectorLifecycleComposition(
         NpgsqlDataSource lifecycleSource,
         DirectorLifecycleSchoolSourceResolver schoolResolver,
+        DirectorLifecycleOptions options,
         DirectorLifecycleRunner runner,
         IReadOnlyList<string> dependencyWarnings)
     {
         _lifecycleSource = lifecycleSource;
         _schoolResolver = schoolResolver;
+        _options = options;
         Runner = runner;
         DependencyWarnings = dependencyWarnings;
     }
@@ -117,31 +120,96 @@ internal sealed class DirectorLifecycleComposition : IAsyncDisposable
         try
         {
             var database = new DirectorDatabase(lifecycleSource, lifecycleSource, lifecycleSource, lifecycleSource);
+            IDirectorArchiveExternalProof? externalProof =
+                !string.IsNullOrWhiteSpace(options.ExternalLedgerFile)
+                && !string.IsNullOrWhiteSpace(options.LedgerPublicKeyFile)
+                    ? new DirectorExternalLedgerArchiveProof(options.ExternalLedgerFile, options.LedgerPublicKeyFile)
+                    : null;
             var archiveService = new DirectorArchiveLifecycleService(
                 database,
                 new DirectorLifecycleUnavailableOwnerSessions(),
                 clock,
-                new DirectorArchiveOptions(PurgeExecutionEnabled: false));
+                new DirectorArchiveOptions(PurgeExecutionEnabled: false),
+                externalProof: externalProof);
             var transferService = new DirectorTransferLifecycleService(clock);
             var schoolResolver = new DirectorLifecycleSchoolSourceResolver(lifecycleSource, credentials);
+            var sealVerifier = new DirectorLifecycleSealVerifier(schoolResolver.ResolveAsync, options.StorageRoot);
+
+            Func<CancellationToken, Task<int>>? syncExternalLedger =
+                !string.IsNullOrWhiteSpace(options.ExternalLedgerFile)
+                && !string.IsNullOrWhiteSpace(options.LedgerPublicKeyFile)
+                && !string.IsNullOrWhiteSpace(options.LedgerSigningKeyFile)
+                    ? ct => DirectorSignedExternalLedger.SyncFromRegistryAsync(
+                        lifecycleSource,
+                        options.ExternalLedgerFile!,
+                        options.LedgerSigningKeyFile!,
+                        options.LedgerPublicKeyFile!,
+                        ct)
+                    : null;
+
+            Func<Guid, long, string?>? resolveCheckpointRef =
+                !string.IsNullOrWhiteSpace(options.ExternalLedgerFile)
+                && !string.IsNullOrWhiteSpace(options.LedgerPublicKeyFile)
+                    ? (tenantId, archiveGen) =>
+                    {
+                        if (!DirectorSignedExternalLedger.TryLoadAndVerify(
+                                options.ExternalLedgerFile!, options.LedgerPublicKeyFile!, out IReadOnlyList<DirectorSignedLedgerEntry> entries, out _))
+                        {
+                            return null;
+                        }
+
+                        DirectorSignedLedgerEntry? match = entries.LastOrDefault(e =>
+                            e.TenantId == tenantId
+                            && e.ArchiveGeneration == archiveGen
+                            && e.Kind is DirectorSignedLedgerEventKind.Revocation
+                                or DirectorSignedLedgerEventKind.OperationallyDeleted
+                                or DirectorSignedLedgerEventKind.BackupExpiryVerified);
+                        return match is null ? null : DirectorExternalLedgerArchiveProof.BuildCheckpointRef(match);
+                    }
+                    : null;
+
+            Func<CancellationToken, Task<DirectorArchiveSealPassResult>>? sealPendingArchives = schoolResolver.HasCredentials
+                ? async ct =>
+                {
+                    DirectorArchiveSealPassResult sealResult = await archiveService
+                        .SealPendingAsync(lifecycleSource, sealVerifier, clock.GetUtcNow().AddDays(7), ct)
+                        .ConfigureAwait(false);
+                    if (sealResult.SealedTenantIds.Count > 0)
+                    {
+                        await MarkTenantsArchivedAsync(lifecycleSource, sealResult.SealedTenantIds, clock.GetUtcNow(), ct)
+                            .ConfigureAwait(false);
+                    }
+
+                    return sealResult;
+                }
+                : null;
+
+            Func<CancellationToken, Task<int>>? handoverExistingSchools = schoolResolver.HasCredentials
+                ? ct => DirectorExistingSchoolHandover.RunAsync(
+                    lifecycleSource,
+                    schoolResolver.ResolveAsync,
+                    archiveService,
+                    externalProof,
+                    resolveCheckpointRef,
+                    clock,
+                    ct)
+                : null;
+
+            Func<CancellationToken, Task<int>>? activateFirstSchools = schoolResolver.HasCredentials
+                ? ct => DirectorFirstActivation.RunAsync(lifecycleSource, schoolResolver.ResolveAsync, clock, ct)
+                : null;
 
             composition = new DirectorLifecycleComposition(
                 lifecycleSource,
                 schoolResolver,
+                options,
                 new DirectorLifecycleRunner(
                     ct => transferService.RunDueAsync(lifecycleSource, schoolResolver.ResolveAsync, ct, options.MaxTransfersPerRun),
-                    async ct =>
-                    {
-                        DirectorArchiveSweepResult sweep = await archiveService.SweepDueAsync(lifecycleSource, ct)
-                            .ConfigureAwait(false);
-                        if (schoolResolver.HasCredentials)
-                        {
-                            await DirectorFirstActivation.RunAsync(lifecycleSource, schoolResolver.ResolveAsync, clock, ct)
-                                .ConfigureAwait(false);
-                        }
-
-                        return sweep;
-                    }),
+                    ct => archiveService.SweepDueAsync(lifecycleSource, ct),
+                    sealPendingArchives,
+                    handoverExistingSchools,
+                    activateFirstSchools,
+                    syncExternalLedger),
                 warnings);
             return true;
         }
@@ -150,6 +218,37 @@ internal sealed class DirectorLifecycleComposition : IAsyncDisposable
             errorCode = DirectorLifecycleOptions.ErrorCodes.DependencyUnavailable;
             return false;
         }
+    }
+
+    private static async Task MarkTenantsArchivedAsync(
+        NpgsqlDataSource registry,
+        IReadOnlyList<Guid> tenantIds,
+        DateTimeOffset now,
+        CancellationToken ct)
+    {
+        await using NpgsqlConnection connection = await registry.OpenConnectionAsync(ct).ConfigureAwait(false);
+        await using NpgsqlTransaction transaction = await connection.BeginTransactionAsync(ct).ConfigureAwait(false);
+        foreach (Guid tenantId in tenantIds)
+        {
+            try
+            {
+                await using var cmd = new NpgsqlCommand(
+                    """
+                    UPDATE registry.tenants
+                    SET status = 'Archived', updated_at_utc = @now
+                    WHERE tenant_id = @tenant_id AND status = 'Archiving'
+                    """, connection, transaction);
+                cmd.Parameters.Add(new NpgsqlParameter("now", NpgsqlDbType.TimestampTz) { Value = now.ToUniversalTime() });
+                cmd.Parameters.Add(new NpgsqlParameter("tenant_id", NpgsqlDbType.Uuid) { Value = tenantId });
+                await cmd.ExecuteNonQueryAsync(ct).ConfigureAwait(false);
+            }
+            catch (PostgresException ex) when (ex.SqlState == PostgresErrorCodes.CheckViolation)
+            {
+                // Pre-migration registries keep status='Suspended'/'Archiving'.
+            }
+        }
+
+        await transaction.CommitAsync(ct).ConfigureAwait(false);
     }
 
     /// <summary>
@@ -178,9 +277,34 @@ internal sealed class DirectorLifecycleComposition : IAsyncDisposable
                 present.Add(reader.GetString(0));
             }
 
-            return RequiredTables.All(present.Contains)
-                ? null
-                : DirectorLifecycleOptions.ErrorCodes.RequiredTablesMissing;
+            if (!RequiredTables.All(present.Contains))
+            {
+                return DirectorLifecycleOptions.ErrorCodes.RequiredTablesMissing;
+            }
+
+            if (!string.IsNullOrWhiteSpace(_options.ExternalLedgerFile))
+            {
+                if (string.IsNullOrWhiteSpace(_options.LedgerPublicKeyFile)
+                    || !File.Exists(_options.LedgerPublicKeyFile))
+                {
+                    return DirectorLifecycleOptions.ErrorCodes.ExternalLedgerInvalid;
+                }
+
+                if (!string.IsNullOrWhiteSpace(_options.LedgerSigningKeyFile)
+                    && !File.Exists(_options.LedgerSigningKeyFile))
+                {
+                    return DirectorLifecycleOptions.ErrorCodes.ExternalLedgerInvalid;
+                }
+
+                if (File.Exists(_options.ExternalLedgerFile)
+                    && !DirectorSignedExternalLedger.TryLoadAndVerify(
+                        _options.ExternalLedgerFile, _options.LedgerPublicKeyFile, out _, out _))
+                {
+                    return DirectorLifecycleOptions.ErrorCodes.ExternalLedgerInvalid;
+                }
+            }
+
+            return null;
         }
         catch (OperationCanceledException) when (ct.IsCancellationRequested)
         {

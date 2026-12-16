@@ -92,6 +92,56 @@ public sealed class DirectorLicenseDirectorLicensingTests
     }
 
     [Fact]
+    public async Task PersonalDeviceKeyIsProtectedAndReusedOnlyForSameAccountAndServer()
+    {
+        var folder = System.IO.Directory.CreateTempSubdirectory("nibras-device-");
+        try
+        {
+            var store = new DirectorDeviceKeyStore(folder.FullName);
+            const string secret = "synthetic-device-secret";
+            const string contact = "director@example.test";
+            var handler = new RecordingHandler(_ => JsonResponse(HttpStatusCode.OK,
+                """{"token":"session","deviceKey":"synthetic-device-secret"}"""));
+            var client = new DirectorLicensingHttpClient(PilotOptions(), _ =>
+                new HttpClient(handler, disposeHandler: false) { BaseAddress = ServerUri }, store);
+            Assert.Null((await client.LoginAsync(ServerUri, contact, "test")).DeviceKey);
+            Assert.Equal(secret, store.Read(ServerUri, "DIRECTOR@example.test"));
+            Assert.Null(store.Read(ServerUri, "other@example.test"));
+            Assert.Null(store.Read(new Uri("https://other.example.test/"), contact));
+            string path = Assert.Single(folder.GetFiles()).FullName;
+            Assert.DoesNotContain(secret, Encoding.UTF8.GetString(await System.IO.File.ReadAllBytesAsync(path)), StringComparison.Ordinal);
+            await client.LoginAsync(ServerUri, contact, "test");
+            using var sent = JsonDocument.Parse(handler.Requests[1].Body!);
+            Assert.Equal(secret, sent.RootElement.GetProperty("deviceKey").GetString());
+        }
+        finally
+        {
+            folder.Delete(recursive: true);
+        }
+    }
+
+    [Fact]
+    public async Task AccountToolsUsePersonalBearerOnlyAfterLogin()
+    {
+        var handler = new RecordingHandler(request => request.Method == HttpMethod.Get
+            ? JsonResponse(HttpStatusCode.OK, """[{"id":"11111111-1111-1111-1111-111111111111","displayName":"PC","status":"Active"}]""")
+            : JsonResponse(HttpStatusCode.Accepted, "{}"));
+        var client = new DirectorLicensingHttpClient(PilotOptions(), _ =>
+            new HttpClient(handler, disposeHandler: false) { BaseAddress = ServerUri });
+        await client.RequestRecoveryAsync(ServerUri, "test@example.test", false);
+        await client.RequestRecoveryAsync(ServerUri, "test@example.test", true);
+        await client.CompleteRecoveryAsync(ServerUri, "test@example.test", "123456", "test");
+        DirectorPersonalDevice device = Assert.Single(await client.ListDevicesAsync(ServerUri, "session"));
+        await client.RevokeDeviceAsync(ServerUri, "session", device.Id);
+        await client.RequestClosureAsync(ServerUri, "session", "test");
+        Assert.Equal(6, handler.Requests.Count);
+        Assert.All(handler.Requests.Take(3), r => Assert.DoesNotContain("Authorization", r.AllHeaders, StringComparison.Ordinal));
+        Assert.All(handler.Requests.Skip(3), r => Assert.Equal("Bearer session", r.Authorization));
+        Assert.EndsWith($"/devices/{device.Id:D}/revoke", handler.Requests[4].Uri.AbsolutePath, StringComparison.Ordinal);
+        Assert.EndsWith("/account/close", handler.Requests[5].Uri.AbsolutePath, StringComparison.Ordinal);
+    }
+
+    [Fact]
     public async Task VerifyAndLoginSendExactBodiesAndLoginParsesTokenAndAlias()
     {
         Func<HttpRequestMessage, HttpResponseMessage> responder = request =>
@@ -496,6 +546,30 @@ public sealed class DirectorLicenseDirectorLicensingTests
             field => field,
             field => Provenance(field, SchoolIdentityFieldState.Missing),
             StringComparer.Ordinal);
+
+    [Fact]
+    public async Task V08SecondFileNeverOverwritesFirstSchoolOrMixesCyclesOnConflict()
+    {
+        var first = AllMissing();
+        first[SchoolIdentityFields.SchoolCode] = Provenance(SchoolIdentityFields.SchoolCode, SchoolIdentityFieldState.Proposed, "001E");
+        var inspector = new FakeDirectorInspector { Proposal = ProposalWith(first) };
+        var vm = NewViewModel(new FakeDirectorClient(), inspector);
+        Assert.True(await vm.InspectFileAsync("first.xml"));
+        var second = AllMissing();
+        second[SchoolIdentityFields.SchoolName] = Provenance(SchoolIdentityFields.SchoolName, SchoolIdentityFieldState.Proposed, "School A");
+        inspector.Proposal = ProposalWith(second);
+        Assert.False(await vm.InspectFileAsync("second.xlsx"));
+        Assert.Equal(string.Empty, vm.SchoolName);
+        Assert.True(await vm.InspectFileAsync("second.xlsx", confirmCombination: prompt =>
+            prompt.Contains("001E", StringComparison.Ordinal) && prompt.Contains("School A", StringComparison.Ordinal)));
+        second[SchoolIdentityFields.SchoolCode] = Provenance(SchoolIdentityFields.SchoolCode, SchoolIdentityFieldState.Proposed, "002E");
+        inspector.Proposal = ProposalWith(second, cycles: ["primary"]);
+        Assert.False(await vm.InspectFileAsync("foreign.xml", confirmCombination: _ => true));
+        Assert.Equal("001E", vm.SchoolCode);
+        Assert.Equal("School A", vm.SchoolName);
+        Assert.False(vm.CyclePrimary);
+        Assert.Contains("002E", vm.ErrorMessage, StringComparison.Ordinal);
+    }
 
     [Fact]
     public async Task InspectionFillsProposedKeepsManualOnConflictAndUnionsCycles()

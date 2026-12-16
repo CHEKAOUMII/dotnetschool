@@ -921,8 +921,8 @@ public sealed class Wave9DefaultOffPolicyTests
     public void WritePathInventoryCoversEveryWriteVerbRoute()
     {
         // Wave-8 inventory: 124 write-verb routes, 100 of them write-gated.
-        Assert.Equal(128, SubscriptionWritePathInventory.Entries.Count);
-        Assert.Equal(104, SubscriptionWritePathInventory.Entries.Count(entry => entry.IsWriteGated));
+        Assert.Equal(129, SubscriptionWritePathInventory.Entries.Count);
+        Assert.Equal(105, SubscriptionWritePathInventory.Entries.Count(entry => entry.IsWriteGated));
     }
 
     [Fact]

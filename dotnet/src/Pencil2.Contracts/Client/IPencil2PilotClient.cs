@@ -282,6 +282,12 @@ public interface IPencil2PilotClient
     Task<OfficeBindingDirectoryResponse> GetOfficeBindingsAsync(CancellationToken ct = default) =>
         throw new NotSupportedException();
 
+    Task<SuspendedOfficesResponse> GetSuspendedOfficesAsync(CancellationToken ct = default) =>
+        throw new NotSupportedException();
+
+    Task<CreateOfficeEnrollmentResponse> ReapproveOfficeAsync(Guid bindingId, CancellationToken ct = default) =>
+        throw new NotSupportedException();
+
     Task<CreateOfficeEnrollmentResponse> CreateOfficeEnrollmentAsync(
         CreateOfficeEnrollmentRequest request, CancellationToken ct = default) =>
         throw new NotSupportedException();

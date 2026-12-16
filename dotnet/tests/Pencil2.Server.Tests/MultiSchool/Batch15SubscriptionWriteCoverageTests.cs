@@ -97,6 +97,7 @@ public sealed class Batch15SubscriptionWriteCoverageTests(DisposableCluster clus
             .Concat(
             [
                 new FileInfo(Path.Combine(endpoints.FullName, "..", "Tenancy", "OfficeBindingEndpoints.cs")),
+                new FileInfo(Path.Combine(endpoints.FullName, "..", "Tenancy", "OfficeSuspensionEndpoints.cs")),
             ]);
         foreach (FileInfo file in files)
         {
@@ -158,9 +159,9 @@ public sealed class Batch15SubscriptionWriteCoverageTests(DisposableCluster clus
 
         // 124 syntactic Endpoints mappings (the daily-save loop maps two
         // runtime templates -> 125) plus the 4 stage-08 Tenancy
-        // office-binding mappings scanned above -> 129 of each.
-        Assert.Equal(129, scanned.Count);
-        Assert.Equal(129, rules.Count);
+        // office-binding mappings and one successor approval -> 130 of each.
+        Assert.Equal(130, scanned.Count);
+        Assert.Equal(130, rules.Count);
 
         var scannedSet = scanned.Select(r => (r.Method, r.FullTemplate, r.HandlerName, r.EndpointFile)).ToHashSet();
         var ruleSet = rules.Select(r => (r.Method, r.FullTemplate, r.HandlerName, r.EndpointFile)).ToHashSet();
@@ -177,17 +178,17 @@ public sealed class Batch15SubscriptionWriteCoverageTests(DisposableCluster clus
         // Tenancy/OfficeBindingEndpoints.cs (124 -> 128 entries,
         // 100 -> 104 gated inventory entries; 125 -> 129 rules, 101 -> 105 gated).
         IReadOnlyList<SubscriptionWritePathEntry> entries = SubscriptionWritePathInventory.Entries;
-        Assert.Equal(128, entries.Count);
-        Assert.Equal(104, SubscriptionWritePathInventory.WriteGatedEntries.Count());
+        Assert.Equal(129, entries.Count);
+        Assert.Equal(105, SubscriptionWritePathInventory.WriteGatedEntries.Count());
 
         IReadOnlyList<SubscriptionWriteRouteRule> rules = SubscriptionWritePolicy.Rules;
-        Assert.Equal(102, rules.Count(r => r.Kind == SubscriptionWritePathKind.BusinessWrite));
+        Assert.Equal(103, rules.Count(r => r.Kind == SubscriptionWritePathKind.BusinessWrite));
         Assert.Equal(2, rules.Count(r => r.Kind == SubscriptionWritePathKind.ImportPreview));
         Assert.Equal(1, rules.Count(r => r.Kind == SubscriptionWritePathKind.SideEffectRead));
         Assert.Equal(19, rules.Count(r => r.Kind == SubscriptionWritePathKind.ReadQuery));
         Assert.Equal(3, rules.Count(r => r.Kind == SubscriptionWritePathKind.Authentication));
         Assert.Equal(2, rules.Count(r => r.Kind == SubscriptionWritePathKind.AuditContinuation));
-        Assert.Equal(105, rules.Count(r => r.IsWriteGated));
+        Assert.Equal(106, rules.Count(r => r.IsWriteGated));
         Assert.Equal(24, rules.Count(r => !r.IsWriteGated));
 
         foreach (SubscriptionWritePathEntry entry in entries)
@@ -236,6 +237,7 @@ public sealed class Batch15SubscriptionWriteCoverageTests(DisposableCluster clus
     [InlineData("POST", "/api/v1/auth/office-bindings/redeem", SubscriptionWriteClassificationOutcome.WriteGated)]
     [InlineData("POST", "/api/v1/admin/office-bindings/enrollments", SubscriptionWriteClassificationOutcome.WriteGated)]
     [InlineData("POST", "/api/v1/admin/office-bindings/22222222-2222-2222-2222-222222222222/revoke", SubscriptionWriteClassificationOutcome.WriteGated)]
+    [InlineData("POST", "/api/v1/admin/offices/22222222-2222-2222-2222-222222222222/reapprove", SubscriptionWriteClassificationOutcome.WriteGated)]
     // Read methods are never gated, even on a gated template.
     [InlineData("GET", "/api/v1/auth/office-bindings/current", SubscriptionWriteClassificationOutcome.ReadMethod)]
     [InlineData("GET", "/api/v1/admin/office-bindings", SubscriptionWriteClassificationOutcome.ReadMethod)]
@@ -451,6 +453,7 @@ public sealed class Batch15SubscriptionWriteCoverageTests(DisposableCluster clus
     [InlineData("POST", "/api/v1/auth/office-bindings/redeem")]
     [InlineData("POST", "/api/v1/admin/office-bindings/enrollments")]
     [InlineData("POST", "/api/v1/admin/office-bindings/22222222-2222-2222-2222-222222222222/revoke")]
+    [InlineData("POST", "/api/v1/admin/offices/22222222-2222-2222-2222-222222222222/reapprove")]
     public async Task MiddlewareGateOnOfficeBindingWritesCallGuardOnce(string method, string path)
     {
         // Stage-08 (V25): office binding creation/revocation rows are

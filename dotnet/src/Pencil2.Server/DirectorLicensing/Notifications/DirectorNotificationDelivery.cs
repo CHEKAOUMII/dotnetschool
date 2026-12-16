@@ -140,10 +140,13 @@ internal sealed class DirectorNotificationDeliveryService
                 claim.ThresholdDays,
                 claim.Attempts + 1);
 
-            // Stale threshold: the deadline passed while the worker was down.
-            // Sending an "expires soon" alert after expiry is worse than not
-            // sending it -- cancel instead (missed thresholds are skipped).
-            if (claim.ThresholdDays > 0 && claim.DeadlineUtc is { } deadline && now >= deadline.ToUniversalTime())
+            // Stale or superseded threshold: the deadline passed while the worker
+            // was down, or a nearer threshold for the same source is already due
+            // -- cancel instead so only the nearest useful alert is sent.
+            if (claim.ThresholdDays > 0 && claim.DeadlineUtc is { } deadline
+                && (now >= deadline.ToUniversalTime()
+                    || DirectorNotificationPlanner.IsSupersededThreshold(
+                        claim.SourceKind, deadline, claim.ThresholdDays, now)))
             {
                 if (await _store.CancelClaimedAsync(claim.Id, claim.ClaimToken, now, ct).ConfigureAwait(false))
                 {
@@ -258,26 +261,62 @@ internal interface IDirectorNotificationSourceProvider
     Task<IReadOnlyList<DirectorNotificationSource>> LoadAsync(DateTimeOffset nowUtc, CancellationToken ct);
 }
 
+internal sealed record DirectorNotificationOverdueHold(
+    Guid ArchiveId,
+    Guid HoldId,
+    Guid OwnerId,
+    DateTimeOffset ReviewDueAtUtc);
+
+internal sealed record DirectorNotificationSupplements(
+    IReadOnlyList<Guid> InactiveArchiveIds,
+    IReadOnlyList<DirectorNotificationOverdueHold> OverdueHolds,
+    IReadOnlyList<Guid> NonOverdueHoldArchiveIds);
+
+internal interface IDirectorNotificationSupplementProvider
+{
+    Task<DirectorNotificationSupplements> LoadSupplementsAsync(DateTimeOffset nowUtc, CancellationToken ct);
+}
+
 /// <summary>
 /// Registry-backed source provider. Licences come straight from
-/// <c>director.licenses</c> (recipient = the director). Archives need a
-/// recipient the registry alone cannot choose (verified successor, else the
-/// platform owner): the parent host (stage 15) supplies that resolver; with
-/// none wired, archive sources are skipped and only licence reminders are
-/// planned. Rows whose deadline has passed are not loaded at all.
+/// <c>director.licenses</c> (recipient = the director). Archives in
+/// Archiving/Sealed/Hold before purge_at resolve both the active platform
+/// owner and any covering verified successor (or the owner alone). When an
+/// Owner data source is supplied, open overdue holds are also loaded so
+/// immediate and daily escalations are planned while the hold stays open.
 /// </summary>
-internal sealed class DirectorNotificationRegistrySourceProvider : IDirectorNotificationSourceProvider
+internal sealed class DirectorNotificationRegistrySourceProvider
+    : IDirectorNotificationSourceProvider, IDirectorNotificationSupplementProvider
 {
     private readonly NpgsqlDataSource _dataSource;
-    private readonly Func<Guid, Guid, CancellationToken, Task<Guid?>>? _archiveRecipientResolver;
+    private readonly Func<Guid, Guid, CancellationToken, Task<IReadOnlyList<Guid>>>? _archiveRecipientsResolver;
+    private readonly NpgsqlDataSource? _ownerDataSource;
 
     internal DirectorNotificationRegistrySourceProvider(
         NpgsqlDataSource dataSource,
         Func<Guid, Guid, CancellationToken, Task<Guid?>>? archiveRecipientResolver = null)
+        : this(
+            dataSource,
+            archiveRecipientResolver is null
+                ? null
+                : async (archiveId, tenantId, ct) =>
+                {
+                    Guid? single = await archiveRecipientResolver(archiveId, tenantId, ct).ConfigureAwait(false);
+                    return single is { } id && id != Guid.Empty ? [id] : [];
+                },
+            ownerDataSource: null)
+    {
+    }
+
+    internal DirectorNotificationRegistrySourceProvider(
+        NpgsqlDataSource dataSource,
+        Func<Guid, Guid, CancellationToken, Task<IReadOnlyList<Guid>>>? archiveRecipientsResolver,
+        NpgsqlDataSource? ownerDataSource = null)
     {
         ArgumentNullException.ThrowIfNull(dataSource);
         _dataSource = dataSource;
-        _archiveRecipientResolver = archiveRecipientResolver;
+        _archiveRecipientsResolver = archiveRecipientsResolver;
+        _ownerDataSource = ownerDataSource;
     }
 
     public async Task<IReadOnlyList<DirectorNotificationSource>> LoadAsync(DateTimeOffset nowUtc, CancellationToken ct)
@@ -302,7 +341,7 @@ internal sealed class DirectorNotificationRegistrySourceProvider : IDirectorNoti
             }
         }
 
-        if (_archiveRecipientResolver is not null)
+        if (_archiveRecipientsResolver is not null)
         {
             var archives = new List<(Guid ArchiveId, Guid TenantId, long Generation, DateTimeOffset PurgeAtUtc)>();
             await using (var archiveCommand = new NpgsqlCommand(ArchivesSql, connection))
@@ -321,8 +360,8 @@ internal sealed class DirectorNotificationRegistrySourceProvider : IDirectorNoti
 
             foreach ((Guid archiveId, Guid tenantId, long generation, DateTimeOffset purgeAtUtc) in archives)
             {
-                Guid? recipient = await _archiveRecipientResolver(archiveId, tenantId, ct).ConfigureAwait(false);
-                if (recipient is { } recipientId && recipientId != Guid.Empty)
+                IReadOnlyList<Guid> recipients = await _archiveRecipientsResolver(archiveId, tenantId, ct).ConfigureAwait(false);
+                foreach (Guid recipientId in recipients.Where(id => id != Guid.Empty).Distinct())
                 {
                     sources.Add(new DirectorNotificationSource(
                         DirectorNotificationSourceKinds.Archive,
@@ -337,6 +376,80 @@ internal sealed class DirectorNotificationRegistrySourceProvider : IDirectorNoti
         return sources;
     }
 
+    public async Task<DirectorNotificationSupplements> LoadSupplementsAsync(DateTimeOffset nowUtc, CancellationToken ct)
+    {
+        DateTimeOffset now = nowUtc.ToUniversalTime();
+        var inactiveArchiveIds = new List<Guid>();
+        var pendingHoldKeys = new List<(Guid ArchiveId, Guid HoldId)>();
+
+        await using (NpgsqlConnection connection = await _dataSource.OpenConnectionAsync(ct).ConfigureAwait(false))
+        {
+            if (_archiveRecipientsResolver is not null)
+            {
+                await using var inactiveCommand = new NpgsqlCommand(InactiveArchivesSql, connection);
+                await using NpgsqlDataReader reader = await inactiveCommand.ExecuteReaderAsync(ct).ConfigureAwait(false);
+                while (await reader.ReadAsync(ct).ConfigureAwait(false))
+                {
+                    inactiveArchiveIds.Add(reader.GetFieldValue<Guid>(0));
+                }
+            }
+
+            await using (var pendingHoldsCommand = new NpgsqlCommand(PendingHoldEscalationsSql, connection))
+            {
+                await using NpgsqlDataReader reader = await pendingHoldsCommand.ExecuteReaderAsync(ct).ConfigureAwait(false);
+                while (await reader.ReadAsync(ct).ConfigureAwait(false))
+                {
+                    string key = reader.GetString(0);
+                    if (DirectorNotificationPlanner.TryParseHoldEscalationDedupKey(
+                            key, out Guid archiveId, out Guid holdId, out _))
+                    {
+                        pendingHoldKeys.Add((archiveId, holdId));
+                    }
+                }
+            }
+        }
+
+        var overdueHolds = new List<DirectorNotificationOverdueHold>();
+        var activeOverdueSet = new HashSet<(Guid ArchiveId, Guid HoldId)>();
+        if (_ownerDataSource is not null)
+        {
+            await using NpgsqlConnection ownerConnection = await _ownerDataSource.OpenConnectionAsync(ct).ConfigureAwait(false);
+            var activeOwners = new List<Guid>(2);
+            await using (var ownerCommand = new NpgsqlCommand(ActiveOwnersSql, ownerConnection))
+            {
+                await using NpgsqlDataReader ownerReader = await ownerCommand.ExecuteReaderAsync(ct).ConfigureAwait(false);
+                while (await ownerReader.ReadAsync(ct).ConfigureAwait(false))
+                {
+                    activeOwners.Add(ownerReader.GetFieldValue<Guid>(0));
+                }
+            }
+
+            if (activeOwners.Count == 1)
+            {
+                Guid ownerId = activeOwners[0];
+                await using var holdCommand = new NpgsqlCommand(OverdueHoldsSql, ownerConnection);
+                holdCommand.Parameters.Add(new NpgsqlParameter("now", NpgsqlDbType.TimestampTz) { Value = now });
+                await using NpgsqlDataReader holdReader = await holdCommand.ExecuteReaderAsync(ct).ConfigureAwait(false);
+                while (await holdReader.ReadAsync(ct).ConfigureAwait(false))
+                {
+                    Guid archiveId = holdReader.GetFieldValue<Guid>(0);
+                    Guid holdId = holdReader.GetFieldValue<Guid>(1);
+                    DateTimeOffset reviewDueAt = holdReader.GetFieldValue<DateTimeOffset>(2).ToUniversalTime();
+                    overdueHolds.Add(new DirectorNotificationOverdueHold(archiveId, holdId, ownerId, reviewDueAt));
+                    activeOverdueSet.Add((archiveId, holdId));
+                }
+            }
+        }
+
+        Guid[] nonOverdueHoldArchiveIds = pendingHoldKeys
+            .Where(pair => !activeOverdueSet.Contains(pair))
+            .Select(pair => pair.ArchiveId)
+            .Distinct()
+            .ToArray();
+
+        return new DirectorNotificationSupplements(inactiveArchiveIds, overdueHolds, nonOverdueHoldArchiveIds);
+    }
+
     private const string LicensesSql = """
         SELECT director_id, revision, ends_at
         FROM director.licenses
@@ -344,25 +457,54 @@ internal sealed class DirectorNotificationRegistrySourceProvider : IDirectorNoti
         ORDER BY director_id;
         """;
 
-    // Reminder-relevant archive states: everything that still ends at a
-    // purge instant. Restored archives will never purge and deleted ones
-    // are gone; both are excluded so no stale series is planned for them.
+    // Reminder-relevant archive states: only archives still on the purge
+    // clock (Archiving, Sealed, Hold). Reserved/Restoring/Restored and
+    // purging/deleted states stop purge-countdown reminders immediately.
     private const string ArchivesSql = """
         SELECT id, tenant_id, generation, purge_at
         FROM director.archives
         WHERE purge_at > @now
-          AND status NOT IN ('Restored', 'OperationallyDeleted', 'BackupExpiryVerified')
+          AND status IN ('Archiving', 'Sealed', 'Hold')
         ORDER BY purge_at, id;
+        """;
+
+    private const string InactiveArchivesSql = """
+        SELECT id
+        FROM director.archives
+        WHERE status IN ('Reserved', 'Restoring', 'Restored', 'Purging', 'OperationallyDeleted', 'BackupExpiryVerified')
+        ORDER BY id;
+        """;
+
+    private const string PendingHoldEscalationsSql = """
+        SELECT dedup_key
+        FROM director.outbox
+        WHERE source_kind IS NULL
+          AND dedup_key LIKE 'archive-hold-escalation:%'
+          AND delivered_at IS NULL
+          AND status IN ('Pending', 'Claimed');
+        """;
+
+    private const string ActiveOwnersSql = """
+        SELECT id FROM director.owner_accounts WHERE status = 'Active' ORDER BY id LIMIT 2;
+        """;
+
+    private const string OverdueHoldsSql = """
+        SELECT h.archive_id, h.id, h.review_due_at
+        FROM director.archive_holds h
+        JOIN director.archives a ON a.id = h.archive_id
+        WHERE h.released_at IS NULL
+          AND a.status = 'Hold'
+          AND h.review_due_at <= @now
+        ORDER BY h.review_due_at, h.id;
         """;
 }
 
 /// <summary>
 /// One planning tick: expand every live deadline source into its threshold
-/// series, cancel pending rows of superseded source versions (renewal),
-/// and enqueue the rest idempotently. Rebuilding missing tasks from source
-/// state each tick is what makes a stopped worker safe: after a restart the
-/// same series is re-planned, already-delivered rows dedup away, and only
-/// the nearest useful missed threshold survives (see the planner).
+/// series, cancel pending rows of superseded source versions (renewal) and
+/// superseded missed thresholds, stop purge reminders on reserved/terminal
+/// archives, plan immediate + daily escalations for overdue holds, and enqueue
+/// the rest idempotently.
 /// </summary>
 internal sealed class DirectorNotificationScheduler
 {
@@ -413,12 +555,74 @@ internal sealed class DirectorNotificationScheduler
                 source.SourceKind, source.SourceId, source.SourceVersion, now, ct).ConfigureAwait(false);
 
             IReadOnlyList<DirectorNotificationPlan> plans = DirectorNotificationPlanner.Plan(source, now);
+            int? nearestDueThreshold = null;
+            foreach (DirectorNotificationPlan plan in plans)
+            {
+                if (plan.DueAtUtc <= now
+                    && (nearestDueThreshold is null || plan.ThresholdDays < nearestDueThreshold.Value))
+                {
+                    nearestDueThreshold = plan.ThresholdDays;
+                }
+            }
+
+            if (nearestDueThreshold is int minKept)
+            {
+                cancelled += await _store.CancelSupersededThresholdsAsync(
+                    source.SourceKind, source.SourceId, source.SourceVersion, source.RecipientId,
+                    minKept, now, ct).ConfigureAwait(false);
+            }
+
             planned += plans.Count;
             foreach (DirectorNotificationPlan plan in plans)
             {
                 if (await _store.EnqueueAsync(plan, ct).ConfigureAwait(false))
                 {
                     enqueued++;
+                }
+            }
+        }
+
+        if (_sources is IDirectorNotificationSupplementProvider supplementProvider)
+        {
+            DirectorNotificationSupplements supplements =
+                await supplementProvider.LoadSupplementsAsync(now, ct).ConfigureAwait(false);
+
+            foreach (Guid archiveId in supplements.InactiveArchiveIds)
+            {
+                ct.ThrowIfCancellationRequested();
+                cancelled += await _store.CancelPendingForSourceAsync(
+                    DirectorNotificationSourceKinds.Archive, archiveId, null, now, ct).ConfigureAwait(false);
+            }
+
+            foreach (Guid archiveId in supplements.NonOverdueHoldArchiveIds)
+            {
+                ct.ThrowIfCancellationRequested();
+                cancelled += await _store.CancelPendingHoldEscalationsAsync(
+                    archiveId, keepDedupKey: null, now, ct).ConfigureAwait(false);
+            }
+
+            foreach (DirectorNotificationOverdueHold hold in supplements.OverdueHolds)
+            {
+                ct.ThrowIfCancellationRequested();
+                DirectorNotificationPlan? escalation = DirectorNotificationPlanner.PlanHoldEscalation(
+                    now, hold.ArchiveId, hold.HoldId, hold.OwnerId, hold.ReviewDueAtUtc);
+                if (escalation is null)
+                {
+                    continue;
+                }
+
+                planned++;
+                cancelled += await _store.CancelPendingHoldEscalationsAsync(
+                    hold.ArchiveId, escalation.DedupKey, now, ct).ConfigureAwait(false);
+                if (await _store.EnqueueAsync(escalation, ct).ConfigureAwait(false))
+                {
+                    enqueued++;
+                    string eventKind = string.Equals(
+                        escalation.Kind, DirectorNotificationKinds.ArchiveHoldOverdue, StringComparison.Ordinal)
+                        ? "ArchiveHoldOverdue"
+                        : "ArchiveHoldDailyEscalated";
+                    await _store.RecordEventAsync(hold.OwnerId, hold.ArchiveId, eventKind, now, ct)
+                        .ConfigureAwait(false);
                 }
             }
         }

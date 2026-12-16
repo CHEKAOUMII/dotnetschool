@@ -78,6 +78,12 @@ public sealed class EfUserAdminStore : IUserAdminStore
             Pencil2DbContext db = lease.Context;
             await PostgresAdvisoryLocks.AcquireAccountLockAsync(db, token).ConfigureAwait(false);
             await RequireActiveDirecteurAsync(db, actorUserId, token).ConfigureAwait(false);
+            if (IsDirecteur(account.Role) && await HasPersonallyManagedDirectorAsync(db, token).ConfigureAwait(false))
+            {
+                throw new AuthorizationException(
+                    "DIRECTOR_LOCAL_ADMIN_FORBIDDEN",
+                    "لا يمكن إنشاء حساب مدير محلي في وضع الترخيص الشخصي.");
+            }
             await RequireIdentifiersAvailableAsync(db, excludingId: null, account.Name, account.Email, token)
                 .ConfigureAwait(false);
 
@@ -122,10 +128,17 @@ public sealed class EfUserAdminStore : IUserAdminStore
             RoleChangedReason,
             RevokesSessions: true,
             GuardsLastDirecteur: true,
-            (_, target, _) =>
+            async (db, target, token) =>
             {
+                if (target.IsPersonallyManagedDirector
+                    || (IsDirecteur(request.Role) && await HasPersonallyManagedDirectorAsync(db, token).ConfigureAwait(false)))
+                {
+                    throw new AuthorizationException(
+                        "DIRECTOR_LOCAL_ADMIN_FORBIDDEN",
+                        "لا يمكن ترقية حساب إلى دور مدير أو تغيير دور المدير المرتبط بالترخيص الشخصي محلياً.");
+                }
+
                 target.Role = request.Role;
-                return Task.CompletedTask;
             }), ct);
 
     public Task<UserAdminDto> SetDisabledAsync(
@@ -134,8 +147,16 @@ public sealed class EfUserAdminStore : IUserAdminStore
             request.Disabled ? DisabledReason : EnabledReason,
             RevokesSessions: request.Disabled,
             GuardsLastDirecteur: true,
-            (_, target, _) =>
+            async (db, target, token) =>
             {
+                if (target.IsPersonallyManagedDirector
+                    || (!request.Disabled && IsDirecteur(request.Role!) && await HasPersonallyManagedDirectorAsync(db, token).ConfigureAwait(false)))
+                {
+                    throw new AuthorizationException(
+                        "DIRECTOR_LOCAL_ADMIN_FORBIDDEN",
+                        "لا يمكن تفعيل أو تعديل حالة مدير مرتبط بالترخيص الشخصي محلياً.");
+                }
+
                 if (target.Disabled == request.Disabled)
                 {
                     throw new UserAdminException(UserAdminException.RevisionConflictCode,
@@ -151,7 +172,6 @@ public sealed class EfUserAdminStore : IUserAdminStore
                 // applies the role the Directeur chose in the same request.
                 target.Disabled = request.Disabled;
                 target.Role = request.Disabled ? target.Role : request.Role!;
-                return Task.CompletedTask;
             }), ct);
 
     public Task<UserAdminDto> ResetPasswordAsync(
@@ -167,6 +187,13 @@ public sealed class EfUserAdminStore : IUserAdminStore
             GuardsLastDirecteur: false,
             async (db, target, token) =>
             {
+                if (target.IsPersonallyManagedDirector)
+                {
+                    throw new AuthorizationException(
+                        "DIRECTOR_LOCAL_ADMIN_FORBIDDEN",
+                        "لا يمكن إعادة تعيين كلمة مرور المدير المرتبط بالترخيص الشخصي محلياً.");
+                }
+
                 // Reissue: the new hash and a fresh 72-hour expiry replace the old
                 // secret together. Password-change references are bound to the
                 // previous hash and revision, so outstanding ones stop matching.
@@ -269,6 +296,9 @@ public sealed class EfUserAdminStore : IUserAdminStore
     }
 
     private static bool IsDirecteur(string role) => Roles.Normalize(role) == Roles.Directeur;
+
+    private static Task<bool> HasPersonallyManagedDirectorAsync(Pencil2DbContext db, CancellationToken ct) =>
+        db.Users.AsNoTracking().AnyAsync(u => u.IsPersonallyManagedDirector, ct);
 
     /// <summary>
     /// The actor is re-read under the lock: a Directeur demoted or disabled by a

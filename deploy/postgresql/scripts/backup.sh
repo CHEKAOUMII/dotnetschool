@@ -91,6 +91,7 @@ CALLER_PENCIL2_BACKUP_DATABASES="${PENCIL2_BACKUP_DATABASES:-}"
 CALLER_PENCIL2_REGISTRY_DATABASE="${PENCIL2_REGISTRY_DATABASE:-}"
 CALLER_PENCIL2_SCHOOL_STORAGE_ROOT="${PENCIL2_SCHOOL_STORAGE_ROOT:-}"
 CALLER_PENCIL2_EXTERNAL_REVOCATION_LEDGER_FILE="${PENCIL2_EXTERNAL_REVOCATION_LEDGER_FILE:-}"
+CALLER_PENCIL2_LEDGER_PUBLIC_KEY_FILE="${PENCIL2_LEDGER_PUBLIC_KEY_FILE:-}"
 
 if [[ -f "${ENV_FILE}" ]]; then
     COMPOSE+=(--env-file "${ENV_FILE}")
@@ -137,6 +138,9 @@ if [[ -n "${CALLER_PENCIL2_SCHOOL_STORAGE_ROOT}" ]]; then
 fi
 if [[ -n "${CALLER_PENCIL2_EXTERNAL_REVOCATION_LEDGER_FILE}" ]]; then
     PENCIL2_EXTERNAL_REVOCATION_LEDGER_FILE="${CALLER_PENCIL2_EXTERNAL_REVOCATION_LEDGER_FILE}"
+fi
+if [[ -n "${CALLER_PENCIL2_LEDGER_PUBLIC_KEY_FILE}" ]]; then
+    PENCIL2_LEDGER_PUBLIC_KEY_FILE="${CALLER_PENCIL2_LEDGER_PUBLIC_KEY_FILE}"
 fi
 
 cd "${DEPLOY_DIR}"
@@ -287,6 +291,10 @@ if [[ -n "${PENCIL2_EXTERNAL_REVOCATION_LEDGER_FILE}" && ! -r "${PENCIL2_EXTERNA
     echo "ERROR: PENCIL2_EXTERNAL_REVOCATION_LEDGER_FILE is set but missing or unreadable; refusing discovery." >&2
     exit 1
 fi
+if [[ -n "${PENCIL2_EXTERNAL_REVOCATION_LEDGER_FILE}" && ! -r "${PENCIL2_EXTERNAL_REVOCATION_LEDGER_FILE}.sig" ]]; then
+    echo "ERROR: PENCIL2_EXTERNAL_REVOCATION_LEDGER_FILE.sig is missing or unreadable; refusing discovery." >&2
+    exit 1
+fi
 
 for cmd in docker age sha256sum find mktemp cmp flock stat sort awk; do
     if ! command -v "${cmd}" >/dev/null 2>&1; then
@@ -294,6 +302,10 @@ for cmd in docker age sha256sum find mktemp cmp flock stat sort awk; do
         exit 1
     fi
 done
+if [[ -n "${PENCIL2_EXTERNAL_REVOCATION_LEDGER_FILE}" ]] && ! command -v openssl >/dev/null 2>&1; then
+    echo "ERROR: required command not found for signed external ledger: openssl" >&2
+    exit 1
+fi
 
 case "${MOROCCO_SYNC_MODE}" in
     oci)
@@ -385,13 +397,15 @@ psql_query() {
 }
 
 # Fail-closed structural check of the opt-in external ledger: contiguous
-# seq from 1 and a SHA-256 fingerprint on every entry. Full chain/HMAC
-# verification is the restore gate's job (DirectorLicenseExternalLedger);
-# here a gap must abort discovery rather than guess a skip list.
+# seq from 1, predecessor fingerprint chain from genesis, and a SHA-256
+# fingerprint on every entry. Full chain/HMAC/OpenSSL signature checks run
+# before any entry is trusted; a gap or broken link aborts discovery.
 validate_external_ledger() {
-    local file="$1" expected=1 line seq
+    local file="$1" expected=1 line seq prev_fp fp
+    local expected_prev="0000000000000000000000000000000000000000000000000000000000000000"
     local seq_re='"seq"[[:space:]]*:[[:space:]]*([0-9]+)'
-    local fingerprint_re='"fingerprint"[[:space:]]*:[[:space:]]*"[0-9a-fA-F]{64}"'
+    local prev_re='"previousFingerprint"[[:space:]]*:[[:space:]]*"([0-9a-fA-F]{64})"'
+    local fingerprint_re='"fingerprint"[[:space:]]*:[[:space:]]*"([0-9a-fA-F]{64})"'
     while IFS= read -r line || [[ -n "${line}" ]]; do
         if [[ "${line}" =~ ^[[:space:]]*$ ]]; then
             continue
@@ -405,36 +419,61 @@ validate_external_ledger() {
             echo "ERROR: external revocation ledger sequence gap at expected ${expected} (found ${seq}); refusing discovery." >&2
             return 1
         fi
+        if [[ ! "${line}" =~ ${prev_re} ]]; then
+            echo "ERROR: external revocation ledger line lacks a SHA-256 previousFingerprint; refusing discovery." >&2
+            return 1
+        fi
+        prev_fp="${BASH_REMATCH[1],,}"
+        if [[ "${prev_fp}" != "${expected_prev}" ]]; then
+            echo "ERROR: external revocation ledger previousFingerprint chain mismatch at seq ${seq}; refusing discovery." >&2
+            return 1
+        fi
         if [[ ! "${line}" =~ ${fingerprint_re} ]]; then
             echo "ERROR: external revocation ledger line lacks a SHA-256 fingerprint; refusing discovery." >&2
             return 1
         fi
+        fp="${BASH_REMATCH[1],,}"
+        expected_prev="${fp}"
         expected=$((expected + 1))
     done < "${file}"
 }
 
-# True only when the ledger proves this exact tenant generation removed:
-# kind OperationallyDeleted or BackupExpiryVerified for this tenant and
-# this generation. PurgeDecision alone never excludes a backup target.
+# True only when the ledger proves this exact tenant archive generation
+# (and matching access generation when recorded) removed: kind
+# OperationallyDeleted or BackupExpiryVerified. PurgeDecision alone never
+# excludes a backup target, and access_generation is never conflated with
+# archive_generation.
 external_generation_proven_purged() {
-    local want_tenant="$1" want_generation="$2" line tenant generation kind
+    local want_tenant="$1" want_archive_gen="$2" want_access_gen="${3:-}" line tenant archive_gen access_gen kind
     local tenant_re='"tenantId"[[:space:]]*:[[:space:]]*"([^"]+)"'
+    local archive_gen_re='"archiveGeneration"[[:space:]]*:[[:space:]]*([0-9]+)'
     local generation_re='"generation"[[:space:]]*:[[:space:]]*([0-9]+)'
+    local access_gen_re='"accessGeneration"[[:space:]]*:[[:space:]]*([0-9]+)'
     local kind_re='"kind"[[:space:]]*:[[:space:]]*"([^"]+)"'
     [[ -n "${PENCIL2_EXTERNAL_REVOCATION_LEDGER_FILE}" ]] || return 1
-    [[ -n "${want_generation}" ]] || return 1
+    [[ -n "${want_archive_gen}" ]] || return 1
     while IFS= read -r line || [[ -n "${line}" ]]; do
         [[ "${line}" =~ ${tenant_re} ]] || continue
         tenant="${BASH_REMATCH[1]}"
         [[ "${tenant}" == "${want_tenant}" ]] || continue
-        [[ "${line}" =~ ${generation_re} ]] || continue
-        generation="${BASH_REMATCH[1]}"
-        [[ "${generation}" == "${want_generation}" ]] || continue
         [[ "${line}" =~ ${kind_re} ]] || continue
         kind="${BASH_REMATCH[1]}"
-        if [[ "${kind}" == "OperationallyDeleted" || "${kind}" == "BackupExpiryVerified" ]]; then
-            return 0
+        if [[ "${kind}" != "OperationallyDeleted" && "${kind}" != "BackupExpiryVerified" ]]; then
+            continue
         fi
+        if [[ "${line}" =~ ${archive_gen_re} ]]; then
+            archive_gen="${BASH_REMATCH[1]}"
+        elif [[ "${line}" =~ ${generation_re} ]]; then
+            archive_gen="${BASH_REMATCH[1]}"
+        else
+            continue
+        fi
+        [[ "${archive_gen}" == "${want_archive_gen}" ]] || continue
+        if [[ -n "${want_access_gen}" && "${line}" =~ ${access_gen_re} ]]; then
+            access_gen="${BASH_REMATCH[1]}"
+            [[ "${access_gen}" == "${want_access_gen}" ]] || continue
+        fi
+        return 0
     done < "${PENCIL2_EXTERNAL_REVOCATION_LEDGER_FILE}"
     return 1
 }
@@ -443,9 +482,11 @@ discover_targets() {
     if [[ -n "${PENCIL2_EXTERNAL_REVOCATION_LEDGER_FILE}" ]]; then
         local public_key="${PENCIL2_LEDGER_PUBLIC_KEY_FILE:-}"
         local signed_snapshot="${WORK_DIR}/ledger.verified.jsonl"
+        local signed_sig="${WORK_DIR}/ledger.verified.jsonl.sig"
         if [[ "$public_key" != /* || ! -r "$public_key" ]] ||
             ! cp -- "$PENCIL2_EXTERNAL_REVOCATION_LEDGER_FILE" "$signed_snapshot" ||
-            ! openssl dgst -sha256 -verify "$public_key" -signature "${PENCIL2_EXTERNAL_REVOCATION_LEDGER_FILE}.sig" "$signed_snapshot" >/dev/null; then
+            ! cp -- "${PENCIL2_EXTERNAL_REVOCATION_LEDGER_FILE}.sig" "$signed_sig" ||
+            ! openssl dgst -sha256 -verify "$public_key" -signature "$signed_sig" "$signed_snapshot" >/dev/null; then
             echo "ERROR: cannot authenticate external ledger snapshot; refusing discovery." >&2
             return 1
         fi
@@ -476,12 +517,22 @@ discover_targets() {
     fi
 
     if [[ -n "${PENCIL2_REGISTRY_DATABASE}" ]]; then
-        local raw tenant database status generation sql
+        local raw tenant database status access_generation archive_generation archive_status sql has_archives
         # Legacy query unchanged unless the external ledger is opted in;
-        # ledger mode also selects the current access_generation so the
-        # proven-purge check stays specific to that exact generation.
+        # ledger mode selects access_generation alongside the latest
+        # director.archives generation/status so archive_generation and
+        # access_generation stay explicitly separated and bound to the tenant.
         if [[ -n "${PENCIL2_EXTERNAL_REVOCATION_LEDGER_FILE}" ]]; then
-            sql="SELECT t.tenant_id::text || '|' || t.database_name || '|' || t.status || '|' || t.access_generation::text FROM registry.tenants AS t ORDER BY t.tenant_id"
+            if ! has_archives="$(psql_query "${PENCIL2_REGISTRY_DATABASE}" "SELECT CASE WHEN to_regclass('director.archives') IS NOT NULL THEN 1 ELSE 0 END")"; then
+                echo "ERROR: cannot inspect director.archives presence; backup coverage is unknown." >&2
+                return 1
+            fi
+            has_archives="${has_archives//[[:space:]]/}"
+            if [[ "${has_archives}" == "1" ]]; then
+                sql="SELECT t.tenant_id::text || '|' || t.database_name || '|' || t.status || '|' || t.access_generation::text || '|' || COALESCE(a.generation::text, '') || '|' || COALESCE(a.status, '') FROM registry.tenants AS t LEFT JOIN LATERAL (SELECT ar.generation, ar.status FROM director.archives AS ar WHERE ar.tenant_id = t.tenant_id ORDER BY ar.generation DESC LIMIT 1) AS a ON true ORDER BY t.tenant_id"
+            else
+                sql="SELECT t.tenant_id::text || '|' || t.database_name || '|' || t.status || '|' || t.access_generation::text || '||' FROM registry.tenants AS t ORDER BY t.tenant_id"
+            fi
         else
             sql="SELECT t.tenant_id::text || '|' || t.database_name || '|' || t.status FROM registry.tenants AS t ORDER BY t.tenant_id"
         fi
@@ -491,10 +542,13 @@ discover_targets() {
         fi
         add_target registry "${PENCIL2_REGISTRY_DATABASE}" "" "" || return 1
         if [[ -n "$raw" ]]; then
-            while IFS='|' read -r tenant database status generation; do
+            while IFS='|' read -r tenant database status access_generation archive_generation archive_status; do
                 [[ -n "$database" ]] || continue
-                if [[ "$status" == Archived && -n "${PENCIL2_EXTERNAL_REVOCATION_LEDGER_FILE}" ]] && external_generation_proven_purged "$tenant" "$generation"; then
-                    echo "[$(date -u +%FT%TZ)] Skipping school target for tenant ${tenant}: proven-purged generation ${generation} (exclude-proven-purged-generation)."
+                if [[ "$status" == Archived && -n "${PENCIL2_EXTERNAL_REVOCATION_LEDGER_FILE}" ]] \
+                    && [[ -n "$archive_generation" ]] \
+                    && [[ "$archive_status" == "OperationallyDeleted" || "$archive_status" == "BackupExpiryVerified" ]] \
+                    && external_generation_proven_purged "$tenant" "$archive_generation" "$access_generation"; then
+                    echo "[$(date -u +%FT%TZ)] Skipping school target for tenant ${tenant}: proven-purged archive generation ${archive_generation} at access generation ${access_generation} (exclude-proven-purged-generation)."
                     continue
                 fi
                 add_target school "$database" "$tenant" "$status" || return 1

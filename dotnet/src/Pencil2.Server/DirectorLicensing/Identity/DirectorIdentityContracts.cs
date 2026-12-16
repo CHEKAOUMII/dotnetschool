@@ -1,3 +1,5 @@
+using System.Text.Json.Serialization;
+
 namespace Pencil2.Server.DirectorLicensing;
 
 /// <summary>Contact-challenge purposes stored in <c>director.contact_challenges</c> (case-sensitive).</summary>
@@ -22,13 +24,18 @@ internal sealed record DirectorIdentityRegisterRequest(string? FullName, string?
 /// <summary>POST /api/v1/director/verify body. JSON: contact, code.</summary>
 internal sealed record DirectorIdentityVerifyRequest(string? Contact, string? Code);
 
-/// <summary>POST /api/v1/director/login body. JSON: contact, password.</summary>
-internal sealed record DirectorIdentityLoginRequest(string? Contact, string? Password);
+/// <summary>POST /api/v1/director/login body. JSON: contact, password, deviceKey?, displayName?.</summary>
+internal sealed record DirectorIdentityLoginRequest(
+    string? Contact,
+    string? Password,
+    string? DeviceKey = null,
+    string? DisplayName = null);
 
 /// <summary>
 /// Login success body. JSON includes <c>token</c> (and its alias <c>sessionToken</c> with the same
 /// value, matching the existing pilot-client naming) so the desktop client can store the bearer
-/// token returned in the response body.
+/// token returned in the response body. <c>deviceKey</c> is returned only when a new personal
+/// device is auto-enrolled on first login within the active device limit.
 /// </summary>
 internal sealed record DirectorIdentityLoginResponse(
     string Token,
@@ -36,7 +43,9 @@ internal sealed record DirectorIdentityLoginResponse(
     Guid DirectorId,
     DateTimeOffset ExpiresAtUtc,
     bool Verified,
-    string Status);
+    string Status,
+    Guid DeviceId,
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] string? DeviceKey = null);
 
 /// <summary>POST /api/v1/director/recovery/start and /recovery/manual body. JSON: contact.</summary>
 internal sealed record DirectorIdentityRecoveryStartRequest(string? Contact);

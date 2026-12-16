@@ -93,9 +93,17 @@ public static class DirectorLicenseRestoreGate
             .ToList();
 
         bool generationPurged = relevant.Any(entry =>
-            entry.Generation == candidate.ArchiveGeneration
+            (entry.ArchiveGeneration ?? entry.Generation) == candidate.ArchiveGeneration
             && DirectorLicenseExternalLedger.IsPurgeKind(entry.Kind));
-        if (generationPurged)
+        bool provenReplacement = candidate.ReplacementAccessGeneration is long replacement
+            && replacement > 1 && replacement <= candidate.RestoredAccessGeneration
+            && candidate.ReplacedArchiveId is Guid replacedId
+            && relevant.Any(entry => entry.ArchiveId == replacedId
+                && entry.ArchiveGeneration == candidate.ArchiveGeneration
+                && entry.AccessGeneration == replacement - 1
+                && entry.Kind is DirectorLicenseExternalEventKind.OperationallyDeleted
+                    or DirectorLicenseExternalEventKind.BackupExpiryVerified);
+        if (generationPurged && !provenReplacement)
         {
             Add(DirectorLicenseRecoveryBlockers.RestoreGenerationPurged, hard: true);
         }
@@ -105,7 +113,7 @@ public static class DirectorLicenseRestoreGate
             && entry.Seq > candidate.SnapshotLedgerSequence);
         bool revokedGenerationStillEffective = relevant.Any(entry =>
             entry.Kind == DirectorLicenseExternalEventKind.Revocation
-            && entry.Generation >= candidate.EffectiveAccessGeneration);
+            && (entry.AccessGeneration ?? entry.Generation) >= candidate.EffectiveAccessGeneration);
         if (revokedGenerationStillEffective
             || (anyLaterRevocation && !candidate.RevocationsApplied))
         {
@@ -114,7 +122,7 @@ public static class DirectorLicenseRestoreGate
 
         bool anyLaterPurge = relevant.Any(entry =>
             DirectorLicenseExternalLedger.IsPurgeKind(entry.Kind)
-            && entry.Generation == candidate.ArchiveGeneration
+            && (entry.ArchiveGeneration ?? entry.Generation) == candidate.ArchiveGeneration
             && entry.Seq > candidate.SnapshotLedgerSequence);
         if (anyLaterPurge && !candidate.PurgeDecisionsApplied)
         {

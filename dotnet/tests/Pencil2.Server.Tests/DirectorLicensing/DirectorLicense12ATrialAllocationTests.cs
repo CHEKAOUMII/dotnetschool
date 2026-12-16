@@ -738,6 +738,116 @@ public sealed class DirectorLicense12ATrialAllocationTests
         return (await firstTask, await secondTask);
     }
 
+    [Fact]
+    public async Task PoolLifecycleRefusesUnverifiedSlotProvisionWithoutTouchingDatabase()
+    {
+        var service = new TrialAllocationService(new MutableTrialTimeProvider(T0));
+        var op = new FakePoolSlotOperator { VerifyResult = false };
+        var pool = new TrialPoolLifecycleService(service, op, new MutableTrialTimeProvider(T0));
+        await using var unused = new NpgsqlDataSourceBuilder(
+            "Host=127.0.0.1;Database=unused_pool;Username=unused;Password=unused").Build();
+
+        TrialAllocationConflictException ex = await Assert.ThrowsAsync<TrialAllocationConflictException>(
+            () => pool.ProvisionSlotAsync(unused, Guid.NewGuid(), "cred-1", "storage-1", CancellationToken.None));
+        Assert.Equal("TRIAL_WORKSPACE_PROVISION_NOT_VERIFIED", ex.Code);
+    }
+
+    [MultiSchoolPostgreSqlFact]
+    public async Task PoolLifecycleReclaimsCleansRotatesBumpsGenerationAndPromotesWaitingDirector()
+    {
+        await using Trial12ADatabase db = await Trial12ADatabase.CreateAsync();
+        var op = new FakePoolSlotOperator();
+        var pool = new TrialPoolLifecycleService(db.Service, op, db.Clock);
+
+        Guid slotId = Guid.NewGuid();
+        TrialPoolWorkspaceState provisioned = await pool.ProvisionSlotAsync(
+            db.DataSource, slotId, Trial12ADatabase.CredentialRef(slotId), Trial12ADatabase.StorageRef(slotId), default);
+        Assert.Equal(1L, provisioned.Generation);
+        Assert.Equal(TrialWorkspaceStatuses.Available, provisioned.Status);
+
+        Guid firstDirector = Guid.NewGuid();
+        Guid firstSchool = Guid.NewGuid();
+        Guid secondDirector = Guid.NewGuid();
+        Guid secondSchool = Guid.NewGuid();
+        await db.SeedAssignmentAsync(firstDirector, firstSchool, "Active");
+        await db.SeedAssignmentAsync(secondDirector, secondSchool, "Active");
+
+        TrialWorkspaceState firstAlloc = await db.Service.AllocateAsync(db.DataSource, firstDirector, firstSchool, false, default);
+        Assert.Equal(slotId, firstAlloc.WorkspaceId);
+        _ = await db.Service.OpenAsync(db.DataSource, slotId, firstDirector, default);
+
+        // Waiting director hits capacity while slot is occupied.
+        TrialWorkspaceState waiting = await db.Service.AllocateAsync(db.DataSource, secondDirector, secondSchool, false, default);
+        Assert.Equal(TrialStatuses.WaitingForCapacity, waiting.Status);
+
+        // MarkConversionPendingAsync transitions TrialActive -> ConversionPending.
+        await using (NpgsqlConnection conn = await db.DataSource.OpenConnectionAsync())
+        await using (NpgsqlTransaction tx = await conn.BeginTransactionAsync())
+        {
+            Assert.True(await TrialAllocationService.MarkConversionPendingAsync(conn, tx, firstDirector, T0, default));
+            await tx.CommitAsync();
+        }
+
+        // Simulate completed merge conversion -> Converted.
+        await using (NpgsqlConnection conn = await db.DataSource.OpenConnectionAsync())
+        await using (NpgsqlCommand convert = conn.CreateCommand())
+        {
+            convert.CommandText = "UPDATE director.trials SET status = 'Converted', revision = revision + 1 WHERE director_id = @d";
+            convert.Parameters.Add(new NpgsqlParameter("d", NpgsqlDbType.Uuid) { Value = firstDirector });
+            await convert.ExecuteNonQueryAsync();
+        }
+
+        // First cycle: clean/verify fails -> slot reclaims to ReclaimPending, does NOT become Available yet.
+        op.CleanSuccess = false;
+        TrialPoolCycleResult failClean = await pool.RunPoolCycleAsync(db.DataSource, default);
+        Assert.Equal(1, failClean.ReclaimedCount);
+        Assert.Equal(0, failClean.CleanedCount);
+        Assert.Equal(0, failClean.AllocatedWaitingCount);
+        Assert.Contains(slotId, op.ClosedWorkspaces);
+
+        // Second cycle: clean+rotate+verify succeeds -> Available(gen=2) -> secondDirector promoted immediately.
+        op.CleanSuccess = true;
+        TrialPoolCycleResult recovered = await pool.RunPoolCycleAsync(db.DataSource, default);
+        Assert.Equal(0, recovered.ReclaimedCount);
+        Assert.Equal(1, recovered.CleanedCount);
+        Assert.Equal(1, recovered.AllocatedWaitingCount);
+
+        (string slotStatus, Guid? holder, long gen) = await db.PoolStateAsync(slotId);
+        Assert.Equal(TrialWorkspaceStatuses.Allocated, slotStatus);
+        Assert.Equal(secondDirector, holder);
+        Assert.Equal(2L, gen);
+
+        // First director's Converted trial was detached (workspace_id IS NULL).
+        await using (NpgsqlConnection conn = await db.DataSource.OpenConnectionAsync())
+        await using (NpgsqlCommand detached = conn.CreateCommand())
+        {
+            detached.CommandText = "SELECT workspace_id FROM director.trials WHERE director_id = @d";
+            detached.Parameters.Add(new NpgsqlParameter("d", NpgsqlDbType.Uuid) { Value = firstDirector });
+            Assert.IsType<DBNull>(await detached.ExecuteScalarAsync());
+        }
+    }
+
+    private sealed class FakePoolSlotOperator : ITrialPoolSlotOperator
+    {
+        public bool VerifyResult { get; set; } = true;
+        public bool CleanSuccess { get; set; } = true;
+        public List<Guid> ClosedWorkspaces { get; } = [];
+
+        public Task<bool> VerifyProvisionedSlotAsync(
+            Guid workspaceId, string credentialRef, string storageRef, CancellationToken ct) =>
+            Task.FromResult(VerifyResult);
+
+        public Task CloseSlotAsync(Guid workspaceId, string storageRef, CancellationToken ct)
+        {
+            ClosedWorkspaces.Add(workspaceId);
+            return Task.CompletedTask;
+        }
+
+        public Task<string?> CleanRotateAndVerifyAsync(
+            Guid workspaceId, long currentGeneration, long nextGeneration, string currentCredentialRef, string storageRef, CancellationToken ct) =>
+            Task.FromResult<string?>(CleanSuccess ? $"{currentCredentialRef}-gen{nextGeneration}" : null);
+    }
+
     private static string FindRepoRoot()
     {
         var directory = new DirectoryInfo(AppContext.BaseDirectory);

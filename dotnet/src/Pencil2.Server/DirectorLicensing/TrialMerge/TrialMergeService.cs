@@ -50,31 +50,70 @@ internal sealed class TrialMergeService(
             throw new TrialMergeException(TrialMergeCodes.DestinationMismatch, 422);
         }
 
-        TrialDestinationApprovalRow approval = ValidateBasis(basis, now);
+        TrialDestinationApprovalRow approval = await ValidateBasisOrRevokeAsync(basis, now, ct)
+            .ConfigureAwait(false);
         if (basis.Trial.Status == TrialMergeTrialStatuses.ConversionPending)
         {
-            // The school may have committed before the registry or client lost its reply.
-            // Reuse the immutable, already-confirmed operation, even after client restart.
             await using var recovery = await store.BeginAsync(false, ct).ConfigureAwait(false);
             Guid? operationId = await recovery.PendingOperationAsync(directorId, workspaceId, basis.Trial.Revision, ct)
                 .ConfigureAwait(false);
-            if (operationId is not Guid pending ||
-                await recovery.OperationAsync(pending, ct).ConfigureAwait(false) is not { } operation ||
-                await recovery.PreviewAsync(operation.PreviewId, false, ct).ConfigureAwait(false) is not { } original ||
-                original.DirectorId != directorId || original.WorkspaceId != workspaceId ||
-                original.ConsumedOperationId != pending || original.Status != TrialMergePreviewStatuses.Reserved ||
-                !MatchesPreviewForResume(basis, original, operation))
+            if (operationId is Guid pending)
             {
-                throw new TrialMergeException(TrialMergeCodes.BasisChanged, 409);
-            }
+                TrialMergeOperationRecord? operation = await recovery.OperationAsync(pending, ct)
+                    .ConfigureAwait(false);
+                TrialMergePreviewRecord? original = operation is null
+                    ? null
+                    : await recovery.PreviewAsync(operation.PreviewId, false, ct).ConfigureAwait(false);
+                if (operation is null
+                    || original is null
+                    || original.DirectorId != directorId
+                    || original.WorkspaceId != workspaceId
+                    || original.ConsumedOperationId != pending
+                    || original.Status != TrialMergePreviewStatuses.Reserved)
+                {
+                    throw new TrialMergeException(TrialMergeCodes.BasisChanged, 409);
+                }
 
-            TrialMergePreviewPlan plan = DeserializePlan(original.PlanJson);
-            return new TrialMergePreviewResponse(original.Id, workspaceId, original.TenantId,
-                original.DestinationKind, original.TrialRevision, original.AssignmentVersion,
-                original.DestinationVersion, now.Add(PreviewLifetime),
-                plan.Inserts.Count + plan.AlreadyPresent.Count + plan.Conflicts.Count, plan.DestinationCount,
-                plan.Inserts.Count, plan.AlreadyPresent.Count, plan.Conflicts.Count, plan.Conflicts,
-                original.PreviewFingerprint, pending);
+                (_, TrialDatasetLocation probeDestination) =
+                    await ResolveLocationsAsync(basis.Trial.WorkspaceId, approval, directorId, ct).ConfigureAwait(false);
+                TrialMergeOperationMarkerState marker =
+                    await ProbeOperationSafeAsync(probeDestination, pending, operation.PlanFingerprint, ct)
+                        .ConfigureAwait(false);
+                bool matchesResume = MatchesPreviewForResume(basis, original, operation);
+
+                if (marker == TrialMergeOperationMarkerState.Applied && matchesResume)
+                {
+                    TrialMergePreviewPlan plan = DeserializePlan(original.PlanJson);
+                    return new TrialMergePreviewResponse(original.Id, workspaceId, original.TenantId,
+                        original.DestinationKind, original.TrialRevision, original.AssignmentVersion,
+                        original.DestinationVersion, now.Add(PreviewLifetime),
+                        plan.Inserts.Count + plan.AlreadyPresent.Count + plan.Conflicts.Count, plan.DestinationCount,
+                        plan.Inserts.Count, plan.AlreadyPresent.Count, plan.Conflicts.Count, plan.Conflicts,
+                        original.PreviewFingerprint, pending);
+                }
+
+                if (marker == TrialMergeOperationMarkerState.Conflict || marker == TrialMergeOperationMarkerState.Applied)
+                {
+                    throw new TrialMergeException(TrialMergeCodes.BasisChanged, 409);
+                }
+
+                // Destination proved no copy happened (Absent).
+                if (operation.Status == TrialMergeOperationStatuses.Prepared && matchesResume)
+                {
+                    TrialMergePreviewPlan plan = DeserializePlan(original.PlanJson);
+                    return new TrialMergePreviewResponse(original.Id, workspaceId, original.TenantId,
+                        original.DestinationKind, original.TrialRevision, original.AssignmentVersion,
+                        original.DestinationVersion, now.Add(PreviewLifetime),
+                        plan.Inserts.Count + plan.AlreadyPresent.Count + plan.Conflicts.Count, plan.DestinationCount,
+                        plan.Inserts.Count, plan.AlreadyPresent.Count, plan.Conflicts.Count, plan.Conflicts,
+                        original.PreviewFingerprint, pending);
+                }
+
+                await RecoverFailedOperationAsync(directorId, workspaceId, basis.Trial.Revision, original.Id, pending, now, ct)
+                    .ConfigureAwait(false);
+                basis = await LoadBasisAsync(directorId, workspaceId, locking: false, ct).ConfigureAwait(false);
+                approval = await ValidateBasisOrRevokeAsync(basis, now, ct).ConfigureAwait(false);
+            }
         }
 
         (TrialDatasetLocation source, TrialDatasetLocation destination) =
@@ -230,7 +269,7 @@ internal sealed class TrialMergeService(
             directorId, workspaceId, previewRead, request.OperationId, resolutions);
         TrialMergeBasis basisRead = await LoadBasisAsync(directorId, workspaceId, locking: false, ct)
             .ConfigureAwait(false);
-        ValidateBasis(basisRead, now);
+        await ValidateBasisOrRevokeAsync(basisRead, now, ct).ConfigureAwait(false);
         bool destinationUnchanged =
             await DescribeDestinationUnchangedAsync(basisRead, previewRead, ct).ConfigureAwait(false);
 
@@ -328,11 +367,16 @@ internal sealed class TrialMergeService(
                 existing.CompletedAt);
         }
 
+        if (preview.Status == TrialMergePreviewStatuses.Superseded)
+        {
+            throw new TrialMergeException(TrialMergeCodes.PreviewStale, 409);
+        }
+
         // A Prepared/Failed operation resumes its stored plan. The approval
         // must still be the approved destination bound by the preview.
         TrialMergeBasis basis = await LoadBasisAsync(directorId, workspaceId, locking: false, ct)
             .ConfigureAwait(false);
-        ValidateBasis(basis, now);
+        await ValidateBasisOrRevokeAsync(basis, now, ct).ConfigureAwait(false);
         if (!MatchesPreviewForResume(basis, preview, existing))
         {
             throw new TrialMergeException(TrialMergeCodes.DestinationNotApproved, 409);
@@ -726,9 +770,89 @@ internal sealed class TrialMergeService(
         ITrialMergeUnitOfWork unitOfWork,
         CancellationToken ct)
     {
-        TrialMergeBasis? basis =
-            await unitOfWork.BasisAsync(directorId, workspaceId, locking, ct).ConfigureAwait(false);
-        return basis ?? throw new TrialMergeException(TrialMergeCodes.TrialNotFound, 404);
+        return await unitOfWork.BasisAsync(directorId, workspaceId, locking, ct).ConfigureAwait(false)
+            ?? throw new TrialMergeException(TrialMergeCodes.TrialNotFound, 404);
+    }
+
+    private async Task<TrialDestinationApprovalRow> ValidateBasisOrRevokeAsync(
+        TrialMergeBasis basis,
+        DateTimeOffset now,
+        CancellationToken ct)
+    {
+        if (basis.Approval is not null
+            && basis.Assignment is not null
+            && (basis.Assignment.Status is "Ended" or "Ending"
+                || (basis.Assignment.EndsAt is DateTimeOffset endsAt && now >= endsAt)))
+        {
+            await using ITrialMergeUnitOfWork unitOfWork =
+                await store.BeginAsync(write: true, ct).ConfigureAwait(false);
+            if (await unitOfWork.TryRevokeExpiredApprovalAsync(basis.Approval.Id, now, ct).ConfigureAwait(false))
+            {
+                await unitOfWork.CommitAsync(ct).ConfigureAwait(false);
+            }
+
+            throw new TrialMergeException(TrialMergeCodes.AssignmentNotValid, 409);
+        }
+
+        return ValidateBasis(basis, now);
+    }
+
+    private async Task<TrialMergeOperationMarkerState> ProbeOperationSafeAsync(
+        TrialDatasetLocation destination,
+        Guid operationId,
+        string expectedPlanFingerprint,
+        CancellationToken ct)
+    {
+        try
+        {
+            return await adapter
+                .ProbeOperationAsync(destination, operationId, expectedPlanFingerprint, ct)
+                .ConfigureAwait(false);
+        }
+        catch (TrialDatasetUnavailableException)
+        {
+            throw new TrialMergeException(TrialMergeCodes.DatasetUnavailable, 503);
+        }
+    }
+
+    private async Task RecoverFailedOperationAsync(
+        Guid directorId,
+        Guid workspaceId,
+        long expectedRevision,
+        Guid previewId,
+        Guid operationId,
+        DateTimeOffset now,
+        CancellationToken ct)
+    {
+        await using ITrialMergeUnitOfWork unitOfWork =
+            await store.BeginAsync(write: true, ct).ConfigureAwait(false);
+        TrialMergeBasis locked = await LoadBasisAsync(directorId, workspaceId, locking: true, unitOfWork, ct)
+            .ConfigureAwait(false);
+        if (locked.Trial.Status != TrialMergeTrialStatuses.ConversionPending
+            || locked.Trial.Revision != expectedRevision)
+        {
+            throw new TrialMergeException(TrialMergeCodes.BasisChanged, 409);
+        }
+
+        string targetStatus = locked.Trial.EndsAt is DateTimeOffset trialEnds && now >= trialEnds
+            ? TrialMergeTrialStatuses.TrialExpired
+            : TrialMergeTrialStatuses.TrialActive;
+        bool recovered = await unitOfWork.TryRecoverFailedOperationAsync(
+                directorId,
+                workspaceId,
+                locked.Trial.Revision,
+                targetStatus,
+                previewId,
+                operationId,
+                now,
+                ct)
+            .ConfigureAwait(false);
+        if (!recovered)
+        {
+            throw new TrialMergeException(TrialMergeCodes.BasisChanged, 409);
+        }
+
+        await unitOfWork.CommitAsync(ct).ConfigureAwait(false);
     }
 
     private async Task<TrialMergePreviewRecord> LoadPreviewAsync(

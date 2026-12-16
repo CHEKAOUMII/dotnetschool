@@ -50,6 +50,38 @@ internal static class DirectorNotificationKinds
     internal const string Archive7Days = "archive.reminder.7d";
     internal const string ArchiveLastDay = "archive.reminder.lastday";
 
+    internal const string SubscriptionRequestApproved = "SubscriptionRequestApproved";
+    internal const string SubscriptionRequestRejected = "SubscriptionRequestRejected";
+    internal const string SubscriptionRequestNeedsInfo = "SubscriptionRequestNeedsInfo";
+    internal const string SubscriptionRequestResubmitted = "SubscriptionRequestResubmitted";
+    internal const string TransferConfirmed = "TransferConfirmed";
+    internal const string TransferRejected = "TransferRejected";
+    internal const string TransferCompleted = "TransferCompleted";
+    internal const string SecurityChanged = "SecurityChanged";
+    internal const string ManualRecoveryRequested = "ManualRecoveryRequested";
+    internal const string ArchiveHoldOverdue = "archive.hold.overdue";
+    internal const string ArchiveHoldEscalation = "archive.hold.escalation";
+
+    internal static bool IsHoldEscalationKind(string? kind) =>
+        string.Equals(kind, ArchiveHoldOverdue, StringComparison.Ordinal)
+        || string.Equals(kind, ArchiveHoldEscalation, StringComparison.Ordinal);
+
+    internal static bool IsOwnerRecipientKind(string? kind) =>
+        string.Equals(kind, SubscriptionRequestResubmitted, StringComparison.Ordinal)
+        || IsHoldEscalationKind(kind);
+
+    internal static bool IsDeliverableNonThresholdKind(string? kind) =>
+        string.Equals(kind, SubscriptionRequestApproved, StringComparison.Ordinal)
+        || string.Equals(kind, SubscriptionRequestRejected, StringComparison.Ordinal)
+        || string.Equals(kind, SubscriptionRequestNeedsInfo, StringComparison.Ordinal)
+        || string.Equals(kind, SubscriptionRequestResubmitted, StringComparison.Ordinal)
+        || string.Equals(kind, TransferConfirmed, StringComparison.Ordinal)
+        || string.Equals(kind, TransferRejected, StringComparison.Ordinal)
+        || string.Equals(kind, TransferCompleted, StringComparison.Ordinal)
+        || string.Equals(kind, SecurityChanged, StringComparison.Ordinal)
+        || string.Equals(kind, ManualRecoveryRequested, StringComparison.Ordinal)
+        || IsHoldEscalationKind(kind);
+
     internal static string ForThreshold(string sourceKind, int thresholdDays) => sourceKind switch
     {
         DirectorNotificationSourceKinds.License => thresholdDays switch
@@ -262,21 +294,103 @@ internal static class DirectorNotificationPlanner
     /// Stable idempotent dedup key for one threshold of one source version.
     /// The licence revision is part of the key so a renewal (new revision,
     /// new deadline) never collides with the superseded series; the archive
-    /// generation is part of the key so a new generation starts fresh.
+    /// generation and recipient are part of the key so a new generation starts
+    /// fresh and both owner and verified successor can be alerted independently.
     /// </summary>
     internal static string DedupKey(string sourceKind, Guid sourceId, long sourceVersion, int thresholdDays) =>
+        DedupKey(sourceKind, sourceId, sourceVersion, thresholdDays, Guid.Empty);
+
+    internal static string DedupKey(
+        string sourceKind, Guid sourceId, long sourceVersion, int thresholdDays, Guid recipientId) =>
         sourceKind switch
         {
             DirectorNotificationSourceKinds.License => string.Create(
                 CultureInfo.InvariantCulture, $"license-reminder:{sourceId:D}:{sourceVersion}:{thresholdDays}"),
-            DirectorNotificationSourceKinds.Archive => string.Create(
-                CultureInfo.InvariantCulture, $"archive-reminder:{sourceId:D}:{sourceVersion}:{thresholdDays}"),
+            DirectorNotificationSourceKinds.Archive => recipientId == Guid.Empty
+                ? string.Create(CultureInfo.InvariantCulture, $"archive-reminder:{sourceId:D}:{sourceVersion}:{thresholdDays}")
+                : string.Create(CultureInfo.InvariantCulture, $"archive-reminder:{sourceId:D}:{sourceVersion}:{thresholdDays}:{recipientId:D}"),
             _ => throw new ArgumentOutOfRangeException(nameof(sourceKind), sourceKind, "Unknown notification source kind."),
         };
 
+    internal static bool IsSupersededThreshold(
+        string? sourceKind, DateTimeOffset deadlineUtc, int thresholdDays, DateTimeOffset nowUtc)
+    {
+        if (thresholdDays <= 0 || !DirectorNotificationSourceKinds.IsKnown(sourceKind))
+        {
+            return false;
+        }
+
+        DateTimeOffset now = nowUtc.ToUniversalTime();
+        DateTimeOffset deadline = deadlineUtc.ToUniversalTime();
+        foreach (int candidate in DirectorNotificationThresholds.ForSource(sourceKind!))
+        {
+            if (candidate < thresholdDays && deadline.AddDays(-candidate) <= now)
+            {
+                return true;
+            }
+        }
+
+        return false;
+    }
+
+    internal static string HoldEscalationPrefix(Guid archiveId) =>
+        string.Create(CultureInfo.InvariantCulture, $"archive-hold-escalation:{archiveId:D}:");
+
+    internal static string HoldEscalationDedupKey(Guid archiveId, Guid holdId, long dayIndex) =>
+        string.Create(CultureInfo.InvariantCulture, $"archive-hold-escalation:{archiveId:D}:{holdId:D}:{dayIndex}");
+
+    internal static bool TryParseHoldEscalationDedupKey(
+        string? dedupKey, out Guid archiveId, out Guid holdId, out long dayIndex)
+    {
+        archiveId = Guid.Empty;
+        holdId = Guid.Empty;
+        dayIndex = 0;
+        if (string.IsNullOrWhiteSpace(dedupKey))
+        {
+            return false;
+        }
+
+        string[] parts = dedupKey.Split(':');
+        return parts.Length == 4
+            && string.Equals(parts[0], "archive-hold-escalation", StringComparison.Ordinal)
+            && Guid.TryParse(parts[1], out archiveId) && archiveId != Guid.Empty
+            && Guid.TryParse(parts[2], out holdId) && holdId != Guid.Empty
+            && long.TryParse(parts[3], NumberStyles.Integer, CultureInfo.InvariantCulture, out dayIndex)
+            && dayIndex >= 0;
+    }
+
+    internal static DirectorNotificationPlan? PlanHoldEscalation(
+        DateTimeOffset nowUtc, Guid archiveId, Guid holdId, Guid ownerId, DateTimeOffset reviewDueAtUtc)
+    {
+        if (archiveId == Guid.Empty || holdId == Guid.Empty || ownerId == Guid.Empty)
+        {
+            throw new ArgumentOutOfRangeException(nameof(archiveId), "Archive, hold and owner ids are required.");
+        }
+
+        DateTimeOffset now = nowUtc.ToUniversalTime();
+        DateTimeOffset reviewDue = reviewDueAtUtc.ToUniversalTime();
+        if (now < reviewDue)
+        {
+            return null;
+        }
+
+        long dayIndex = (long)Math.Floor((now - reviewDue).TotalHours / 24.0);
+        DateTimeOffset dueAt = reviewDue.AddDays(dayIndex);
+        return new DirectorNotificationPlan(
+            HoldEscalationDedupKey(archiveId, holdId, dayIndex),
+            dayIndex == 0 ? DirectorNotificationKinds.ArchiveHoldOverdue : DirectorNotificationKinds.ArchiveHoldEscalation,
+            ownerId,
+            dueAt,
+            reviewDue.AddDays(dayIndex + 1),
+            string.Empty,
+            Guid.Empty,
+            dayIndex,
+            ThresholdDays: 0);
+    }
+
     private static DirectorNotificationPlan CreatePlan(DirectorNotificationSource source, int thresholdDays, DateTimeOffset deadline) =>
         new(
-            DedupKey(source.SourceKind, source.SourceId, source.SourceVersion, thresholdDays),
+            DedupKey(source.SourceKind, source.SourceId, source.SourceVersion, thresholdDays, source.RecipientId),
             DirectorNotificationKinds.ForThreshold(source.SourceKind, thresholdDays),
             source.RecipientId,
             deadline.AddDays(-thresholdDays),

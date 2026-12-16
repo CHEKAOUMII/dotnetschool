@@ -204,6 +204,135 @@ internal static class DirectorEntitlementEvaluator
             LicenseKind: licenseKind);
     }
 
+    /// <summary>
+    /// Evaluates a Trial tenant slot (<c>TenantKind == "Trial"</c>) solely
+    /// from the trial, its holding director's account/assignment, and any
+    /// superseding Paid/Grant licence — never from
+    /// <c>registry.tenant_subscriptions</c>.
+    /// </summary>
+    internal static DirectorEntitlementDecision DecideTrialTenant(
+        DateTimeOffset nowUtc,
+        TenantOperationalState operational,
+        Guid workspaceId,
+        DirectorTrialTenantFacts facts,
+        bool isWrite,
+        bool allowReadyOpen = false)
+    {
+        if (workspaceId == Guid.Empty)
+        {
+            throw new ArgumentException("Workspace id must not be empty.", nameof(workspaceId));
+        }
+
+        ArgumentNullException.ThrowIfNull(facts);
+        DateTimeOffset now = nowUtc.ToUniversalTime();
+        TenantOperationalState normalizedOperational =
+            Enum.IsDefined(operational) ? operational : TenantOperationalState.Unknown;
+
+        DirectorTrialSnapshot? trial = facts.Trial;
+        DirectorAssignmentSnapshot? assignment = facts.Assignment;
+        DirectorLicenseSnapshot? license = facts.License;
+        DirectorLicenseKind licenseKind = license?.Kind ?? DirectorLicenseKind.Trial;
+
+        DirectorEntitlementDecision Outcome(bool allowed, string code, string detail) => new(
+            Mode: DirectorEntitlementMode.Personal,
+            ModeRowPresent: false,
+            GoverningSource: DirectorEntitlementSource.Personal,
+            Allowed: allowed,
+            IsWrite: isWrite,
+            IsReadOnlyOutcome: false,
+            IsGraceWarningRequired: false,
+            ReasonCode: code,
+            Detail: detail,
+            LicenseKind: licenseKind,
+            DirectorId: trial?.DirectorId,
+            AssignmentId: assignment?.Id,
+            AssignmentVersion: assignment?.Version,
+            LegacyAllowed: null,
+            LegacyReasonCode: null,
+            PersonalAllowed: allowed,
+            PersonalReasonCode: code,
+            ShadowDiffers: false,
+            GateEnabled: true,
+            LegacyDecision: null);
+
+        if (normalizedOperational != TenantOperationalState.Active)
+        {
+            return Outcome(false, OperationalReasonCode(normalizedOperational),
+                "Trial workspace is not operationally active.");
+        }
+
+        if (trial is null)
+        {
+            return Outcome(false, DirectorEntitlementReasonCodes.TrialMissing,
+                "No trial is allocated to this workspace; failing closed.");
+        }
+
+        if (trial.WorkspaceId != workspaceId)
+        {
+            return Outcome(false, DirectorEntitlementReasonCodes.TrialWorkspaceMismatch,
+                "Trial workspace does not match the requested tenant.");
+        }
+
+        if (!facts.AccountActiveAndVerified)
+        {
+            return Outcome(false, DirectorEntitlementReasonCodes.TrialNotActive,
+                "Trial holder account is not active and verified.");
+        }
+
+        if (assignment is null)
+        {
+            return Outcome(false, DirectorEntitlementReasonCodes.AssignmentMissing,
+                "Trial holder has no assignment for the target school.");
+        }
+
+        if (!IsTrialAssignmentCurrent(assignment, now))
+        {
+            return Outcome(false, NoGrantingAssignmentReason([assignment], now, out string detail), detail);
+        }
+
+        if (license is { Kind: DirectorLicenseKind.Paid or DirectorLicenseKind.Grant }
+            && license.HasValidPeriod
+            && license.Covers(now))
+        {
+            return Outcome(false, DirectorEntitlementReasonCodes.TrialNotActive,
+                "Active Paid or Grant personal licence supersedes trial workspace access.");
+        }
+
+        if (string.Equals(trial.Status, DirectorTrialStatuses.Ready, StringComparison.Ordinal))
+        {
+            return !isWrite && allowReadyOpen
+                ? Outcome(true, DirectorTrialStatuses.Ready, "Trial workspace is ready for initial open.")
+                : Outcome(false, DirectorEntitlementReasonCodes.TrialNotStarted,
+                    "Trial has not started; opening has not consumed it.");
+        }
+
+        DirectorTrialDecision workspaceDecision = DecideTrialWorkspace(
+            now,
+            trial.DirectorId,
+            workspaceId,
+            trial,
+            license,
+            assignment);
+        return Outcome(workspaceDecision.Allowed, workspaceDecision.ReasonCode, workspaceDecision.Detail);
+    }
+
+    private static bool IsTrialAssignmentCurrent(DirectorAssignmentSnapshot assignment, DateTimeOffset now)
+    {
+        if (assignment.StartsAtUtc is { } start && now < start)
+        {
+            return false;
+        }
+
+        return assignment.Status switch
+        {
+            DirectorAssignmentStatuses.Verified or DirectorAssignmentStatuses.Active =>
+                assignment.EndsAtUtc is null || now < assignment.EndsAtUtc.Value,
+            DirectorAssignmentStatuses.Ending =>
+                assignment.EndsAtUtc is not null && now < assignment.EndsAtUtc.Value,
+            _ => false,
+        };
+    }
+
     private static DirectorEntitlementDecision FromLegacy(
         DirectorEntitlementModeSnapshot mode,
         SubscriptionEnforcementDecision legacy,
@@ -675,8 +804,29 @@ internal sealed class DirectorTenantEntitlementEvaluator : ITenantEntitlementEva
             throw new ArgumentException("Tenant id must not be empty.", nameof(tenantId));
         }
 
+        DateTimeOffset now = _clock.GetUtcNow();
+        bool allowReadyOpen = !isWrite && TrialTenantAdmissionScope.IsReadyOpenAllowed(tenantId);
+        if (TrialTenantAdmissionScope.IsTrialTenant(tenantId))
+        {
+            DirectorTrialTenantFacts trialFacts = await _entitlements
+                .LoadTrialTenantFactsAsync(tenantId, ct).ConfigureAwait(false);
+            return DirectorEntitlementEvaluator.DecideTrialTenant(
+                now, operational, tenantId, trialFacts, isWrite, allowReadyOpen);
+        }
+
         DirectorEntitlementFacts facts = await _entitlements
             .LoadForTenantAsync(tenantId, ct).ConfigureAwait(false);
+
+        if (!facts.Mode.RowPresent && facts.Assignments.Count == 0)
+        {
+            DirectorTrialTenantFacts trialFacts = await _entitlements
+                .LoadTrialTenantFactsAsync(tenantId, ct).ConfigureAwait(false);
+            if (trialFacts.Trial is not null)
+            {
+                return DirectorEntitlementEvaluator.DecideTrialTenant(
+                    now, operational, tenantId, trialFacts, isWrite, allowReadyOpen);
+            }
+        }
 
         RegistrySubscriptionRecord? legacy = null;
         if (_legacyStore is not null && _legacyGateEnabled
@@ -686,7 +836,7 @@ internal sealed class DirectorTenantEntitlementEvaluator : ITenantEntitlementEva
         }
 
         return DirectorEntitlementEvaluator.Decide(
-            _clock.GetUtcNow(),
+            now,
             operational,
             tenantId,
             legacy,
@@ -694,5 +844,64 @@ internal sealed class DirectorTenantEntitlementEvaluator : ITenantEntitlementEva
             facts,
             isWrite,
             context);
+    }
+}
+
+/// <summary>
+/// Request-local ambient scope passing router-verified <c>TenantKind</c> and
+/// trial-open admission across <see cref="Tenancy.Subscriptions.SubscriptionWriteGate"/>
+/// without altering its public contract.
+/// </summary>
+internal static class TrialTenantAdmissionScope
+{
+    private static readonly AsyncLocal<(Guid TenantId, string TenantKind)?> CurrentTenant = new();
+    private static readonly AsyncLocal<Guid?> CurrentReadyOpenWorkspace = new();
+
+    internal static IDisposable EnterTenantKind(Guid tenantId, string? tenantKind)
+    {
+        if (tenantId == Guid.Empty || string.IsNullOrEmpty(tenantKind))
+        {
+            return NullDisposable.Instance;
+        }
+
+        var prior = CurrentTenant.Value;
+        CurrentTenant.Value = (tenantId, tenantKind);
+        return new RestoreTenant(prior);
+    }
+
+    internal static IDisposable EnterReadyOpen(Guid workspaceId)
+    {
+        if (workspaceId == Guid.Empty)
+        {
+            return NullDisposable.Instance;
+        }
+
+        Guid? prior = CurrentReadyOpenWorkspace.Value;
+        CurrentReadyOpenWorkspace.Value = workspaceId;
+        return new RestoreReadyOpen(prior);
+    }
+
+    internal static bool IsTrialTenant(Guid tenantId) =>
+        CurrentTenant.Value is { } current
+        && current.TenantId == tenantId
+        && string.Equals(current.TenantKind, "Trial", StringComparison.Ordinal);
+
+    internal static bool IsReadyOpenAllowed(Guid workspaceId) =>
+        CurrentReadyOpenWorkspace.Value is { } allowed && allowed == workspaceId;
+
+    private sealed class NullDisposable : IDisposable
+    {
+        internal static readonly NullDisposable Instance = new();
+        public void Dispose() { }
+    }
+
+    private sealed class RestoreTenant((Guid TenantId, string TenantKind)? prior) : IDisposable
+    {
+        public void Dispose() => CurrentTenant.Value = prior;
+    }
+
+    private sealed class RestoreReadyOpen(Guid? prior) : IDisposable
+    {
+        public void Dispose() => CurrentReadyOpenWorkspace.Value = prior;
     }
 }

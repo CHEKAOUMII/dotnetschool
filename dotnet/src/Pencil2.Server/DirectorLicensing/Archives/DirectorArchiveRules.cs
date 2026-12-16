@@ -232,4 +232,157 @@ internal static class DirectorArchiveRules
 
         return items;
     }
+
+    /// <summary>One candidate successor assignment + license evaluated during sweep or pre-purge recheck.</summary>
+    internal sealed record DeadlineSuccessorCandidate(
+        DirectorArchiveEligibilitySnapshot Eligibility,
+        DateTimeOffset AssignmentProvenAtUtc,
+        DateTimeOffset LicenseProvenAtUtc,
+        bool AlreadyClaimedElsewhere);
+
+    internal enum DeadlineDispositionKind
+    {
+        NoChange = 0,
+        Reserve = 1,
+        Hold = 2,
+        PurgeDue = 3,
+    }
+
+    internal sealed record DeadlineDisposition(
+        DeadlineDispositionKind Kind,
+        string ReasonCode,
+        DeadlineSuccessorCandidate? MatchedSuccessor = null);
+
+    /// <summary>
+    /// Evaluates a <c>Sealed</c> archive under lock against proven pre-deadline successor rights,
+    /// unsettled payments, pending pre-deadline requests, and the fixed <c>cutoff + 90 * 24h</c>
+    /// deadline. A proven pre-deadline right auto-reserves even when the worker runs late;
+    /// unsettled payments or pending pre-deadline requests hold for owner review.
+    /// </summary>
+    internal static DeadlineDisposition EvaluateDeadlineDisposition(
+        DirectorArchiveSnapshot archive,
+        DateTimeOffset nowUtc,
+        IReadOnlyList<DeadlineSuccessorCandidate> candidates,
+        bool hasPendingPreDeadlinePayment,
+        bool hasPendingPreDeadlineRequest)
+    {
+        ArgumentNullException.ThrowIfNull(archive);
+        ArgumentNullException.ThrowIfNull(candidates);
+
+        if (archive.PurgeAtUtc.ToUniversalTime() != ComputePurgeAt(archive.CutoffUtc))
+        {
+            return new DeadlineDisposition(
+                DeadlineDispositionKind.Hold,
+                DirectorArchiveReasonCodes.ManifestOrGenerationMismatch);
+        }
+
+        var eligible = new List<DeadlineSuccessorCandidate>();
+        foreach (DeadlineSuccessorCandidate candidate in candidates)
+        {
+            if (candidate.AlreadyClaimedElsewhere)
+            {
+                continue;
+            }
+
+            (bool ok, _) = EvaluateEligibility(
+                candidate.Eligibility,
+                candidate.Eligibility.DirectorId,
+                archive.TenantId,
+                candidate.Eligibility.LicenseRevision ?? 0,
+                candidate.AssignmentProvenAtUtc,
+                candidate.LicenseProvenAtUtc,
+                archive.PurgeAtUtc);
+            if (ok)
+            {
+                eligible.Add(candidate);
+            }
+        }
+
+        if (eligible.Count > 1)
+        {
+            return new DeadlineDisposition(
+                DeadlineDispositionKind.Hold,
+                DirectorArchiveReasonCodes.PreDeadlineRightRequiresReview);
+        }
+
+        if (eligible.Count == 1)
+        {
+            return new DeadlineDisposition(
+                DeadlineDispositionKind.Reserve,
+                DirectorArchiveReasonCodes.Applied,
+                eligible[0]);
+        }
+
+        if (!IsPurgeDue(archive.PurgeAtUtc, nowUtc))
+        {
+            return new DeadlineDisposition(
+                DeadlineDispositionKind.NoChange,
+                DirectorArchiveReasonCodes.Applied);
+        }
+
+        if (hasPendingPreDeadlinePayment)
+        {
+            return new DeadlineDisposition(
+                DeadlineDispositionKind.Hold,
+                DirectorArchiveReasonCodes.UnsettledPayment);
+        }
+
+        if (hasPendingPreDeadlineRequest)
+        {
+            return new DeadlineDisposition(
+                DeadlineDispositionKind.Hold,
+                DirectorArchiveReasonCodes.PendingPreDeadlineRequest);
+        }
+
+        return new DeadlineDisposition(
+            DeadlineDispositionKind.PurgeDue,
+            DirectorArchiveReasonCodes.Applied);
+    }
+
+    /// <summary>
+    /// Re-evaluates a <c>PurgePending</c> or <c>PurgeOverdue</c> archive inside the purge transaction
+    /// before any deletion begins. Any pre-deadline proven right, unsettled payment, pending request,
+    /// or deadline mismatch blocks deletion and moves the archive to <c>Hold</c>.
+    /// </summary>
+    internal static (bool CanPurge, string ReasonCode, bool ShouldHold) EvaluatePrePurgeRecheck(
+        DirectorArchiveSnapshot archive,
+        DateTimeOffset nowUtc,
+        bool hasOpenHold,
+        bool hasActiveClaim,
+        IReadOnlyList<DeadlineSuccessorCandidate> candidates,
+        bool hasPendingPreDeadlinePayment,
+        bool hasPendingPreDeadlineRequest)
+    {
+        ArgumentNullException.ThrowIfNull(archive);
+        ArgumentNullException.ThrowIfNull(candidates);
+
+        if (hasOpenHold || hasActiveClaim || archive.ClaimId is not null)
+        {
+            return (false, DirectorArchiveReasonCodes.InvalidStatusTransition, ShouldHold: false);
+        }
+
+        if (archive.PurgeAtUtc.ToUniversalTime() != ComputePurgeAt(archive.CutoffUtc))
+        {
+            return (false, DirectorArchiveReasonCodes.ManifestOrGenerationMismatch, ShouldHold: true);
+        }
+
+        if (!IsPurgeDue(archive.PurgeAtUtc, nowUtc))
+        {
+            return (false, DirectorArchiveReasonCodes.PurgeDeadlineNotReached, ShouldHold: false);
+        }
+
+        DeadlineDisposition disposition = EvaluateDeadlineDisposition(
+            archive,
+            nowUtc,
+            candidates,
+            hasPendingPreDeadlinePayment,
+            hasPendingPreDeadlineRequest);
+        return disposition.Kind switch
+        {
+            DeadlineDispositionKind.PurgeDue => (true, DirectorArchiveReasonCodes.Applied, ShouldHold: false),
+            DeadlineDispositionKind.Reserve => (false, DirectorArchiveReasonCodes.PreDeadlineRightRequiresReview, ShouldHold: true),
+            DeadlineDispositionKind.Hold => (false, disposition.ReasonCode, ShouldHold: true),
+            _ => (false, DirectorArchiveReasonCodes.InvalidStatusTransition, ShouldHold: false),
+        };
+    }
 }

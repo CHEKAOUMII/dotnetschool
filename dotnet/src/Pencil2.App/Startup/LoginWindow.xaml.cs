@@ -81,7 +81,7 @@ public partial class LoginWindow : Window, IDisposable
                 directorSchoolIdentityInspector ?? new InfrastructureDirectorSchoolIdentityFileInspector(),
                 serverUriProvider: ResolveDirectorServerUri,
                 officeBindingHeaderProvider: ResolveDirectorOfficeBindingHeader,
-                boundSchoolCodeProvider: () => _viewModel.BoundSchoolCode);
+                boundSchoolCodeProvider: () => _viewModel.BoundSchoolCode, localizer: _localizer);
             _directorViewModel.AssignmentSchoolSessionReady += OnDirectorAssignmentSchoolSessionReady;
             DirectorLicensingPanel.DataContext = _directorViewModel;
             DirectorLicensingEntryPanel.Visibility = Visibility.Visible;
@@ -144,6 +144,7 @@ public partial class LoginWindow : Window, IDisposable
         ConfirmPasswordBox?.Clear();
         DirectorRegisterPasswordBox?.Clear();
         DirectorLoginPasswordBox?.Clear();
+        ClearAccountSecrets();
         DirectorInvitationCodeBox?.Clear();
         if (_directorViewModel is not null)
         {
@@ -516,6 +517,7 @@ public partial class LoginWindow : Window, IDisposable
             DirectorInvitationCodeBox.Clear();
             DirectorRegisterPasswordBox.Clear();
             DirectorLoginPasswordBox.Clear();
+            ClearAccountSecrets();
             DirectorLicensingPanel.Visibility = Visibility.Collapsed;
             Width = 400;
             DirectorLicensingEntryPanel.Visibility = Visibility.Visible;
@@ -529,6 +531,7 @@ public partial class LoginWindow : Window, IDisposable
 
     private async void DirectorLogin_Click(object sender, RoutedEventArgs e)
     {
+        ClearAccountSecrets();
         if (_directorViewModel is null)
         {
             return;
@@ -545,6 +548,61 @@ public partial class LoginWindow : Window, IDisposable
         {
             DirectorLoginPasswordBox.Clear();
             DirectorLoginButton.IsEnabled = true;
+        }
+    }
+
+    private void ClearAccountSecrets()
+    {
+        DirectorRecoveryCodeBox.Clear();
+        DirectorRecoveryPasswordBox.Clear();
+        DirectorClosurePasswordBox.Clear();
+    }
+
+    private async Task RunDirectorActionAsync(Func<DirectorLicensingViewModel, Task<bool>> action)
+    {
+        if (_directorViewModel is null || _disposed || !DirectorLicensingPanel.IsEnabled)
+        {
+            return;
+        }
+        DirectorLicensingPanel.IsEnabled = false;
+        try { await action(_directorViewModel).ConfigureAwait(true); }
+        finally { DirectorLicensingPanel.IsEnabled = true; }
+    }
+
+    private void DirectorRequestCode_Click(object sender, RoutedEventArgs e) =>
+        RunDirectorActionAsync(vm => vm.RequestRecoveryAsync(false)).LogFault(nameof(DirectorRequestCode_Click));
+
+    private void DirectorManualRecovery_Click(object sender, RoutedEventArgs e) =>
+        RunDirectorActionAsync(vm => vm.RequestRecoveryAsync(true)).LogFault(nameof(DirectorManualRecovery_Click));
+
+    private void DirectorRecover_Click(object sender, RoutedEventArgs e)
+    {
+        string code = DirectorRecoveryCodeBox.Password;
+        string password = DirectorRecoveryPasswordBox.Password;
+        ClearAccountSecrets();
+        RunDirectorActionAsync(vm => vm.CompleteRecoveryAsync(code, password)).LogFault(nameof(DirectorRecover_Click));
+    }
+
+    private void DirectorDevices_Click(object sender, RoutedEventArgs e) =>
+        RunDirectorActionAsync(vm => vm.LoadDevicesAsync()).LogFault(nameof(DirectorDevices_Click));
+
+    private void DirectorRevoke_Click(object sender, RoutedEventArgs e)
+    {
+        if (_directorViewModel is not null && DirectorDevicesList.SelectedItem is DirectorPersonalDevice device
+            && ConfirmDirectorAction(_directorViewModel["ConfirmRevoke"] + Environment.NewLine + device.Label))
+        {
+            ClearAccountSecrets();
+            RunDirectorActionAsync(vm => vm.RevokeDeviceAsync(device)).LogFault(nameof(DirectorRevoke_Click));
+        }
+    }
+
+    private void DirectorClosure_Click(object sender, RoutedEventArgs e)
+    {
+        string password = DirectorClosurePasswordBox.Password;
+        ClearAccountSecrets();
+        if (_directorViewModel is not null && ConfirmDirectorAction(_directorViewModel["ConfirmClosure"]))
+        {
+            RunDirectorActionAsync(vm => vm.RequestClosureAsync(password)).LogFault(nameof(DirectorClosure_Click));
         }
     }
 
@@ -566,7 +624,7 @@ public partial class LoginWindow : Window, IDisposable
         };
         if (dialog.ShowDialog(this) == true)
         {
-            await _directorViewModel.InspectFileAsync(dialog.FileName).ConfigureAwait(true);
+            await _directorViewModel.InspectFileAsync(dialog.FileName, confirmCombination: ConfirmDirectorAction).ConfigureAwait(true);
         }
     }
 
@@ -782,8 +840,11 @@ public partial class LoginWindow : Window, IDisposable
         }
 
         _directorViewModel.CancelTrialMergeCommand.Execute(null);
-        DirectorCommitTrialMergeButton.IsEnabled = false;
     }
+
+    private bool ConfirmDirectorAction(string message) =>
+        MessageBox.Show(this, message, "نِبراس", MessageBoxButton.YesNo, MessageBoxImage.Question,
+            MessageBoxResult.No, MessageBoxOptions.RtlReading | MessageBoxOptions.RightAlign) == MessageBoxResult.Yes;
 
     /// <summary>
     /// The single controlled crossing from a personal director session into the
@@ -807,7 +868,7 @@ public partial class LoginWindow : Window, IDisposable
         string? readyCode = DirectorAssignmentSchoolSessionGuard.TryNormalizeSchoolCode(ready.SchoolCode);
         string? boundCode = DirectorAssignmentSchoolSessionGuard.TryNormalizeSchoolCode(_viewModel.BoundSchoolCode);
         if (readyCode is null
-            || (boundCode is not null && !string.Equals(boundCode, readyCode, StringComparison.Ordinal)))
+            || (!ready.IsTrialWorkspace && boundCode is not null && !string.Equals(boundCode, readyCode, StringComparison.Ordinal)))
         {
             ErrorText.Text = "هذا المكتب مرتبط بمؤسسة أخرى. غيّر المؤسسة المرتبطة أولًا ثم افتح هذا التكليف.";
             ErrorText.Visibility = Visibility.Visible;
@@ -817,7 +878,7 @@ public partial class LoginWindow : Window, IDisposable
         try
         {
             string? officeBindingHeader = null;
-            if (_viewModel.IsBoundLoginMode)
+            if (!ready.IsTrialWorkspace && _viewModel.IsBoundLoginMode)
             {
                 OfficeDeviceBindingWithSecret? binding = LoadBoundOfficeBinding();
                 string? bindingCode = binding is null

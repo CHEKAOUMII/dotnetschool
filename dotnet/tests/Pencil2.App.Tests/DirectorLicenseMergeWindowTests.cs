@@ -751,6 +751,7 @@ public sealed class DirectorLicenseMergeWindowTests
         Assert.Contains("DirectorPreviewTrialMerge_Click", codeBehind, StringComparison.Ordinal);
         Assert.Contains("DirectorCommitTrialMerge_Click", codeBehind, StringComparison.Ordinal);
         Assert.Contains("DirectorCancelTrialMerge_Click", codeBehind, StringComparison.Ordinal);
+        Assert.DoesNotContain("DirectorCommitTrialMergeButton.IsEnabled =", codeBehind, StringComparison.Ordinal);
         Assert.Contains("DiscoverTrialWorkspaceCommand", codeBehind, StringComparison.Ordinal);
         Assert.Contains("PreviewTrialMergeCommand", codeBehind, StringComparison.Ordinal);
         Assert.Contains("CommitTrialMergeCommand", codeBehind, StringComparison.Ordinal);

@@ -56,9 +56,11 @@ public sealed class DbOpaqueSessionStore(
     /// binding fails, the just-issued session is revoked before the failure
     /// propagates.
     /// </summary>
+    public Task<(string RawToken, OpaqueSessionRecord Session)> CreateForAssignmentAsync(long userId, string userName, string? email, string role, IReadOnlyList<string> allowedCycles, Guid assignmentId, long assignmentVersion, Guid directorId, CancellationToken ct = default) => CreateForAssignmentAsync(userId, userName, email, role, allowedCycles, assignmentId, assignmentVersion, directorId, deviceId: null, ct);
+
     public async Task<(string RawToken, OpaqueSessionRecord Session)> CreateForAssignmentAsync(
         long userId, string userName, string? email, string role, IReadOnlyList<string> allowedCycles,
-        Guid assignmentId, long assignmentVersion, Guid directorId, CancellationToken ct = default)
+        Guid assignmentId, long assignmentVersion, Guid directorId, Guid? deviceId, CancellationToken ct = default)
     {
         ArgumentOutOfRangeException.ThrowIfEqual(assignmentId, Guid.Empty);
         ArgumentOutOfRangeException.ThrowIfNegativeOrZero(assignmentVersion);
@@ -78,7 +80,7 @@ public sealed class DbOpaqueSessionStore(
                 session.TenantId ?? Guid.Empty,
                 userId,
                 session.AccessGeneration ?? 0,
-                _clock.GetUtcNow().ToUniversalTime()), ct).ConfigureAwait(false);
+                _clock.GetUtcNow().ToUniversalTime(), deviceId), ct).ConfigureAwait(false);
         }
         catch
         {

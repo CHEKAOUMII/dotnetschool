@@ -5,6 +5,7 @@ import json
 import os
 from pathlib import Path
 import re
+import secrets
 import shlex
 import shutil
 import stat
@@ -31,7 +32,11 @@ def require(condition, message):
 
 
 def info(message):
-    print(message, file=sys.stderr, flush=True)
+    try:
+        print(message, file=sys.stderr, flush=True)
+    except OSError:
+        # A disconnected SSH progress channel must not interrupt a confirmed switch.
+        pass
 
 
 def run(*args, data=None, timeout=120, env=None):
@@ -208,39 +213,47 @@ def history():
     return digest(ids.encode())
 
 
-def preflight(work, ref):
+def migration_report(work, ref, db_container, operation):
     # Credentials flow only through a pipe between the two local containers.
+    require(operation in ("account-preflight", "apply-schema --dry-run", "apply-schema"),
+            "Invalid migration operation")
+    options = ("-c lock_timeout=10s -c statement_timeout=120s" if operation == "apply-schema"
+               else "-c default_transaction_read_only=on")
     command = r"""
 set -euo pipefail
-docker exec pencil2-postgres sh -ec 'printf "%s\n" "$POSTGRES_DB" "$POSTGRES_USER" "$POSTGRES_PASSWORD"' |
+docker exec "$3" sh -ec 'printf "%s\n" "$POSTGRES_DB" "$POSTGRES_USER" "$POSTGRES_PASSWORD"' |
 docker run --rm -i --pull never --read-only --tmpfs /tmp:rw,nosuid,nodev,size=32m \
-  --network container:pencil2-postgres --user app -v "$1/migrator:/migration:ro" \
+  --network "container:$3" --log-driver none --user app -v "$1/migrator:/migration:ro" \
   --entrypoint /bin/bash "$2" -ec '
     IFS= read -r db
     IFS= read -r user
     IFS= read -r PGPASSWORD
     export PGPASSWORD
-    export PENCIL2_TARGET_POSTGRES_CS="Host=127.0.0.1;Port=5432;Database=$db;Username=$user;Options=-c default_transaction_read_only=on"
+    export PENCIL2_TARGET_POSTGRES_CS="Host=127.0.0.1;Port=5432;Database=$db;Username=$user;Options=EXPECTED_OPTIONS"
     exec dotnet /migration/Pencil2.Migrator.dll "$@" --report-out /tmp/report.json
   ' check "EXPECTED_COMMAND"
 """
-    def report(operation):
-        payload = run("bash", "-c", command.replace('"EXPECTED_COMMAND"', operation),
-                      "check", str(work), ref, timeout=300)
-        return json.loads(payload)
+    command = command.replace('"EXPECTED_COMMAND"', operation).replace("EXPECTED_OPTIONS", options)
+    return json.loads(run("bash", "-c", command, "check", str(work), ref, db_container, timeout=300))
 
+
+def preflight(work, ref, db_container="pencil2-postgres", *, offer_upgrade=False):
     info("Checking account compatibility in read-only mode...")
-    accounts = report("account-preflight")
-    require(accounts["passed"], "Account preflight failed")
+    accounts = migration_report(work, ref, db_container, "account-preflight")
+    require(accounts["passed"] is True, "Account preflight failed")
     info("Account preflight passed. Warnings: %d" % accounts["warningCount"])
     info("Checking schema and pending migrations in read-only mode...")
-    schema = report("apply-schema --dry-run")
-    require(schema["succeeded"] and schema["wasDryRun"], "Schema preflight failed")
+    schema = migration_report(work, ref, db_container, "apply-schema --dry-run")
+    require(schema["succeeded"] is True and schema["wasDryRun"] is True, "Schema preflight failed")
     pending = schema["pendingMigrationIds"]
     if pending:
         require(isinstance(pending, list) and all(
             isinstance(m, str) and re.fullmatch(r"[A-Za-z0-9_]+", m) for m in pending),
             "Invalid migration identifiers")
+        if offer_upgrade:
+            require(len(set(pending)) == len(pending) and schema["expectedHeadMigrationId"] == pending[-1]
+                    and schema["migrationsApplied"] == 0, "Invalid upgrade plan")
+            return pending
         # PuTTY may truncate the final stderr diagnostic. Send a distinct
         # non-success response over the same channel as release tickets.
         print("NIBRAS_PENDING " + ",".join(pending), flush=True)
@@ -248,6 +261,7 @@ docker run --rm -i --pull never --read-only --tmpfs /tmp:rw,nosuid,nodev,size=32
                            ". Rehearse recovery and perform the schema upgrade separately. No activation.")
     require(pending == [], "Invalid pending migration list")
     info("Database schema matches. No migrations needed.")
+    return []
 
 
 def current():
@@ -327,11 +341,238 @@ def backup():
     info("Backup service completed successfully.")
 
 
+BACKUPS = Path("/var/backups/pencil2")
+LIVE_DB = "pencil2-postgres"
+HISTORY_SQL = 'SELECT "MigrationId" FROM public."__EFMigrationsHistory" ORDER BY 1'
+COUNT_SQL = """SELECT (SELECT count(*) FROM users), (SELECT count(*) FROM students),
+    (SELECT count(*) FROM teachers), (SELECT count(*) FROM grades),
+    (SELECT count(*) FROM absences), (SELECT count(*) FROM absence_days),
+    (SELECT count(*) FROM student_files), (SELECT count(*) FROM settings),
+    (SELECT count(*) FROM users WHERE role='directeur' AND NOT disabled)"""
+
+
+def sql(container, query):
+    return run("docker", "exec", container, "sh", "-ec", """
+        export PGPASSWORD="$POSTGRES_PASSWORD" PGOPTIONS="-c default_transaction_read_only=on"
+        exec psql -XAtq -v ON_ERROR_STOP=1 -U "$POSTGRES_USER" -d "$POSTGRES_DB" -c "$1"
+        """, "query", query)
+
+
+def database_identity():
+    meta = json.loads(run("docker", "inspect", LIVE_DB))[0]
+    name = sql(LIVE_DB, "SELECT current_database()")
+    require(re.fullmatch(r"[A-Za-z0-9_]+", name) and re.fullmatch(HEX, meta["Id"])
+            and re.fullmatch("sha256:" + HEX, meta["Image"])
+            and sql(LIVE_DB, "SHOW server_version_num").startswith("19"), "Unexpected school database")
+    return dict(id=meta["Id"], image=meta["Image"], name=name)
+
+
+def require_single_school(data, work):
+    # The publisher upgrades only POSTGRES_DB. It cannot migrate a fleet of tenant databases.
+    flags = {"multischool:enabled", "candidatemultischool:enabled"}
+    for item in data["Config"].get("Env", []):
+        key, _, value = item.partition("=")
+        if key.lower().replace("__", ":") in flags:
+            require(value.strip().lower() in ("false", "0"), "Multi-school requires a separate upgrade.")
+    path = work / "server" / "appsettings.json"
+    if path.is_file():
+        for section, values in json.loads(path.read_text(encoding="utf-8-sig")).items():
+            if (section.lower() + ":enabled") in flags and isinstance(values, dict):
+                require(not any(k.lower() == "enabled" and str(v).lower() not in ("false", "0")
+                                for k, v in values.items()), "Multi-school requires a separate upgrade.")
+
+
+def verify_backup(filename, sha):
+    require(re.fullmatch(r"pencil2_[a-zA-Z0-9_]+_\d{8}T\d{6}Z\.dump\.age", filename)
+            and re.fullmatch(HEX, sha), "Invalid backup details")
+    path = BACKUPS / filename
+    require(path.is_file() and not path.is_symlink() and path.stat().st_size > 100,
+            "Missing encrypted backup")
+    with path.open("rb") as stream:
+        require(stream.readline(64).strip() == b"age-encryption.org/v1", "Expected an age archive")
+        stream.seek(0)
+        hasher = hashlib.sha256()
+        for block in iter(lambda: stream.read(1024 * 1024), b""):
+            hasher.update(block)
+    require(hasher.hexdigest() == sha, "Encrypted backup SHA256 mismatch")
+
+
+def fresh_backup(database):
+    pattern = "pencil2_" + database["name"] + "_*.dump.age"
+    before = set(BACKUPS.glob(pattern))
+    backup()
+    created = set(BACKUPS.glob(pattern)) - before
+    require(len(created) == 1, "Expected one new encrypted school backup")
+    path = created.pop()
+    checksum = path.with_name(path.name + ".sha256")
+    require(not checksum.is_symlink() and checksum.is_file() and checksum.stat().st_size < 512,
+            "Missing backup checksum")
+    line = checksum.read_text().strip()
+    require(line[64:] == "  " + path.name, "Wrong backup checksum file")
+    verify_backup(path.name, line[:64])
+    info("Verified encrypted backup: " + path.name)
+    return dict(filename=path.name, sha=line[:64])
+
+
+def issue(plan, action):
+    # A random nonce keeps re-issued authorizations distinct even within a second.
+    payload = json.dumps(dict(plan, action=action, expires=int(time.time()) + 1800,
+                              nonce=secrets.token_hex(16))).encode()
+    ticket = digest(payload)
+    atomic_write(STATE / ("request-" + ticket), payload)
+    return ticket
+
+
+def school_checks(work, container):
+    checks = sql(container, (work / "academic-integrity-preflight.sql").read_text()).splitlines()
+    require(len(checks) == 8 and all(re.fullmatch(r"[0-9]{4}_[a-z_]+\|0", line) for line in checks),
+            "Academic integrity check failed")
+    counts = sql(container, COUNT_SQL)
+    require(re.fullmatch(r"(?:\d+\|){8}[1-9]\d*", counts), "Invalid school or no active director")
+    return counts
+
+
+def check_pending(plan, work, container):
+    require(digest(sql(container, HISTORY_SQL).encode()) == plan["schema"], "School history changed")
+    pending = preflight(work, plan["new"]["ref"], container, offer_upgrade=True)
+    require(pending and pending == plan["pending"], "Pending migrations changed")
+
+
+def apply_checked(plan, work, container, before_write=None):
+    check_pending(plan, work, container)
+    original = sql(container, HISTORY_SQL).splitlines()
+    before = school_checks(work, container)
+    ref = plan["new"]["ref"]
+    if before_write:
+        before_write()
+    result = migration_report(work, ref, container, "apply-schema")
+    require(result["succeeded"] is True and result["wasDryRun"] is False
+            and result["appliedThisRunMigrationIds"] == plan["pending"]
+            and result["migrationsApplied"] == len(plan["pending"])
+            and result["pendingMigrationIds"] == [], "Unexpected schema upgrade result")
+    require(sql(container, HISTORY_SQL).splitlines() == original + plan["pending"],
+            "Unexpected history after upgrade")
+    require(school_checks(work, container) == before, "School counts changed during upgrade")
+    preflight(work, ref, container)
+
+
+def rehearse(plan, work):
+    # stdin is an authenticated SSH channel from age.exe, never a database connection.
+    # The disposable cluster has no host port, no external network and no persistent volume.
+    env = dict(os.environ, POSTGRES_PASSWORD=secrets.token_hex(32))
+    cid = run("docker", "run", "--rm", "-d", "--pull", "never", "--network", "none",
+              "--name", "nibras-check-" + secrets.token_hex(8), "--log-driver", "none", "--read-only",
+              "--tmpfs", "/var/lib/postgresql:rw,nosuid,nodev,size=768m",
+              "--tmpfs", "/var/run/postgresql:rw,nosuid,nodev,size=16m",
+              "--tmpfs", "/tmp:rw,nosuid,nodev,size=32m", "-e", "POSTGRES_PASSWORD",
+              "-e", "POSTGRES_USER=postgres", "-e", "POSTGRES_DB=nibras_check",
+              "-e", "POSTGRES_INITDB_ARGS=--locale=C --encoding=UTF8 --auth-local=scram-sha-256 --auth-host=scram-sha-256",
+              plan["database"]["image"], "-c", "listen_addresses=127.0.0.1",
+              "-c", "shared_buffers=32MB", env=env)
+    require(re.fullmatch(HEX, cid) and cid != plan["database"]["id"], "Unexpected temporary container")
+    try:
+        require(run("docker", "inspect", "-f", "{{.HostConfig.NetworkMode}}", cid) == "none",
+                "Restore container not isolated")
+        for _ in range(60):
+            try:
+                if sql(cid, "SHOW server_version_num").startswith("19"):
+                    break
+            except RuntimeError:
+                pass
+            time.sleep(1)
+        else:
+            raise RuntimeError("Isolated PostgreSQL did not start")
+        info("Restoring the encrypted backup into the isolated database...")
+        result = subprocess.run(["docker", "exec", "-i", cid, "sh", "-ec", """
+            export PGPASSWORD="$POSTGRES_PASSWORD"
+            exec pg_restore -h 127.0.0.1 -U postgres -d nibras_check --format=custom \
+                --no-owner --no-privileges --exit-on-error --single-transaction
+            """], stdin=sys.stdin.buffer, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, timeout=900)
+        require(result.returncode == 0, "Isolated restore failed. Production unchanged.")
+        apply_checked(plan, work, cid)
+    finally:
+        run("docker", "rm", "-f", cid)
+    info("Restore + upgrade rehearsal passed. Temporary database removed.")
+
+
+def verify_source(plan, compose):
+    now, current_compose = current()
+    require(digest(ENV.read_bytes()) == plan["config"] and now["Image"] == plan["old"]["id"]
+            and now["Id"] == plan["container"] and compose == current_compose
+            and database_identity() == plan["database"] and history() == plan["schema"],
+            "Production changed. Start a new publication.")
+    check_image(compose, plan["new"]["ref"], plan["new"]["id"])
+    check_image(compose, plan["old"]["ref"], plan["old"]["id"])
+
+
+def require_idle():
+    busy = sql(LIVE_DB, """SELECT count(*) FROM pg_stat_activity WHERE datname=current_database()
+        AND pid<>pg_backend_pid() AND backend_type='client backend' AND state IS DISTINCT FROM 'idle'""")
+    require(busy == "0", "Database busy. Close office clients and retry in a maintenance window.")
+
+
+def upgrade_and_activate(plan, raw, compose, work):
+    verify_backup(**plan["backup"])
+    verify_source(plan, compose)
+    check_pending(plan, work, LIVE_DB)
+    school_checks(work, LIVE_DB)
+    require_idle()
+    old = plan["old"]
+    healthy(old["id"])
+    marker = STATE / "schema-maintenance.json"
+    require(not marker.exists(), "RECOVERY REQUIRED: inspect previous maintenance before retrying.")
+    atomic_write(marker, json.dumps(plan).encode())
+    info("Starting maintenance. Stopping only the application service...")
+    writing = False
+
+    def begin_write():
+        nonlocal writing
+        verify_source(plan, compose)
+        require_idle()
+        require(run("docker", "inspect", "-f", "{{.State.Running}}", plan["container"]) == "false",
+                "Server must remain stopped during migration")
+        writing = True
+        info("Applying the rehearsed school migrations...")
+
+    try:
+        run("docker", "stop", "--time", "45", plan["container"], timeout=65)
+        require_idle()
+        final_backup = fresh_backup(plan["database"])
+        verify_source(plan, compose)
+        require_idle()
+        atomic_write(marker, json.dumps(dict(plan, finalBackup=final_backup)).encode())
+        apply_checked(plan, work, LIVE_DB, before_write=begin_write)
+        # A binary-only rollback must never run an untested old executable against
+        # the new schema. Keep the original image and pre-upgrade recovery evidence.
+        activated = dict(plan, action="activate", schema=history(), schemaChanged=True)
+        result = change(activated, raw, compose)
+        marker.unlink()
+        return result
+    except BaseException as exc:
+        if not writing:
+            try:
+                verify_source(plan, compose)
+                run("docker", "start", plan["container"])
+                healthy(old["id"])
+                marker.unlink()
+            except BaseException:
+                raise RuntimeError("RECOVERY REQUIRED: verify service and schema-maintenance.json") from None
+            raise RuntimeError("Upgrade cancelled before writing. Previous server verified.") from exc
+        if isinstance(exc, RuntimeError):
+            info(str(exc))
+        raise RuntimeError("RECOVERY REQUIRED: schema may have changed. Check schema-maintenance.json. "
+                           "No automatic database restore or image rollback.") from exc
+
+
 def change(plan, raw, compose):
     old, new = plan["old"], plan["new"]
     updated = replace_image(raw, new["ref"])
     require(setting(updated, "PENCIL2_SERVER_IMAGE") == new["ref"], "Cannot update the image setting")
-    backup()
+    if plan.get("schemaChanged"):
+        fresh_backup(plan["database"])
+        require(database_identity() == plan["database"], "PostgreSQL target changed after upgrade.")
+    else:
+        backup()
     now, current_compose = current()
     require(ENV.read_bytes() == raw and now["Image"] == old["id"] and now["Id"] == plan["container"]
             and compose == current_compose
@@ -346,8 +587,12 @@ def change(plan, raw, compose):
         start(compose, new["ref"], new["id"])
         require(ENV.read_bytes() == raw, "Configuration changed while switching images")
         atomic_write(ENV, updated)
-        atomic_write(previous, json.dumps(dict(active=new, previous=old, schema=plan["schema"])).encode())
+        atomic_write(previous, json.dumps(dict(active=new, previous=old, schema=plan["schema"],
+                                               schemaChanged=plan.get("schemaChanged", False))).encode())
     except BaseException:
+        if plan.get("schemaChanged"):
+            record_release(plan, raw, "recovery-required")
+            raise RuntimeError("RECOVERY REQUIRED: cannot roll back the image across a schema upgrade.")
         info("Activation failed. Attempting to restore the previous server...")
         try:
             if ENV.read_bytes() == updated:
@@ -363,6 +608,8 @@ def change(plan, raw, compose):
 
 
 def execute(action, args, expected_recipient):
+    require(not (STATE / "schema-maintenance.json").exists(),
+            "RECOVERY REQUIRED: previous schema maintenance incomplete. Check the database and service.")
     if action == "allocate":
         name, = args
         require(re.fullmatch(RELEASE, name), "Invalid release name")
@@ -396,25 +643,27 @@ def execute(action, args, expected_recipient):
                 work = Path(tmp)
                 extract(parent / (name + ".tar.gz"), sha, work)
                 ref, image = build(work, name)
-                preflight(work, ref)
+                pending = preflight(work, ref, offer_upgrade=True)
                 new = dict(ref=ref, id=image)
+                if pending:
+                    require_single_school(data, work)
+                    check_image(compose, ref, image)
+                    plan = dict(base, new=new, folder=folder, sha=sha, pending=pending,
+                                database=database_identity())
+                    return "pending." + issue(plan, "snapshot") + "." + ".".join(pending)
         else:
             previous = STATE / "previous.json"
             require(previous.is_file(), "No previous release recorded yet")
             record = json.loads(previous.read_text())
+            require(not record.get("schemaChanged"), "Image-only rollback cannot undo a schema upgrade.")
             require(record["active"] == old and record["schema"] == schema,
                     "Active server or database history changed since deployment. Review manually.")
             new = record["previous"]
         check_image(compose, new["ref"], new["id"])
         info("Proposed server: " + new["ref"])
-        plan = dict(base, new=new, action="activate" if action == "prepare" else "rollback",
-                    expires=int(time.time()) + 1800)
-        payload = json.dumps(plan).encode()
-        ticket = digest(payload)
-        atomic_write(STATE / ("request-" + ticket), payload)
-        return ticket
+        return issue(dict(base, new=new), "activate" if action == "prepare" else "rollback")
 
-    require(action in ("activate", "rollback"), "Invalid release action")
+    require(action in ("activate", "rollback", "snapshot", "rehearse", "upgrade"), "Invalid release action")
     ticket, = args
     require(re.fullmatch(HEX, ticket), "Invalid confirmation")
     request = STATE / ("request-" + ticket)
@@ -423,6 +672,23 @@ def execute(action, args, expected_recipient):
     require(digest(payload) == ticket and plan["action"] == action and time.time() < plan["expires"]
             and all(plan[k] == v for k, v in base.items()), "Expired confirmation or production changed")
     request.unlink()
+    if action in ("snapshot", "rehearse", "upgrade"):
+        verify_source(plan, compose)
+        folder = RELEASES / plan["folder"]
+        require(not folder.is_symlink() and folder.is_dir(), "Release directory changed")
+        with tempfile.TemporaryDirectory() as tmp:
+            work = Path(tmp)
+            extract(folder / (plan["folder"].split(".")[0] + ".tar.gz"), plan["sha"], work)
+            if action == "snapshot":
+                check_pending(plan, work, LIVE_DB)
+                plan["backup"] = fresh_backup(plan["database"])
+                return ".".join((issue(plan, "rehearse"), plan["backup"]["sha"], plan["backup"]["filename"]))
+            if action == "rehearse":
+                verify_backup(**plan["backup"])
+                rehearse(plan, work)
+                verify_source(plan, compose)
+                return issue(plan, "upgrade")
+            return upgrade_and_activate(plan, raw, compose, work)
     return change(plan, raw, compose)
 
 
@@ -439,7 +705,7 @@ def main():
     with (STATE / "publish.lock").open("a") as lock:
         fcntl.flock(lock, fcntl.LOCK_EX | fcntl.LOCK_NB)
         action, *args, recipient = sys.argv[1:]
-        if action in ("activate", "rollback"):
+        if action in ("activate", "rollback", "upgrade"):
             signal.signal(signal.SIGHUP, signal.SIG_IGN)
         result = execute(action, args, recipient)
         print("NIBRAS_RESULT " + result)

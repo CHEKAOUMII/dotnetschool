@@ -161,6 +161,30 @@ public sealed partial class TenantRouter
         Guid? tenantId,
         CancellationToken ct)
     {
+        RoutingRow row = await ReadActiveRoutingRowAsync(normalizedLoginCode, tenantId, ct).ConfigureAwait(false);
+        await EnforceSubscriptionAdmissionAsync(row, ct).ConfigureAwait(false);
+        return row;
+    }
+
+    // Paid conversion ends interactive trial admission. The approved merge reader still needs
+    // the allocated source, pinned to its exact generation and all ordinary routing checks.
+    internal async Task<TenantDestination> ResolveTrialMergeSourceAsync(
+        Guid workspaceId, long generation, CancellationToken ct)
+    {
+        RoutingRow row = await ReadActiveRoutingRowAsync(null, workspaceId, ct).ConfigureAwait(false);
+        if (row.TenantKind != "Trial" || generation < 1 || row.AccessGeneration != generation)
+        {
+            throw new TenantNotActiveException("Trial source is unavailable.", workspaceId, "TrialSourceMismatch");
+        }
+
+        return await ResolveVerifiedDestinationAsync(row, ct).ConfigureAwait(false);
+    }
+
+    private async Task<RoutingRow> ReadActiveRoutingRowAsync(
+        string? normalizedLoginCode,
+        Guid? tenantId,
+        CancellationToken ct)
+    {
         ct.ThrowIfCancellationRequested();
         TenantOperationScope.RequireUnbound();
         RoutingRow? row = null;
@@ -235,7 +259,6 @@ public sealed partial class TenantRouter
         }
 
         ValidateRoutingRow(row, normalizedLoginCode, tenantId);
-        await EnforceSubscriptionAdmissionAsync(row, ct).ConfigureAwait(false);
         return row;
     }
 
@@ -258,6 +281,7 @@ public sealed partial class TenantRouter
         {
             if (AdmissionGate is not null)
             {
+                using var _ = DirectorLicensing.TrialTenantAdmissionScope.EnterTenantKind(row.TenantId, row.TenantKind);
                 await AdmissionGate.RequireAllowedAsync(row.TenantId, TenantOperationalState.Active,
                     isWrite: false, ct).ConfigureAwait(false);
                 return;

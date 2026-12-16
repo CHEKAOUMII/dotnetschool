@@ -181,6 +181,44 @@ public sealed class DirectorLicenseMergeApprovalTests(DisposableCluster cluster)
         Assert.Empty(host.Stub.Calls);
     }
 
+    [Fact]
+    public void TryResolveDestinationHandlesDeletedArchiveNewGenerationAndRejectsOldOrMissingGeneration()
+    {
+        foreach (string status in new[]
+                 {
+                     DirectorArchiveStatuses.OperationallyDeleted,
+                     DirectorArchiveStatuses.BackupExpiryVerified,
+                 })
+        {
+            var archives = new[]
+            {
+                new DirectorMergeApprovalService.ArchiveRowData(Guid.NewGuid(), 53L, status, 2L, 4L),
+            };
+
+            // Strictly newer active school generation is eligible for NewGeneration merge approval.
+            bool newerOk = DirectorMergeApprovalService.TryResolveDestination(
+                archives,
+                currentAccessGeneration: 4L,
+                out string kind,
+                out Guid? archiveId,
+                out long? archiveGen,
+                out long? archiveRev);
+            Assert.True(newerOk);
+            Assert.Equal(TrialMergeDestinationKinds.NewGeneration, kind);
+            Assert.Null(archiveId);
+            Assert.Null(archiveGen);
+            Assert.Null(archiveRev);
+
+            // Equal, older, or unknown generation fails closed.
+            Assert.False(DirectorMergeApprovalService.TryResolveDestination(
+                archives, currentAccessGeneration: 3L, out _, out _, out _, out _));
+            Assert.False(DirectorMergeApprovalService.TryResolveDestination(
+                archives, currentAccessGeneration: 2L, out _, out _, out _, out _));
+            Assert.False(DirectorMergeApprovalService.TryResolveDestination(
+                archives, currentAccessGeneration: null, out _, out _, out _, out _));
+        }
+    }
+
     // ---------------------------------------------------- PostgreSQL 19 paths
 
     [MultiSchoolPostgreSqlFact]

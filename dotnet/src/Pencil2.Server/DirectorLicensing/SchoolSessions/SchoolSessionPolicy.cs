@@ -54,7 +54,7 @@ internal static class SchoolSessionPolicy
             return SchoolSessionDecision.Deny(SchoolSessionReasonCodes.EntitlementModeNotPersonal);
         }
 
-        if (IsBlockingArchive(snapshot.Archive))
+        if (IsBlockingArchiveForOpen(snapshot.Archive))
         {
             return SchoolSessionDecision.Deny(SchoolSessionReasonCodes.SchoolArchived);
         }
@@ -151,7 +151,7 @@ internal static class SchoolSessionPolicy
             return SchoolSessionDecision.Deny(SchoolSessionReasonCodes.SchoolProfileMissing);
         }
 
-        if (IsBlockingArchive(snapshot.Archive))
+        if (IsBlockingArchiveForAccess(snapshot.Archive, snapshot.AccessGeneration))
         {
             return SchoolSessionDecision.Deny(SchoolSessionReasonCodes.SchoolArchived);
         }
@@ -200,8 +200,30 @@ internal static class SchoolSessionPolicy
         return SchoolSessionDecision.Allow();
     }
 
-    private static bool IsBlockingArchive(SchoolSessionArchiveSnapshot? archive) =>
-        archive is not null && !string.Equals(archive.Status, "Restored", StringComparison.Ordinal);
+    private static bool IsBlockingArchiveForOpen(SchoolSessionArchiveSnapshot? archive) =>
+        archive is not null
+        && !string.Equals(archive.Status, "Restored", StringComparison.Ordinal)
+        && !(IsDeletedArchiveStatus(archive.Status) && archive.ReplacementAccessGeneration is > 0);
+
+    private static bool IsBlockingArchiveForAccess(SchoolSessionArchiveSnapshot? archive, long accessGeneration)
+    {
+        if (archive is null || string.Equals(archive.Status, "Restored", StringComparison.Ordinal))
+        {
+            return false;
+        }
+
+        if (IsDeletedArchiveStatus(archive.Status))
+        {
+            return archive.ReplacementAccessGeneration is not > 0
+                || accessGeneration < archive.ReplacementAccessGeneration.Value;
+        }
+
+        return true;
+    }
+
+    private static bool IsDeletedArchiveStatus(string status) =>
+        string.Equals(status, "OperationallyDeleted", StringComparison.Ordinal)
+        || string.Equals(status, "BackupExpiryVerified", StringComparison.Ordinal);
 
     private static SchoolSessionDecision CheckLicenseForOpen(DateTimeOffset now, SchoolSessionLicenseSnapshot? license)
     {

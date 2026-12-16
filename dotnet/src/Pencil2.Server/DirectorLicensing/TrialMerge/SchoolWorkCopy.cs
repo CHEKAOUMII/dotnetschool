@@ -8,6 +8,38 @@ namespace Pencil2.Server.DirectorLicensing;
 
 internal static partial class SchoolWorkDataset
 {
+    internal static async Task<TrialMergeOperationMarkerState> ProbeOperationAsync(
+        TrialDatasetLocation destination,
+        Guid operationId,
+        string expectedPlanFingerprint,
+        CancellationToken ct)
+    {
+        if (destination.DataSource is null)
+        {
+            throw new TrialDatasetUnavailableException("School destination is unavailable.");
+        }
+
+        try
+        {
+            await using var output = await destination.DataSource.OpenConnectionAsync(ct).ConfigureAwait(false);
+            string key = "director.merge." + operationId.ToString("N");
+            await using var marker = new NpgsqlCommand("SELECT value FROM public.settings WHERE key=@key", output);
+            marker.Parameters.AddWithValue("key", key);
+            if (await marker.ExecuteScalarAsync(ct).ConfigureAwait(false) is string stored)
+            {
+                return string.Equals(stored, expectedPlanFingerprint, StringComparison.Ordinal)
+                    ? TrialMergeOperationMarkerState.Applied
+                    : TrialMergeOperationMarkerState.Conflict;
+            }
+
+            return TrialMergeOperationMarkerState.Absent;
+        }
+        catch (NpgsqlException ex)
+        {
+            throw new TrialDatasetUnavailableException("School destination marker probe failed.", ex);
+        }
+    }
+
     // The marker is a private settings key, excluded both from user settings writes and from
     // the copy. It commits alongside all destination rows even if the HTTP reply is lost.
     internal static async Task<TrialMergeExecutionResult> CopyAsync(TrialDatasetLocation source,

@@ -144,6 +144,34 @@ public sealed class Wave10PlatformOperatorMfaTests(DisposableCluster cluster) : 
         return session!;
     }
 
+    [Fact]
+    public void DirectorLicenseV20ExplicitLiveReaderCanOnlyAccessBeneficiarySummary()
+    {
+        var (provider, clock, password, secret, _, _) = MakeProvider();
+        PlatformOperatorSession session = Login(provider, clock, "operator-a", password, secret);
+        var config = new Microsoft.Extensions.Configuration.ConfigurationManager();
+        var services = new Microsoft.Extensions.DependencyInjection.ServiceCollection();
+        Microsoft.Extensions.DependencyInjection.ServiceCollectionServiceExtensions.AddSingleton<Microsoft.Extensions.Configuration.IConfiguration>(services, config);
+        Microsoft.Extensions.DependencyInjection.ServiceCollectionServiceExtensions.AddSingleton(services, provider.MfaService);
+        using var sp = Microsoft.Extensions.DependencyInjection.ServiceCollectionContainerBuilderExtensions.BuildServiceProvider(services);
+        var context = new Microsoft.AspNetCore.Http.DefaultHttpContext { RequestServices = sp };
+        context.Request.Method = "GET";
+        context.Request.Headers[PlatformPanelOptions.SessionHeaderName] = session.Token;
+        const string summary = "/api/v1/platform/beneficiaries/summary";
+        Guid? Resolve(string route) => Pencil2.Server.DirectorLicensing.DirectorLicenseHost.ResolveSummaryReader(context, route);
+        Assert.Null(Resolve(summary));
+        config["DirectorLicensing:SummaryReaders:0"] = session.OperatorId.ToString("D");
+        Assert.Equal(session.OperatorId, Resolve(summary));
+        Assert.Null(Resolve("/api/v1/platform/beneficiaries"));
+        Assert.Null(Resolve("/api/v1/platform/beneficiaries/{tenantId:guid}"));
+        Assert.Null(Resolve("/api/v1/platform/subscription-requests"));
+        context.Request.Method = "POST";
+        Assert.Null(Resolve(summary));
+        context.Request.Method = "GET";
+        provider.RevokeOperatorFactor(session.OperatorId);
+        Assert.Null(Resolve(summary));
+    }
+
     private static async Task<NpgsqlDataSource> OfflineSourceAsync() =>
         new NpgsqlDataSourceBuilder("Host=127.0.0.1;Port=1;Database=postgres;Username=postgres").Build();
 

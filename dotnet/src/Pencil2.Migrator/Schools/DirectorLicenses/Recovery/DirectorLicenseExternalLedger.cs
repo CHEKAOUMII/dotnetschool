@@ -114,6 +114,12 @@ public sealed class DirectorLicenseExternalLedger
 
             long seq = _entries.Count + 1L;
             string previous = _entries.Count == 0 ? GenesisFingerprint : _entries[^1].Fingerprint;
+            long? archiveGeneration = IsPurgeKind(request.Kind)
+                ? request.ArchiveGeneration ?? request.Generation
+                : request.ArchiveGeneration;
+            long? accessGeneration = request.Kind == DirectorLicenseExternalEventKind.Revocation
+                ? request.AccessGeneration ?? request.Generation
+                : request.AccessGeneration;
             var entry = new DirectorLicenseExternalLedgerEntry
             {
                 Seq = seq,
@@ -121,6 +127,8 @@ public sealed class DirectorLicenseExternalLedger
                 Kind = request.Kind,
                 TenantId = request.TenantId,
                 Generation = request.Generation,
+                ArchiveGeneration = archiveGeneration,
+                AccessGeneration = accessGeneration,
                 ArchiveId = request.ArchiveId,
                 OccurredAtUtc = request.OccurredAtUtc.ToUniversalTime(),
                 CutoffAtUtc = request.CutoffAtUtc?.ToUniversalTime(),
@@ -214,6 +222,25 @@ public sealed class DirectorLicenseExternalLedger
                 Add(DirectorLicenseRecoveryBlockers.ExternalLedgerMalformedEntry);
             }
 
+            if (entry.ArchiveGeneration is < 1 || entry.AccessGeneration is < 1)
+            {
+                Add(DirectorLicenseRecoveryBlockers.ExternalLedgerMalformedEntry);
+            }
+
+            if (entry.Kind == DirectorLicenseExternalEventKind.Revocation
+                && entry.AccessGeneration is { } explicitAccessGen
+                && explicitAccessGen != entry.Generation)
+            {
+                Add(DirectorLicenseRecoveryBlockers.ExternalLedgerMalformedEntry);
+            }
+
+            if (IsPurgeKind(entry.Kind)
+                && entry.ArchiveGeneration is { } explicitArchiveGen
+                && explicitArchiveGen != entry.Generation)
+            {
+                Add(DirectorLicenseRecoveryBlockers.ExternalLedgerMalformedEntry);
+            }
+
             if (entry.CutoffAtUtc is not null && entry.PurgeAtUtc is not null
                 && entry.PurgeAtUtc.Value.ToUniversalTime()
                     != entry.CutoffAtUtc.Value.ToUniversalTime() + PurgeWindow)
@@ -288,18 +315,23 @@ public sealed class DirectorLicenseExternalLedger
             or DirectorLicenseExternalEventKind.BackupExpiryVerified;
 
     /// <summary>
-    /// Generation-specific proven-purge lookup used by the restore gate:
-    /// only an entry for this tenant <em>and</em> this generation counts.
+    /// Generation-specific proven-purge lookup used by the restore gate and
+    /// backup discovery: only an entry for this tenant <em>and</em> this
+    /// archive generation (and matching access generation when bound) counts.
     /// Callers must verify the chain first; this helper does not re-verify.
     /// </summary>
     public static bool HasProvenPurge(
         IReadOnlyList<DirectorLicenseExternalLedgerEntry> entries,
         Guid tenantId,
-        long generation) =>
+        long archiveGeneration,
+        long? expectedAccessGeneration = null) =>
         entries.Any(entry =>
             entry.TenantId == tenantId
-            && entry.Generation == generation
-            && IsProvenPurge(entry.Kind));
+            && (entry.ArchiveGeneration ?? entry.Generation) == archiveGeneration
+            && IsProvenPurge(entry.Kind)
+            && (expectedAccessGeneration is null
+                || entry.AccessGeneration is null
+                || entry.AccessGeneration == expectedAccessGeneration));
 
     /// <summary>Exports the ledger as canonical JSON lines (one entry per line, fixed field order).</summary>
     public IReadOnlyList<string> ExportLines()
@@ -351,6 +383,8 @@ public sealed class DirectorLicenseExternalLedger
                 Kind = parsed.Kind,
                 TenantId = parsed.TenantId,
                 Generation = parsed.Generation,
+                ArchiveGeneration = parsed.ArchiveGeneration,
+                AccessGeneration = parsed.AccessGeneration,
                 ArchiveId = parsed.ArchiveId,
                 OccurredAtUtc = parsed.OccurredAtUtc,
                 CutoffAtUtc = parsed.CutoffAtUtc,
@@ -395,7 +429,9 @@ public sealed class DirectorLicenseExternalLedger
         [property: JsonPropertyName("purgeAtUtc")] DateTimeOffset? PurgeAtUtc,
         [property: JsonPropertyName("previousFingerprint")] string PreviousFingerprint,
         [property: JsonPropertyName("fingerprint")] string Fingerprint,
-        [property: JsonPropertyName("authenticationTag")] string AuthenticationTag);
+        [property: JsonPropertyName("authenticationTag")] string AuthenticationTag,
+        [property: JsonPropertyName("archiveGeneration"), JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] long? ArchiveGeneration = null,
+        [property: JsonPropertyName("accessGeneration"), JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] long? AccessGeneration = null);
 
     private static string ToLine(DirectorLicenseExternalLedgerEntry entry) =>
         JsonSerializer.Serialize(
@@ -411,7 +447,9 @@ public sealed class DirectorLicenseExternalLedger
                 entry.PurgeAtUtc?.ToUniversalTime(),
                 entry.PreviousFingerprint,
                 entry.Fingerprint,
-                entry.AuthenticationTag),
+                entry.AuthenticationTag,
+                entry.ArchiveGeneration,
+                entry.AccessGeneration),
             LineJsonOptions);
 
     private static void ValidateRequest(DirectorLicenseExternalLedgerAppendRequest request)
@@ -429,6 +467,30 @@ public sealed class DirectorLicenseExternalLedger
         if (request.Generation < 1)
         {
             throw new ArgumentOutOfRangeException(nameof(request), request.Generation, "Generation must be at least 1.");
+        }
+
+        if (request.ArchiveGeneration is < 1)
+        {
+            throw new ArgumentOutOfRangeException(nameof(request), request.ArchiveGeneration, "Archive generation must be at least 1.");
+        }
+
+        if (request.AccessGeneration is < 1)
+        {
+            throw new ArgumentOutOfRangeException(nameof(request), request.AccessGeneration, "Access generation must be at least 1.");
+        }
+
+        if (request.Kind == DirectorLicenseExternalEventKind.Revocation
+            && request.AccessGeneration is { } explicitAccessGen
+            && explicitAccessGen != request.Generation)
+        {
+            throw new ArgumentException("Revocation access generation must match Generation.", nameof(request));
+        }
+
+        if (IsPurgeKind(request.Kind)
+            && request.ArchiveGeneration is { } explicitArchiveGen
+            && explicitArchiveGen != request.Generation)
+        {
+            throw new ArgumentException("Purge archive generation must match Generation.", nameof(request));
         }
 
         if (IsPurgeKind(request.Kind) && request.ArchiveId is null)
@@ -451,20 +513,34 @@ public sealed class DirectorLicenseExternalLedger
 
     private static bool MatchesPayload(
         DirectorLicenseExternalLedgerEntry entry,
-        DirectorLicenseExternalLedgerAppendRequest request) =>
-        entry.Kind == request.Kind
-        && entry.TenantId == request.TenantId
-        && entry.Generation == request.Generation
-        && entry.ArchiveId == request.ArchiveId
-        && entry.OccurredAtUtc == request.OccurredAtUtc.ToUniversalTime()
-        && entry.CutoffAtUtc == request.CutoffAtUtc?.ToUniversalTime()
-        && entry.PurgeAtUtc == request.PurgeAtUtc?.ToUniversalTime();
+        DirectorLicenseExternalLedgerAppendRequest request)
+    {
+        long? expectedArchiveGen = IsPurgeKind(request.Kind)
+            ? request.ArchiveGeneration ?? request.Generation
+            : request.ArchiveGeneration;
+        long? expectedAccessGen = request.Kind == DirectorLicenseExternalEventKind.Revocation
+            ? request.AccessGeneration ?? request.Generation
+            : request.AccessGeneration;
+
+        return entry.Kind == request.Kind
+            && entry.TenantId == request.TenantId
+            && entry.Generation == request.Generation
+            && entry.ArchiveGeneration == expectedArchiveGen
+            && entry.AccessGeneration == expectedAccessGen
+            && entry.ArchiveId == request.ArchiveId
+            && entry.OccurredAtUtc == request.OccurredAtUtc.ToUniversalTime()
+            && entry.CutoffAtUtc == request.CutoffAtUtc?.ToUniversalTime()
+            && entry.PurgeAtUtc == request.PurgeAtUtc?.ToUniversalTime();
+    }
 
     private static string ComputeFingerprint(DirectorLicenseExternalLedgerEntry entry)
     {
+        string generationMaterial = entry.ArchiveGeneration is not null || entry.AccessGeneration is not null
+            ? $"|ag:{entry.ArchiveGeneration?.ToString(CultureInfo.InvariantCulture) ?? "-"}|xg:{entry.AccessGeneration?.ToString(CultureInfo.InvariantCulture) ?? "-"}"
+            : string.Empty;
         string payload = string.Create(
             CultureInfo.InvariantCulture,
-            $"{PayloadDomain}|{entry.Seq}|{entry.EventId:D}|{entry.Kind}|{entry.TenantId:D}|{entry.Generation}|{entry.ArchiveId?.ToString("D") ?? "-"}|{Format(entry.OccurredAtUtc)}|{Format(entry.CutoffAtUtc)}|{Format(entry.PurgeAtUtc)}|{entry.PreviousFingerprint}");
+            $"{PayloadDomain}|{entry.Seq}|{entry.EventId:D}|{entry.Kind}|{entry.TenantId:D}|{entry.Generation}|{entry.ArchiveId?.ToString("D") ?? "-"}|{Format(entry.OccurredAtUtc)}|{Format(entry.CutoffAtUtc)}|{Format(entry.PurgeAtUtc)}|{entry.PreviousFingerprint}{generationMaterial}");
         return Convert.ToHexStringLower(SHA256.HashData(Encoding.UTF8.GetBytes(payload)));
     }
 

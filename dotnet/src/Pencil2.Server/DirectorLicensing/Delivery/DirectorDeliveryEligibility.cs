@@ -76,6 +76,12 @@ internal static class DirectorDeliverySql
         LIMIT 1;
         """;
 
+    internal const string OpenHoldByArchiveAndId = """
+        SELECT 1 FROM director.archive_holds
+        WHERE id = @hold_id AND archive_id = @archive_id AND released_at IS NULL
+        LIMIT 1;
+        """;
+
     internal const string VerifiedSuccessorAssignments = """
         SELECT a.director_id, a.starts_at, a.ends_at
         FROM director.assignments a
@@ -113,6 +119,9 @@ internal interface IDirectorDeliveryEligibilityStore
 
     /// <summary>(director id, stored claim status) for every claim row of one archive.</summary>
     Task<IReadOnlyList<(Guid DirectorId, string Status)>> LoadClaimsAsync(Guid archiveId, CancellationToken ct);
+
+    /// <summary>True when the hold exists for the archive and has not been released.</summary>
+    Task<bool> IsOpenHoldAsync(Guid archiveId, Guid holdId, CancellationToken ct);
 }
 
 /// <summary>Pure standing rules, unit-testable without PostgreSQL. Statuses are case-sensitive stored strings.</summary>
@@ -146,17 +155,47 @@ internal static class DirectorDeliveryEligibilityRules
         && (string.Equals(claimStatus, DirectorArchiveStatuses.Reserved, StringComparison.Ordinal)
             || string.Equals(claimStatus, DirectorArchiveStatuses.Restoring, StringComparison.Ordinal));
 
-    /// <summary>Archives that will never purge (or are already purging) get no reminder.</summary>
+    /// <summary>Archives that are reserved/restoring, restored, purging or deleted get no purge countdown reminder.</summary>
     internal static bool IsReminderExhaustedArchive(string? status) =>
-        string.Equals(status, DirectorArchiveStatuses.Restored, StringComparison.Ordinal)
+        string.Equals(status, DirectorArchiveStatuses.Reserved, StringComparison.Ordinal)
+        || string.Equals(status, DirectorArchiveStatuses.Restoring, StringComparison.Ordinal)
+        || string.Equals(status, DirectorArchiveStatuses.Restored, StringComparison.Ordinal)
         || string.Equals(status, DirectorArchiveStatuses.Purging, StringComparison.Ordinal)
         || string.Equals(status, DirectorArchiveStatuses.OperationallyDeleted, StringComparison.Ordinal)
         || string.Equals(status, DirectorArchiveStatuses.BackupExpiryVerified, StringComparison.Ordinal);
 }
 
-/// <summary>Pure archive-recipient choice: claimant, else single covering successor, else single Active owner, else nobody.</summary>
+/// <summary>
+/// Pure archive-recipient rule (contracts section 8): when a single active
+/// owner exists, alert BOTH the owner and the single covering verified
+/// successor together (if one exists), or the owner alone otherwise.
+/// Ambiguous or absent owner fails closed.
+/// </summary>
 internal static class DirectorDeliveryArchiveRecipientRules
 {
+    internal static IReadOnlyList<Guid> ResolveRecipients(
+        IReadOnlyList<Guid> coveringSuccessorDirectorIds,
+        IReadOnlyList<Guid> activeOwnerIds)
+    {
+        ArgumentNullException.ThrowIfNull(coveringSuccessorDirectorIds);
+        ArgumentNullException.ThrowIfNull(activeOwnerIds);
+
+        Guid[] owners = activeOwnerIds.Where(id => id != Guid.Empty).Distinct().ToArray();
+        if (owners.Length != 1)
+        {
+            return [];
+        }
+
+        Guid owner = owners[0];
+        Guid[] successors = coveringSuccessorDirectorIds.Where(id => id != Guid.Empty).Distinct().ToArray();
+        if (successors.Length == 1 && successors[0] != owner)
+        {
+            return [owner, successors[0]];
+        }
+
+        return [owner];
+    }
+
     internal static Guid? Resolve(
         Guid? activeClaimDirectorId,
         IReadOnlyList<Guid> coveringSuccessorDirectorIds,
@@ -198,12 +237,62 @@ internal sealed class DirectorDeliveryEligibility : IDirectorNotificationEligibi
     {
         ArgumentNullException.ThrowIfNull(message);
         ct.ThrowIfCancellationRequested();
-        if (message.RecipientId == Guid.Empty || !DirectorNotificationSourceKinds.IsKnown(message.SourceKind))
+        if (message.RecipientId == Guid.Empty)
         {
             return false;
         }
 
         DateTimeOffset now = _clock.GetUtcNow().ToUniversalTime();
+
+        if (string.IsNullOrEmpty(message.SourceKind))
+        {
+            if (!DirectorNotificationKinds.IsDeliverableNonThresholdKind(message.Kind))
+            {
+                return false;
+            }
+
+            if (DirectorNotificationKinds.IsHoldEscalationKind(message.Kind))
+            {
+                if (!DirectorNotificationPlanner.TryParseHoldEscalationDedupKey(
+                        message.DedupKey, out Guid archiveId, out Guid holdId, out _))
+                {
+                    return false;
+                }
+
+                DirectorDeliveryArchiveRow? heldArchive =
+                    await _store.LoadArchiveAsync(archiveId, ct).ConfigureAwait(false);
+                if (heldArchive is null || !string.Equals(heldArchive.Status, DirectorArchiveStatuses.Hold, StringComparison.Ordinal))
+                {
+                    return false;
+                }
+
+                if (!await _store.IsOpenHoldAsync(archiveId, holdId, ct).ConfigureAwait(false))
+                {
+                    return false;
+                }
+
+                string? escalationOwnerStatus =
+                    await _store.LoadOwnerStatusAsync(message.RecipientId, ct).ConfigureAwait(false);
+                return DirectorDeliveryEligibilityRules.IsActiveOwner(escalationOwnerStatus);
+            }
+
+            if (DirectorNotificationKinds.IsOwnerRecipientKind(message.Kind))
+            {
+                string? decisionOwnerStatus =
+                    await _store.LoadOwnerStatusAsync(message.RecipientId, ct).ConfigureAwait(false);
+                return DirectorDeliveryEligibilityRules.IsActiveOwner(decisionOwnerStatus);
+            }
+
+            DirectorDeliveryDirectorRow? recipientDirector =
+                await _store.LoadDirectorAsync(message.RecipientId, ct).ConfigureAwait(false);
+            return recipientDirector is not null
+                && DirectorDeliveryEligibilityRules.IsActiveVerifiedDirector(recipientDirector.Status, recipientDirector.VerifiedAtUtc);
+        }
+
+        if (!DirectorNotificationSourceKinds.IsKnown(message.SourceKind))
+        {
+            return false;
+        }
 
         if (string.Equals(message.SourceKind, DirectorNotificationSourceKinds.License, StringComparison.Ordinal))
         {
@@ -213,8 +302,8 @@ internal sealed class DirectorDeliveryEligibility : IDirectorNotificationEligibi
                 && DirectorDeliveryEligibilityRules.IsActiveVerifiedDirector(director.Status, director.VerifiedAtUtc);
         }
 
-        // Archive source: re-read the archive itself; a vanished archive is
-        // ineligible, a terminal/purging one needs no reminder.
+        // Archive source: re-read the archive itself; a missing, reserved,
+        // restoring, restored, purging or deleted archive stops purge alerts.
         DirectorDeliveryArchiveRow? archive =
             await _store.LoadArchiveAsync(message.SourceId, ct).ConfigureAwait(false);
         if (archive is null || DirectorDeliveryEligibilityRules.IsReminderExhaustedArchive(archive.Status))
@@ -229,14 +318,6 @@ internal sealed class DirectorDeliveryEligibility : IDirectorNotificationEligibi
             if (!DirectorDeliveryEligibilityRules.IsActiveVerifiedDirector(directorRow.Status, directorRow.VerifiedAtUtc))
             {
                 return false;
-            }
-
-            IReadOnlyList<(Guid DirectorId, string Status)> claims =
-                await _store.LoadClaimsAsync(message.SourceId, ct).ConfigureAwait(false);
-            if (claims.Any(claim =>
-                    DirectorDeliveryEligibilityRules.IsActiveClaimFor(claim.DirectorId, claim.Status, message.RecipientId)))
-            {
-                return true;
             }
 
             IReadOnlyList<DirectorDeliveryAssignmentRow> assignments = await _store
@@ -357,6 +438,16 @@ internal sealed class DirectorDeliveryNpgsqlEligibilityStore : IDirectorDelivery
         return rows;
     }
 
+    public async Task<bool> IsOpenHoldAsync(Guid archiveId, Guid holdId, CancellationToken ct)
+    {
+        await using NpgsqlConnection connection = await RequireOwnerAsync(ct).ConfigureAwait(false);
+        await using var command = new NpgsqlCommand(DirectorDeliverySql.OpenHoldByArchiveAndId, connection);
+        command.Parameters.Add(new NpgsqlParameter("archive_id", NpgsqlDbType.Uuid) { Value = archiveId });
+        command.Parameters.Add(new NpgsqlParameter("hold_id", NpgsqlDbType.Uuid) { Value = holdId });
+        object? scalar = await command.ExecuteScalarAsync(ct).ConfigureAwait(false);
+        return scalar is not null;
+    }
+
     private async Task<NpgsqlConnection> RequireIdentityAsync(CancellationToken ct)
     {
         if (_identity is null)
@@ -400,6 +491,72 @@ internal sealed class DirectorDeliveryArchiveRecipientResolver
         _identity = identity;
         _owner = owner;
         _clock = clock ?? TimeProvider.System;
+    }
+
+    internal async Task<IReadOnlyList<Guid>> ResolveAllAsync(Guid archiveId, Guid tenantId, CancellationToken ct)
+    {
+        ct.ThrowIfCancellationRequested();
+        Guid[] successors = [];
+        try
+        {
+            await using NpgsqlConnection connection = await _identity.OpenConnectionAsync(ct).ConfigureAwait(false);
+            await using var successorCommand =
+                new NpgsqlCommand(DirectorDeliverySql.VerifiedSuccessorAssignments, connection);
+            successorCommand.Parameters.Add(new NpgsqlParameter("tenant_id", NpgsqlDbType.Uuid) { Value = tenantId });
+            DateTimeOffset now = _clock.GetUtcNow().ToUniversalTime();
+            var covering = new List<Guid>();
+            await using NpgsqlDataReader reader =
+                await successorCommand.ExecuteReaderAsync(ct).ConfigureAwait(false);
+            while (await reader.ReadAsync(ct).ConfigureAwait(false))
+            {
+                var row = new DirectorDeliveryAssignmentRow(
+                    DirectorAssignmentStatuses.Verified,
+                    reader.IsDBNull(1) ? null : reader.GetFieldValue<DateTimeOffset>(1).ToUniversalTime(),
+                    reader.IsDBNull(2) ? null : reader.GetFieldValue<DateTimeOffset>(2).ToUniversalTime());
+                if (DirectorDeliveryEligibilityRules.IsCoveringVerifiedAssignment(row, now))
+                {
+                    covering.Add(reader.GetFieldValue<Guid>(0));
+                }
+            }
+
+            successors = covering.ToArray();
+        }
+        catch (OperationCanceledException)
+        {
+            throw;
+        }
+        catch (Exception)
+        {
+            successors = [];
+        }
+
+        Guid[] owners = [];
+        if (_owner is not null)
+        {
+            try
+            {
+                await using NpgsqlConnection ownerConnection = await _owner.OpenConnectionAsync(ct).ConfigureAwait(false);
+                await using var ownerCommand = new NpgsqlCommand(DirectorDeliverySql.ActiveOwners, ownerConnection);
+                await using NpgsqlDataReader reader = await ownerCommand.ExecuteReaderAsync(ct).ConfigureAwait(false);
+                var found = new List<Guid>();
+                while (await reader.ReadAsync(ct).ConfigureAwait(false))
+                {
+                    found.Add(reader.GetFieldValue<Guid>(0));
+                }
+
+                owners = found.ToArray();
+            }
+            catch (OperationCanceledException)
+            {
+                throw;
+            }
+            catch (Exception)
+            {
+                owners = [];
+            }
+        }
+
+        return DirectorDeliveryArchiveRecipientRules.ResolveRecipients(successors, owners);
     }
 
     internal async Task<Guid?> ResolveAsync(Guid archiveId, Guid tenantId, CancellationToken ct)

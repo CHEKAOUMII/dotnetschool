@@ -1,3 +1,4 @@
+using System.Runtime.CompilerServices;
 using Pencil2.Migrator.Schools.DirectorLicenses.Cutover;
 using Pencil2.Migrator.Schools.DirectorLicenses.Discovery;
 using Xunit;
@@ -312,12 +313,22 @@ public sealed class DirectorLicenseCutoverPlannerTests
         Assert.Contains("pg_advisory_xact_lock(134546, 3021)", fileSql);
     }
 
-    private static string LocateGuardsFile()
+    private static string LocateGuardsFile([CallerFilePath] string callerFilePath = "")
     {
         string relative = Path.Combine(
             "dotnet", "src", "Pencil2.Server", "DirectorLicensing", "Schema", "17-guards.sql");
-        foreach (string start in new[] { AppContext.BaseDirectory, Directory.GetCurrentDirectory() })
+        foreach (string start in new[]
         {
+            Path.GetDirectoryName(callerFilePath) ?? string.Empty,
+            AppContext.BaseDirectory,
+            Directory.GetCurrentDirectory(),
+        })
+        {
+            if (string.IsNullOrEmpty(start))
+            {
+                continue;
+            }
+
             var directory = new DirectoryInfo(start);
             for (int depth = 0; depth < 10 && directory is not null; depth++)
             {

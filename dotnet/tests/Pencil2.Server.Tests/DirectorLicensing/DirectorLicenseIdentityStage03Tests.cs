@@ -57,10 +57,12 @@ public sealed class DirectorLicenseIdentityStage03Tests
 
         (HttpStatusCode registerStatus, JsonElement registerBody) = await PostJsonAsync(client, "/api/v1/director/accounts",
             new { fullName = "Synthetic Director", contact = "director.a@example.com", password = Password });
-        Assert.Equal(HttpStatusCode.Created, registerStatus);
+        Assert.Equal(HttpStatusCode.Accepted, registerStatus);
         Assert.False(registerBody.TryGetProperty("token", out _));
-        Guid directorId = registerBody.GetProperty("directorId").GetGuid();
+        Assert.False(registerBody.TryGetProperty("directorId", out _));
+        Assert.True(registerBody.GetProperty("accepted").GetBoolean());
         Assert.Equal("Pending", registerBody.GetProperty("status").GetString());
+        Assert.False(registerBody.GetProperty("verified").GetBoolean());
 
         // Correct password alone is not enough before the contact is verified.
         (HttpStatusCode earlyLoginStatus, JsonElement earlyLogin) = await PostJsonAsync(client, "/api/v1/director/login",
@@ -73,6 +75,7 @@ public sealed class DirectorLicenseIdentityStage03Tests
             new { contact = "director.a@example.com", code });
         Assert.Equal(HttpStatusCode.OK, verifyStatus);
         Assert.True(verifyBody.GetProperty("verified").GetBoolean());
+        Guid directorId = verifyBody.GetProperty("directorId").GetGuid();
 
         string token = await LoginAsync(client, "director.a@example.com", Password);
         Assert.False(string.IsNullOrWhiteSpace(token));
@@ -141,9 +144,15 @@ public sealed class DirectorLicenseIdentityStage03Tests
         (Microsoft.AspNetCore.Builder.WebApplication app, HttpClient client, DirectorIdentitySyntheticDelivery synthetic) =
             await fixture.CreateHostAsync();
         Guid ownerId = await RegisterVerifyLoginAsync(app, client, synthetic, "devices.a@example.com");
-        HttpClient owner = NewClient(app, await LoginAsync(client, "devices.a@example.com", Password));
+        // First password login auto-enrols device1 and returns its single-issue deviceKey.
+        (HttpStatusCode login1Status, JsonElement login1Body) = await PostJsonAsync(client, "/api/v1/director/login",
+            new { contact = "devices.a@example.com", password = Password, displayName = "PC-1" });
+        Assert.Equal(HttpStatusCode.OK, login1Status);
+        Guid device1 = login1Body.GetProperty("deviceId").GetGuid();
+        string? device1Key = login1Body.GetProperty("deviceKey").GetString();
+        Assert.False(string.IsNullOrWhiteSpace(device1Key));
+        HttpClient owner = NewClient(app, login1Body.GetProperty("token").GetString()!);
 
-        Guid device1 = await RegisterDeviceAsync(owner, "PC-1");
         Guid device2 = await RegisterDeviceAsync(owner, "PC-2");
         Assert.Equal(2, await ActiveDeviceCountAsync(owner));
 
@@ -153,6 +162,21 @@ public sealed class DirectorLicenseIdentityStage03Tests
         Assert.Equal("DEVICE_LIMIT_REACHED", thirdBody.GetProperty("code").GetString());
         Assert.Equal(2, await ActiveDeviceCountAsync(owner));
 
+        // Login from an unrecognized 3rd device (no deviceKey) is also rejected at limit.
+        (HttpStatusCode thirdLoginStatus, JsonElement thirdLoginBody) = await PostJsonAsync(client, "/api/v1/director/login",
+            new { contact = "devices.a@example.com", password = Password, displayName = "PC-1" });
+        Assert.Equal(HttpStatusCode.Conflict, thirdLoginStatus);
+        Assert.Equal("DEVICE_LIMIT_REACHED", thirdLoginBody.GetProperty("code").GetString());
+
+        // Re-login with existing deviceKey succeeds without consuming a 3rd slot and does not re-issue deviceKey.
+        (HttpStatusCode reuseStatus, JsonElement reuseBody) = await PostJsonAsync(client, "/api/v1/director/login",
+            new { contact = "devices.a@example.com", password = Password, deviceKey = device1Key, displayName = "PC-1" });
+        Assert.Equal(HttpStatusCode.OK, reuseStatus);
+        Assert.Equal(device1, reuseBody.GetProperty("deviceId").GetGuid());
+        Assert.False(reuseBody.TryGetProperty("deviceKey", out _));
+        owner.Dispose();
+        owner = NewClient(app, reuseBody.GetProperty("token").GetString()!);
+
         using (HttpResponseMessage stepUpStart = await owner.PostAsync("/api/v1/director/devices/step-up/start", null))
         {
             Assert.Equal(HttpStatusCode.Accepted, stepUpStart.StatusCode);
@@ -160,7 +184,7 @@ public sealed class DirectorLicenseIdentityStage03Tests
         string stepUpCode = RequiredCode(synthetic, "devices.a@example.com", "StepUp");
 
         (HttpStatusCode replaceStatus, JsonElement replaceBody) = await PostJsonAsync(owner, "/api/v1/director/devices",
-            new { displayName = "PC-3", stepUpCode, revokeDeviceId = device1 });
+            new { displayName = "PC-3", stepUpCode, revokeDeviceId = device2 });
         Assert.Equal(HttpStatusCode.Created, replaceStatus);
         Guid device3 = replaceBody.GetProperty("id").GetGuid();
         Assert.False(string.IsNullOrWhiteSpace(replaceBody.GetProperty("deviceKey").GetString()));
@@ -170,21 +194,30 @@ public sealed class DirectorLicenseIdentityStage03Tests
         await RegisterVerifyLoginAsync(app, client, synthetic, "devices.b@example.com");
         HttpClient intruder = NewClient(app, await LoginAsync(client, "devices.b@example.com", Password));
         Assert.Equal(HttpStatusCode.NotFound,
-            (await intruder.PostAsync($"/api/v1/director/devices/{device2}/revoke", null)).StatusCode);
+            (await intruder.PostAsync($"/api/v1/director/devices/{device3}/revoke", null)).StatusCode);
 
-        // Revoking a device leaves the personal account (and sign-in) fully intact.
-        (HttpStatusCode revokeStatus, JsonElement revokeBody) =
-            await PostJsonAsync(owner, $"/api/v1/director/devices/{device2}/revoke", new { });
-        Assert.Equal(HttpStatusCode.OK, revokeStatus);
-        Assert.Equal("Revoked", revokeBody.GetProperty("status").GetString());
+        // Revoking the other device leaves the active session and account intact.
+        (HttpStatusCode revokeOtherStatus, JsonElement revokeOtherBody) =
+            await PostJsonAsync(owner, $"/api/v1/director/devices/{device3}/revoke", new { });
+        Assert.Equal(HttpStatusCode.OK, revokeOtherStatus);
+        Assert.Equal("Revoked", revokeOtherBody.GetProperty("status").GetString());
         Assert.Equal(1, await ActiveDeviceCountAsync(owner));
+
+        // Revoking the session's own active device immediately invalidates that session too,
+        // while keeping the personal account and freeing the device slot for future sign-in.
+        (HttpStatusCode revokeSelfStatus, _) =
+            await PostJsonAsync(owner, $"/api/v1/director/devices/{device1}/revoke", new { });
+        Assert.Equal(HttpStatusCode.OK, revokeSelfStatus);
+        Assert.Equal(HttpStatusCode.Unauthorized, (await owner.GetAsync("/api/v1/director/me")).StatusCode);
+        Assert.Equal(HttpStatusCode.Unauthorized,
+            (await PostJsonAsync(client, "/api/v1/director/login",
+                new { contact = "devices.a@example.com", password = Password, deviceKey = device1Key })).Status);
 
         string tokenAfterRevoke = await LoginAsync(client, "devices.a@example.com", Password);
         using HttpClient me = NewClient(app, tokenAfterRevoke);
         (HttpStatusCode meStatus, JsonElement meBody) = await GetJsonAsync(me, "/api/v1/director/me");
         Assert.Equal(HttpStatusCode.OK, meStatus);
         Assert.Equal(ownerId, meBody.GetProperty("id").GetGuid());
-        _ = device3;
     }
 
     [MultiSchoolPostgreSqlFact]
@@ -203,7 +236,7 @@ public sealed class DirectorLicenseIdentityStage03Tests
         {
             (HttpStatusCode status, _) = await PostJsonAsync(client, "/api/v1/director/accounts",
                 new { fullName = "Quota Director", contact = $"quota-{i}@example.com", password = Password });
-            Assert.Equal(HttpStatusCode.Created, status);
+            Assert.Equal(HttpStatusCode.Accepted, status);
         }
 
         using HttpResponseMessage third = await client.PostAsJsonAsync("/api/v1/director/accounts",
@@ -221,7 +254,7 @@ public sealed class DirectorLicenseIdentityStage03Tests
 
         (HttpStatusCode registerStatus, _) = await PostJsonAsync(client, "/api/v1/director/accounts",
             new { fullName = "Attempts Director", contact = "attempts@example.com", password = Password });
-        Assert.Equal(HttpStatusCode.Created, registerStatus);
+        Assert.Equal(HttpStatusCode.Accepted, registerStatus);
         string code = RequiredCode(synthetic, "attempts@example.com", "Verify");
         string wrong = WrongCode(code);
 
@@ -334,13 +367,14 @@ public sealed class DirectorLicenseIdentityStage03Tests
             await fixture.CreateHostAsync(syntheticDelivery: true);
         (HttpStatusCode retryStatus, JsonElement retryBody) = await PostJsonAsync(client, "/api/v1/director/accounts",
             new { fullName = "Retry Director", contact = "retry@example.com", password = Password });
-        Assert.Equal(HttpStatusCode.Created, retryStatus);
-        Guid directorId = retryBody.GetProperty("directorId").GetGuid();
+        Assert.Equal(HttpStatusCode.Accepted, retryStatus);
+        Assert.Equal("Pending", retryBody.GetProperty("status").GetString());
 
         string code = RequiredCode(synthetic, "retry@example.com", "Verify");
-        (HttpStatusCode verifyStatus, _) = await PostJsonAsync(client, "/api/v1/director/verify",
+        (HttpStatusCode verifyStatus, JsonElement verifyBody) = await PostJsonAsync(client, "/api/v1/director/verify",
             new { contact = "retry@example.com", code });
         Assert.Equal(HttpStatusCode.OK, verifyStatus);
+        Guid directorId = verifyBody.GetProperty("directorId").GetGuid();
         Assert.Equal(directorId, await LoginDirectorIdAsync(client, "retry@example.com"));
     }
 
@@ -407,13 +441,13 @@ public sealed class DirectorLicenseIdentityStage03Tests
         _ = app;
         (HttpStatusCode registerStatus, JsonElement registerBody) = await PostJsonAsync(client, "/api/v1/director/accounts",
             new { fullName = "Synthetic Director", contact, password = Password });
-        Assert.Equal(HttpStatusCode.Created, registerStatus);
-        Guid directorId = registerBody.GetProperty("directorId").GetGuid();
+        Assert.Equal(HttpStatusCode.Accepted, registerStatus);
+        Assert.False(registerBody.TryGetProperty("directorId", out _));
         string code = RequiredCode(synthetic, contact, "Verify");
-        (HttpStatusCode verifyStatus, _) = await PostJsonAsync(client, "/api/v1/director/verify",
+        (HttpStatusCode verifyStatus, JsonElement verifyBody) = await PostJsonAsync(client, "/api/v1/director/verify",
             new { contact, code });
         Assert.Equal(HttpStatusCode.OK, verifyStatus);
-        return directorId;
+        return verifyBody.GetProperty("directorId").GetGuid();
     }
 
     private static async Task<string> LoginAsync(HttpClient client, string contact, string password)
@@ -548,9 +582,13 @@ internal sealed class DirectorLicenseIdentityStage03Fixture : IAsyncDisposable
     internal async Task<(Microsoft.AspNetCore.Builder.WebApplication App, HttpClient Client, DirectorIdentitySyntheticDelivery Synthetic)>
         CreateHostAsync(
             bool syntheticDelivery = true,
-            Dictionary<string, string?>? configOverrides = null)
+            Dictionary<string, string?>? configOverrides = null,
+            string? environmentName = null)
     {
-        var builder = WebApplication.CreateBuilder();
+        var builder = WebApplication.CreateBuilder(new WebApplicationOptions
+        {
+            EnvironmentName = environmentName ?? (syntheticDelivery ? "Testing" : Microsoft.Extensions.Hosting.Environments.Production),
+        });
         builder.WebHost.UseTestServer();
         builder.Services.AddSingleton<TimeProvider>(Clock);
         builder.Services.AddSingleton(new DirectorDatabase(DataSource, DataSource, DataSource, DataSource));

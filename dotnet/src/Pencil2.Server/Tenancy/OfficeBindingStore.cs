@@ -1,9 +1,12 @@
 using System.Buffers.Text;
+using System.Data;
+using System.Data.Common;
 using System.Globalization;
 using System.Security.Cryptography;
 using System.Text;
 using System.Text.Json;
 using Microsoft.EntityFrameworkCore;
+using Microsoft.EntityFrameworkCore.Storage;
 using Microsoft.Extensions.Options;
 using Pencil2.Application.Auth;
 using Pencil2.Application.SettingsMin;
@@ -66,6 +69,21 @@ internal enum RevokeOfficeBindingOutcomeKind
 internal sealed record RevokeOfficeBindingOutcome(
     RevokeOfficeBindingOutcomeKind Kind,
     RevokeOfficeBindingResponse? Response = null);
+
+internal enum ReapproveOfficeOutcomeKind
+{
+    Succeeded,
+    NotFound,
+    PreviouslyRevoked,
+    NotSuspended,
+    AlreadyReapproved,
+    SuccessorRequired,
+    TooManyBindings,
+}
+
+internal sealed record ReapproveOfficeOutcome(
+    ReapproveOfficeOutcomeKind Kind,
+    CreateOfficeEnrollmentResponse? Response = null);
 
 /// <summary>
 /// Durable per-school persistence for office device bindings, one-time office
@@ -417,6 +435,217 @@ internal sealed class OfficeBindingStore(
             logoBase64);
     }
 
+    public async Task<SuspendedOfficesResponse> ListSuspendedOfficesAsync(Guid tenantId, CancellationToken ct)
+    {
+        if (tenantId == Guid.Empty)
+        {
+            return new SuspendedOfficesResponse([]);
+        }
+
+        await using Pencil2DbContext db = await _schoolFactory.CreateDbContextAsync(ct).ConfigureAwait(false);
+        List<SettingRow> deviceRows = await db.Settings.AsNoTracking()
+            .Where(s => s.Key.StartsWith(DeviceKeyPrefix))
+            .ToListAsync(ct)
+            .ConfigureAwait(false);
+
+        Dictionary<Guid, StoredOfficeBinding> bindingsById = new();
+        foreach (SettingRow row in deviceRows)
+        {
+            StoredOfficeBinding? binding = Deserialize<StoredOfficeBinding>(row.Value);
+            if (binding is not null && binding.TenantId == tenantId)
+            {
+                bindingsById[binding.BindingId] = binding;
+            }
+        }
+
+        Dictionary<Guid, SuspensionRow> suspensionsByBinding = await LoadLatestSuspensionsAsync(db, ct)
+            .ConfigureAwait(false);
+
+        var items = new List<SuspendedOfficeBindingDto>();
+        var seenBindings = new HashSet<Guid>();
+
+        foreach ((Guid bindingId, SuspensionRow suspension) in suspensionsByBinding)
+        {
+            if (!bindingsById.TryGetValue(bindingId, out StoredOfficeBinding? binding))
+            {
+                continue;
+            }
+
+            if (suspension.ReapprovedAtUtc is not null)
+            {
+                continue;
+            }
+
+            seenBindings.Add(bindingId);
+            bool previouslyRevoked = string.Equals(suspension.PreviousStatus, OfficeBindingStatuses.Revoked, StringComparison.Ordinal)
+                || string.Equals(binding.Status, OfficeBindingStatuses.Revoked, StringComparison.Ordinal);
+            bool canReapprove = !previouslyRevoked
+                && suspension.ReapprovedAtUtc is null
+                && (string.Equals(binding.Status, OfficeBindingStatuses.Suspended, StringComparison.Ordinal)
+                    || binding.SuspendedByAssignmentId is not null);
+            items.Add(new SuspendedOfficeBindingDto(
+                bindingId,
+                binding.OfficeLabel,
+                binding.Status,
+                suspension.PreviousStatus,
+                suspension.AssignmentId,
+                suspension.AssignmentVersion,
+                suspension.SuspendedAtUtc,
+                suspension.SuspensionReason,
+                binding.CreatedByUserId,
+                binding.CreatedByUserName,
+                canReapprove));
+        }
+
+        foreach ((Guid bindingId, StoredOfficeBinding binding) in bindingsById)
+        {
+            if (seenBindings.Contains(bindingId))
+            {
+                continue;
+            }
+
+            if (!string.Equals(binding.Status, OfficeBindingStatuses.Suspended, StringComparison.Ordinal)
+                && binding.SuspendedByAssignmentId is null)
+            {
+                continue;
+            }
+
+            bool previouslyRevoked = string.Equals(binding.Status, OfficeBindingStatuses.Revoked, StringComparison.Ordinal);
+            items.Add(new SuspendedOfficeBindingDto(
+                bindingId,
+                binding.OfficeLabel,
+                binding.Status,
+                previouslyRevoked ? OfficeBindingStatuses.Revoked : OfficeBindingStatuses.Active,
+                binding.SuspendedByAssignmentId ?? Guid.Empty,
+                1,
+                binding.SuspendedAtUtc ?? binding.CreatedAtUtc,
+                "DirectorTransferCutoff",
+                binding.CreatedByUserId,
+                binding.CreatedByUserName,
+                !previouslyRevoked));
+        }
+
+        items.Sort((a, b) => b.SuspendedAtUtc.CompareTo(a.SuspendedAtUtc));
+        return new SuspendedOfficesResponse(items);
+    }
+
+    /// <summary>
+    /// Reapproves a single suspended office binding on behalf of an eligible
+    /// successor director, issuing a one-time enrollment while leaving all other suspended offices and all
+    /// previously disabled or revoked records untouched.
+    /// </summary>
+    public async Task<ReapproveOfficeOutcome> ReapproveSuspendedOfficeAsync(
+        Guid tenantId,
+        string schoolCode,
+        Guid bindingId,
+        long actorUserId,
+        string actorUserName,
+        Guid? currentAssignmentId,
+        string? officeLabelOverride,
+        CancellationToken ct)
+    {
+        if (tenantId == Guid.Empty || bindingId == Guid.Empty)
+        {
+            return new ReapproveOfficeOutcome(ReapproveOfficeOutcomeKind.NotFound);
+        }
+
+        ArgumentOutOfRangeException.ThrowIfNegativeOrZero(actorUserId);
+        DateTimeOffset now = _clock.GetUtcNow().ToUniversalTime();
+        await using DbContextLease lease = _ambientDb.Lease();
+        Pencil2DbContext db = lease.Context;
+        await PostgresAdvisoryLocks.AcquireAccountLockAsync(db, ct).ConfigureAwait(false);
+
+        SettingRow? deviceRow = await db.Settings
+            .FirstOrDefaultAsync(s => s.Key == DeviceKey(bindingId), ct)
+            .ConfigureAwait(false);
+        StoredOfficeBinding? stored = Deserialize<StoredOfficeBinding>(deviceRow?.Value);
+        if (deviceRow is null || stored is null || stored.TenantId != tenantId)
+        {
+            return new ReapproveOfficeOutcome(ReapproveOfficeOutcomeKind.NotFound);
+        }
+
+        List<SuspensionRow> suspensions = await LoadSuspensionsForBindingAsync(db, bindingId, ct)
+            .ConfigureAwait(false);
+        if (suspensions.Count > 0 && suspensions.All(s => s.ReapprovedAtUtc is not null))
+        {
+            return new ReapproveOfficeOutcome(ReapproveOfficeOutcomeKind.AlreadyReapproved);
+        }
+
+        bool anyPreviouslyRevoked = string.Equals(stored.Status, OfficeBindingStatuses.Revoked, StringComparison.Ordinal)
+            || suspensions.Any(s => string.Equals(s.PreviousStatus, OfficeBindingStatuses.Revoked, StringComparison.Ordinal));
+        if (anyPreviouslyRevoked)
+        {
+            return new ReapproveOfficeOutcome(ReapproveOfficeOutcomeKind.PreviouslyRevoked);
+        }
+
+        List<SuspensionRow> pendingSuspensions = suspensions.Where(s => s.ReapprovedAtUtc is null).ToList();
+        bool isSuspendedSetting = string.Equals(stored.Status, OfficeBindingStatuses.Suspended, StringComparison.Ordinal)
+            || stored.SuspendedByAssignmentId is not null;
+        if (!isSuspendedSetting && pendingSuspensions.Count == 0)
+        {
+            return new ReapproveOfficeOutcome(suspensions.Count > 0
+                ? ReapproveOfficeOutcomeKind.AlreadyReapproved
+                : ReapproveOfficeOutcomeKind.NotSuspended);
+        }
+
+        if (currentAssignmentId is not { } activeAssignmentId || activeAssignmentId == Guid.Empty
+            || stored.SuspendedByAssignmentId == activeAssignmentId
+            || pendingSuspensions.Any(s => s.AssignmentId == activeAssignmentId)
+            || _assignmentValidator is null
+            || await _assignmentValidator.CurrentOfficeSponsorAsync(tenantId, actorUserId, ct).ConfigureAwait(false) != activeAssignmentId)
+        {
+            return new ReapproveOfficeOutcome(ReapproveOfficeOutcomeKind.SuccessorRequired);
+        }
+
+        if (await CountActiveBindingsAsync(db, tenantId, ct).ConfigureAwait(false) >= _options.Value.EffectiveMaxActiveBindingsPerSchool)
+        {
+            return new ReapproveOfficeOutcome(ReapproveOfficeOutcomeKind.TooManyBindings);
+        }
+
+        string effectiveLabel = string.IsNullOrWhiteSpace(officeLabelOverride)
+            ? stored.OfficeLabel
+            : NormalizeOfficeLabel(officeLabelOverride);
+        // Retire the old credential permanently. Only the workstation that
+        // redeems the short-lived enrollment may receive a new device secret.
+        StoredOfficeBinding updated = stored with
+        {
+            Status = OfficeBindingStatuses.Revoked,
+            RevokedAtUtc = now,
+            RevokedByUserId = actorUserId,
+            SuspendedByAssignmentId = null,
+            SuspendedAtUtc = null,
+        };
+        deviceRow.Value = JsonSerializer.Serialize(updated, JsonOptions);
+
+        Guid effectiveAssignmentId = activeAssignmentId;
+        if (pendingSuspensions.Count > 0)
+        {
+            await MarkSuspensionsReapprovedAsync(
+                db, bindingId, now, actorUserId, effectiveAssignmentId, ct).ConfigureAwait(false);
+        }
+
+        AddAuditLog(
+            db,
+            actorUserId,
+            AuditAction.Updated,
+            "OfficeBinding",
+            bindingId.ToString("N"),
+            new
+            {
+                officeLabel = effectiveLabel,
+                status = OfficeBindingStatuses.Revoked,
+                reapprovedAssignmentId = effectiveAssignmentId,
+            },
+            "office-binding-reapproved",
+            now);
+
+        await db.SaveChangesAsync(ct).ConfigureAwait(false);
+        CreateOfficeEnrollmentResponse invitation = await CreateEnrollmentAsync(
+            tenantId, schoolCode, actorUserId, actorUserName, effectiveLabel, null, ct).ConfigureAwait(false);
+        _configVersion?.Bump();
+        return new ReapproveOfficeOutcome(ReapproveOfficeOutcomeKind.Succeeded, invitation);
+    }
+
     public async Task<OfficeBindingDirectoryResponse> ListDirectoryAsync(Guid tenantId, CancellationToken ct)
     {
         await using Pencil2DbContext db = await _schoolFactory.CreateDbContextAsync(ct).ConfigureAwait(false);
@@ -435,7 +664,9 @@ internal sealed class OfficeBindingStore(
             .Select(b => new OfficeBindingSummaryDto(
                 b!.BindingId,
                 b.OfficeLabel,
-                b.Status,
+                b.SuspendedByAssignmentId is not null && b.Status == OfficeBindingStatuses.Active
+                    ? OfficeBindingStatuses.Suspended
+                    : b.Status,
                 b.CreatedAtUtc,
                 b.CreatedByUserId,
                 b.CreatedByUserName,
@@ -862,13 +1093,163 @@ internal sealed class OfficeBindingStore(
             StoredOfficeBinding? binding = Deserialize<StoredOfficeBinding>(row.Value);
             if (binding is not null
                 && binding.TenantId == tenantId
-                && string.Equals(binding.Status, OfficeBindingStatuses.Active, StringComparison.Ordinal))
+                && string.Equals(binding.Status, OfficeBindingStatuses.Active, StringComparison.Ordinal)
+                && binding.SuspendedByAssignmentId is null)
             {
                 count++;
             }
         }
 
         return count;
+    }
+
+    private sealed record SuspensionRow(
+        Guid BindingId,
+        Guid AssignmentId,
+        long AssignmentVersion,
+        DateTimeOffset SuspendedAtUtc,
+        string SuspensionReason,
+        string PreviousStatus,
+        DateTimeOffset? ReapprovedAtUtc);
+
+    private static async Task<Dictionary<Guid, SuspensionRow>> LoadLatestSuspensionsAsync(
+        Pencil2DbContext db, CancellationToken ct)
+    {
+        var result = new Dictionary<Guid, SuspensionRow>();
+        if (!await HasOfficeSuspensionsTableAsync(db, ct).ConfigureAwait(false))
+        {
+            return result;
+        }
+
+        DbConnection connection = db.Database.GetDbConnection();
+        await using DbCommand command = connection.CreateCommand();
+        command.Transaction = db.Database.CurrentTransaction?.GetDbTransaction();
+        command.CommandText = """
+            SELECT binding_id, assignment_id, assignment_version, suspended_at_utc,
+                   suspension_reason, previous_status, reapproved_at_utc
+            FROM public.office_binding_suspensions
+            ORDER BY suspended_at_utc DESC, assignment_version DESC, assignment_id DESC
+            """;
+        await using DbDataReader reader = await command.ExecuteReaderAsync(ct).ConfigureAwait(false);
+        while (await reader.ReadAsync(ct).ConfigureAwait(false))
+        {
+            Guid bindingId = reader.GetGuid(0);
+            var row = new SuspensionRow(
+                bindingId,
+                reader.GetGuid(1),
+                reader.GetInt64(2),
+                reader.GetFieldValue<DateTimeOffset>(3).ToUniversalTime(),
+                reader.GetString(4),
+                reader.GetString(5),
+                reader.IsDBNull(6) ? null : reader.GetFieldValue<DateTimeOffset>(6).ToUniversalTime());
+            result.TryAdd(bindingId, row);
+        }
+
+        return result;
+    }
+
+    private static async Task<List<SuspensionRow>> LoadSuspensionsForBindingAsync(
+        Pencil2DbContext db, Guid bindingId, CancellationToken ct)
+    {
+        var result = new List<SuspensionRow>();
+        if (!await HasOfficeSuspensionsTableAsync(db, ct).ConfigureAwait(false))
+        {
+            return result;
+        }
+
+        DbConnection connection = db.Database.GetDbConnection();
+        await using DbCommand command = connection.CreateCommand();
+        command.Transaction = db.Database.CurrentTransaction?.GetDbTransaction();
+        command.CommandText = """
+            SELECT binding_id, assignment_id, assignment_version, suspended_at_utc,
+                   suspension_reason, previous_status, reapproved_at_utc
+            FROM public.office_binding_suspensions
+            WHERE binding_id = @binding_id
+            ORDER BY suspended_at_utc DESC, assignment_version DESC
+            FOR UPDATE
+            """;
+        AddGuidParam(command, "@binding_id", bindingId);
+        await using DbDataReader reader = await command.ExecuteReaderAsync(ct).ConfigureAwait(false);
+        while (await reader.ReadAsync(ct).ConfigureAwait(false))
+        {
+            result.Add(new SuspensionRow(
+                reader.GetGuid(0),
+                reader.GetGuid(1),
+                reader.GetInt64(2),
+                reader.GetFieldValue<DateTimeOffset>(3).ToUniversalTime(),
+                reader.GetString(4),
+                reader.GetString(5),
+                reader.IsDBNull(6) ? null : reader.GetFieldValue<DateTimeOffset>(6).ToUniversalTime()));
+        }
+
+        return result;
+    }
+
+    private static async Task MarkSuspensionsReapprovedAsync(
+        Pencil2DbContext db,
+        Guid bindingId,
+        DateTimeOffset reapprovedAtUtc,
+        long actorUserId,
+        Guid assignmentId,
+        CancellationToken ct)
+    {
+        if (!await HasOfficeSuspensionsTableAsync(db, ct).ConfigureAwait(false))
+        {
+            return;
+        }
+
+        DbConnection connection = db.Database.GetDbConnection();
+        await using DbCommand command = connection.CreateCommand();
+        command.Transaction = db.Database.CurrentTransaction?.GetDbTransaction();
+        command.CommandText = """
+            UPDATE public.office_binding_suspensions
+            SET reapproved_at_utc = @now,
+                reapproved_by_user_id = @user_id,
+                reapproved_assignment_id = @assignment_id
+            WHERE binding_id = @binding_id AND reapproved_at_utc IS NULL
+            """;
+        DbParameter nowParam = command.CreateParameter();
+        nowParam.ParameterName = "@now";
+        nowParam.Value = reapprovedAtUtc.ToUniversalTime();
+        command.Parameters.Add(nowParam);
+
+        DbParameter userParam = command.CreateParameter();
+        userParam.ParameterName = "@user_id";
+        userParam.DbType = DbType.Int64;
+        userParam.Value = actorUserId;
+        command.Parameters.Add(userParam);
+
+        AddGuidParam(command, "@assignment_id", assignmentId);
+        AddGuidParam(command, "@binding_id", bindingId);
+        await command.ExecuteNonQueryAsync(ct).ConfigureAwait(false);
+    }
+
+    private static async Task<bool> HasOfficeSuspensionsTableAsync(Pencil2DbContext db, CancellationToken ct)
+    {
+        if (!db.Database.IsNpgsql())
+        {
+            return false;
+        }
+
+        DbConnection connection = db.Database.GetDbConnection();
+        if (connection.State != ConnectionState.Open)
+        {
+            await connection.OpenAsync(ct).ConfigureAwait(false);
+        }
+
+        await using DbCommand command = connection.CreateCommand();
+        command.Transaction = db.Database.CurrentTransaction?.GetDbTransaction();
+        command.CommandText = "SELECT to_regclass('public.office_binding_suspensions') IS NOT NULL";
+        return await command.ExecuteScalarAsync(ct).ConfigureAwait(false) is true;
+    }
+
+    private static void AddGuidParam(DbCommand command, string name, Guid value)
+    {
+        DbParameter parameter = command.CreateParameter();
+        parameter.ParameterName = name;
+        parameter.DbType = DbType.Guid;
+        parameter.Value = value;
+        command.Parameters.Add(parameter);
     }
 
     private static async Task<(string? SchoolName, string? LogoBase64)> ReadSchoolBannerAsync(

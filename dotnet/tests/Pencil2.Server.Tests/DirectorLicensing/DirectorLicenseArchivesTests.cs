@@ -419,7 +419,7 @@ public sealed class DirectorLicenseArchivesTests : IClassFixture<DisposableClust
     [MultiSchoolPostgreSqlFact]
     public async Task V19PurgeDryRunReplayPartialFailureResumeGenerationScopedAndTrialUntouched()
     {
-        ArchiveScenario scenario = await SetupAsync();
+        ArchiveScenario scenario = await SetupAsync(seedPaidLicense: false);
         ArchiveSeed newer = scenario.SeedArchive(generation: 2, status: "Archiving", manifestRef: null, cutoff: CutoffUtc.AddDays(120));
         var clock = new MutableClock(PurgeAtUtc.AddDays(3));
         DirectorArchiveLifecycleService service = CreateService(scenario.Source, clock);
@@ -818,7 +818,7 @@ public sealed class DirectorLicenseArchivesTests : IClassFixture<DisposableClust
     private static StringContent JsonBody(string json) =>
         new(json, Encoding.UTF8, "application/json");
 
-    private async Task<ArchiveScenario> SetupAsync()
+    private async Task<ArchiveScenario> SetupAsync(bool seedPaidLicense = true)
     {
         MultiSchoolFixture fixture = await _cluster.GetAsync();
         var source = NpgsqlDataSource.Create(fixture.RegistryAdmin);
@@ -856,26 +856,39 @@ public sealed class DirectorLicenseArchivesTests : IClassFixture<DisposableClust
         }
 
         var scenario = new ArchiveScenario(source, fixture.RegistryAdmin);
-        await scenario.SeedSuccessorAsync(connection);
+        await scenario.SeedSuccessorAsync(connection, seedPaidLicense);
         ArchiveSeed archive = scenario.SeedArchiveOnConnection(connection, generation: 1, status: "Archiving", manifestRef: null);
         scenario.ArchiveId = archive.Id;
         return scenario;
     }
 
-    private static async Task<string> ReadArchivesSqlAsync()
+    private static async Task<string> ReadArchivesSqlAsync(
+        [System.Runtime.CompilerServices.CallerFilePath] string callerPath = "")
     {
-        var directory = new DirectoryInfo(AppContext.BaseDirectory);
-        for (int depth = 0; depth < 12 && directory is not null; depth++)
+        foreach (string start in new[]
         {
-            string candidate = Path.Combine(
-                directory.FullName,
-                "dotnet", "src", "Pencil2.Server", "DirectorLicensing", "Archives", "Archives.sql");
-            if (File.Exists(candidate))
+            Path.GetDirectoryName(callerPath) ?? string.Empty,
+            AppContext.BaseDirectory,
+        })
+        {
+            if (string.IsNullOrWhiteSpace(start))
             {
-                return await File.ReadAllTextAsync(candidate);
+                continue;
             }
 
-            directory = directory.Parent;
+            var directory = new DirectoryInfo(start);
+            for (int depth = 0; depth < 12 && directory is not null; depth++)
+            {
+                string candidate = Path.Combine(
+                    directory.FullName,
+                    "dotnet", "src", "Pencil2.Server", "DirectorLicensing", "Archives", "Archives.sql");
+                if (File.Exists(candidate))
+                {
+                    return await File.ReadAllTextAsync(candidate);
+                }
+
+                directory = directory.Parent;
+            }
         }
 
         throw new InvalidOperationException("Archives.sql was not found above the test output directory.");
@@ -923,7 +936,7 @@ public sealed class DirectorLicenseArchivesTests : IClassFixture<DisposableClust
 
         public Guid ArchiveId { get; set; }
 
-        public async Task SeedSuccessorAsync(NpgsqlConnection connection)
+        public async Task SeedSuccessorAsync(NpgsqlConnection connection, bool seedPaidLicense = true)
         {
             await using var account = new NpgsqlCommand(
                 """
@@ -950,9 +963,10 @@ public sealed class DirectorLicenseArchivesTests : IClassFixture<DisposableClust
             await using var license = new NpgsqlCommand(
                 """
                 INSERT INTO director.licenses (director_id, kind, starts_at, ends_at, revision, operation_id)
-                VALUES (@director_id, 'Paid', @starts_at, @ends_at, 3, @operation_id)
+                VALUES (@director_id, @kind, @starts_at, @ends_at, 3, @operation_id)
                 """, connection);
             license.Parameters.Add(new NpgsqlParameter("director_id", NpgsqlDbType.Uuid) { Value = DirectorId });
+            license.Parameters.Add(new NpgsqlParameter("kind", NpgsqlDbType.Text) { Value = seedPaidLicense ? "Paid" : "Trial" });
             license.Parameters.Add(new NpgsqlParameter("starts_at", NpgsqlDbType.TimestampTz) { Value = CutoffUtc.AddDays(-90) });
             license.Parameters.Add(new NpgsqlParameter("ends_at", NpgsqlDbType.TimestampTz) { Value = PurgeAtUtc.AddDays(365) });
             license.Parameters.Add(new NpgsqlParameter("operation_id", NpgsqlDbType.Uuid) { Value = Guid.NewGuid() });

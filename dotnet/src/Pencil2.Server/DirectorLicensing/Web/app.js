@@ -213,6 +213,15 @@
     return null;
   }
 
+  function validLicenseRevision(value) {
+    if (typeof value === "number" && Number.isSafeInteger(value) && value >= 0) return value;
+    if (typeof value === "string" && /^\d+$/.test(value.trim())) {
+      var parsed = Number(value.trim());
+      if (Number.isSafeInteger(parsed) && parsed >= 0) return parsed;
+    }
+    return null;
+  }
+
   function validDateText(value) {
     if (typeof value !== "string" || !value.trim()) return null;
     var time = Date.parse(value);
@@ -265,14 +274,20 @@
     var item = interpretItem(candidate);
     if (!item) return null;
     if (expectedId && item.id !== String(expectedId)) return null;
-    var extras = ["message", "paymentRef", "internalNote", "tenantId", "academy", "directorate", "commune", "decisionOperationId"];
+    var extras = ["message", "paymentRef", "internalNote", "tenantId", "academy", "directorate", "commune", "decisionOperationId", "currentLicenseKind"];
     for (var i = 0; i < extras.length; i += 1) {
       if (typeof candidate[extras[i]] === "string") item[extras[i]] = candidate[extras[i]];
     }
+    var licenseRevision = validLicenseRevision(candidate.currentLicenseRevision);
+    if (licenseRevision !== null) item.currentLicenseRevision = licenseRevision;
     if (Array.isArray(candidate.cycles)) {
       item.cycles = candidate.cycles.filter(function (entry) { return typeof entry === "string"; });
     }
-    var dateExtras = ["licenseStartsAt", "licenseEndsAt", "decidedAt", "updatedAt"];
+    var dateExtras = [
+      "licenseStartsAt", "licenseEndsAt", "decidedAt", "updatedAt",
+      "currentLicenseStartsAt", "currentLicenseEndsAt",
+      "expectedLicenseStartsAt", "expectedLicenseEndsAt"
+    ];
     for (var d = 0; d < dateExtras.length; d += 1) {
       var parsedDate = validDateText(candidate[dateExtras[d]]);
       if (parsedDate) item[dateExtras[d]] = parsedDate;
@@ -500,6 +515,14 @@
         trialRevision: validRevision(source.trialRevision)
       });
     }
+    if (resource === "subscription-requests" && action === "Approve") {
+      return JSON.stringify({
+        message: trimText(source.message),
+        paymentRef: trimText(source.paymentRef),
+        internalNote: trimText(source.internalNote),
+        licenseRevision: validLicenseRevision(source.licenseRevision)
+      });
+    }
     return buildPayload(source);
   }
 
@@ -628,6 +651,30 @@
         message: "أدخل مرجع التسوية عند قبول طلب الاشتراك بعد التحقق اليدوي منه."
       };
     }
+    if (action === "Approve" && resource === "subscription-requests") {
+      var licenseRevision = validLicenseRevision(source.licenseRevision);
+      var expectedStart = validDateText(source.expectedLicenseStartsAt);
+      var expectedEnd = validDateText(source.expectedLicenseEndsAt);
+      if (licenseRevision === null || !expectedStart || !expectedEnd) {
+        return {
+          ok: false, field: "action",
+          message: "تعذر التحقق من نسخة الرصيد وتواريخ السريان المتوقعة من الخادم. أعِد تحميل تفاصيل الطلب قبل التأكيد."
+        };
+      }
+      return {
+        ok: true,
+        action: action,
+        message: message,
+        paymentRef: paymentRef,
+        internalNote: internalNote,
+        licenseRevision: licenseRevision,
+        expectedLicenseStartsAt: expectedStart,
+        expectedLicenseEndsAt: expectedEnd,
+        payload: buildPayloadForResource(resource, action, {
+          message: message, paymentRef: paymentRef, internalNote: internalNote, licenseRevision: licenseRevision
+        })
+      };
+    }
     return {
       ok: true,
       action: action,
@@ -753,6 +800,13 @@
       return "اعتماد مساحة الوجهة لطلب «" + name + "» يثبّت الوجهة المقترحة للنقل من التجربة فقط؛ لا ينقل البيانات ولا يبدّل التكليف بحدّ ذاته. يعاين المدير النقل ويؤكّد النقل الفعلي منفصلًا في تطبيق Windows. لا يُعتمد أي طلب تلقائيًا، ويمكنك إلغاء التأكيد قبل التنفيذ ولن يُرسل شيء.";
     }
     if (action === "Approve" && resource === "subscription-requests") {
+      if (item && item.expectedLicenseStartsAt && item.expectedLicenseEndsAt) {
+        var revPart = item.currentLicenseRevision !== null && item.currentLicenseRevision !== undefined
+          ? " (نسخة الرصيد: " + item.currentLicenseRevision + ")" : "";
+        return "قبول طلب «" + name + "» سيُفعّل الاشتراك من "
+          + formatDate(item.expectedLicenseStartsAt) + " إلى " + formatDate(item.expectedLicenseEndsAt)
+          + revPart + " بعد حفظ القرار على الخادم. لن يُفتح أي ملف مدرسي بهذه الخطوة.";
+      }
       return "قبول طلب «" + name + "» سيُفعّل الاشتراك بعد حفظ القرار على الخادم. لن يُفتح أي ملف مدرسي بهذه الخطوة.";
     }
     if (action === "Approve") {
@@ -1556,7 +1610,10 @@
         reason: el["message-input"] ? el["message-input"].value : "",
         cutoffUtc: el["cutoff-input"] ? el["cutoff-input"].value : "",
         workspaceId: state.selected && typeof state.selected.workspaceId === "string" ? state.selected.workspaceId : "",
-        trialRevision: state.selected ? state.selected.trialRevision : null
+        trialRevision: state.selected ? state.selected.trialRevision : null,
+        licenseRevision: state.selected ? state.selected.currentLicenseRevision : null,
+        expectedLicenseStartsAt: state.selected ? state.selected.expectedLicenseStartsAt : "",
+        expectedLicenseEndsAt: state.selected ? state.selected.expectedLicenseEndsAt : ""
       };
     }
 
@@ -1730,6 +1787,14 @@
           if (typeof item.internalNote === "string" && item.internalNote) {
             nodes.push(detailEntry("الملاحظة الداخلية", item.internalNote));
           }
+          if (item.currentLicenseRevision !== null && item.currentLicenseRevision !== undefined) {
+            nodes.push(detailEntry("نسخة الرصيد الحالي", String(item.currentLicenseRevision)));
+          }
+          if (item.currentLicenseKind) nodes.push(detailEntry("نوع الرخصة الحالية", item.currentLicenseKind));
+          if (item.currentLicenseStartsAt) nodes.push(detailEntry("بداية الرصيد الحالي", formatDate(item.currentLicenseStartsAt)));
+          if (item.currentLicenseEndsAt) nodes.push(detailEntry("نهاية الرصيد الحالي", formatDate(item.currentLicenseEndsAt)));
+          if (item.expectedLicenseStartsAt) nodes.push(detailEntry("البداية المتوقعة عند القبول", formatDate(item.expectedLicenseStartsAt)));
+          if (item.expectedLicenseEndsAt) nodes.push(detailEntry("النهاية المتوقعة عند القبول", formatDate(item.expectedLicenseEndsAt)));
           if (item.licenseStartsAt) nodes.push(detailEntry("بداية الرخصة", formatDate(item.licenseStartsAt)));
           if (item.licenseEndsAt) nodes.push(detailEntry("نهاية الرخصة", formatDate(item.licenseEndsAt)));
           if (item.decidedAt) nodes.push(detailEntry("تاريخ القرار", formatDate(item.decidedAt)));

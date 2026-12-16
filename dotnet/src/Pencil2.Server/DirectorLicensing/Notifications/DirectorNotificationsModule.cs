@@ -50,8 +50,13 @@ internal sealed class DirectorNotificationsModule : IDirectorModule
         services.TryAddSingleton<IDirectorNotificationStore>(sp => new DirectorNotificationNpgsqlStore(
             sp.GetRequiredService<DirectorDatabase>().Identity));
         services.TryAddSingleton<IDirectorNotificationSourceProvider>(sp =>
-            new DirectorNotificationRegistrySourceProvider(
-                sp.GetRequiredService<DirectorDatabase>().Identity));
+        {
+            DirectorDatabase database = sp.GetRequiredService<DirectorDatabase>();
+            var resolver = new DirectorDeliveryArchiveRecipientResolver(
+                database.Identity, database.Owner, sp.GetService<TimeProvider>());
+            return new DirectorNotificationRegistrySourceProvider(
+                database.Identity, resolver.ResolveAllAsync, database.Owner);
+        });
         services.TryAddSingleton(sp => new DirectorNotificationScheduler(
             sp.GetRequiredService<IDirectorNotificationStore>(),
             sp.GetRequiredService<IDirectorNotificationSourceProvider>(),

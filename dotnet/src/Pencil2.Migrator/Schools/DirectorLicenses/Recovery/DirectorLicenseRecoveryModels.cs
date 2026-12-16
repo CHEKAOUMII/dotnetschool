@@ -45,12 +45,17 @@ public static class DirectorLicenseRecoveryBlockers
     public const string ExternalLedgerDuplicateEvent = "external-ledger-duplicate-event";
     public const string ExternalLedgerPurgeDeadlineMismatch = "external-ledger-purge-deadline-mismatch";
     public const string ExternalLedgerMalformedEntry = "external-ledger-malformed-entry";
+    public const string ExternalLedgerSignatureMissing = "external-ledger-signature-missing";
+    public const string ExternalLedgerSignatureInvalid = "external-ledger-signature-invalid";
+    public const string ExternalLedgerPublicKeyMissing = "external-ledger-public-key-missing";
+    public const string ExternalLedgerPublicKeyInvalid = "external-ledger-public-key-invalid";
     public const string RestoreSnapshotAheadOfLedger = "restore-snapshot-ahead-of-ledger";
     public const string RestoreGenerationPurged = "restore-generation-purged";
     public const string RestoreRevocationNotApplied = "restore-revocation-not-applied";
     public const string RestorePurgeNotApplied = "restore-purge-not-applied";
     public const string RestoreOldSessionsNotInvalidated = "restore-old-sessions-not-invalidated";
     public const string RestoreAccessGenerationDecreased = "restore-access-generation-decreased";
+    public const string RestoreArchiveGenerationMissing = "restore-archive-generation-missing";
 }
 
 /// <summary>
@@ -80,6 +85,12 @@ public sealed record DirectorLicenseExternalLedgerEntry
     /// the archive generation for the purge kinds.
     /// </summary>
     public required long Generation { get; init; }
+
+    /// <summary>Explicit archive generation (<c>director.archives.generation</c>) when separated from <see cref="AccessGeneration"/>.</summary>
+    public long? ArchiveGeneration { get; init; }
+
+    /// <summary>Explicit tenant access generation (<c>registry.tenants.access_generation</c>) bound to this institution/archiving state.</summary>
+    public long? AccessGeneration { get; init; }
 
     /// <summary>Archive identity for purge kinds; null allowed only for revocations.</summary>
     public Guid? ArchiveId { get; init; }
@@ -112,7 +123,9 @@ public sealed record DirectorLicenseExternalLedgerAppendRequest(
     Guid? ArchiveId,
     DateTimeOffset OccurredAtUtc,
     DateTimeOffset? CutoffAtUtc = null,
-    DateTimeOffset? PurgeAtUtc = null);
+    DateTimeOffset? PurgeAtUtc = null,
+    long? ArchiveGeneration = null,
+    long? AccessGeneration = null);
 
 /// <summary>Outcome of verifying an external ledger chain.</summary>
 /// <param name="IsValid">True when sequence, linkage, fingerprints and authentication all hold.</param>
@@ -151,7 +164,9 @@ public sealed record DirectorLicenseRestoreCandidate(
     long SnapshotLedgerSequence,
     bool RevocationsApplied,
     bool PurgeDecisionsApplied,
-    bool SessionsInvalidated);
+    bool SessionsInvalidated,
+    long? ReplacementAccessGeneration = null,
+    Guid? ReplacedArchiveId = null);
 
 /// <summary>Restore-gate decision. Only <see cref="AllowActivation"/> permits user access.</summary>
 public enum DirectorLicenseRestoreDecision
@@ -182,11 +197,15 @@ public sealed record DirectorLicenseRestoreVerdict(
 /// <param name="DatabaseName">School database name.</param>
 /// <param name="Status">Stored registry status text, whatever it is.</param>
 /// <param name="AccessGeneration">Current access generation of the tenant row.</param>
+/// <param name="ArchiveGeneration">Latest archive generation from <c>director.archives</c>, separated from <paramref name="AccessGeneration"/>.</param>
+/// <param name="ArchiveStatus">Latest archive status from <c>director.archives</c>.</param>
 public sealed record DirectorLicenseBackupTenantRow(
     Guid TenantId,
     string DatabaseName,
     string? Status,
-    long AccessGeneration);
+    long AccessGeneration,
+    long? ArchiveGeneration = null,
+    string? ArchiveStatus = null);
 
 /// <summary>Whether nightly backup includes one tenant row.</summary>
 public enum DirectorLicenseBackupTargetDisposition

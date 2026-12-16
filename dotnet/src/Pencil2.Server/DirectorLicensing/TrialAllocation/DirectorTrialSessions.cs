@@ -17,7 +17,9 @@ internal sealed class DirectorTrialSessions(DirectorDatabase database, TimeProvi
     private const string CurrentAssignment = """
         JOIN director.accounts d ON d.id=a.director_id AND d.verified_at IS NOT NULL AND d.status='Active'
         WHERE a.director_id=@director AND a.status IN ('Verified','Active','Ending')
-          AND a.starts_at <= @now AND (a.ends_at IS NULL OR a.ends_at>@now)
+          AND (a.starts_at IS NULL OR a.starts_at <= @now)
+          AND ((a.status IN ('Verified','Active') AND (a.ends_at IS NULL OR a.ends_at > @now))
+               OR (a.status = 'Ending' AND a.ends_at IS NOT NULL AND a.ends_at > @now))
           AND NOT EXISTS (SELECT 1 FROM director.licenses l WHERE l.director_id=a.director_id
               AND l.kind IN ('Paid','Grant') AND l.starts_at<=@now AND l.ends_at>@now)
         """;
@@ -25,9 +27,7 @@ internal sealed class DirectorTrialSessions(DirectorDatabase database, TimeProvi
     internal async Task<IResult> AllocateAsync(Guid director, Guid assignment, TrialAllocationService service, CancellationToken ct)
     {
         await using var command = database.Identity.CreateCommand("""
-            SELECT a.tenant_id, EXISTS (SELECT 1 FROM director.trials t
-                WHERE t.tenant_id=a.tenant_id AND t.director_id<>a.director_id AND t.starts_at IS NOT NULL)
-                OR EXISTS (SELECT 1 FROM director.licenses l WHERE l.director_id=a.director_id)
+            SELECT a.tenant_id, EXISTS (SELECT 1 FROM director.licenses l WHERE l.director_id=a.director_id)
             FROM director.assignments a
             """ + "\n" + CurrentAssignment + " AND a.id=@id");
         command.Parameters.AddWithValue("director", director);
@@ -53,7 +53,7 @@ internal sealed class DirectorTrialSessions(DirectorDatabase database, TimeProvi
     internal async Task<IResult> OpenAsync(HttpContext http, Guid director, Guid workspace, TrialAllocationService service, CancellationToken ct)
     {
         await using var command = database.Identity.CreateCommand("""
-            SELECT a.id,a.version,d.full_name,w.generation
+            SELECT a.id,a.version,d.full_name,w.generation,t.status
             FROM director.assignments a
             JOIN director.trials t ON t.director_id=a.director_id AND t.tenant_id=a.tenant_id
             JOIN director.trial_workspaces w ON w.workspace_id=t.workspace_id AND w.director_id=t.director_id
@@ -71,6 +71,7 @@ internal sealed class DirectorTrialSessions(DirectorDatabase database, TimeProvi
         long version;
         string name;
         long generation;
+        string trialStatus;
         await using (var reader = await command.ExecuteReaderAsync(ct).ConfigureAwait(false))
         {
             if (!await reader.ReadAsync(ct).ConfigureAwait(false))
@@ -82,6 +83,7 @@ internal sealed class DirectorTrialSessions(DirectorDatabase database, TimeProvi
             version = reader.GetInt64(1);
             name = reader.GetString(2);
             generation = reader.GetInt64(3);
+            trialStatus = reader.GetString(4);
         }
 
         var services = http.RequestServices;
@@ -89,7 +91,10 @@ internal sealed class DirectorTrialSessions(DirectorDatabase database, TimeProvi
         TenantDestination destination;
         try
         {
-            destination = await resolver.ResolveAsync(workspace, ct).ConfigureAwait(false);
+            using (TrialTenantAdmissionScope.EnterReadyOpen(workspace))
+            {
+                destination = await resolver.ResolveAsync(workspace, ct).ConfigureAwait(false);
+            }
         }
         catch (Exception ex) when (ex is TenantNotFoundException or TenantNotActiveException
             or TenantDestinationVerificationException or TenantCredentialResolutionException or TenantRegistryUnavailableException)
@@ -105,16 +110,38 @@ internal sealed class DirectorTrialSessions(DirectorDatabase database, TimeProvi
             }
 
             using var scope = services.GetRequiredService<TenantOperationScope>().Enter(destination, ct);
-            long localId = await DirectorFirstActivation.EnsurePasswordlessUserAsync(
-                destination.DataSource, assignment, director, name, clock.GetUtcNow(), ct).ConfigureAwait(false);
+            long? localId = await EnsureTrialDirectorUserAsync(
+                destination.DataSource,
+                assignment,
+                director,
+                name,
+                requireEmptySchool: string.Equals(trialStatus, TrialStatuses.Ready, StringComparison.Ordinal),
+                clock.GetUtcNow(),
+                ct).ConfigureAwait(false);
+            if (localId is null)
+            {
+                return Unavailable();
+            }
+
             var issued = await services.GetRequiredService<ISchoolSessionIssuer>().IssueAsync(
-                new SchoolSessionIssueRequest(workspace, localId, "director-" + assignment.ToString("N"),
+                new SchoolSessionIssueRequest(workspace, localId.Value, "director-" + assignment.ToString("N"),
                     null, "directeur", assignment, version, director, null), ct).ConfigureAwait(false);
             // A session is unusable until the trial transaction commits. No clock starts
             // on routing failure, missing credentials, contaminated slot or failed issuance.
-            var state = await service.OpenAsync(database.Identity, workspace, director, ct).ConfigureAwait(false);
+            TrialWorkspaceState state;
+            try
+            {
+                state = await service.OpenAsync(database.Identity, workspace, director, ct).ConfigureAwait(false);
+            }
+            catch
+            {
+                await RevokeIssuedBindingAsync(services, issued.Session.TokenHash, ct).ConfigureAwait(false);
+                throw;
+            }
+
             if (state.Status != TrialStatuses.TrialActive || state.WorkspaceGeneration != generation)
             {
+                await RevokeIssuedBindingAsync(services, issued.Session.TokenHash, ct).ConfigureAwait(false);
                 return Results.Conflict();
             }
 
@@ -123,7 +150,7 @@ internal sealed class DirectorTrialSessions(DirectorDatabase database, TimeProvi
                 state.WorkspaceId, state.TenantId, state.Status, state.StartsAt, state.EndsAt, state.Revision,
                 generation, session = new SchoolSessionOpenResponse(issued.RawToken, issued.RawToken,
                     issued.Session.AbsoluteExpiresAtUtc, workspace, destination.RoutingLoginCode, assignment,
-                    version, generation, localId, 0),
+                    version, generation, localId.Value, 0),
             });
         }
         finally
@@ -132,6 +159,72 @@ internal sealed class DirectorTrialSessions(DirectorDatabase database, TimeProvi
             {
                 await destination.DataSource.DisposeAsync().ConfigureAwait(false);
             }
+        }
+    }
+
+    /// <summary>
+    /// Ensures the passwordless local <c>directeur</c> user for this director
+    /// and assignment inside the isolated trial database. Initial open from
+    /// <c>Ready</c> still requires an empty <c>public.users</c> table so a
+    /// contaminated slot never starts the trial clock; reopening an already
+    /// <c>TrialActive</c> workspace allows local staff added during the trial
+    /// while refusing any other <c>directeur</c>, personally managed user, or
+    /// mismatched <c>director_account_id</c>.
+    /// </summary>
+    internal static async Task<long?> EnsureTrialDirectorUserAsync(
+        NpgsqlDataSource trialDatabase,
+        Guid assignment,
+        Guid director,
+        string name,
+        bool requireEmptySchool,
+        DateTimeOffset now,
+        CancellationToken ct)
+    {
+        string expectedName = "director-" + assignment.ToString("N");
+        string otherUserConstraint = requireEmptySchool
+            ? "AND NOT EXISTS (SELECT 1 FROM public.users WHERE name <> @name)"
+            : "AND NOT EXISTS (SELECT 1 FROM public.users WHERE name <> @name AND (role = 'directeur' OR is_personally_managed_director OR director_account_id IS NOT NULL))";
+
+        await using NpgsqlConnection connection = await trialDatabase.OpenConnectionAsync(ct).ConfigureAwait(false);
+        await using NpgsqlTransaction transaction = await connection.BeginTransactionAsync(ct).ConfigureAwait(false);
+        await using var command = new NpgsqlCommand($"""
+            SELECT pg_advisory_xact_lock(hashtextextended(@name, 0));
+            INSERT INTO public.users(name, full_name, role, password_hash, disabled, must_change_password,
+                    director_account_id, is_personally_managed_director, revision, created_at)
+                SELECT @name, @full, 'directeur', NULL, false, false, @director, true, 1, @created
+                WHERE NOT EXISTS (SELECT 1 FROM public.users);
+            SELECT id FROM public.users
+                WHERE director_account_id = @director AND name = @name AND role = 'directeur'
+                  AND is_personally_managed_director AND NOT disabled AND password_hash IS NULL
+                  {otherUserConstraint}
+                FOR UPDATE;
+            """, connection, transaction);
+        command.Parameters.AddWithValue("name", expectedName);
+        command.Parameters.AddWithValue("full", name);
+        command.Parameters.AddWithValue("director", director);
+        command.Parameters.AddWithValue("created", UtcTextValueConverter.ToText(now.UtcDateTime));
+        long user;
+        await using (NpgsqlDataReader reader = await command.ExecuteReaderAsync(ct).ConfigureAwait(false))
+        {
+            if (!await reader.NextResultAsync(ct).ConfigureAwait(false)
+                || !await reader.ReadAsync(ct).ConfigureAwait(false))
+            {
+                return null;
+            }
+
+            user = reader.GetInt64(0);
+        }
+
+        await transaction.CommitAsync(ct).ConfigureAwait(false);
+        return user;
+    }
+
+    private static async Task RevokeIssuedBindingAsync(
+        IServiceProvider services, string tokenHash, CancellationToken ct)
+    {
+        if (services.GetService<ISchoolSessionBindingStore>() is { } bindings)
+        {
+            await bindings.DeleteByTokenHashAsync(tokenHash, ct).ConfigureAwait(false);
         }
     }
 
@@ -151,7 +244,9 @@ internal sealed class DirectorTrialSessions(DirectorDatabase database, TimeProvi
                 AND b.access_generation=@generation AND w.generation=@generation
                 AND w.status='Allocated' AND w.director_id=b.director_id AND w.workspace_id<>w.tenant_id
                 AND t.status='TrialActive' AND t.starts_at<=@now AND t.ends_at>@now
-                AND a.status IN ('Verified','Active','Ending') AND a.starts_at<=@now AND (a.ends_at IS NULL OR a.ends_at>@now)
+                AND a.status IN ('Verified','Active','Ending') AND (a.starts_at IS NULL OR a.starts_at<=@now)
+                AND ((a.status IN ('Verified','Active') AND (a.ends_at IS NULL OR a.ends_at>@now))
+                     OR (a.status='Ending' AND a.ends_at IS NOT NULL AND a.ends_at>@now))
                 AND NOT EXISTS (SELECT 1 FROM director.licenses l WHERE l.director_id=b.director_id
                     AND l.kind IN ('Paid','Grant') AND l.starts_at<=@now AND l.ends_at>@now)
             ) FROM director.trial_workspaces w WHERE w.workspace_id=@tenant

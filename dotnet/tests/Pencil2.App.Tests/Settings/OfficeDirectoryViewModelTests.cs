@@ -170,6 +170,27 @@ public sealed class OfficeDirectoryViewModelTests
     }
 
     [Fact]
+    public async Task DirectorLicenseV17ReapprovalRequiresConfirmationAndReturnsOnlyOneEnrollment()
+    {
+        await using OfficeHarness harness = await OfficeHarness.SignInAsync(Roles.Directeur);
+        Prompt prompts = new(confirm: false);
+        using OfficeDirectoryViewModel vm = harness.CreateViewModel(new Actor(Roles.Directeur), prompts);
+        await vm.LoadSuspensionsCommand.ExecuteAsync(null);
+        var row = Assert.Single(vm.Suspended);
+        Assert.Equal(BindingId, row.BindingId);
+        await vm.ReapproveCommand.ExecuteAsync(row);
+        Assert.False(vm.HasIssuedEnrollment);
+        Assert.Single(vm.Suspended);
+        prompts.Confirm = true;
+        await vm.ReapproveCommand.ExecuteAsync(row);
+        Assert.Equal(Secret, vm.IssuedEnrollmentToken);
+        Assert.Empty(vm.Suspended);
+        Assert.False(vm.ReapproveCommand.CanExecute(row));
+        Assert.DoesNotContain(Secret, prompts.LastMessage);
+        Assert.DoesNotContain(Secret, vm.StatusMessage);
+    }
+
+    [Fact]
     public async Task RevokeRequiresConfirmationThenRevokesOnlyTheSelectedOffice()
     {
         await using OfficeHarness harness = await OfficeHarness.SignInAsync(Roles.Directeur);
@@ -405,6 +426,18 @@ public sealed class OfficeDirectoryViewModelTests
             if (path.EndsWith("/api/v1/settings/bootstrap", StringComparison.Ordinal))
             {
                 return Json(Bootstrap ?? throw new InvalidOperationException("No bootstrap was armed."));
+            }
+
+            if (request.Method == HttpMethod.Get && path.EndsWith("/api/v1/admin/offices/suspended", StringComparison.Ordinal))
+            {
+                var row = new SuspendedOfficeBindingDto(BindingId, "Office A", "Suspended", "Active", EnrollmentId,
+                    2, CreatedAt, "DirectorTransferCutoff", 7, "director", true);
+                return Json(new SuspendedOfficesResponse([row, row with { BindingId = EnrollmentId, PreviousStatus = "Revoked", CanReapprove = false }]));
+            }
+
+            if (request.Method == HttpMethod.Post && path.EndsWith($"/api/v1/admin/offices/{BindingId:D}/reapprove", StringComparison.Ordinal))
+            {
+                return Json(CreatedEnrollment(Secret));
             }
 
             if (request.Method == HttpMethod.Get && path.EndsWith("/api/v1/admin/office-bindings", StringComparison.Ordinal))

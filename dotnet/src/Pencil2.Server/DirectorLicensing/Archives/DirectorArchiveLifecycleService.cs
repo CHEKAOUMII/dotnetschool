@@ -142,6 +142,106 @@ internal sealed class DirectorArchiveLifecycleService
     }
 
     /// <summary>
+    /// Worker sealing pass over all <c>Archiving</c> rows: verifies physical integrity through
+    /// <paramref name="sealVerifier"/> and seals verified archives into <c>Sealed</c>. Transient
+    /// dependency unavailability leaves the row in <c>Archiving</c> so the next run resumes; an
+    /// explicit integrity failure moves the row to <c>Hold</c> (<c>IntegrityCheckFailed</c>).
+    /// </summary>
+    internal async Task<DirectorArchiveSealPassResult> SealPendingAsync(
+        NpgsqlDataSource source,
+        IDirectorArchiveSealVerifier sealVerifier,
+        DateTimeOffset holdReviewDueAtUtc,
+        CancellationToken ct,
+        int maxArchives = 100)
+    {
+        ArgumentNullException.ThrowIfNull(source);
+        ArgumentNullException.ThrowIfNull(sealVerifier);
+        ArgumentOutOfRangeException.ThrowIfNegativeOrZero(maxArchives);
+        ct.ThrowIfCancellationRequested();
+
+        var pending = new List<DirectorArchiveSnapshot>();
+        await using (NpgsqlConnection connection = await source.OpenConnectionAsync(ct).ConfigureAwait(false))
+        await using (NpgsqlCommand command = new(
+            """
+            SELECT id, tenant_id, generation, cutoff, purge_at, status, revision, claim_id, manifest_ref
+            FROM director.archives
+            WHERE status = 'Archiving'
+            ORDER BY cutoff, id
+            LIMIT @max_archives
+            """, connection))
+        {
+            command.Parameters.Add(new NpgsqlParameter("max_archives", NpgsqlDbType.Integer) { Value = maxArchives });
+            await using NpgsqlDataReader reader = await command.ExecuteReaderAsync(ct).ConfigureAwait(false);
+            while (await reader.ReadAsync(ct).ConfigureAwait(false))
+            {
+                pending.Add(new DirectorArchiveSnapshot(
+                    reader.GetGuid(0),
+                    reader.GetGuid(1),
+                    reader.GetInt64(2),
+                    reader.GetFieldValue<DateTimeOffset>(3).ToUniversalTime(),
+                    reader.GetFieldValue<DateTimeOffset>(4).ToUniversalTime(),
+                    reader.GetString(5),
+                    reader.GetInt64(6),
+                    reader.IsDBNull(7) ? null : reader.GetGuid(7),
+                    reader.IsDBNull(8) ? null : reader.GetString(8)));
+            }
+        }
+
+        int sealedCount = 0;
+        int heldCount = 0;
+        int deferredCount = 0;
+        var sealedTenants = new List<Guid>();
+
+        foreach (DirectorArchiveSnapshot archive in pending)
+        {
+            DirectorArchiveSealVerificationResult verification =
+                await sealVerifier.VerifyAndBuildManifestAsync(archive, ct).ConfigureAwait(false);
+            if (!verification.IsReady)
+            {
+                deferredCount++;
+                continue;
+            }
+
+            if (verification.IntegrityVerified && !string.IsNullOrWhiteSpace(verification.ManifestRef))
+            {
+                DirectorArchiveTransitionResult sealedResult = await SealAsync(
+                    source,
+                    archive.Id,
+                    archive.Revision,
+                    verification.ManifestRef.Trim(),
+                    integrityOk: true,
+                    holdReviewDueAtUtc: null,
+                    ct).ConfigureAwait(false);
+                if (sealedResult.Applied && string.Equals(sealedResult.Status, DirectorArchiveStatuses.Sealed, StringComparison.Ordinal))
+                {
+                    sealedCount++;
+                    sealedTenants.Add(archive.TenantId);
+                }
+            }
+            else
+            {
+                string fallbackRef = string.IsNullOrWhiteSpace(verification.ManifestRef)
+                    ? string.Create(CultureInfo.InvariantCulture, $"integrity-failed:{archive.Id:N}:g{archive.Generation}")
+                    : verification.ManifestRef.Trim();
+                DirectorArchiveTransitionResult holdResult = await SealAsync(
+                    source,
+                    archive.Id,
+                    archive.Revision,
+                    fallbackRef,
+                    integrityOk: false,
+                    holdReviewDueAtUtc: holdReviewDueAtUtc,
+                    ct).ConfigureAwait(false);
+                if (holdResult.Applied && string.Equals(holdResult.Status, DirectorArchiveStatuses.Hold, StringComparison.Ordinal))
+                {
+                    heldCount++;
+                }
+            }
+        }
+
+        return new DirectorArchiveSealPassResult(sealedCount, heldCount, deferredCount, sealedTenants);
+    }
+
+    /// <summary>
     /// Worker hold (any pre-purge state -> Hold). The service-level home of blockers such as an
     /// unsettled pre-deadline payment: the archive stays closed, gains no access, and its deadline
     /// is never extended; the sweep and purge planning both honour the open hold.
@@ -463,9 +563,12 @@ internal sealed class DirectorArchiveLifecycleService
     }
 
     /// <summary>
-    /// Due sweep: Sealed rows at/past purge_at without a claim become PurgePending; with purge
-    /// execution disabled they continue to PurgeOverdue in the same pass (two events). Reserved,
-    /// held and in-progress rows are never swept. The stored purge_at is the only deadline source.
+    /// Due sweep: in a single transaction, locks <c>Sealed</c> rows without active claims or open
+    /// holds, re-checks verified successor assignments, paid licences and proof timestamps strictly
+    /// before <c>purge_at</c> (auto-reserving proven pre-deadline rights even when the worker runs
+    /// late), places pre-deadline unsettled payments or pending requests on <c>Hold</c>, and moves
+    /// remaining overdue rows to <c>PurgePending</c> (and <c>PurgeOverdue</c> when purge execution is
+    /// disabled). The stored <c>purge_at</c> (= cutoff + 90 * 24h) is never extended.
     /// </summary>
     internal async Task<DirectorArchiveSweepResult> SweepDueAsync(NpgsqlDataSource source, CancellationToken ct)
     {
@@ -475,17 +578,115 @@ internal sealed class DirectorArchiveLifecycleService
         await using NpgsqlTransaction transaction = await connection.BeginTransactionAsync(ct).ConfigureAwait(false);
         DateTimeOffset now = NowUtc;
 
-        int becamePending = await SweepTransitionAsync(
-            connection, transaction, DirectorArchiveStatuses.Sealed, DirectorArchiveStatuses.PurgePending, now, ct).ConfigureAwait(false);
+        OptionalDirectorTables optionalTables = await ProbeOptionalTablesAsync(connection, transaction, ct).ConfigureAwait(false);
+
+        var sealedCandidates = new List<DirectorArchiveSnapshot>();
+        await using (NpgsqlCommand lockSealed = new(
+            """
+            SELECT a.id, a.tenant_id, a.generation, a.cutoff, a.purge_at, a.status, a.revision, a.claim_id, a.manifest_ref
+            FROM director.archives a
+            WHERE a.status = 'Sealed'
+              AND a.claim_id IS NULL
+              AND NOT EXISTS (
+                    SELECT 1 FROM director.archive_holds h
+                    WHERE h.archive_id = a.id AND h.released_at IS NULL)
+            ORDER BY a.purge_at, a.id
+            FOR UPDATE OF a
+            """, connection, transaction))
+        {
+            await using NpgsqlDataReader reader = await lockSealed.ExecuteReaderAsync(ct).ConfigureAwait(false);
+            while (await reader.ReadAsync(ct).ConfigureAwait(false))
+            {
+                sealedCandidates.Add(new DirectorArchiveSnapshot(
+                    reader.GetGuid(0),
+                    reader.GetGuid(1),
+                    reader.GetInt64(2),
+                    reader.GetFieldValue<DateTimeOffset>(3).ToUniversalTime(),
+                    reader.GetFieldValue<DateTimeOffset>(4).ToUniversalTime(),
+                    reader.GetString(5),
+                    reader.GetInt64(6),
+                    reader.IsDBNull(7) ? null : reader.GetGuid(7),
+                    reader.IsDBNull(8) ? null : reader.GetString(8)));
+            }
+        }
+
+        int becameReserved = 0;
+        int becameHold = 0;
+        int becamePending = 0;
         int becameOverdue = 0;
+
+        foreach (DirectorArchiveSnapshot locked in sealedCandidates)
+        {
+            (List<DirectorArchiveRules.DeadlineSuccessorCandidate> successors, bool hasPendingPayment, bool hasPendingRequest) =
+                await LoadDeadlineContextAsync(connection, transaction, locked, optionalTables, ct).ConfigureAwait(false);
+
+            DirectorArchiveRules.DeadlineDisposition disposition = DirectorArchiveRules.EvaluateDeadlineDisposition(
+                locked, now, successors, hasPendingPayment, hasPendingRequest);
+
+            switch (disposition.Kind)
+            {
+                case DirectorArchiveRules.DeadlineDispositionKind.Reserve:
+                    DirectorArchiveRules.DeadlineSuccessorCandidate matched = disposition.MatchedSuccessor!;
+                    var claimInput = new DirectorArchiveClaimInput(
+                        matched.Eligibility.DirectorId,
+                        matched.Eligibility.AssignmentId,
+                        matched.Eligibility.LicenseRevision!.Value,
+                        matched.AssignmentProvenAtUtc,
+                        matched.LicenseProvenAtUtc);
+                    (bool applied, _, _, _) = await ApplyReserveAsync(
+                        connection, transaction, locked, matched.Eligibility, claimInput, actorId: null, now, ct)
+                        .ConfigureAwait(false);
+                    if (applied)
+                    {
+                        becameReserved++;
+                    }
+
+                    break;
+
+                case DirectorArchiveRules.DeadlineDispositionKind.Hold:
+                    await ApplyHoldAsync(
+                        connection, transaction, locked, disposition.ReasonCode, now.AddDays(7), actorId: null, now, ct)
+                        .ConfigureAwait(false);
+                    becameHold++;
+                    break;
+
+                case DirectorArchiveRules.DeadlineDispositionKind.PurgeDue:
+                    long pendingRevision = await TransitionAsync(
+                        connection, transaction, locked, DirectorArchiveStatuses.PurgePending, manifestRef: null, claimId: null, ct)
+                        .ConfigureAwait(false);
+                    await AppendEventAsync(
+                        connection, transaction, locked, DirectorArchiveStatuses.Sealed, DirectorArchiveStatuses.PurgePending,
+                        actorId: null, DirectorArchiveReasonCodes.Applied, now, pendingRevision, ct).ConfigureAwait(false);
+                    becamePending++;
+
+                    if (!_options.PurgeExecutionEnabled)
+                    {
+                        DirectorArchiveSnapshot pendingSnapshot = locked with
+                        {
+                            Status = DirectorArchiveStatuses.PurgePending,
+                            Revision = pendingRevision,
+                        };
+                        long overdueRevision = await TransitionAsync(
+                            connection, transaction, pendingSnapshot, DirectorArchiveStatuses.PurgeOverdue, manifestRef: null, claimId: null, ct)
+                            .ConfigureAwait(false);
+                        await AppendEventAsync(
+                            connection, transaction, pendingSnapshot, DirectorArchiveStatuses.PurgePending, DirectorArchiveStatuses.PurgeOverdue,
+                            actorId: null, DirectorArchiveReasonCodes.Applied, now, overdueRevision, ct).ConfigureAwait(false);
+                        becameOverdue++;
+                    }
+
+                    break;
+            }
+        }
+
         if (!_options.PurgeExecutionEnabled)
         {
-            becameOverdue = await SweepTransitionAsync(
+            becameOverdue += await SweepTransitionAsync(
                 connection, transaction, DirectorArchiveStatuses.PurgePending, DirectorArchiveStatuses.PurgeOverdue, now, ct).ConfigureAwait(false);
         }
 
         await transaction.CommitAsync(ct).ConfigureAwait(false);
-        return new DirectorArchiveSweepResult(becamePending, becameOverdue);
+        return new DirectorArchiveSweepResult(becamePending, becameOverdue, becameReserved, becameHold);
     }
 
     /// <summary>
@@ -974,6 +1175,29 @@ internal sealed class DirectorArchiveLifecycleService
                         ? DirectorArchiveReasonCodes.ManifestOrGenerationMismatch
                         : DirectorArchiveReasonCodes.InvalidStatusTransition,
                     locked);
+            }
+
+            if (!resume)
+            {
+                DateTimeOffset recheckNow = NowUtc;
+                DirectorArchiveHoldRow? openHold = await LoadOpenHoldAsync(connection, transaction, locked.Id, ct).ConfigureAwait(false);
+                DirectorArchiveClaimRow? activeClaim = await LoadActiveClaimAsync(connection, transaction, locked.Id, ct).ConfigureAwait(false);
+                OptionalDirectorTables optionalTables = await ProbeOptionalTablesAsync(connection, transaction, ct).ConfigureAwait(false);
+                (List<DirectorArchiveRules.DeadlineSuccessorCandidate> successors, bool hasPendingPayment, bool hasPendingRequest) =
+                    await LoadDeadlineContextAsync(connection, transaction, locked, optionalTables, ct).ConfigureAwait(false);
+
+                (bool canPurge, string recheckCode, bool shouldHold) = DirectorArchiveRules.EvaluatePrePurgeRecheck(
+                    locked, recheckNow, openHold is not null, activeClaim is not null, successors, hasPendingPayment, hasPendingRequest);
+                if (!canPurge)
+                {
+                    if (shouldHold)
+                    {
+                        return await MoveToHoldAsync(connection, transaction, locked, recheckCode, recheckNow.AddDays(7), recheckNow, ct).ConfigureAwait(false);
+                    }
+
+                    await transaction.RollbackAsync(ct).ConfigureAwait(false);
+                    return Failed(recheckCode, locked);
+                }
             }
 
             await BuildOrLoadPlanAsync(connection, transaction, locked, NowUtc, ct).ConfigureAwait(false);
@@ -1545,6 +1769,170 @@ internal sealed class DirectorArchiveLifecycleService
             licenseStartsAt,
             licenseEndsAt,
             licenseRevision);
+    }
+
+    private sealed record OptionalDirectorTables(
+        bool HasLicenseLedger,
+        bool HasSubscriptionRequests,
+        bool HasSchoolRequests,
+        bool HasSchoolProfiles);
+
+    private static async Task<OptionalDirectorTables> ProbeOptionalTablesAsync(
+        NpgsqlConnection connection, NpgsqlTransaction transaction, CancellationToken ct)
+    {
+        await using NpgsqlCommand command = new(
+            """
+            SELECT to_regclass('director.license_ledger') IS NOT NULL,
+                   to_regclass('director.subscription_requests') IS NOT NULL,
+                   to_regclass('director.school_requests') IS NOT NULL,
+                   to_regclass('director.school_profiles') IS NOT NULL
+            """, connection, transaction);
+        await using NpgsqlDataReader reader = await command.ExecuteReaderAsync(ct).ConfigureAwait(false);
+        await reader.ReadAsync(ct).ConfigureAwait(false);
+        return new OptionalDirectorTables(
+            reader.GetBoolean(0),
+            reader.GetBoolean(1),
+            reader.GetBoolean(2),
+            reader.GetBoolean(3));
+    }
+
+    private static async Task<(
+        List<DirectorArchiveRules.DeadlineSuccessorCandidate> Successors,
+        bool HasPendingPayment,
+        bool HasPendingRequest)> LoadDeadlineContextAsync(
+        NpgsqlConnection connection,
+        NpgsqlTransaction transaction,
+        DirectorArchiveSnapshot archive,
+        OptionalDirectorTables optionalTables,
+        CancellationToken ct)
+    {
+        var successors = new List<DirectorArchiveRules.DeadlineSuccessorCandidate>();
+        string ledgerSelect = optionalTables.HasLicenseLedger ? "ll.created_at" : "NULL::timestamptz";
+        string ledgerJoin = optionalTables.HasLicenseLedger
+            ? "LEFT JOIN director.license_ledger ll ON ll.operation_id = l.operation_id"
+            : string.Empty;
+
+        await using (NpgsqlCommand candidatesCmd = new(
+            $"""
+            SELECT a.id, a.director_id, a.tenant_id, a.status, a.starts_at, a.ends_at,
+                   l.kind, l.starts_at, l.ends_at, l.revision,
+                   {ledgerSelect},
+                   EXISTS (
+                       SELECT 1 FROM director.archive_claims c
+                       WHERE c.assignment_id = a.id
+                         AND c.archive_id <> @archive_id
+                         AND c.status IN ('Reserved', 'Restoring', 'Restored')
+                   ) AS claimed_elsewhere
+            FROM director.assignments a
+            JOIN director.accounts acc ON acc.id = a.director_id
+            JOIN director.licenses l ON l.director_id = a.director_id
+            {ledgerJoin}
+            WHERE a.tenant_id = @tenant_id
+              AND a.status = 'Verified'
+              AND acc.status = 'Active'
+              AND acc.verified_at IS NOT NULL
+            ORDER BY a.id
+            FOR UPDATE OF a, l
+            """, connection, transaction))
+        {
+            candidatesCmd.Parameters.Add(new NpgsqlParameter("archive_id", NpgsqlDbType.Uuid) { Value = archive.Id });
+            candidatesCmd.Parameters.Add(new NpgsqlParameter("tenant_id", NpgsqlDbType.Uuid) { Value = archive.TenantId });
+            await using NpgsqlDataReader reader = await candidatesCmd.ExecuteReaderAsync(ct).ConfigureAwait(false);
+            while (await reader.ReadAsync(ct).ConfigureAwait(false))
+            {
+                if (reader.IsDBNull(4) || reader.IsDBNull(6) || reader.IsDBNull(7) || reader.IsDBNull(8) || reader.IsDBNull(9))
+                {
+                    continue;
+                }
+
+                DateTimeOffset assignmentStartsAt = reader.GetFieldValue<DateTimeOffset>(4).ToUniversalTime();
+                DateTimeOffset? assignmentEndsAt = reader.IsDBNull(5) ? null : reader.GetFieldValue<DateTimeOffset>(5).ToUniversalTime();
+                DateTimeOffset licenseStartsAt = reader.GetFieldValue<DateTimeOffset>(7).ToUniversalTime();
+                DateTimeOffset licenseEndsAt = reader.GetFieldValue<DateTimeOffset>(8).ToUniversalTime();
+                long licenseRevision = reader.GetInt64(9);
+                DateTimeOffset? ledgerCreatedAt = reader.IsDBNull(10) ? null : reader.GetFieldValue<DateTimeOffset>(10).ToUniversalTime();
+                bool claimedElsewhere = reader.GetBoolean(11);
+
+                DateTimeOffset licenseProvenAt = ledgerCreatedAt is { } lc && lc > licenseStartsAt
+                    ? lc
+                    : licenseStartsAt;
+
+                var eligibility = new DirectorArchiveEligibilitySnapshot(
+                    reader.GetGuid(0),
+                    reader.GetGuid(1),
+                    reader.GetGuid(2),
+                    reader.GetString(3),
+                    assignmentStartsAt,
+                    assignmentEndsAt,
+                    reader.GetString(6),
+                    licenseStartsAt,
+                    licenseEndsAt,
+                    licenseRevision);
+
+                successors.Add(new DirectorArchiveRules.DeadlineSuccessorCandidate(
+                    eligibility,
+                    assignmentStartsAt,
+                    licenseProvenAt,
+                    claimedElsewhere));
+            }
+        }
+
+        bool hasPendingPayment = false;
+        if (optionalTables.HasSubscriptionRequests)
+        {
+            string schoolCodeFilter = optionalTables.HasSchoolProfiles
+                ? "OR EXISTS (SELECT 1 FROM director.school_profiles sp WHERE sp.tenant_id = @tenant_id AND sr.school_code = sp.school_code)"
+                : string.Empty;
+            await using NpgsqlCommand paymentCmd = new(
+                $"""
+                SELECT EXISTS (
+                    SELECT 1
+                    FROM director.subscription_requests sr
+                    WHERE sr.status IN ('Pending', 'NeedsInfo')
+                      AND sr.created_at < @purge_at
+                      AND (
+                          sr.tenant_id = @tenant_id
+                          {schoolCodeFilter}
+                          OR EXISTS (
+                              SELECT 1 FROM director.assignments a2
+                              WHERE a2.tenant_id = @tenant_id
+                                AND a2.director_id = sr.director_id
+                                AND a2.status IN ('Verified', 'Active', 'Ending')
+                          )
+                      )
+                )
+                """, connection, transaction);
+            paymentCmd.Parameters.Add(new NpgsqlParameter("tenant_id", NpgsqlDbType.Uuid) { Value = archive.TenantId });
+            paymentCmd.Parameters.Add(new NpgsqlParameter("purge_at", NpgsqlDbType.TimestampTz) { Value = archive.PurgeAtUtc });
+            hasPendingPayment = Convert.ToBoolean(await paymentCmd.ExecuteScalarAsync(ct).ConfigureAwait(false), CultureInfo.InvariantCulture);
+        }
+
+        bool hasPendingRequest = false;
+        if (optionalTables.HasSchoolRequests)
+        {
+            string schoolCodeFilter = optionalTables.HasSchoolProfiles
+                ? "OR EXISTS (SELECT 1 FROM director.school_profiles sp WHERE sp.tenant_id = @tenant_id AND qr.school_code = sp.school_code)"
+                : string.Empty;
+            await using NpgsqlCommand requestCmd = new(
+                $"""
+                SELECT EXISTS (
+                    SELECT 1
+                    FROM director.school_requests qr
+                    WHERE qr.kind IN ('JoinExisting', 'Transfer')
+                      AND qr.status IN ('Pending', 'NeedsInfo')
+                      AND qr.created_at < @purge_at
+                      AND (
+                          qr.tenant_id = @tenant_id
+                          {schoolCodeFilter}
+                      )
+                )
+                """, connection, transaction);
+            requestCmd.Parameters.Add(new NpgsqlParameter("tenant_id", NpgsqlDbType.Uuid) { Value = archive.TenantId });
+            requestCmd.Parameters.Add(new NpgsqlParameter("purge_at", NpgsqlDbType.TimestampTz) { Value = archive.PurgeAtUtc });
+            hasPendingRequest = Convert.ToBoolean(await requestCmd.ExecuteScalarAsync(ct).ConfigureAwait(false), CultureInfo.InvariantCulture);
+        }
+
+        return (successors, hasPendingPayment, hasPendingRequest);
     }
 
     private static async Task<long> TransitionAsync(

@@ -2,6 +2,7 @@ using System.Globalization;
 using System.Text.Json;
 using Microsoft.Data.Sqlite;
 using Npgsql;
+using Pencil2.Migrator.Schools.DirectorLicenses.Recovery;
 
 namespace Pencil2.Migrator;
 
@@ -39,6 +40,11 @@ internal static class Program
         }
 
         string command = args[0].Trim().ToLowerInvariant();
+        if (command is DirectorLicenseRecoveryCommand.CommandVerifyRestore or DirectorLicenseRecoveryCommand.CommandExportLedger)
+        {
+            return await DirectorLicenseRecoveryCommand.RunAsync(command, args[1..]).ConfigureAwait(false);
+        }
+
         if (command == "director-grant-features")
         {
             return await DirectorFeatureGrantsCommand.RunAsync(args[1..]).ConfigureAwait(false);

@@ -95,7 +95,7 @@ class ReleaseTests(unittest.TestCase):
         return ref.split("@")[1]
 
     def prepare(self):
-        with patch.object(release, "preflight"), patch.object(
+        with patch.object(release, "preflight", return_value=[]), patch.object(
                 release, "build", return_value=(self.new, self.image_id(self.new))):
             return release.execute("prepare", [self.folder, self.sha], self.recipient)
 
@@ -260,6 +260,192 @@ class ReleaseTests(unittest.TestCase):
                 with self.assertRaisesRegex(RuntimeError, "Invalid"):
                     release.preflight(self.root, self.new)
                 self.assertEqual(out.getvalue(), "")
+
+    def upgrade_fixture(self):
+        db = dict(name="school", id="1" * 64, image="sha256:" + "2" * 64)
+        self.stages = []
+        self.old_history = "0010"
+        self.pending = ["0011", "0012"]
+        self.counts = "1|9|3|4|5|0|7|2|1"
+        self.history_by_db = {key: self.old_history for key in (release.LIVE_DB, "3" * 64)}
+        self.schema = release.digest(self.old_history.encode())
+        self.db = db
+        command = release.run
+
+        def run(*args, **kwargs):
+            if args[:2] in (("docker", "stop"), ("docker", "start")):
+                self.stages.append(args[1])
+                return ""
+            if args[:2] == ("docker", "run"):
+                self.assertIn("none", args)
+                self.assertIn("--read-only", args)
+                self.assertIn("--tmpfs", args)
+                return "3" * 64
+            if args[:3] == ("docker", "rm", "-f"):
+                self.assertEqual(args[-1], "3" * 64)
+                self.stages.append("cleanup")
+                return ""
+            if "{{.HostConfig.NetworkMode}}" in args:
+                return "none"
+            if "{{.State.Running}}" in args:
+                return "false"
+            return command(*args, **kwargs)
+
+        def sql(container, query):
+            if query == release.HISTORY_SQL:
+                return self.history_by_db[container]
+            if query == release.COUNT_SQL:
+                return self.counts
+            if query == "SHOW server_version_num":
+                return "190000"
+            if "pg_stat_activity" in query:
+                return "0"
+            if query == "":
+                return "\n".join(f"000{i}_check|0" for i in range(8))
+            self.fail(query)
+
+        def report(work, ref, container, operation):
+            self.assertEqual(ref, self.new)
+            if operation == "account-preflight":
+                return dict(passed=True, warningCount=0)
+            pending = self.pending if self.history_by_db[container] == self.old_history else []
+            if operation == "apply-schema --dry-run":
+                return dict(succeeded=True, wasDryRun=True, pendingMigrationIds=pending,
+                            expectedHeadMigrationId="0012", migrationsApplied=0)
+            self.assertEqual(operation, "apply-schema")
+            self.stages.append("live" if container == release.LIVE_DB else "copy")
+            self.history_by_db[container] += "\n" + "\n".join(pending)
+            if container == release.LIVE_DB:
+                self.schema = release.digest(self.history_by_db[container].encode())
+            return dict(succeeded=True, wasDryRun=False, appliedThisRunMigrationIds=pending,
+                        pendingMigrationIds=[], migrationsApplied=len(pending))
+
+        def backup():
+            self.stages.append("backup")
+            file = self.root / f"pencil2_school_20261215T1234{len(self.stages):02}Z.dump.age"
+            file.write_bytes(b"age-encryption.org/v1\n" + b"0" * 100)
+            file.with_name(file.name + ".sha256").write_text(release.digest(file.read_bytes()) + "  " + file.name)
+
+        for mock in [patch.multiple(release, BACKUPS=self.root, run=run, migration_report=report, sql=sql,
+                                    database_identity=lambda: self.db, backup=backup,
+                                    build=lambda *a: (self.new, self.image_id(self.new))),
+                     patch.object(release.subprocess, "run", return_value=release.subprocess.CompletedProcess([], 0)),
+                     patch.object(sys, "stdin", type("Pipe", (), {"buffer": io.BytesIO()})())]:
+            mock.start()
+            self.addCleanup(mock.stop)
+        header, ticket, *ids = release.execute("prepare", [self.folder, self.sha], self.recipient).split(".")
+        self.assertEqual(header, "pending")
+        self.assertEqual(ids, self.pending)
+        return ticket
+
+    def snapshot(self):
+        t = self.upgrade_fixture()
+        token, sha, name = release.execute("snapshot", [t], self.recipient).split(".", 2)
+        self.archive = self.root / name
+        self.assertEqual(release.digest(self.archive.read_bytes()), sha)
+        return token
+
+    def rehearsed(self):
+        return release.execute("rehearse", [self.snapshot()], self.recipient)
+
+    def test_upgrade_route_rehearses_first_and_blocks_image_only_rollback(self):
+        t = self.rehearsed()
+        self.assertEqual(self.stages, ["backup", "copy", "cleanup"])
+        self.assertEqual(self.running, self.old)
+        self.assertEqual(release.execute("upgrade", [t], self.recipient), "healthy")
+        self.assertEqual(self.stages, ["backup", "copy", "cleanup", "stop", "backup", "live", "backup"])
+        self.assertEqual(self.running, self.new)
+        self.assertFalse((self.root / "schema-maintenance.json").exists())
+        with self.assertRaisesRegex(RuntimeError, "Image-only"):
+            release.execute("review", [], self.recipient)
+
+    def test_snapshot_ticket_cannot_activate_or_upgrade(self):
+        t = self.upgrade_fixture()
+        for action in ["activate", "upgrade", "rehearse"]:
+            with self.assertRaisesRegex(RuntimeError, "Expired"):
+                release.execute(action, [t], self.recipient)
+        self.assertFalse(self.stages)
+
+    def test_single_database_upgrade_rejects_multi_school(self):
+        with self.assertRaisesRegex(RuntimeError, "Multi-school"):
+            release.require_single_school({"Config": {"Env": ["MultiSchool__Enabled=true"]}}, self.root)
+        (self.root / "server").mkdir()
+        (self.root / "server" / "appsettings.json").write_text('{"CandidateMultiSchool":{"Enabled":true}}')
+        with self.assertRaisesRegex(RuntimeError, "Multi-school"):
+            release.require_single_school({"Config": {}}, self.root)
+
+    def test_busy_school_prevents_downtime(self):
+        t = self.rehearsed()
+        with patch.object(release, "require_idle", side_effect=RuntimeError("Database busy")):
+            with self.assertRaisesRegex(RuntimeError, "Database busy"):
+                release.execute("upgrade", [t], self.recipient)
+        self.assertNotIn("stop", self.stages)
+
+    def test_changed_approval_cannot_skip_rehearsal(self):
+        t = self.snapshot()
+        with self.assertRaisesRegex(RuntimeError, "Expired"):
+            release.execute("upgrade", [t], self.recipient)
+        with patch.object(release.time, "time", return_value=10**12):
+            with self.assertRaisesRegex(RuntimeError, "Expired"):
+                release.execute("rehearse", [t], self.recipient)
+        self.assertEqual(["backup"], self.stages)
+
+    def test_rehearsal_refuses_tampered_backup(self):
+        t = self.snapshot()
+        self.archive.write_bytes(self.archive.read_bytes() + b"changed")
+        with self.assertRaisesRegex(RuntimeError, "SHA256"):
+            release.execute("rehearse", [t], self.recipient)
+        self.assertEqual(self.stages, ["backup"])
+
+    def test_restore_failure_removes_container_and_consumes_ticket(self):
+        t = self.snapshot()
+        with patch.object(release.subprocess, "run", return_value=release.subprocess.CompletedProcess([], 1)):
+            with self.assertRaisesRegex(RuntimeError, "Isolated restore"):
+                release.execute("rehearse", [t], self.recipient)
+        self.assertEqual(self.stages, ["backup", "cleanup"])
+        with self.assertRaises(FileNotFoundError):
+            release.execute("rehearse", [t], self.recipient)
+
+    def test_changed_counts_on_copy_never_issue_an_upgrade_ticket(self):
+        t = self.snapshot()
+        with patch.object(release, "school_checks", side_effect=["before", "after"]):
+            with self.assertRaisesRegex(RuntimeError, "counts changed"):
+                release.execute("rehearse", [t], self.recipient)
+        self.assertEqual(self.stages, ["backup", "copy", "cleanup"])
+        self.assertFalse(list(self.root.glob("request-*")))
+
+    def test_changed_release_after_rehearsal_blocks_before_stop(self):
+        t = self.rehearsed()
+        self.file.write_bytes(b"incorrect")
+        with self.assertRaisesRegex(RuntimeError, "SHA256"):
+            release.execute("upgrade", [t], self.recipient)
+        self.assertNotIn("stop", self.stages)
+
+    def test_changed_postgres_container_after_rehearsal_blocks_upgrade(self):
+        t = self.rehearsed()
+        self.db["id"] = "9" * 64
+        with self.assertRaisesRegex(RuntimeError, "Production changed"):
+            release.execute("upgrade", [t], self.recipient)
+        self.assertNotIn("stop", self.stages)
+
+    def test_final_backup_failure_restarts_original_without_writing(self):
+        t = self.rehearsed()
+        with patch.object(release, "backup"):
+            with self.assertRaisesRegex(RuntimeError, "Previous server verified"):
+                release.execute("upgrade", [t], self.recipient)
+        self.assertEqual(self.stages[-2:], ["stop", "start"])
+        self.assertNotIn("live", self.stages)
+        self.assertFalse((self.root / "schema-maintenance.json").exists())
+
+    def test_upgrade_failure_after_writes_blocks_blind_rollback_and_retry(self):
+        t = self.rehearsed()
+        self.unhealthy = True
+        with self.assertRaisesRegex(RuntimeError, "RECOVERY REQUIRED"):
+            release.execute("upgrade", [t], self.recipient)
+        self.assertEqual(self.calls, [self.new])
+        self.assertTrue((self.root / "schema-maintenance.json").is_file())
+        with self.assertRaisesRegex(RuntimeError, "RECOVERY REQUIRED"):
+            release.execute("prepare", [self.folder, self.sha], self.recipient)
 
     def test_no_tag_only_activation(self):
         with patch.object(release, "run", side_effect=["", self.image_id(self.new), "[]"]):

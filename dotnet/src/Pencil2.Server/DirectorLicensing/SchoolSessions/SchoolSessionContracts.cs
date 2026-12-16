@@ -120,7 +120,8 @@ public sealed record SchoolSessionAccountSnapshot(bool Verified, string Status);
 public sealed record SchoolSessionLicenseSnapshot(string Kind, DateTimeOffset StartsAtUtc, DateTimeOffset EndsAtUtc);
 
 /// <summary>Latest archive row for a tenant as read from the registry.</summary>
-public sealed record SchoolSessionArchiveSnapshot(string Status, long Generation, DateTimeOffset CutoffUtc);
+public sealed record SchoolSessionArchiveSnapshot(string Status, long Generation, DateTimeOffset CutoffUtc,
+    long? ReplacementAccessGeneration = null);
 
 /// <summary>
 /// Full registry snapshot behind an assignment open. <see cref="EntitlementMode"/>
@@ -149,7 +150,8 @@ public sealed record SchoolSessionBindingRecord(
     Guid TenantId,
     long LocalUserId,
     long AccessGeneration,
-    DateTimeOffset CreatedAtUtc);
+    DateTimeOffset CreatedAtUtc,
+    Guid? DeviceId = null);
 
 /// <summary>
 /// Registry snapshot behind an ongoing-request access decision.
@@ -180,7 +182,8 @@ public sealed record SchoolSessionIssueRequest(
     Guid AssignmentId,
     long AssignmentVersion,
     Guid DirectorId,
-    Guid? OfficeBindingId);
+    Guid? OfficeBindingId,
+    Guid? DeviceId = null);
 
 /// <summary>
 /// Successful assignment-open body: the school-session bearer token (also

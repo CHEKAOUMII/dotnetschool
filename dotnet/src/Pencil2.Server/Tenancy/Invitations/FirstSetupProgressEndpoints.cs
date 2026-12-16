@@ -114,7 +114,8 @@ public static class FirstSetupProgressEndpoints
                 sp.GetService<IInvitationTenantDestinationResolver>(),
                 sp.GetService<TimeProvider>() ?? TimeProvider.System,
                 authorizer,
-                options);
+                options,
+                sp.GetService<IFirstSetupProgressCutoverGuard>());
         });
         return services;
     }
