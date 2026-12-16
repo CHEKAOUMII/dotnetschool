@@ -242,6 +242,10 @@ public sealed class SchoolYearStateEvaluatorTests
         var localInstant = DateTimeOffset.Parse(timestamp, System.Globalization.CultureInfo.InvariantCulture);
 
         Assert.Equal(expectedYear, SchoolYearCalendar.FromDateTime(localInstant));
+        Assert.Equal(expectedYear == Calendar2026.SchoolYear ? SchoolYearState.Active : SchoolYearState.Preparing,
+            SchoolYearStateEvaluator.EvaluateState(Calendar2026, localInstant));
+        Assert.Equal(expectedYear, SchoolYearStateEvaluator.ResolveDefaultYear(
+            null, [SchoolYearCalendar.CreateDefault("2025/2026"), Calendar2026], localInstant, "fallback"));
     }
 
     [Fact]

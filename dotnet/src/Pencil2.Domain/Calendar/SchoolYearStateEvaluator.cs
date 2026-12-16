@@ -56,7 +56,7 @@ public static class SchoolYearStateEvaluator
     /// </summary>
     public static SchoolYearState EvaluateState(SchoolYearCalendar calendar, DateTimeOffset now)
     {
-        DateOnly today = DateOnly.FromDateTime(now.LocalDateTime);
+        DateOnly today = DateOnly.FromDateTime(now.DateTime);
         return EvaluateState(calendar, today, now.UtcDateTime);
     }
 
@@ -187,7 +187,7 @@ public static class SchoolYearStateEvaluator
         DateTimeOffset now,
         string fallbackYear)
     {
-        DateOnly today = DateOnly.FromDateTime(now.LocalDateTime);
+        DateOnly today = DateOnly.FromDateTime(now.DateTime);
         return ResolveDefaultYear(storedYear, calendarYears, today, fallbackYear, now.UtcDateTime);
     }
 }
