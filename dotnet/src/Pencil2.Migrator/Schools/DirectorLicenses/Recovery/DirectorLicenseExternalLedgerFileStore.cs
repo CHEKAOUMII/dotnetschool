@@ -1,5 +1,5 @@
-using System.Security.Cryptography;
 using System.Text;
+using Pencil2.Infrastructure.DirectorLicensing;
 
 namespace Pencil2.Migrator.Schools.DirectorLicenses.Recovery;
 
@@ -21,16 +21,15 @@ public sealed record DirectorLicenseExternalLedgerLoadResult(
 /// <see cref="DirectorLicenseExternalLedger"/> (contracts §9, A2).
 /// Signatures use raw SHA-256 PKCS#1 v1.5 (RSA) or RFC-3279 DER (ECDSA),
 /// matching <c>openssl dgst -sha256 -sign / -verify</c> byte-for-byte.
+/// Delegates locking, crash recovery, and durable pair publication to
+/// <see cref="SignedExternalLedgerFilePublication"/>.
 /// </summary>
 public static class DirectorLicenseExternalLedgerFileStore
 {
     private static readonly UTF8Encoding Utf8NoBom = new(encoderShouldEmitUTF8Identifier: false);
 
-    public static string SignaturePathFor(string ledgerPath)
-    {
-        ArgumentException.ThrowIfNullOrWhiteSpace(ledgerPath);
-        return ledgerPath + ".sig";
-    }
+    public static string SignaturePathFor(string ledgerPath) =>
+        SignedExternalLedgerFilePublication.SignaturePathFor(ledgerPath);
 
     /// <summary>
     /// Loads and verifies the signed JSONL ledger at <paramref name="ledgerPath"/>
@@ -42,86 +41,14 @@ public static class DirectorLicenseExternalLedgerFileStore
         string publicKeyPemPath,
         byte[]? hmacAuthenticationKey = null)
     {
-        if (string.IsNullOrWhiteSpace(ledgerPath) || !File.Exists(ledgerPath))
+        if (!SignedExternalLedgerFilePublication.TryReadAndVerify(
+                ledgerPath, publicKeyPemPath, out byte[] ledgerBytes, out string? errorCode))
         {
-            return Failed(DirectorLicenseRecoveryBlockers.ExternalLedgerUnavailable);
+            return Failed(errorCode ?? DirectorLicenseRecoveryBlockers.ExternalLedgerSignatureInvalid);
         }
 
-        if (string.IsNullOrWhiteSpace(publicKeyPemPath) || !File.Exists(publicKeyPemPath))
+        if (!TryImportBytes(ledgerBytes, hmacAuthenticationKey, out DirectorLicenseExternalLedger? imported, out IReadOnlyList<string> blockers))
         {
-            return Failed(DirectorLicenseRecoveryBlockers.ExternalLedgerPublicKeyMissing);
-        }
-
-        string signaturePath = SignaturePathFor(ledgerPath);
-        if (!File.Exists(signaturePath))
-        {
-            return Failed(DirectorLicenseRecoveryBlockers.ExternalLedgerSignatureMissing);
-        }
-
-        string publicKeyPem;
-        byte[] ledgerBytes;
-        byte[] signatureBytes;
-        try
-        {
-            publicKeyPem = File.ReadAllText(publicKeyPemPath, Encoding.UTF8);
-            ledgerBytes = File.ReadAllBytes(ledgerPath);
-            signatureBytes = File.ReadAllBytes(signaturePath);
-        }
-        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
-        {
-            return Failed(DirectorLicenseRecoveryBlockers.ExternalLedgerUnavailable);
-        }
-
-        if (signatureBytes.Length == 0)
-        {
-            return Failed(DirectorLicenseRecoveryBlockers.ExternalLedgerSignatureMissing);
-        }
-
-        if (!TryVerifySignature(ledgerBytes, signatureBytes, publicKeyPem, out string? keyBlocker))
-        {
-            return Failed(keyBlocker ?? DirectorLicenseRecoveryBlockers.ExternalLedgerSignatureInvalid);
-        }
-
-        string content;
-        try
-        {
-            content = Utf8NoBom.GetString(ledgerBytes);
-        }
-        catch (DecoderFallbackException)
-        {
-            return Failed(DirectorLicenseRecoveryBlockers.ExternalLedgerMalformedEntry);
-        }
-
-        string[] lines = content.Replace("\r\n", "\n", StringComparison.Ordinal).Split('\n');
-        DirectorLicenseExternalLedger imported;
-        try
-        {
-            imported = DirectorLicenseExternalLedger.ImportLines(lines, hmacAuthenticationKey);
-        }
-        catch (InvalidDataException ex)
-        {
-            var blockers = new List<string>();
-            foreach (string known in new[]
-            {
-                DirectorLicenseRecoveryBlockers.ExternalLedgerSequenceGap,
-                DirectorLicenseRecoveryBlockers.ExternalLedgerFingerprintMismatch,
-                DirectorLicenseRecoveryBlockers.ExternalLedgerAuthenticationFailed,
-                DirectorLicenseRecoveryBlockers.ExternalLedgerDuplicateEvent,
-                DirectorLicenseRecoveryBlockers.ExternalLedgerPurgeDeadlineMismatch,
-                DirectorLicenseRecoveryBlockers.ExternalLedgerMalformedEntry,
-            })
-            {
-                if (ex.Message.Contains(known, StringComparison.Ordinal))
-                {
-                    blockers.Add(known);
-                }
-            }
-
-            if (blockers.Count == 0)
-            {
-                blockers.Add(DirectorLicenseRecoveryBlockers.ExternalLedgerMalformedEntry);
-            }
-
             return new DirectorLicenseExternalLedgerLoadResult(
                 new DirectorLicenseExternalLedgerVerification(
                     IsValid: false,
@@ -132,7 +59,7 @@ public static class DirectorLicenseExternalLedgerFileStore
         }
 
         DirectorLicenseExternalLedgerVerification verification =
-            DirectorLicenseExternalLedger.Verify(imported.Entries, hmacAuthenticationKey);
+            DirectorLicenseExternalLedger.Verify(imported!.Entries, hmacAuthenticationKey);
         return new DirectorLicenseExternalLedgerLoadResult(verification, imported.Entries);
     }
 
@@ -141,7 +68,8 @@ public static class DirectorLicenseExternalLedgerFileStore
     /// <paramref name="ledgerPath"/> and writes an updated OpenSSL-compatible
     /// detached signature at <c>&lt;ledgerPath&gt;.sig</c> atomically. If the
     /// ledger file already exists, it must first verify cleanly against
-    /// <paramref name="publicKeyPemPath"/>; tampered files are never overwritten.
+    /// <paramref name="publicKeyPemPath"/> (or recover from an interrupted
+    /// publication); tampered files are never overwritten.
     /// </summary>
     public static DirectorLicenseExternalLedger AppendAndSignAtomic(
         string ledgerPath,
@@ -155,170 +83,130 @@ public static class DirectorLicenseExternalLedgerFileStore
         ArgumentException.ThrowIfNullOrWhiteSpace(publicKeyPemPath);
         ArgumentNullException.ThrowIfNull(requests);
 
-        if (!File.Exists(privateKeyPemPath))
-        {
-            throw new FileNotFoundException("External ledger private signing key file not found.", privateKeyPemPath);
-        }
+        List<DirectorLicenseExternalLedgerAppendRequest> requestList = requests as List<DirectorLicenseExternalLedgerAppendRequest>
+            ?? requests.ToList();
 
-        if (!File.Exists(publicKeyPemPath))
-        {
-            throw new FileNotFoundException("External ledger public verification key file not found.", publicKeyPemPath);
-        }
+        (DirectorLicenseExternalLedger Ledger, int Added) result =
+            SignedExternalLedgerFilePublication.PublishWithLock<(DirectorLicenseExternalLedger Ledger, int Added)>(
+                ledgerPath,
+                privateKeyPemPath,
+                publicKeyPemPath,
+                verifyLedgerContent: bytes => TryImportBytes(bytes, hmacAuthenticationKey, out _, out _),
+                prepare: existingBytes =>
+                {
+                    DirectorLicenseExternalLedger ledger;
+                    if (existingBytes is not null)
+                    {
+                        if (!TryImportBytes(existingBytes, hmacAuthenticationKey, out DirectorLicenseExternalLedger? existing, out IReadOnlyList<string> blockers))
+                        {
+                            throw new InvalidDataException(
+                                "Existing external ledger failed verification ("
+                                + string.Join(",", blockers)
+                                + "); refusing to append.");
+                        }
 
-        string privateKeyPem = File.ReadAllText(privateKeyPemPath, Encoding.UTF8);
-        string publicKeyPem = File.ReadAllText(publicKeyPemPath, Encoding.UTF8);
+                        ledger = new DirectorLicenseExternalLedger(hmacAuthenticationKey);
+                        foreach (DirectorLicenseExternalLedgerEntry entry in existing!.Entries)
+                        {
+                            ledger.Append(new DirectorLicenseExternalLedgerAppendRequest(
+                                entry.EventId,
+                                entry.Kind,
+                                entry.TenantId,
+                                entry.Generation,
+                                entry.ArchiveId,
+                                entry.OccurredAtUtc,
+                                entry.CutoffAtUtc,
+                                entry.PurgeAtUtc,
+                                entry.ArchiveGeneration,
+                                entry.AccessGeneration));
+                        }
+                    }
+                    else
+                    {
+                        ledger = new DirectorLicenseExternalLedger(hmacAuthenticationKey);
+                    }
 
-        DirectorLicenseExternalLedger ledger;
-        if (File.Exists(ledgerPath))
-        {
-            DirectorLicenseExternalLedgerLoadResult existing =
-                LoadAndVerify(ledgerPath, publicKeyPemPath, hmacAuthenticationKey);
-            if (!existing.IsValid)
-            {
-                throw new InvalidDataException(
-                    "Existing external ledger failed verification ("
-                    + string.Join(",", existing.Verification.Blockers)
-                    + "); refusing to append.");
-            }
+                    long beforeCount = ledger.LastSequence;
+                    foreach (DirectorLicenseExternalLedgerAppendRequest request in requestList)
+                    {
+                        ledger.Append(request);
+                    }
 
-            ledger = new DirectorLicenseExternalLedger(hmacAuthenticationKey);
-            foreach (DirectorLicenseExternalLedgerEntry entry in existing.Entries!)
-            {
-                ledger.Append(new DirectorLicenseExternalLedgerAppendRequest(
-                    entry.EventId,
-                    entry.Kind,
-                    entry.TenantId,
-                    entry.Generation,
-                    entry.ArchiveId,
-                    entry.OccurredAtUtc,
-                    entry.CutoffAtUtc,
-                    entry.PurgeAtUtc,
-                    entry.ArchiveGeneration,
-                    entry.AccessGeneration));
-            }
-        }
-        else
-        {
-            ledger = new DirectorLicenseExternalLedger(hmacAuthenticationKey);
-        }
+                    int added = checked((int)(ledger.LastSequence - beforeCount));
+                    return (ledger, added);
+                },
+                serialize: prepared =>
+                {
+                    IReadOnlyList<string> lines = prepared.Ledger.ExportLines();
+                    string serialized = lines.Count == 0
+                        ? string.Empty
+                        : string.Join('\n', lines) + "\n";
+                    return (Utf8NoBom.GetBytes(serialized), prepared.Added > 0);
+                });
 
-        foreach (DirectorLicenseExternalLedgerAppendRequest request in requests)
-        {
-            ledger.Append(request);
-        }
-
-        string? directory = Path.GetDirectoryName(Path.GetFullPath(ledgerPath));
-        if (!string.IsNullOrWhiteSpace(directory))
-        {
-            Directory.CreateDirectory(directory);
-        }
-
-        IReadOnlyList<string> lines = ledger.ExportLines();
-        string serialized = lines.Count == 0
-            ? string.Empty
-            : string.Join('\n', lines) + "\n";
-        byte[] payloadBytes = Utf8NoBom.GetBytes(serialized);
-        byte[] signatureBytes = SignBytes(payloadBytes, privateKeyPem);
-
-        if (!TryVerifySignature(payloadBytes, signatureBytes, publicKeyPem, out string? verifyError) || verifyError is not null)
-        {
-            throw new InvalidOperationException("Signing key does not match the configured public verification key.");
-        }
-
-        string signaturePath = SignaturePathFor(ledgerPath);
-        string tempLedger = ledgerPath + ".tmp." + Guid.NewGuid().ToString("N");
-        string tempSig = signaturePath + ".tmp." + Guid.NewGuid().ToString("N");
-        try
-        {
-            File.WriteAllBytes(tempLedger, payloadBytes);
-            File.WriteAllBytes(tempSig, signatureBytes);
-            File.Move(tempLedger, ledgerPath, overwrite: true);
-            File.Move(tempSig, signaturePath, overwrite: true);
-        }
-        finally
-        {
-            if (File.Exists(tempLedger))
-            {
-                File.Delete(tempLedger);
-            }
-
-            if (File.Exists(tempSig))
-            {
-                File.Delete(tempSig);
-            }
-        }
-
-        return ledger;
+        return result.Ledger;
     }
 
-    public static byte[] SignBytes(byte[] data, string privateKeyPem)
-    {
-        ArgumentNullException.ThrowIfNull(data);
-        ArgumentException.ThrowIfNullOrWhiteSpace(privateKeyPem);
-
-        try
-        {
-            using RSA rsa = RSA.Create();
-            rsa.ImportFromPem(privateKeyPem);
-            return rsa.SignData(data, HashAlgorithmName.SHA256, RSASignaturePadding.Pkcs1);
-        }
-        catch (CryptographicException)
-        {
-            using ECDsa ecdsa = ECDsa.Create();
-            ecdsa.ImportFromPem(privateKeyPem);
-            return ecdsa.SignData(data, HashAlgorithmName.SHA256, DSASignatureFormat.Rfc3279DerSequence);
-        }
-    }
+    public static byte[] SignBytes(byte[] data, string privateKeyPem) =>
+        SignedExternalLedgerFilePublication.SignBytes(data, privateKeyPem);
 
     public static bool TryVerifySignature(
         byte[] data,
         byte[] signature,
         string publicKeyPem,
-        out string? keyErrorBlocker)
+        out string? keyErrorBlocker) =>
+        SignedExternalLedgerFilePublication.TryVerifySignature(data, signature, publicKeyPem, out keyErrorBlocker);
+
+    private static bool TryImportBytes(
+        byte[] ledgerBytes,
+        byte[]? hmacAuthenticationKey,
+        out DirectorLicenseExternalLedger? imported,
+        out IReadOnlyList<string> blockers)
     {
-        keyErrorBlocker = null;
-        if (string.IsNullOrWhiteSpace(publicKeyPem))
-        {
-            keyErrorBlocker = DirectorLicenseRecoveryBlockers.ExternalLedgerPublicKeyInvalid;
-            return false;
-        }
-
+        imported = null;
+        string content;
         try
         {
-            using RSA rsa = RSA.Create();
-            rsa.ImportFromPem(publicKeyPem);
-            if (rsa.VerifyData(data, signature, HashAlgorithmName.SHA256, RSASignaturePadding.Pkcs1))
-            {
-                return true;
-            }
-
-            keyErrorBlocker = DirectorLicenseRecoveryBlockers.ExternalLedgerSignatureInvalid;
+            content = Utf8NoBom.GetString(ledgerBytes);
+        }
+        catch (DecoderFallbackException)
+        {
+            blockers = [DirectorLicenseRecoveryBlockers.ExternalLedgerMalformedEntry];
             return false;
         }
-        catch (CryptographicException)
-        {
-            // Try ECDSA below.
-        }
-        catch (ArgumentException)
-        {
-            // Try ECDSA below.
-        }
 
+        string[] lines = content.Replace("\r\n", "\n", StringComparison.Ordinal).Split('\n');
         try
         {
-            using ECDsa ecdsa = ECDsa.Create();
-            ecdsa.ImportFromPem(publicKeyPem);
-            if (ecdsa.VerifyData(data, signature, HashAlgorithmName.SHA256, DSASignatureFormat.Rfc3279DerSequence))
+            imported = DirectorLicenseExternalLedger.ImportLines(lines, hmacAuthenticationKey);
+            blockers = [];
+            return true;
+        }
+        catch (InvalidDataException ex)
+        {
+            var found = new List<string>();
+            foreach (string known in new[]
             {
-                return true;
+                DirectorLicenseRecoveryBlockers.ExternalLedgerSequenceGap,
+                DirectorLicenseRecoveryBlockers.ExternalLedgerFingerprintMismatch,
+                DirectorLicenseRecoveryBlockers.ExternalLedgerAuthenticationFailed,
+                DirectorLicenseRecoveryBlockers.ExternalLedgerDuplicateEvent,
+                DirectorLicenseRecoveryBlockers.ExternalLedgerPurgeDeadlineMismatch,
+                DirectorLicenseRecoveryBlockers.ExternalLedgerMalformedEntry,
+            })
+            {
+                if (ex.Message.Contains(known, StringComparison.Ordinal))
+                {
+                    found.Add(known);
+                }
             }
 
-            keyErrorBlocker = DirectorLicenseRecoveryBlockers.ExternalLedgerSignatureInvalid;
-            return false;
-        }
-        catch (Exception ex) when (ex is CryptographicException or ArgumentException)
-        {
-            keyErrorBlocker = DirectorLicenseRecoveryBlockers.ExternalLedgerPublicKeyInvalid;
+            if (found.Count == 0)
+            {
+                found.Add(DirectorLicenseRecoveryBlockers.ExternalLedgerMalformedEntry);
+            }
+
+            blockers = found;
             return false;
         }
     }

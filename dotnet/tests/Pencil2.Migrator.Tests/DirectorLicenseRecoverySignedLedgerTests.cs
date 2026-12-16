@@ -154,6 +154,8 @@ public sealed class DirectorLicenseRecoverySignedLedgerTests : IDisposable
 
         await using var isolated = await MigratorPostgresDatabase.TryCreateAsync();
         Assert.NotNull(isolated);
+        await using var schoolCutoff = await MigratorPostgresDatabase.TryCreateAsync();
+        Assert.NotNull(schoolCutoff);
 
         string ledgerPath = Path.Combine(_tempDir, "pg-ledger.jsonl");
         string privPath = Path.Combine(_tempDir, "pg-priv.pem");
@@ -239,10 +241,43 @@ public sealed class DirectorLicenseRecoverySignedLedgerTests : IDisposable
         await SchoolAdoptionRehearsalTests.RunArchiveToolAsync(bin, isolated, dumpPath, restore: true);
 
         await using var restoredDs = NpgsqlDataSource.Create(isolated.ConnectionString);
+        await using (var sConn = new NpgsqlConnection(schoolCutoff.ConnectionString))
+        {
+            await sConn.OpenAsync();
+            await using var sSeed = new NpgsqlCommand(
+                """
+                CREATE SCHEMA IF NOT EXISTS school_identity;
+                CREATE TABLE IF NOT EXISTS school_identity.identity (tenant_id uuid PRIMARY KEY);
+                INSERT INTO school_identity.identity (tenant_id) VALUES (@t1) ON CONFLICT DO NOTHING;
+                CREATE TABLE IF NOT EXISTS public.users (id bigserial PRIMARY KEY, name text NOT NULL);
+                INSERT INTO public.users (name) VALUES ('old-dir');
+                CREATE TABLE IF NOT EXISTS public.server_sessions (
+                    token_hash text PRIMARY KEY,
+                    user_id bigint NOT NULL,
+                    tenant_id uuid NULL,
+                    access_generation bigint NULL,
+                    created_at_utc text NOT NULL,
+                    sliding_expires_at_utc text NOT NULL,
+                    absolute_expires_at_utc text NOT NULL
+                );
+                INSERT INTO public.server_sessions (token_hash, user_id, tenant_id, access_generation, created_at_utc, sliding_expires_at_utc, absolute_expires_at_utc)
+                VALUES ('old-school-session', 1, @t1, 1, '2027-01-01T00:00:00Z', '2027-01-02T00:00:00Z', '2027-01-08T00:00:00Z');
+                CREATE TABLE IF NOT EXISTS public.server_user_session_generations (
+                    user_id bigint PRIMARY KEY,
+                    latest_generation bigint NOT NULL,
+                    min_valid_generation bigint NOT NULL,
+                    updated_at_utc text NOT NULL
+                );
+                """, sConn);
+            sSeed.Parameters.AddWithValue("t1", tenantCutoff);
+            await sSeed.ExecuteNonQueryAsync();
+        }
+        await using var schoolCutoffDs = NpgsqlDataSource.Create(schoolCutoff.ConnectionString);
+        var schoolDatabases = new Dictionary<Guid, NpgsqlDataSource> { [tenantCutoff] = schoolCutoffDs };
 
         // 1. Before settlement: tenantCutoff is IsolatedOnly (revocation/sessions not applied), tenantPurged is Blocked.
         DirectorLicensePostgresRestoreReport before = await DirectorLicensePostgresRestoreVerifier.VerifyAsync(
-            restoredDs, ledgerPath, pubPath);
+            restoredDs, ledgerPath, pubPath, schoolDatabases: schoolDatabases);
         Assert.True(before.LedgerValid);
         Assert.False(before.AllTenantsAllowed);
         DirectorLicenseTenantRestoreReport t1Before = Assert.Single(before.Tenants, t => t.TenantId == tenantCutoff);
@@ -251,9 +286,16 @@ public sealed class DirectorLicenseRecoverySignedLedgerTests : IDisposable
         Assert.Equal(DirectorLicenseRestoreDecision.Blocked, t2Before.Verdict.Decision);
         Assert.Contains(DirectorLicenseRecoveryBlockers.RestoreGenerationPurged, t2Before.Verdict.Blockers);
 
-        // 2. Settle revocations: tenantCutoff becomes AllowActivation, tenantPurged stays Blocked!
-        DirectorLicensePostgresRestoreReport after = await DirectorLicensePostgresRestoreVerifier.SettleRevocationsAndVerifyAsync(
+        // 2. Unverified school database (no schoolDatabases passed) must refuse AllowActivation even after registry settlement.
+        DirectorLicensePostgresRestoreReport settledWithoutSchool = await DirectorLicensePostgresRestoreVerifier.SettleRevocationsAndVerifyAsync(
             restoredDs, ledgerPath, pubPath);
+        DirectorLicenseTenantRestoreReport t1Unverified = Assert.Single(settledWithoutSchool.Tenants, t => t.TenantId == tenantCutoff);
+        Assert.Equal(DirectorLicenseRestoreDecision.IsolatedOnly, t1Unverified.Verdict.Decision);
+        Assert.Contains(DirectorLicenseRecoveryBlockers.RestoreSchoolDatabaseUnverified, t1Unverified.Verdict.Blockers);
+
+        // 3. Settle revocations with verified school database: tenantCutoff becomes AllowActivation, tenantPurged stays Blocked!
+        DirectorLicensePostgresRestoreReport after = await DirectorLicensePostgresRestoreVerifier.SettleRevocationsAndVerifyAsync(
+            restoredDs, ledgerPath, pubPath, schoolDatabases: schoolDatabases);
         DirectorLicenseTenantRestoreReport t1After = Assert.Single(after.Tenants, t => t.TenantId == tenantCutoff);
         Assert.Equal(DirectorLicenseRestoreDecision.AllowActivation, t1After.Verdict.Decision);
         DirectorLicenseTenantRestoreReport t2After = Assert.Single(after.Tenants, t => t.TenantId == tenantPurged);

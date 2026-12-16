@@ -5,6 +5,7 @@ using System.Text.Json;
 using System.Text.Json.Serialization;
 using Npgsql;
 using NpgsqlTypes;
+using Pencil2.Infrastructure.DirectorLicensing;
 
 namespace Pencil2.Server.DirectorLicensing;
 
@@ -72,47 +73,110 @@ internal static class DirectorSignedExternalLedger
         out string? errorCode)
     {
         entries = [];
+        if (!SignedExternalLedgerFilePublication.TryReadAndVerify(
+                ledgerPath, publicKeyPemPath, out byte[] data, out errorCode))
+        {
+            return false;
+        }
+
+        return TryParseAndVerifyContent(data, out entries, out errorCode);
+    }
+
+    internal static int AppendAndSignAtomic(
+        string ledgerPath,
+        string privateKeyPemPath,
+        string publicKeyPemPath,
+        IEnumerable<DirectorSignedLedgerAppendRequest> requests)
+    {
+        ArgumentException.ThrowIfNullOrWhiteSpace(ledgerPath);
+        ArgumentException.ThrowIfNullOrWhiteSpace(privateKeyPemPath);
+        ArgumentException.ThrowIfNullOrWhiteSpace(publicKeyPemPath);
+        ArgumentNullException.ThrowIfNull(requests);
+
+        List<DirectorSignedLedgerAppendRequest> requestList = requests as List<DirectorSignedLedgerAppendRequest>
+            ?? requests.ToList();
+
+        (List<DirectorSignedLedgerEntry> Entries, int Added) result =
+            SignedExternalLedgerFilePublication.PublishWithLock<(List<DirectorSignedLedgerEntry> Entries, int Added)>(
+                ledgerPath,
+                privateKeyPemPath,
+                publicKeyPemPath,
+                verifyLedgerContent: bytes => TryParseAndVerifyContent(bytes, out _, out _),
+                prepare: existingBytes =>
+                {
+                    var entries = new List<DirectorSignedLedgerEntry>();
+                    if (existingBytes is not null)
+                    {
+                        if (!TryParseAndVerifyContent(existingBytes, out IReadOnlyList<DirectorSignedLedgerEntry> existing, out string? error))
+                        {
+                            throw new InvalidDataException($"Existing external ledger failed verification ({error}).");
+                        }
+
+                        entries.AddRange(existing);
+                    }
+
+                    int added = 0;
+                    foreach (DirectorSignedLedgerAppendRequest req in requestList)
+                    {
+                        ValidateRequest(req);
+                        DirectorSignedLedgerEntry? existingEntry = entries.FirstOrDefault(e => e.EventId == req.EventId);
+                        if (existingEntry is not null)
+                        {
+                            if (!MatchesPayload(existingEntry, req))
+                            {
+                                throw new InvalidOperationException("External ledger event id already exists with a different payload.");
+                            }
+
+                            continue;
+                        }
+
+                        long seq = entries.Count + 1L;
+                        string previous = entries.Count == 0 ? GenesisFingerprint : entries[^1].Fingerprint;
+                        long? archiveGen = IsPurgeKind(req.Kind) ? req.ArchiveGeneration ?? req.Generation : req.ArchiveGeneration;
+                        long? accessGen = req.Kind == DirectorSignedLedgerEventKind.Revocation
+                            ? req.AccessGeneration ?? req.Generation
+                            : req.AccessGeneration;
+
+                        var draft = new DirectorSignedLedgerEntry(
+                            Seq: seq,
+                            EventId: req.EventId,
+                            Kind: req.Kind,
+                            TenantId: req.TenantId,
+                            Generation: req.Generation,
+                            ArchiveId: req.ArchiveId,
+                            OccurredAtUtc: req.OccurredAtUtc.ToUniversalTime(),
+                            CutoffAtUtc: req.CutoffAtUtc?.ToUniversalTime(),
+                            PurgeAtUtc: req.PurgeAtUtc?.ToUniversalTime(),
+                            PreviousFingerprint: previous,
+                            Fingerprint: string.Empty,
+                            AuthenticationTag: string.Empty,
+                            ArchiveGeneration: archiveGen,
+                            AccessGeneration: accessGen);
+                        string fp = ComputeFingerprint(draft);
+                        entries.Add(draft with { Fingerprint = fp });
+                        added++;
+                    }
+
+                    return (entries, added);
+                },
+                serialize: prepared =>
+                {
+                    string serialized = prepared.Entries.Count == 0
+                        ? string.Empty
+                        : string.Join('\n', prepared.Entries.Select(e => JsonSerializer.Serialize(e, JsonOptions))) + "\n";
+                    return (Utf8NoBom.GetBytes(serialized), prepared.Added > 0);
+                });
+
+        return result.Added;
+    }
+
+    private static bool TryParseAndVerifyContent(
+        byte[] data,
+        out IReadOnlyList<DirectorSignedLedgerEntry> entries,
+        out string? errorCode)
+    {
+        entries = [];
         errorCode = null;
-
-        if (string.IsNullOrWhiteSpace(ledgerPath) || !File.Exists(ledgerPath))
-        {
-            errorCode = "external-ledger-unavailable";
-            return false;
-        }
-
-        if (string.IsNullOrWhiteSpace(publicKeyPemPath) || !File.Exists(publicKeyPemPath))
-        {
-            errorCode = "external-ledger-public-key-missing";
-            return false;
-        }
-
-        string sigPath = ledgerPath + ".sig";
-        if (!File.Exists(sigPath))
-        {
-            errorCode = "external-ledger-signature-missing";
-            return false;
-        }
-
-        byte[] data;
-        byte[] signature;
-        string publicKeyPem;
-        try
-        {
-            data = File.ReadAllBytes(ledgerPath);
-            signature = File.ReadAllBytes(sigPath);
-            publicKeyPem = File.ReadAllText(publicKeyPemPath, Encoding.UTF8);
-        }
-        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
-        {
-            errorCode = "external-ledger-unavailable";
-            return false;
-        }
-
-        if (signature.Length == 0 || !TryVerifySignature(data, signature, publicKeyPem))
-        {
-            errorCode = "external-ledger-signature-invalid";
-            return false;
-        }
 
         string content;
         try
@@ -154,7 +218,13 @@ internal static class DirectorSignedExternalLedger
                 || entry.Generation < 1
                 || entry.ArchiveGeneration is < 1
                 || entry.AccessGeneration is < 1
-                || (IsPurgeKind(entry.Kind) && entry.ArchiveId is null))
+                || (IsPurgeKind(entry.Kind) && entry.ArchiveId is null)
+                || (entry.Kind == DirectorSignedLedgerEventKind.Revocation
+                    && entry.AccessGeneration is { } explicitAccessGen
+                    && explicitAccessGen != entry.Generation)
+                || (IsPurgeKind(entry.Kind)
+                    && entry.ArchiveGeneration is { } explicitArchiveGen
+                    && explicitArchiveGen != entry.Generation))
             {
                 errorCode = "external-ledger-malformed-entry";
                 return false;
@@ -207,119 +277,6 @@ internal static class DirectorSignedExternalLedger
         return true;
     }
 
-    internal static int AppendAndSignAtomic(
-        string ledgerPath,
-        string privateKeyPemPath,
-        string publicKeyPemPath,
-        IEnumerable<DirectorSignedLedgerAppendRequest> requests)
-    {
-        ArgumentException.ThrowIfNullOrWhiteSpace(ledgerPath);
-        ArgumentException.ThrowIfNullOrWhiteSpace(privateKeyPemPath);
-        ArgumentException.ThrowIfNullOrWhiteSpace(publicKeyPemPath);
-        ArgumentNullException.ThrowIfNull(requests);
-
-        var entries = new List<DirectorSignedLedgerEntry>();
-        if (File.Exists(ledgerPath))
-        {
-            if (!TryLoadAndVerify(ledgerPath, publicKeyPemPath, out IReadOnlyList<DirectorSignedLedgerEntry> existing, out string? error))
-            {
-                throw new InvalidDataException($"Existing external ledger failed verification ({error}).");
-            }
-
-            entries.AddRange(existing);
-        }
-
-        int added = 0;
-        foreach (DirectorSignedLedgerAppendRequest req in requests)
-        {
-            ValidateRequest(req);
-            DirectorSignedLedgerEntry? existing = entries.FirstOrDefault(e => e.EventId == req.EventId);
-            if (existing is not null)
-            {
-                if (!MatchesPayload(existing, req))
-                {
-                    throw new InvalidOperationException("External ledger event id already exists with a different payload.");
-                }
-
-                continue;
-            }
-
-            long seq = entries.Count + 1L;
-            string previous = entries.Count == 0 ? GenesisFingerprint : entries[^1].Fingerprint;
-            long? archiveGen = IsPurgeKind(req.Kind) ? req.ArchiveGeneration ?? req.Generation : req.ArchiveGeneration;
-            long? accessGen = req.Kind == DirectorSignedLedgerEventKind.Revocation
-                ? req.AccessGeneration ?? req.Generation
-                : req.AccessGeneration;
-
-            var draft = new DirectorSignedLedgerEntry(
-                Seq: seq,
-                EventId: req.EventId,
-                Kind: req.Kind,
-                TenantId: req.TenantId,
-                Generation: req.Generation,
-                ArchiveId: req.ArchiveId,
-                OccurredAtUtc: req.OccurredAtUtc.ToUniversalTime(),
-                CutoffAtUtc: req.CutoffAtUtc?.ToUniversalTime(),
-                PurgeAtUtc: req.PurgeAtUtc?.ToUniversalTime(),
-                PreviousFingerprint: previous,
-                Fingerprint: string.Empty,
-                AuthenticationTag: string.Empty,
-                ArchiveGeneration: archiveGen,
-                AccessGeneration: accessGen);
-            string fp = ComputeFingerprint(draft);
-            entries.Add(draft with { Fingerprint = fp });
-            added++;
-        }
-
-        if (added == 0 && File.Exists(ledgerPath) && File.Exists(ledgerPath + ".sig"))
-        {
-            return 0;
-        }
-
-        string privateKeyPem = File.ReadAllText(privateKeyPemPath, Encoding.UTF8);
-        string publicKeyPem = File.ReadAllText(publicKeyPemPath, Encoding.UTF8);
-        string? directory = Path.GetDirectoryName(Path.GetFullPath(ledgerPath));
-        if (!string.IsNullOrWhiteSpace(directory))
-        {
-            Directory.CreateDirectory(directory);
-        }
-
-        string serialized = entries.Count == 0
-            ? string.Empty
-            : string.Join('\n', entries.Select(e => JsonSerializer.Serialize(e, JsonOptions))) + "\n";
-        byte[] payloadBytes = Utf8NoBom.GetBytes(serialized);
-        byte[] signatureBytes = SignBytes(payloadBytes, privateKeyPem);
-        if (!TryVerifySignature(payloadBytes, signatureBytes, publicKeyPem))
-        {
-            throw new InvalidOperationException("Signing key does not match the configured public key.");
-        }
-
-        string sigPath = ledgerPath + ".sig";
-        string tmpLedger = ledgerPath + ".tmp." + Guid.NewGuid().ToString("N");
-        string tmpSig = sigPath + ".tmp." + Guid.NewGuid().ToString("N");
-        try
-        {
-            File.WriteAllBytes(tmpLedger, payloadBytes);
-            File.WriteAllBytes(tmpSig, signatureBytes);
-            File.Move(tmpLedger, ledgerPath, overwrite: true);
-            File.Move(tmpSig, sigPath, overwrite: true);
-        }
-        finally
-        {
-            if (File.Exists(tmpLedger))
-            {
-                File.Delete(tmpLedger);
-            }
-
-            if (File.Exists(tmpSig))
-            {
-                File.Delete(tmpSig);
-            }
-        }
-
-        return added;
-    }
-
     internal static async Task<int> SyncFromRegistryAsync(
         NpgsqlDataSource registry,
         string ledgerPath,
@@ -331,6 +288,12 @@ internal static class DirectorSignedExternalLedger
         var requests = new List<DirectorSignedLedgerAppendRequest>();
 
         await using NpgsqlConnection connection = await registry.OpenConnectionAsync(ct).ConfigureAwait(false);
+        await using NpgsqlTransaction transaction = await connection.BeginTransactionAsync(
+            System.Data.IsolationLevel.RepeatableRead, ct).ConfigureAwait(false);
+        await using (var ro = new NpgsqlCommand("SET TRANSACTION READ ONLY", connection, transaction))
+        {
+            await ro.ExecuteNonQueryAsync(ct).ConfigureAwait(false);
+        }
         await using (var transfers = new NpgsqlCommand(
             """
             SELECT tr.id, tr.source_tenant_id, tr.cutoff, tr.archive_id, tr.archive_generation,
@@ -340,7 +303,7 @@ internal static class DirectorSignedExternalLedger
             WHERE tr.status IN ('CutoffEffective', 'SourceClosed', 'AwaitingDestination', 'Completed')
               AND tr.cutoff IS NOT NULL
             ORDER BY tr.cutoff, tr.id
-            """, connection))
+            """, connection, transaction))
         {
             await using NpgsqlDataReader reader = await transfers.ExecuteReaderAsync(ct).ConfigureAwait(false);
             while (await reader.ReadAsync(ct).ConfigureAwait(false))
@@ -375,7 +338,7 @@ internal static class DirectorSignedExternalLedger
             JOIN registry.tenants t ON t.tenant_id = a.tenant_id
             WHERE a.status IN ('PurgePending', 'PurgeOverdue', 'Purging', 'OperationallyDeleted', 'BackupExpiryVerified')
             ORDER BY a.cutoff, a.id
-            """, connection))
+            """, connection, transaction))
         {
             await using NpgsqlDataReader reader = await archives.ExecuteReaderAsync(ct).ConfigureAwait(false);
             while (await reader.ReadAsync(ct).ConfigureAwait(false))
@@ -410,6 +373,7 @@ internal static class DirectorSignedExternalLedger
             }
         }
 
+        await transaction.CommitAsync(ct).ConfigureAwait(false);
         return AppendAndSignAtomic(ledgerPath, privateKeyPemPath, publicKeyPemPath, requests);
     }
 
@@ -423,6 +387,25 @@ internal static class DirectorSignedExternalLedger
         if (request.EventId == Guid.Empty || request.TenantId == Guid.Empty || request.Generation < 1)
         {
             throw new ArgumentException("External ledger append request has invalid identifiers or generation.", nameof(request));
+        }
+
+        if (request.ArchiveGeneration is < 1 || request.AccessGeneration is < 1)
+        {
+            throw new ArgumentException("External ledger append request has invalid archive or access generation.", nameof(request));
+        }
+
+        if (request.Kind == DirectorSignedLedgerEventKind.Revocation
+            && request.AccessGeneration is { } explicitAccessGen
+            && explicitAccessGen != request.Generation)
+        {
+            throw new ArgumentException("Revocation access generation must match Generation.", nameof(request));
+        }
+
+        if (IsPurgeKind(request.Kind)
+            && request.ArchiveGeneration is { } explicitArchiveGen
+            && explicitArchiveGen != request.Generation)
+        {
+            throw new ArgumentException("Purge archive generation must match Generation.", nameof(request));
         }
 
         if (IsPurgeKind(request.Kind) && request.ArchiveId is null)
@@ -471,51 +454,11 @@ internal static class DirectorSignedExternalLedger
         return Convert.ToHexStringLower(SHA256.HashData(Encoding.UTF8.GetBytes(payload)));
     }
 
-    private static byte[] SignBytes(byte[] data, string privateKeyPem)
-    {
-        try
-        {
-            using RSA rsa = RSA.Create();
-            rsa.ImportFromPem(privateKeyPem);
-            return rsa.SignData(data, HashAlgorithmName.SHA256, RSASignaturePadding.Pkcs1);
-        }
-        catch (CryptographicException)
-        {
-            using ECDsa ecdsa = ECDsa.Create();
-            ecdsa.ImportFromPem(privateKeyPem);
-            return ecdsa.SignData(data, HashAlgorithmName.SHA256, DSASignatureFormat.Rfc3279DerSequence);
-        }
-    }
+    private static byte[] SignBytes(byte[] data, string privateKeyPem) =>
+        SignedExternalLedgerFilePublication.SignBytes(data, privateKeyPem);
 
-    private static bool TryVerifySignature(byte[] data, byte[] signature, string publicKeyPem)
-    {
-        if (string.IsNullOrWhiteSpace(publicKeyPem))
-        {
-            return false;
-        }
-
-        try
-        {
-            using RSA rsa = RSA.Create();
-            rsa.ImportFromPem(publicKeyPem);
-            return rsa.VerifyData(data, signature, HashAlgorithmName.SHA256, RSASignaturePadding.Pkcs1);
-        }
-        catch (Exception ex) when (ex is CryptographicException or ArgumentException)
-        {
-            // Try ECDSA below.
-        }
-
-        try
-        {
-            using ECDsa ecdsa = ECDsa.Create();
-            ecdsa.ImportFromPem(publicKeyPem);
-            return ecdsa.VerifyData(data, signature, HashAlgorithmName.SHA256, DSASignatureFormat.Rfc3279DerSequence);
-        }
-        catch (Exception ex) when (ex is CryptographicException or ArgumentException)
-        {
-            return false;
-        }
-    }
+    private static bool TryVerifySignature(byte[] data, byte[] signature, string publicKeyPem) =>
+        SignedExternalLedgerFilePublication.TryVerifySignature(data, signature, publicKeyPem, out _);
 
     internal static Guid DeterministicEventId(Guid tenantId, string kind, Guid sourceId)
     {

@@ -564,6 +564,8 @@ internal static class Program
               Pencil2.Migrator director-apply-schema --postgres-env <ENV>
               Pencil2.Migrator director-grant-features --postgres-env <ENV>
               Pencil2.Migrator director-provision --help
+              Pencil2.Migrator director-verify-restore --help
+              Pencil2.Migrator director-export-ledger --help
 
             director-discover reads school connections from PENCIL2_DISCOVERY_<tenant GUID, N format>.
             A missing connection flags that school for review. Only director-apply-schema writes registry DDL.

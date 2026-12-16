@@ -56,6 +56,11 @@ public static class DirectorLicenseRecoveryBlockers
     public const string RestoreOldSessionsNotInvalidated = "restore-old-sessions-not-invalidated";
     public const string RestoreAccessGenerationDecreased = "restore-access-generation-decreased";
     public const string RestoreArchiveGenerationMissing = "restore-archive-generation-missing";
+    public const string RestoreTenantNotFound = "restore-tenant-not-found";
+    public const string RestoreNoTenants = "restore-no-tenants";
+    public const string RestoreRegistryMissing = "restore-registry-missing";
+    public const string RestoreSchoolDatabaseUnverified = "restore-school-database-unverified";
+    public const string RestoreSchoolIdentityMismatch = "restore-school-identity-mismatch";
 }
 
 /// <summary>
