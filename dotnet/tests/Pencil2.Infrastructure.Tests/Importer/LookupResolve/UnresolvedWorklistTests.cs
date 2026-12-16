@@ -1,6 +1,7 @@
 using System.Globalization;
 using System.Security.Cryptography;
 using Microsoft.EntityFrameworkCore;
+using Pencil2.Application.Auth;
 using Pencil2.Application.Data;
 using Pencil2.Domain.Common;
 using Pencil2.Domain.Lookups;
@@ -22,6 +23,13 @@ namespace Pencil2.Infrastructure.Tests.Importer.LookupResolve;
 public sealed class UnresolvedWorklistTests : IDisposable
 {
     private const string Qualifiant = "secondary_qualifiant";
+
+    private sealed class Reviewer : IActorProvider
+    {
+        public ActorContext Current { get; } =
+            new(77, Qualifiant, new HashSet<string>(StringComparer.Ordinal) { Roles.Directeur }, "reviewer");
+    }
+
     private static readonly IUnitOfWork NoTransactionUnit = new PassthroughUnitOfWork();
 
     private readonly string _dir = Path.Combine(Path.GetTempPath(), "pencil2-worklist-" + Guid.NewGuid().ToString("N"));
@@ -308,7 +316,7 @@ public sealed class UnresolvedWorklistTests : IDisposable
         var writer = new RecordingAliasWriter();
         int reResolveCalls = 0;
         var service = new UnresolvedWorklistService(
-            sink, writer, NoTransactionUnit,
+            sink, writer, NoTransactionUnit, new Reviewer(),
             reResolve: _ => { reResolveCalls++; return Task.FromResult(2); });
 
         int reResolved = await service.AcceptSuggestionAsync(
@@ -343,6 +351,7 @@ public sealed class UnresolvedWorklistTests : IDisposable
             sink,
             new RecordingAliasWriter(),
             new EfUnitOfWork(scope),
+            new Reviewer(),
             entityWriter: new EfUnresolvedEntityWriter(factory, scope));
 
         int applied = await service.AcceptSuggestionAsync(
@@ -367,6 +376,7 @@ public sealed class UnresolvedWorklistTests : IDisposable
             sink,
             new RecordingAliasWriter(),
             new EfUnitOfWork(scope),
+            new Reviewer(),
             entityWriter: new EfUnresolvedEntityWriter(factory, scope));
 
         int applied = await service.AcceptSuggestionAsync(
@@ -399,6 +409,7 @@ public sealed class UnresolvedWorklistTests : IDisposable
             sink,
             new RecordingAliasWriter(),
             new EfUnitOfWork(scope),
+            new Reviewer(),
             entityWriter: new EfUnresolvedEntityWriter(factory, scope));
 
         int applied = await service.AcceptSuggestionAsync(
@@ -428,6 +439,7 @@ public sealed class UnresolvedWorklistTests : IDisposable
             new FailingMarkReviewedSink(inner),
             new RecordingAliasWriter(),
             new EfUnitOfWork(scope),
+            new Reviewer(),
             entityWriter: new EfUnresolvedEntityWriter(factory, scope));
 
         await Assert.ThrowsAsync<InvalidOperationException>(() => service.AcceptSuggestionAsync(
@@ -460,7 +472,7 @@ public sealed class UnresolvedWorklistTests : IDisposable
         await sink.UpsertAsync(PendingRow(column: "level", suggested: "TCS"));
         await sink.UpsertAsync(PendingRow(column: "from_section", suggested: "2BACSM-1"));
         var writer = new RecordingAliasWriter();
-        var service = new UnresolvedWorklistService(sink, writer, NoTransactionUnit);
+        var service = new UnresolvedWorklistService(sink, writer, NoTransactionUnit, new Reviewer());
 
         await service.AcceptSuggestionAsync("students", 3, "level", "r", scopeCycle: Qualifiant);
         await service.AcceptSuggestionAsync("students", 3, "from_section", "r", scopeCycle: Qualifiant);
@@ -475,7 +487,7 @@ public sealed class UnresolvedWorklistTests : IDisposable
         var sink = new InMemoryUnresolvedReferenceStore();
         await sink.UpsertAsync(PendingRow(suggested: "TCS"));
         await sink.UpsertAsync(PendingRow(entityRowId: 8, suggested: null));
-        var service = new UnresolvedWorklistService(sink, new RecordingAliasWriter(), NoTransactionUnit);
+        var service = new UnresolvedWorklistService(sink, new RecordingAliasWriter(), NoTransactionUnit, new Reviewer());
 
         await Assert.ThrowsAsync<BusinessRuleException>(() =>
             service.AcceptSuggestionAsync("students", 3, "level", "r"));
@@ -494,7 +506,7 @@ public sealed class UnresolvedWorklistTests : IDisposable
     {
         var sink = new InMemoryUnresolvedReferenceStore();
         await sink.UpsertAsync(PendingRow(column: "cycle_code", suggested: Qualifiant));
-        var service = new UnresolvedWorklistService(sink, new RecordingAliasWriter(), NoTransactionUnit);
+        var service = new UnresolvedWorklistService(sink, new RecordingAliasWriter(), NoTransactionUnit, new Reviewer());
 
         BusinessRuleException ex = await Assert.ThrowsAsync<BusinessRuleException>(() =>
             service.AcceptSuggestionAsync("students", 3, "cycle_code", "r", scopeCycle: Qualifiant));
@@ -506,7 +518,7 @@ public sealed class UnresolvedWorklistTests : IDisposable
     {
         var sink = new InMemoryUnresolvedReferenceStore();
         await sink.UpsertAsync(PendingRow());
-        var service = new UnresolvedWorklistService(sink, new RecordingAliasWriter(), NoTransactionUnit);
+        var service = new UnresolvedWorklistService(sink, new RecordingAliasWriter(), NoTransactionUnit, new Reviewer());
 
         Assert.Equal(1, await service.PendingCountAsync());
         await service.RejectAsync("students", 3, "level", "reviewer");
@@ -522,7 +534,7 @@ public sealed class UnresolvedWorklistTests : IDisposable
     public async Task ReResolveWithoutCallbackReturnsZero()
     {
         var service = new UnresolvedWorklistService(
-            new InMemoryUnresolvedReferenceStore(), new RecordingAliasWriter(), NoTransactionUnit);
+            new InMemoryUnresolvedReferenceStore(), new RecordingAliasWriter(), NoTransactionUnit, new Reviewer());
 
         Assert.Equal(0, await service.ReResolveAsync());
         Assert.Empty(await service.PendingAsync());

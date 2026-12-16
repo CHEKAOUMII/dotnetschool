@@ -905,6 +905,13 @@ public sealed class AbsenceService
             absence.StudentCode, absence.SchoolYear, cycle, ct).ConfigureAwait(false)
             ?? throw new AbsenceValidationException(
                 $"لا يوجد تلميذ بالرمز {absence.StudentCode.Trim()} في السنة الدراسية المحددة");
+        if (owner.ForeignCycle || !string.Equals(owner.CycleCode, cycle, StringComparison.Ordinal))
+        {
+            throw new AbsenceValidationException(
+                $"سجل الغياب للرمز {absence.StudentCode.Trim()} لا ينتمي إلى السلك النشط",
+                "CYCLE_SCOPE_MISMATCH");
+        }
+
         return WithOwner(absence, owner);
     }
 
