@@ -220,7 +220,7 @@ internal sealed class DirectorLifecycleComposition : IAsyncDisposable
         }
     }
 
-    private static async Task MarkTenantsArchivedAsync(
+    internal static async Task MarkTenantsArchivedAsync(
         NpgsqlDataSource registry,
         IReadOnlyList<Guid> tenantIds,
         DateTimeOffset now,
@@ -228,8 +228,10 @@ internal sealed class DirectorLifecycleComposition : IAsyncDisposable
     {
         await using NpgsqlConnection connection = await registry.OpenConnectionAsync(ct).ConfigureAwait(false);
         await using NpgsqlTransaction transaction = await connection.BeginTransactionAsync(ct).ConfigureAwait(false);
+        const string savepoint = "archive_tenant";
         foreach (Guid tenantId in tenantIds)
         {
+            await transaction.SaveAsync(savepoint, ct).ConfigureAwait(false);
             try
             {
                 await using var cmd = new NpgsqlCommand(
@@ -245,7 +247,10 @@ internal sealed class DirectorLifecycleComposition : IAsyncDisposable
             catch (PostgresException ex) when (ex.SqlState == PostgresErrorCodes.CheckViolation)
             {
                 // Pre-migration registries keep status='Suspended'/'Archiving'.
+                await transaction.RollbackAsync(savepoint, ct).ConfigureAwait(false);
             }
+
+            await transaction.ReleaseAsync(savepoint, ct).ConfigureAwait(false);
         }
 
         await transaction.CommitAsync(ct).ConfigureAwait(false);

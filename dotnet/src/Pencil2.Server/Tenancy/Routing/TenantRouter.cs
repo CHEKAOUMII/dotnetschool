@@ -529,7 +529,7 @@ public sealed partial class TenantRouter
             tenantSource = new NpgsqlDataSourceBuilder(settings.ConnectionString)
                 .UsePhysicalConnectionInitializer(
                     connection => VerifyConnection(connection, row, fence),
-                    connection => VerifyConnectionAsync(connection, row, fence, ct))
+                    connection => VerifyConnectionAsync(connection, row, fence))
                 .Build();
         }
         catch (Exception)
@@ -541,6 +541,7 @@ public sealed partial class TenantRouter
         try
         {
             await using var probe = await tenantSource.OpenConnectionAsync(ct).ConfigureAwait(false);
+            ct.ThrowIfCancellationRequested();
             TenantDestination destination = new TenantDestination(
                 TenantId: row.TenantId,
                 ClusterId: row.ClusterId,
@@ -612,7 +613,7 @@ public sealed partial class TenantRouter
         }
     }
 
-    private async Task VerifyConnectionAsync(NpgsqlConnection connection, RoutingRow row, RouteFence fence, CancellationToken ct)
+    private async Task VerifyConnectionAsync(NpgsqlConnection connection, RoutingRow row, RouteFence fence)
     {
         if (fence.IsRevoked)
         {
@@ -620,6 +621,9 @@ public sealed partial class TenantRouter
             throw new TenantDestinationVerificationException(DestinationUnverifiedMessage, row.TenantId);
         }
 
+        // A cached pool can open new connections long after the resolving request has ended.
+        using var timeout = new CancellationTokenSource(TimeSpan.FromSeconds(5));
+        CancellationToken ct = timeout.Token;
         await using var command = IdentityProbe(connection);
         await using var reader = await command.ExecuteReaderAsync(ct).ConfigureAwait(false);
         if (!await reader.ReadAsync(ct).ConfigureAwait(false) || !Matches(reader, row, fence))
