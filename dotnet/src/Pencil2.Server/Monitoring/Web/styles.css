@@ -197,10 +197,10 @@ p {
 }
 
 .skip {
-  position: absolute;
-  inset-inline-start: 1rem;
+  position: fixed;
   top: 0;
-  z-index: 3;
+  inset-inline-start: 1rem;
+  z-index: 20;
   transform: translateY(-150%);
   background: var(--accent);
   color: var(--on-accent);
@@ -1088,7 +1088,7 @@ button:disabled:hover {
 #chart-plot .chart-grid {stroke:var(--line);stroke-width:1;vector-effect:non-scaling-stroke}
 #chart-plot .chart-cursor {stroke:var(--ink);stroke-width:1.5;stroke-dasharray:4 4;vector-effect:non-scaling-stroke}
 #chart-inspector:not([hidden]) {display:flex;align-items:center;gap:1rem;flex-wrap:wrap;font-size:.9rem}
-#chart-index {flex:1 1 10rem;min-width:0;accent-color:var(--accent);cursor:pointer;padding:0}
+#chart-index {flex:1 1 10rem;min-width:0;min-height:28px;accent-color:var(--accent);cursor:pointer;padding:0}
 #chart-reading {font-variant-numeric:tabular-nums}
 #chart-description,#chart-stats {line-height:1.8;overflow-wrap:anywhere}
 @media(max-width:40rem){#chart-inspector output {flex-basis:100%} #chart-plot:not(:empty){padding:.65rem}}
@@ -1532,7 +1532,23 @@ body.page-dashboard {
 }
 
 .page-login {
+  color-scheme: dark;
   --login-accent: #5eead4;
+  --ground: #071722;
+  --surface: #0d2130;
+  --ink: #f4fbff;
+  --muted: #9fb6c5;
+  --line: #234252;
+  --line-strong: #527e94;
+  --accent: #5eead4;
+  --accent-strong: #8ff8e7;
+  --on-accent: #03201f;
+  --focus: #5eead4;
+  --hover: #153647;
+  --failed: #ffb4bd;
+  --failed-wash: #3a1721;
+  --scroll: #6f94a8;
+  --shadow: rgba(0, 0, 0, 0.45);
   background-color: #071722;
   background-image:
     radial-gradient(circle at 50% 0, rgba(94, 234, 212, 0.13), transparent 30rem);
@@ -1586,14 +1602,13 @@ body.page-dashboard {
   box-shadow: 0 24px 65px rgba(0, 0, 0, .34);
 }
 
-.page-login label,
-.page-login .button.primary {
+.page-login label {
   color: #f4fbff;
 }
 
 .page-login input[type="text"],
 .page-login input[type="password"] {
-  border-color: #3f6273;
+  border-color: #527e94;
   background: #091b27;
   color: #f4fbff;
 }
@@ -1601,6 +1616,7 @@ body.page-dashboard {
 .page-login input[aria-invalid="true"] {
   border-color: var(--failed);
   background: var(--failed-wash);
+  color: #f4fbff;
 }
 
 .page-login .button.primary {
@@ -1609,8 +1625,16 @@ body.page-dashboard {
   border-color: var(--login-accent);
 }
 
-.page-login .button.primary:hover {
+.page-login .button.primary:hover:not(:disabled) {
   background: #8ff8e7;
+}
+
+.page-login .button.primary:disabled,
+.page-login .button.primary:disabled:hover {
+  background: #234252;
+  border-color: #35586b;
+  color: #9fb6c5;
+  cursor: not-allowed;
 }
 
 .page-login .hint {
@@ -1798,4 +1822,40 @@ main[aria-busy="true"] .status-indicator {
 .page-dashboard .insights-log .fact-entry > h3,
 .page-dashboard .insights-log .fact-entry > .value {
   overflow-wrap: anywhere;
+}
+
+@media (forced-colors: active) {
+  .skip {
+    border: 1px solid CanvasText;
+  }
+
+  .page-login form {
+    border: 1px solid CanvasText;
+  }
+
+  .page-login input[aria-invalid="true"] {
+    border: 2px solid Highlight;
+  }
+
+  .page-login .button.primary {
+    background: ButtonFace;
+    color: ButtonText;
+    border-color: ButtonText;
+  }
+
+  .page-login .button.primary:disabled,
+  .page-login .button.primary:disabled:hover {
+    background: ButtonFace;
+    color: GrayText;
+    border-color: GrayText;
+  }
+
+  .access-signals span {
+    border: 1px solid CanvasText;
+  }
+
+  .access-signals i {
+    background: CanvasText;
+    border: 1px solid CanvasText;
+  }
 }

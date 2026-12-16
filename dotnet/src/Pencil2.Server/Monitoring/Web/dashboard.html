@@ -6,8 +6,8 @@
   <meta name="referrer" content="no-referrer">
   <meta name="robots" content="noindex">
   <meta name="color-scheme" content="light dark">
-  <meta name="theme-color" content="#eff4f6" media="(prefers-color-scheme: light)">
-  <meta name="theme-color" content="#101a26" media="(prefers-color-scheme: dark)">
+  <meta name="theme-color" content="#eef2f8" media="(prefers-color-scheme: light)">
+  <meta name="theme-color" content="#0b111c" media="(prefers-color-scheme: dark)">
   <title>مراقبة نبراس</title>
   <link rel="stylesheet" href="/monitor/styles.css">
   <link rel="stylesheet" href="/monitor/pulse-shell.css">
@@ -19,7 +19,7 @@
 <body class="page-dashboard">
   <a class="skip" href="#main">تخطي إلى المحتوى</a>
   <div class="shell">
-    <aside class="pulse-sidebar">
+    <aside class="pulse-sidebar" aria-label="التنقل الرئيسي للمراقبة">
       <div class="brand-block">
         <svg id="brand-mark" width="32" height="32" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round" stroke-linecap="round" aria-hidden="true"><path d="M2 8 12 3 22 8 12 13Z M2 12 12 17 22 12 M2 16 12 21 22 16"/></svg>
         <div class="brand-text">
@@ -27,7 +27,7 @@
           <p class="brand-sub">الخادم الأساسي</p>
         </div>
       </div>
-      <details class="pulse-menu" open>
+      <details class="pulse-menu">
         <summary class="pulse-menu-summary">
           <svg class="pulse-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false"><path d="M4 7h16M4 12h16M4 17h16"/></svg>
           <span>أقسام المراقبة</span>
@@ -66,7 +66,7 @@
           </label>
           <button type="button" class="button" id="theme-button" aria-pressed="false" aria-label="تبديل المظهر بين الداكن والفاتح">داكن</button>
           <a class="button" aria-label="تنزيل القراءة" title="تنزيل القراءة" id="export-link" href="/monitor/export"><svg class="pulse-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false"><path d="M12 3v12m0 0 4-4m-4 4-4-4M4 21h16"/></svg><span>تنزيل القراءة</span></a>
-          <button type="button" class="button" id="logout-button"><svg class="pulse-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false"><path d="M9 21H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h4M16 17l5-5-5-5M21 12H9"/></svg><span>خروج</span></button>
+          <button type="button" class="button" id="logout-button"><svg class="pulse-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false"><path d="M15 21h4a2 2 0 0 0 2-2V5a2 2 0 0 0-2-2h-4M8 17l-5-5 5-5M3 12h12"/></svg><span>خروج</span></button>
         </div>
       </div>
       <p id="alert-banner" class="alert" aria-live="assertive" aria-atomic="true"></p>
@@ -74,7 +74,7 @@
     </header>
     <main id="main" tabindex="-1">
 
-      <section id="section-overview" aria-labelledby="overview-heading">
+      <section id="section-overview" aria-label="نظرة عامة">
         <div class="health-summary" id="health-summary" hidden>
           <div class="health-lead">
             <span id="health-symbol" aria-hidden="true"></span>
@@ -105,7 +105,7 @@
             <div id="pulse-perf-mini" data-pulse-output></div>
           </div>
         </div>
-        <div id="pulse-snapshot" class="metrics" aria-label="مؤشرات رئيسية">
+        <div id="pulse-snapshot" class="metrics" role="region" aria-label="مؤشرات رئيسية">
           <article class="metric">
             <h3>زمن فحص قاعدة البيانات</h3>
             <p class="metric-value" id="metric-response">بانتظار القراءة</p>
@@ -118,7 +118,7 @@
           </article>
           <article class="metric">
             <h3>مدة تشغيل العملية</h3>
-            <p class="metric-value" id="metric-uptime" dir="ltr" lang="en">بانتظار القراءة</p>
+            <p class="metric-value" id="metric-uptime">بانتظار القراءة</p>
             <p class="note">ساعات · دقائق · ثوانٍ</p>
           </article>
         </div>
@@ -414,7 +414,7 @@
             <p class="note">لا تُعرض حوادث قبل وصول ملخص المراقب المستقل.</p>
           </li>
         </ul>
-        <label class="period">مدة السجل الداخلي
+        <label class="period" for="history-window">مدة السجل الداخلي
           <select id="history-window">
             <option value="60">ساعة</option><option value="1440">24 ساعة</option>
             <option value="10080">7 أيام</option><option value="43200">30 يومًا</option>
@@ -441,7 +441,7 @@
         </div>
       </dl>
       <p class="zone-row">
-        <button type="button" class="button" id="zone-button" aria-pressed="false" aria-label="التوقيت الحالي UTC. بدّل إلى توقيت الدار البيضاء">UTC</button>
+        <button type="button" class="button" id="zone-button" aria-pressed="false" aria-label="التوقيت الحالي UTC. بدّل إلى توقيت الدار البيضاء"><span dir="ltr" lang="en">UTC</span></button>
       </p></div>
       <p class="scope">تخصّ هذه القراءة الخادم الأساسي وحده.</p>
       <noscript>

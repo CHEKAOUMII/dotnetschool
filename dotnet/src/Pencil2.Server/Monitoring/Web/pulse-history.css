@@ -47,8 +47,9 @@
 .ph-cursor { stroke:var(--pulse-muted); stroke-dasharray:3 3; vector-effect:non-scaling-stroke; }
 .ph-scale { display:flex; flex-direction:column; justify-content:space-between; text-align:right; line-height:1; }
 .ph-axis { grid-column:2; gap:.2rem; }
-.ph-slider { width:100%; min-height:1.3rem; margin:0; accent-color:var(--pulse-accent); direction:ltr; cursor:ew-resize; }
+.ph-slider { width:100%; min-height:1.75rem; margin:0; accent-color:var(--pulse-accent); direction:ltr; cursor:ew-resize; }
 .ph-sample { justify-content:space-between; }
+.ph-sample-item { display:inline-flex; align-items:baseline; gap:.35rem; }
 .ph-empty, .ph-no-requests { color:var(--pulse-muted); margin:0; font-size:.9rem; }
 #pulse-trace:has(.ph-empty) { flex:0; }
 .page-dashboard .ph-chart #pulse-snapshot {
@@ -74,7 +75,6 @@
 .ph-strip .up { background:var(--ok); }
 .ph-strip .down { background:var(--failed); border-bottom:5px solid var(--pulse-text); }
 .ph-key { gap:.2rem .7rem; }
-body.page-dashboard .pulse-stage .top-row { justify-content:space-between; flex-wrap:wrap; gap:.75rem; }
 #pulse-page-title { font-size:1.65rem; margin:0; }
 body.page-dashboard .health-summary .assessment { max-width:34%; }
 body.page-dashboard .health-summary .health-lead { flex:0 1 auto; }
@@ -95,8 +95,16 @@ body.page-dashboard .ph-pair > [data-pulse-output] > :only-child { height:100%; 
   .ph-strip { height:1.2rem; }
   #pulse-page-title { font-size:1.3rem; }
 }
-@media (forced-colors:active) {
-  .ph-line, .ph-grid, .ph-cursor { stroke:CanvasText; }
-  .ph-line.ph-p95 { stroke-dasharray:5 3; }
-  .ph-strip .up { border:1px solid CanvasText; }
+@media (forced-colors: active) {
+  .ph-trace { background: Canvas; border: 1px solid CanvasText; }
+  .ph-line, .ph-cursor { stroke: CanvasText; }
+  .ph-line.ph-p95 { stroke: Highlight; stroke-dasharray: 5 3; }
+  .ph-grid { stroke: GrayText; }
+  .ph-mean { stroke: CanvasText; color: CanvasText; }
+  .ph-p95 { stroke: Highlight; color: Highlight; }
+  .ph-strip .up { border: 1px solid CanvasText; }
+  .ph-strip .down { border: 1px solid Highlight; background: Highlight; }
+}
+@media (pointer: coarse) {
+  .ph-slider { min-height: 44px; }
 }

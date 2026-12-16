@@ -2045,3 +2045,147 @@ test("a missing insights endpoint is explicit, and an unauthorized one returns t
   assert.equal(denied.doc.getElementById("insights-log").textContent, "");
   assert.equal(denied.doc.getElementById("readings-log").textContent, "");
 });
+
+test("login page locks dark semantic tokens and supports forced-colors without light-mode contrast washout", () => {
+  const login = readWeb("login.html");
+  const css = readWeb("styles.css");
+
+  assert.match(login, /<meta name="color-scheme" content="dark">/);
+  assert.match(login, /<meta name="theme-color" content="#071722">/);
+  assert.match(login, /class="access-signals"[^>]*role="list"/);
+  const listItems = login.match(/<span\s+role="listitem">/g) || [];
+  assert.equal(listItems.length, 3);
+
+  const blockMatch = css.match(/\.page-login\s*\{[\s\S]*?\}/);
+  assert.ok(blockMatch, "missing .page-login rule");
+  const block = blockMatch[0];
+  assert.match(block, /color-scheme:\s*dark/);
+  for (const token of ["--ground:", "--surface:", "--ink:", "--muted:", "--line:", "--line-strong:", "--accent:", "--accent-strong:", "--on-accent:", "--focus:", "--failed:", "--failed-wash:", "--scroll:"]) {
+    assert.ok(block.includes(token), `missing ${token} in .page-login`);
+  }
+
+  assert.match(css, /\.page-login\s+input\[type="text"\],\s*\.page-login\s+input\[type="password"\]\s*\{[\s\S]*?border-color:\s*#527e94/);
+  assert.match(css, /\.page-login\s+input\[aria-invalid="true"\]\s*\{[\s\S]*?color:\s*#f4fbff/);
+  assert.match(css, /\.page-login\s+\.button\.primary:hover:not\(:disabled\)/);
+  assert.match(css, /\.page-login\s+\.button\.primary:disabled/);
+  assert.match(css, /@media\s*\(forced-colors:\s*active\)[\s\S]*?\.page-login\s+\.button\.primary:disabled/);
+  assert.match(css, /@media\s*\(forced-colors:\s*active\)[\s\S]*?\.access-signals\s+i/);
+});
+
+test("styles.css elevates skip link, preserves chart-index and coarse touch targets, and keeps desktop pulse-menu visible without open attribute", () => {
+  const css = readWeb("styles.css");
+  const dash = readWeb("dashboard.html");
+
+  assert.match(css, /\.skip\s*\{[\s\S]*?position:\s*fixed[\s\S]*?z-index:\s*20/);
+  assert.match(css, /#chart-index\s*\{[^}]*min-height:\s*28px/);
+
+  assert.match(dash, /<details class="pulse-menu">/);
+  assert.doesNotMatch(dash, /<details class="pulse-menu"\s+open\b/);
+  assert.match(readWeb("pulse-shell.css"), /@media\s*\(width\s*>\s*62rem\)[\s\S]*?\.pulse-menu::details-content[\s\S]*?content-visibility:\s*visible/);
+});
+
+test("dashboard.html updates theme-color, fixes ARIA landmarks/labels, and uses RTL logout/bidi attributes while keeping all IDs", () => {
+  const dash = readWeb("dashboard.html");
+
+  assert.match(dash, /<meta name="color-scheme" content="light dark">/);
+  assert.match(dash, /<meta name="theme-color" content="#eef2f8" media="\(prefers-color-scheme: light\)">/);
+  assert.match(dash, /<meta name="theme-color" content="#0b111c" media="\(prefers-color-scheme: dark\)">/);
+
+  assert.match(dash, /<aside class="pulse-sidebar" aria-label="/);
+  assert.match(dash, /<section id="section-overview" aria-label="نظرة عامة">/);
+  assert.match(dash, /id="overview-heading"/);
+  assert.match(dash, /id="pulse-snapshot"[^>]*role="region"[^>]*aria-label="مؤشرات رئيسية"/);
+  assert.doesNotMatch(dash, /id="metric-uptime"[^>]*(?:dir="ltr"|lang="en")[^>]*>بانتظار القراءة/);
+  assert.match(dash, /<label class="period" for="history-window">/);
+  assert.match(dash, /id="zone-button"[^>]*><span dir="ltr" lang="en">UTC<\/span><\/button>/);
+  assert.match(dash, /id="logout-button"[\s\S]*?M15 21h4a2 2 0 0 0 2-2V5a2 2 0 0 0-2-2h-4M8 17l-5-5 5-5M3 12h12/);
+});
+
+test("pulse-shell preserves dark/light/pre-JS token authority, compact status, disabled controls, status colors, and Arabic letter-spacing", () => {
+  const shell = readWeb("pulse-shell.css");
+  const activity = readWeb("pulse-activity.css");
+
+  // CSP invariants on edited CSS files
+  for (const css of [shell, activity]) {
+    assert.doesNotMatch(css, /@import/i);
+    assert.doesNotMatch(css, /https?:\/\//i);
+    assert.doesNotMatch(css, /url\s*\(/i);
+  }
+
+  // dark & light & pre-JS token authority
+  assert.match(shell, /body\.page-dashboard,\s*:root\[data-theme="dark"\]\s+body\.page-dashboard\s*\{[\s\S]*?background-image:\s*none/);
+  assert.match(shell, /:root\[data-theme="light"\]\s+body\.page-dashboard,\s*:root:not\(\[data-theme\]\)\s+body\.page-dashboard\s*\{[\s\S]*?--pulse-line:\s*#c7d2e6[\s\S]*?--pulse-accent:\s*#08685d[\s\S]*?--ok:\s*#06674a[\s\S]*?background-image:\s*none/);
+  assert.match(shell, /@media\s*\(prefers-color-scheme:\s*dark\)\s*\{\s*:root:not\(\[data-theme\]\)\s+body\.page-dashboard\s*\{[\s\S]*?--line-strong:\s*#556d86[\s\S]*?--failed:\s*#ff9696/);
+
+  // pulse-activity unified purple across dark, light, and pre-JS
+  assert.match(activity, /\.pa\s*\{[\s\S]*?--pulse-purple:\s*var\(--secondary,\s*#a694ff\)/);
+  assert.match(activity, /:root\[data-theme="light"\]\s+\.pa,\s*:root:not\(\[data-theme\]\)\s+\.pa\s*\{\s*--pulse-purple:\s*#5b54d6;/i);
+  assert.match(activity, /@media\s*\(prefers-color-scheme:\s*dark\)\s*\{\s*:root:not\(\[data-theme\]\)\s+\.pa\s*\{\s*--pulse-purple:\s*var\(--secondary,\s*#a694ff\);/);
+  assert.doesNotMatch(activity, /#6d4fc2/i);
+
+  // top-row desktop space-between and mobile flex-start
+  assert.match(shell, /body\.page-dashboard\s+\.pulse-stage\s+\.top-row\s*\{[\s\S]*?justify-content:\s*space-between/);
+  assert.match(shell, /@media\s*\(max-width:\s*62rem\)[\s\S]*?body\.page-dashboard\s+\.pulse-stage\s+\.top-row\s*\{[\s\S]*?justify-content:\s*flex-start/);
+
+  // disabled buttons & auto-refresh unchecked knob contrast
+  assert.match(shell, /\.actions [^{]*:disabled\s*\{[^}]*cursor:\s*not-allowed/);
+  assert.match(shell, /body\.page-dashboard\s+\.pulse-stage\s+\.actions\s+\.auto\s+input\s*\{\s*background:\s*var\(--line-strong\)/);
+  assert.match(shell, /body\.page-dashboard\s+\.pulse-stage\s+\.actions\s+\.auto\s+input:not\(:checked\)::before\s*\{\s*background:\s*var\(--pulse-panel\)/);
+
+  // compact status banner stays visible for attention/outage on Overview while clear stays hidden
+  assert.match(shell, /body\.page-dashboard\s+\.pulse-stage\s+\.status\[data-compact="true"\]:is\(\[data-tone="attention"\],\s*\[data-tone="outage"\]\)\s*\{[\s\S]*?position:\s*static[\s\S]*?clip-path:\s*none[\s\S]*?overflow:\s*visible[\s\S]*?width:\s*auto[\s\S]*?height:\s*auto/);
+  assert.match(shell, /body\.page-dashboard\s+\.pulse-stage\s+\.status\[data-tone="clear"\]\s*\{[\s\S]*?clip-path:\s*inset\(50%\)/);
+
+  // health summary states, untimed wash, entry values/states, status-indicator, metric-value letter-spacing
+  assert.match(shell, /body\.page-dashboard\s+#database-state\[data-status="failed"\]/);
+  assert.match(shell, /body\.page-dashboard\s+#external-state\[data-status="failed"\]/);
+  assert.match(shell, /body\.page-dashboard\s+#external-state\[data-status="stale"\]/);
+  assert.match(shell, /body\.page-dashboard\s+#issue-total\[data-status="failed"\]/);
+  assert.match(shell, /body\.page-dashboard\s+\.metric-value\s*\{[\s\S]*?letter-spacing:\s*0/);
+  assert.match(shell, /body\.page-dashboard\s+\.log-evidence\s+\.entry\[data-status="ok"\]\[data-untimed="true"\]\s*\{[\s\S]*?background:\s*var\(--stale-wash\)[\s\S]*?border-inline-start:\s*3px solid var\(--stale\)/);
+  assert.match(shell, /body\.page-dashboard\s+\.entry\[data-status="failed"\]\s*>\s*\.value/);
+  assert.match(shell, /body\.page-dashboard\s+\.status-indicator\[data-status="failed"\]/);
+  assert.match(shell, /body\.page-dashboard\s+\.status-indicator\[data-status="ok"\]/);
+
+  // duplicate mobile .evidence-entry rule removed
+  const mobile42 = shell.match(/@media\s*\(max-width:\s*42rem\)\s*\{[\s\S]*?\n\}/);
+  assert.ok(mobile42, "missing @media (max-width: 42rem) block");
+  assert.doesNotMatch(mobile42[0], /grid-template-columns:\s*0\.6rem\s+minmax\(0,\s*1fr\)\s+auto;/);
+});
+
+test("pulse-shell print overrides dark/pre-JS tokens to dark ink on white paper for legacy and pulse panels", () => {
+  const shell = readWeb("pulse-shell.css");
+  const printMatch = shell.match(/@media\s+print\s*\{[\s\S]*$/);
+  assert.ok(printMatch, "missing @media print block");
+  const printBlock = printMatch[0];
+
+  assert.match(printBlock, /:root\[data-theme="dark"\]\s+body\.page-dashboard/);
+  assert.match(printBlock, /:root\[data-theme="light"\]\s+body\.page-dashboard/);
+  assert.match(printBlock, /:root:not\(\[data-theme\]\)\s+body\.page-dashboard/);
+  assert.match(printBlock, /--pulse-panel:\s*#fff/);
+  assert.match(printBlock, /--pulse-text:\s*#000/);
+  assert.match(printBlock, /--pulse-muted:\s*#333/);
+  assert.match(printBlock, /--pulse-accent:\s*#065249/);
+  assert.match(printBlock, /--pulse-purple:\s*#3f38a8/);
+  assert.match(printBlock, /--failed:\s*#8f1d2c/);
+  assert.match(printBlock, /\.pr-panel/);
+  assert.match(printBlock, /\.pa-panel/);
+  assert.match(printBlock, /\.pb-panel/);
+  assert.match(printBlock, /\.ph-chart/);
+  assert.match(printBlock, /color:\s*#000/);
+});
+
+test("pulse-shell closes 62rem breakpoint gap, prevents mobile menu focus clipping, and enforces 44px coarse targets on chart-index and fact-note", () => {
+  const shell = readWeb("pulse-shell.css");
+
+  assert.doesNotMatch(shell, /min-width:\s*62\.01rem/);
+  assert.match(shell, /@media\s*\(width\s*>\s*62rem\)/);
+  assert.match(shell, /body\.page-dashboard\s+\.pulse-menu\[open\]\s+\.sections-nav\s*\{[\s\S]*?padding:\s*0\.35rem/);
+
+  const coarseMatch = shell.match(/@media\s*\(pointer:\s*coarse\)\s*\{[\s\S]*?\n\}/);
+  assert.ok(coarseMatch, "missing @media (pointer: coarse) block in pulse-shell.css");
+  const coarseBlock = coarseMatch[0];
+  assert.match(coarseBlock, /body\.page-dashboard\s+\.fact-note\s*>\s*summary/);
+  assert.match(coarseBlock, /body\.page-dashboard\s+#chart-index/);
+  assert.match(coarseBlock, /min-height:\s*44px/);
+});
