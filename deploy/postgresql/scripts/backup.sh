@@ -920,9 +920,7 @@ if [[ "${MOROCCO_SYNC_MODE}" != none ]]; then
             external_failures=$((external_failures + 1))
             echo "[$(date -u +%FT%TZ)] Target ${TARGET_KINDS[$index]} database '${TARGET_DATABASES[$index]}': off-host sync FAILED" >&2
             # Refresh this target's published outcome for the evidence file.
-            local saved_error="${RESULT_ERROR[$index]}"
             record_target_result "$index" 0 sync-failed
-            RESULT_ERROR[$index]="${RESULT_ERROR[$index]:-$saved_error}"
         fi
     done
     if (( local_failures == 0 && external_failures == 0 )); then
