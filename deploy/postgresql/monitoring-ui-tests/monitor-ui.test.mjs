@@ -2189,3 +2189,430 @@ test("pulse-shell closes 62rem breakpoint gap, prevents mobile menu focus clippi
   assert.match(coarseBlock, /body\.page-dashboard\s+#chart-index/);
   assert.match(coarseBlock, /min-height:\s*44px/);
 });
+
+function findNodes(node, predicate = () => true, out = []) {
+  if (!node || typeof node === "string") return out;
+  if (predicate(node)) out.push(node);
+  for (const child of node.children || []) findNodes(child, predicate, out);
+  return out;
+}
+
+function nodeClass(node) {
+  return String(node?.attrs?.class || node?.className || "");
+}
+
+function hasClass(node, token) {
+  return nodeClass(node).split(/\s+/).includes(token);
+}
+
+test("pulse-activity clamps error-free requests to zero, computes mini fallback rate, and guards negative counts", async () => {
+  const env = bindDashboard(routedFetch({
+    performance: jsonResponse(performanceSample({ requestCount: 10, errorCount: 15 }))
+  }), { charts: true, pulse: true });
+  await env.bound;
+  const get = env.doc.getElementById;
+
+  // 1. No negative error-free count when errors > requests
+  assert.doesNotMatch(get("pulse-performance").textContent, /-\s*5/);
+  assert.match(get("pulse-performance").textContent, /دون خطأ.*0/);
+  assert.match(get("pulse-performance").textContent, /عدد الأخطاء يتجاوز عدد الطلبات/);
+
+  // 2. Direct renderPulseActivity with errorRatePercent: null and negative values
+  const ui = env.doc.defaultView;
+  ui.renderPulseActivity({
+    performance: { requestCount: 10, errorCount: 15, errorRatePercent: null, p95Ms: 40, inFlight: 1, modules: [] },
+    offices: null,
+    jobs: null
+  });
+  assert.match(get("pulse-perf-mini").textContent, /150٪/);
+  assert.doesNotMatch(get("pulse-performance").textContent, /-\s*5/);
+
+  ui.renderPulseActivity({
+    performance: { requestCount: -3, errorCount: -1, errorRatePercent: null, p50Ms: -5, p95Ms: null, modules: [] },
+    offices: { activeOffices: -2, peakOffices: -5, activeSessions: -1 },
+    jobs: null
+  });
+  assert.doesNotMatch(get("pulse-performance").textContent, /-3|-1|-5/);
+  assert.match(get("pulse-performance").textContent, /غير متوفر/);
+  assert.match(get("pulse-offices").textContent, /غير متوفر/);
+});
+
+test("pulse-activity scales large office matrices and overview dots proportionally", async () => {
+  const env = bindDashboard(routedFetch({
+    offices: jsonResponse(officesSample({ activeOffices: 60, peakOffices: 100 }))
+  }), { charts: true, pulse: true });
+  await env.bound;
+  const get = env.doc.getElementById;
+
+  const officeCells = findNodes(get("pulse-offices")).filter(n => (n.className || "").includes("pa-cell"));
+  const onCells = officeCells.filter(n => n.className.includes("is-on"));
+  assert.equal(officeCells.length, 60);
+  assert.equal(onCells.length, 36);
+
+  const miniDots = findNodes(get("pulse-office-mini")).filter(n => {
+    const c = n.className || "";
+    return c.includes("pa-dot") && !c.includes("pa-dots");
+  });
+  const onDots = miniDots.filter(n => n.className.includes("is-on"));
+  assert.equal(miniDots.length, 32);
+  assert.equal(onDots.length, 19);
+
+  // Edge cases: 1 of 1000 stays >= 1; 999 of 1000 stays <= slots - 1; 0 stays 0; null stays unknown
+  const ui = env.doc.defaultView;
+  ui.renderPulseActivity({ offices: { activeOffices: 1, peakOffices: 1000 } });
+  assert.equal(findNodes(get("pulse-offices")).filter(n => (n.className || "").includes("is-on")).length, 1);
+  assert.equal(findNodes(get("pulse-office-mini")).filter(n => (n.className || "").includes("is-on")).length, 1);
+
+  ui.renderPulseActivity({ offices: { activeOffices: 999, peakOffices: 1000 } });
+  assert.equal(findNodes(get("pulse-offices")).filter(n => (n.className || "").includes("is-on")).length, 59);
+  assert.equal(findNodes(get("pulse-office-mini")).filter(n => (n.className || "").includes("is-on")).length, 31);
+
+  ui.renderPulseActivity({ offices: { activeOffices: 0, peakOffices: 100 } });
+  assert.equal(findNodes(get("pulse-offices")).filter(n => (n.className || "").includes("is-on")).length, 0);
+  assert.equal(findNodes(get("pulse-office-mini")).filter(n => (n.className || "").includes("is-on")).length, 0);
+
+  ui.renderPulseActivity({ offices: { activeOffices: null, peakOffices: 15 } });
+  const dotsBox = findNodes(get("pulse-office-mini")).find(n => (n.className || "").includes("pa-dots"));
+  assert.match(dotsBox.getAttribute("aria-label"), /15 مكتبًا/);
+  assert.equal(findNodes(get("pulse-office-mini")).filter(n => (n.className || "").includes("is-unknown")).length, 15);
+});
+
+test("pulse-activity styles cancelled purge status with warn tag and guards prototype keys", async () => {
+  const env = bindDashboard(routedFetch({
+    jobs: jsonResponse(jobsSample({ purge: { ...jobsSample().purge, status: "waiting", lastOutcome: "cancelled" } }))
+  }), { charts: true, pulse: true });
+  await env.bound;
+
+  const tag = findNodes(env.doc.getElementById("pulse-jobs"), n => nodeClass(n).includes("pa-tag"))[0];
+  assert.ok(tag);
+  assert.match(tag.textContent, /أُلغيت آخر دورة/);
+  assert.match(tag.className, /\bpa-tag-warn\b/);
+  const iconPath = tag.children[0].children[0].getAttribute("d");
+  assert.match(iconPath, /^M12 4L2\.8 19\.5/); // warn icon, not unknown
+
+  // Prototype property names must not leak Object.prototype methods
+  const ui = env.doc.defaultView;
+  ui.renderPulseActivity({
+    jobs: { purge: { status: "waiting", lastOutcome: "toString" }, officeQueue: null }
+  });
+  const safeTag = findNodes(env.doc.getElementById("pulse-jobs"), n => nodeClass(n).includes("pa-tag"))[0];
+  assert.doesNotMatch(safeTag.textContent, /function/);
+  assert.match(safeTag.textContent, /بانتظار الدورة التالية/);
+});
+
+test("pulse-activity uses valid Arabic spelling, count plurals, and RTL SVG bar segments", async () => {
+  const activity = readWeb("pulse-activity.js");
+  assert.doesNotMatch(activity, /رسُمت/);
+  assert.doesNotMatch(activity, /مكتبا(?![ًتن])/);
+
+  const env = bindDashboard(routedFetch({
+    performance: jsonResponse(performanceSample({
+      requestCount: 100,
+      errorCount: 25,
+      p95Ms: 60000,
+      modules: [
+        { name: "absences", requestCount: 1, errorCount: 0, p95Ms: 10 },
+        { name: "grades", requestCount: 2, errorCount: 0, p95Ms: 10 },
+        { name: "students", requestCount: 3, errorCount: 0, p95Ms: 10 },
+        { name: "timetable", requestCount: 11, errorCount: 0, p95Ms: 10 },
+        { name: "imports", requestCount: 101, errorCount: 0, p95Ms: 10 },
+        { name: "auth", requestCount: 102, errorCount: 0, p95Ms: 10 }
+      ]
+    })),
+    jobs: jsonResponse(jobsSample({ officeQueue: { ...jobsSample().officeQueue, reportingOffices: 1 } }))
+  }), { charts: true, pulse: true });
+  await env.bound;
+
+  const get = env.doc.getElementById;
+  const perfText = get("pulse-performance").textContent;
+  assert.match(perfText, /رُسمت الأشرطة/);
+  assert.match(perfText, /طلب واحد/);
+  assert.match(perfText, /طلبان/);
+  assert.match(perfText, /3 طلبات/);
+  assert.match(perfText, /11 طلبًا/);
+  assert.match(perfText, /101 طلب/);
+  assert.match(perfText, /102 طلب/);
+
+  assert.doesNotMatch(get("pulse-jobs").textContent, /من 1 مكاتب/);
+  assert.match(get("pulse-jobs").textContent, /من مكتب يبلّغ/);
+
+  // RTL SVG bar segments fill from right (x + width = 1000) leftward
+  const outcomeSvg = findNodes(get("pulse-performance"), n => nodeClass(n).includes("pa-bar-svg"))[0];
+  const segRects = outcomeSvg.children.slice(1); // skip background track
+  assert.equal(segRects.length, 2);
+  assert.equal(segRects[0].getAttribute("class"), "pa-fill-good");
+  assert.equal(segRects[0].getAttribute("x"), "250.00");
+  assert.equal(segRects[0].getAttribute("width"), "750.00");
+  assert.equal(segRects[1].getAttribute("class"), "pa-fill-warn");
+  assert.equal(segRects[1].getAttribute("x"), "0.00");
+  assert.equal(segRects[1].getAttribute("width"), "250.00");
+
+  const ui = env.doc.defaultView;
+  ui.renderPulseActivity({
+    jobs: {
+      purge: { status: "succeeded", scannedCount: 100, purgedCount: 25 },
+      officeQueue: { reportingOffices: 2, pending: 1, committed: 3 }
+    }
+  });
+  assert.match(get("pulse-jobs").textContent, /من مكتبين يبلّغان/);
+  const jobSvgs = findNodes(get("pulse-jobs"), n => nodeClass(n).includes("pa-bar-svg"));
+  const queueRects = jobSvgs[0].children.slice(1);
+  assert.equal(queueRects[0].getAttribute("x"), "750.00");
+  assert.equal(queueRects[0].getAttribute("width"), "250.00");
+  assert.equal(queueRects[1].getAttribute("x"), "0.00");
+  assert.equal(queueRects[1].getAttribute("width"), "750.00");
+  const purgeRect = jobSvgs[1].children[1];
+  assert.equal(purgeRect.getAttribute("x"), "750.00");
+  assert.equal(purgeRect.getAttribute("width"), "250.00");
+
+  for (const [count, expected] of [[3, /من 3 مكاتب تبلّغ/], [11, /من 11 مكتبًا يبلّغ/], [100, /من 100 مكتب يبلّغ/], [101, /من 101 مكتب يبلّغ/], [102, /من 102 مكتب يبلّغ/]]) {
+    ui.renderPulseActivity({ jobs: { purge: { status: "unknown" }, officeQueue: { reportingOffices: count } } });
+    assert.match(get("pulse-jobs").textContent, expected);
+  }
+});
+
+test("pulse-recovery.css preserves strict CSP, repairs forced-colors donut/bar fills, and uses RTL-safe logical connector geometry", () => {
+  const css = readWeb("pulse-recovery.css");
+  assert.doesNotMatch(css, /https?:\/\//i);
+  assert.doesNotMatch(css, /@import/i);
+  assert.doesNotMatch(css, /url\s*\(/i);
+
+  // forced-colors keeps donut interiors unfilled and bar track distinct
+  const fcBlock = css.match(/@media\s*\(forced-colors:\s*active\)\s*\{[\s\S]*$/);
+  assert.ok(fcBlock, "missing forced-colors block");
+  assert.match(fcBlock[0], /\.pb-donut-track\s*\{[^}]*fill:\s*none/);
+  assert.match(fcBlock[0], /\.pb-donut-track\s*\{[^}]*stroke:\s*GrayText/);
+  assert.match(fcBlock[0], /\.pb-seg-failed[\s\S]*?\{[^}]*fill:\s*none[^}]*stroke:\s*CanvasText/);
+  assert.match(fcBlock[0], /\.pb-bar-track\s*\{[^}]*fill:\s*Canvas[^}]*stroke:\s*CanvasText/);
+  assert.match(fcBlock[0], /\.pb-bar-fill\s*\{[^}]*fill:\s*CanvasText/);
+  assert.match(fcBlock[0], /\.pb-sw\s*\{[^}]*background:\s*CanvasText[^}]*border:\s*1px solid CanvasText/);
+
+  // logical connector geometry instead of physical left: calc(-50% ...)
+  assert.doesNotMatch(css, /\bleft:\s*calc\(-50%/);
+  assert.match(css, /\.pb-step:not\(:last-child\)::after\s*\{[^}]*inset-inline-start:\s*calc\(50%\s*\+/);
+  assert.match(css, /\.pb-step:not\(:last-child\)::after\s*\{[^}]*width:\s*calc\(100%\s*\+\s*0\.5rem\s*-/);
+});
+
+test("pulse-recovery.js handles stale failure severity, sub-minute/fractional RPO, tiny donut segments, release outcomes, and coverage null guards", async () => {
+  // Real server shape for stale incidents with an open failure (IncidentSummaryReader contract)
+  const staleFailureIncidents = incidentsSample({
+    measuredAtUtc: "2026-12-12T10:00:00.000Z",
+    stale: true,
+    incidents: [
+      {
+        incident: "service",
+        stage: "healthz,readyz",
+        reason: "unreachable",
+        severity: "failure",
+        openedAtUtc: "2026-12-12T09:50:00.000Z",
+        lastSeenAtUtc: "2026-12-12T09:58:00.000Z",
+        recoveredAtUtc: null,
+        ackedAtUtc: null,
+        delivery: "accepted",
+        attempts: 1,
+        lastAttemptAtUtc: "2026-12-12T09:50:00.000Z",
+        notice: "failure"
+      }
+    ]
+  });
+
+  const env = bindDashboard(routedFetch({
+    incidents: jsonResponse(staleFailureIncidents),
+    recovery: jsonResponse(recoverySample({
+      backupDurationSeconds: 59.6,
+      dataAgeSeconds: 89940, // 24h 59m
+      rpoTargetHours: 24.5,
+      rpoExceeded: true
+    })),
+    offices: jsonResponse(officesSample({
+      versions: [
+        { version: "1.2.0", count: 1000 },
+        { version: "1.1.9", count: 1 }
+      ]
+    }))
+  }), { charts: true, pulse: true });
+  await env.bound;
+  const get = env.doc.getElementById;
+
+  // 1. Stale summary with open failure must keep failed tone on header tag, open stat, and donut segment
+  const eventsEl = get("pulse-events");
+  const headerTag = findNodes(eventsEl, n => nodeClass(n).includes("pb-tag"))[0];
+  assert.ok(headerTag, "missing events header tag");
+  assert.equal(headerTag.dataset.tone, "failed");
+  assert.match(headerTag.textContent, /الملخص قديم/);
+  assert.match(headerTag.textContent, /حادثة جارية/);
+
+  const openStat = findNodes(eventsEl, n => hasClass(n, "pb-stat") && n.textContent.includes("جارية"))[0];
+  const openValue = findNodes(openStat, n => hasClass(n, "pb-stat-value"))[0];
+  assert.equal(openValue.dataset.tone, "failed");
+
+  const failedSeg = findNodes(eventsEl, n => nodeClass(n).includes("pb-seg-failed"));
+  assert.equal(failedSeg.length, 1, "open failure donut slice must use pb-seg-failed");
+
+  // 2. Duration shows hours + minutes (no 24h vs 24h contradiction), rounds 59.6s to 1 minute, preserves 24.5 RPO
+  const backupText = get("pulse-backup").textContent;
+  assert.match(backupText, /24 ساعة و59 دقيقة/);
+  assert.match(backupText, /24\.5/);
+  assert.doesNotMatch(backupText, /60 ثانية/);
+  assert.match(backupText, /دقيقة/);
+
+  // 3. Tiny donut segment (1/1001 = 0.1%) stays visible instead of clamping to 0
+  const releaseSegs = findNodes(get("pulse-releases"), n => nodeClass(n).includes("pb-seg-"));
+  assert.equal(releaseSegs.length, 2);
+  for (const seg of releaseSegs) {
+    const dash = parseFloat(seg.attrs["stroke-dasharray"]);
+    assert.ok(dash >= 0.6, `expected visible donut segment >= 0.6, got ${dash}`);
+  }
+
+  // 4. Direct renderPulseRecovery checks: unknown release outcome, null coverage completed, missing data.relative
+  const recoveryApi = load("pulse-recovery.js");
+  const directDoc = createDocument(["pulse-backup", "pulse-releases", "pulse-events"]);
+  directDoc.createElementNS = (ns, tag) => element(tag);
+  const stamp = p => (p && (p.utc || p.casablancaClock)) || "";
+
+  recoveryApi.renderPulseRecovery({
+    document: directDoc,
+    zone: "utc",
+    stamp,
+    releases: {
+      serverVersion: "1.2.3.0",
+      minClientVersion: "0.2.0",
+      started: { utc: "2026-12-12 08:00:00 UTC" },
+      events: [{ at: { utc: "2026-12-12 03:00:00 UTC" }, action: "activate", outcome: "unexpected-state", fromImage: "0123456789ab", toImage: "fedcba987654" }]
+    },
+    incidents: {
+      measured: { utc: "2026-12-12 10:00:00 UTC", relative: "قبل ساعتين" },
+      completed: null,
+      expected: 288,
+      longestGapSeconds: 900,
+      coverageAvailable: true,
+      truncated: false,
+      stale: false,
+      incidents: []
+    }
+  });
+
+  const relTag = findNodes(directDoc.getElementById("pulse-releases"), n => nodeClass(n).includes("pb-tag"))[0];
+  assert.equal(relTag.dataset.tone, "unknown");
+  assert.match(relTag.textContent, /غير معروفة/);
+  assert.doesNotMatch(directDoc.getElementById("pulse-releases").textContent, /آخر نشر مؤكّد/);
+
+  const covText = findNodes(directDoc.getElementById("pulse-events"), n => nodeClass(n).includes("pb-coverage-text"))[0].textContent;
+  assert.doesNotMatch(covText, /0٪/);
+  assert.doesNotMatch(covText, /المنجزة فوق التقدير المتوقع/);
+  assert.match(covText, /غير متوفرة/);
+});
+
+test("pulse-recovery.js uses grammatical Arabic plurals, RTL coverage bar alignment, and zone-aware Bidi <bdi> timestamp isolation", async () => {
+  const recoveryApi = load("pulse-recovery.js");
+  const doc = createDocument(["pulse-backup", "pulse-releases", "pulse-events"]);
+  doc.createElementNS = (ns, tag) => element(tag);
+
+  function makeEvents(count) {
+    return Array.from({ length: count }, (_, i) => ({
+      at: { utc: `2026-12-12 0${i % 10}:00:00 UTC`, casablancaClock: `12/12/2026, 0${i % 10}:00:00` },
+      action: "activate",
+      outcome: "healthy",
+      fromImage: "0123456789ab",
+      toImage: "fedcba987654"
+    }));
+  }
+
+  function makeOpenIncidents(count) {
+    return Array.from({ length: count }, (_, i) => ({
+      incident: "service", stage: "healthz", reason: "unreachable", severity: "warning",
+      status: "open", delivery: "accepted", notice: "failure"
+    }));
+  }
+
+  // 1. Arabic plural forms for retentionDays (101 -> يوم not يومًا), older events (1, 2, 3, 11), and open incidents (1, 2, 3, 12)
+  const cases = [
+    { days: 101, daysRe: /101 يوم(?!ًا)/, evCount: 9, evRe: /وحدث أقدم في التفاصيل/, incCount: 1, incRe: /^حادثة جارية$/ },
+    { days: 11, daysRe: /11 يومًا/, evCount: 10, evRe: /وحدثان أقدم في التفاصيل/, incCount: 2, incRe: /^حادثتان جاريتان$/ },
+    { days: 2, daysRe: /^يومان$/, evCount: 11, evRe: /و3 أحداث أقدم في التفاصيل/, incCount: 3, incRe: /^3 حوادث جارية$/ },
+    { days: 14, daysRe: /14 يومًا/, evCount: 19, evRe: /و11 حدثًا أقدم في التفاصيل/, incCount: 12, incRe: /^12 حادثة جارية$/ }
+  ];
+
+  for (const c of cases) {
+    recoveryApi.renderPulseRecovery({
+      document: doc,
+      zone: "utc",
+      stamp: p => p.utc,
+      relative: () => "",
+      recovery: {
+        retentionDays: c.days,
+        nextWindowStart: { utc: "2026-12-13 02:15:00 UTC" },
+        nextWindowEnd: { utc: "2026-12-13 02:35:00 UTC" }
+      },
+      releases: {
+        serverVersion: "1.2.3.0",
+        minClientVersion: "0.2.0",
+        started: { utc: "2026-12-12 08:00:00 UTC" },
+        events: makeEvents(c.evCount)
+      },
+      incidents: {
+        measured: { utc: "2026-12-12 12:25:00 UTC" },
+        completed: 144,
+        expected: 288,
+        coverageAvailable: true,
+        truncated: false,
+        stale: false,
+        incidents: makeOpenIncidents(c.incCount)
+      }
+    });
+
+    const retentionVal = findNodes(doc.getElementById("pulse-backup"), n => nodeClass(n).includes("pb-stat") && n.textContent.includes("الاحتفاظ بالنسخ"))[0];
+    assert.match(findNodes(retentionVal, n => nodeClass(n).includes("pb-stat-value"))[0].textContent, c.daysRe);
+
+    const moreText = findNodes(doc.getElementById("pulse-releases"), n => nodeClass(n).includes("pb-tl-more"))[0].textContent;
+    assert.match(moreText, c.evRe);
+
+    const incTagText = findNodes(doc.getElementById("pulse-events"), n => nodeClass(n).includes("pb-tag"))[0].textContent;
+    assert.match(incTagText, c.incRe);
+  }
+
+  // 2. RTL coverage bar fills from right edge (x = 300 - width = 150.00 for 50% in viewBox 0 0 300 14)
+  const barFill = findNodes(doc.getElementById("pulse-events"), n => nodeClass(n).includes("pb-bar-fill"))[0];
+  assert.equal(barFill.attrs.width, "150.00");
+  assert.equal(barFill.attrs.x, "150.00");
+
+  // 3. Zone-aware Bidi timestamp isolation through full dashboard binding
+  const env = bindDashboard(routedFetch({}), { charts: true, pulse: true });
+  await env.bound;
+  const fullPanels = ["pulse-backup", "pulse-releases", "pulse-events"].map(id => env.doc.getElementById(id));
+
+  // In UTC mode, all timestamps are in <bdi dir="ltr" lang="en">
+  for (const panel of fullPanels) {
+    const bdis = findNodes(panel, n => n.tagName === "bdi" && n.textContent.includes("UTC"));
+    assert.ok(bdis.length > 0, `expected <bdi> UTC timestamps in ${panel.tagName}`);
+    for (const bdi of bdis) {
+      assert.equal(bdi.attrs.dir, "ltr");
+      assert.equal(bdi.attrs.lang, "en");
+    }
+  }
+  const miniBdis = findNodes(env.doc.getElementById("pulse-backup-mini"), n => n.tagName === "bdi" && /\d{2}\/\d{2} · \d{2}:\d{2}/.test(n.textContent));
+  assert.ok(miniBdis.length >= 4, "expected compact <bdi> timestamps in pulse-backup-mini");
+  for (const bdi of miniBdis) {
+    assert.equal(bdi.attrs.dir, "ltr");
+    assert.equal(bdi.attrs.lang, "en");
+  }
+
+  // Toggle to Casablanca: Arabic timestamps stay in <bdi> WITHOUT dir="ltr" or lang="en"
+  await dispatch(env.doc.getElementById("zone-button"), "click");
+  for (const panel of fullPanels) {
+    const casaBdis = findNodes(panel, n => n.tagName === "bdi" && n.textContent.includes("بتوقيت الدار البيضاء"));
+    assert.ok(casaBdis.length > 0, `expected <bdi> Casablanca timestamps in ${panel.tagName}`);
+    for (const bdi of casaBdis) {
+      assert.equal(bdi.attrs.dir, undefined, "Casablanca Arabic timestamp must not force dir=ltr");
+      assert.equal(bdi.attrs.lang, undefined, "Casablanca Arabic timestamp must not force lang=en");
+    }
+  }
+  const miniCasaBdis = findNodes(env.doc.getElementById("pulse-backup-mini"), n => n.tagName === "bdi" && /\d{2}\/\d{2} · \d{2}:\d{2}/.test(n.textContent));
+  assert.ok(miniCasaBdis.length >= 4);
+  for (const bdi of miniCasaBdis) {
+    assert.equal(bdi.attrs.dir, "ltr", "numeric compact dd/mm · hh:mm keeps dir=ltr against RTL flipping");
+    assert.equal(bdi.attrs.lang, undefined, "Casablanca compact numeric timestamp must not tag lang=en");
+  }
+  const tlMetaLtr = findNodes(env.doc.getElementById("pulse-releases"), n => nodeClass(n).includes("pb-ltr") && n.textContent.includes("بتوقيت الدار البيضاء"));
+  assert.equal(tlMetaLtr.length, 0, "release timeline Arabic timestamp must not use .pb-ltr");
+});
