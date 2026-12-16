@@ -1,5 +1,6 @@
 using Microsoft.Extensions.DependencyInjection.Extensions;
 using Npgsql;
+using Pencil2.Server.Tenancy.Subscriptions;
 
 namespace Pencil2.Server.DirectorLicensing;
 
@@ -165,8 +166,15 @@ internal sealed class DirectorLicenseHost
         }
         else if (http.Request.Path.StartsWithSegments("/api/v1/platform"))
         {
-            var sessions = http.RequestServices.GetRequiredService<IOwnerSessions>();
-            actor = await sessions.AuthenticateAsync(http, http.RequestAborted).ConfigureAwait(false);
+            if (http.Request.Headers.ContainsKey(PlatformPanelOptions.SessionHeaderName))
+            {
+                actor = ResolveSummaryReader(http, route);
+            }
+            else
+            {
+                var sessions = http.RequestServices.GetRequiredService<IOwnerSessions>();
+                actor = await sessions.AuthenticateAsync(http, http.RequestAborted).ConfigureAwait(false);
+            }
         }
         else
         {
@@ -186,5 +194,30 @@ internal sealed class DirectorLicenseHost
         }
 
         return await next(invocation).ConfigureAwait(false);
+    }
+
+    // This credential is meaningful only on the aggregate endpoint. A mixed
+    // owner/operator request must never fall through to a more privileged path.
+    internal static Guid? ResolveSummaryReader(HttpContext http, string? route)
+    {
+        if (!HttpMethods.IsGet(http.Request.Method)
+            || route != "/api/v1/platform/beneficiaries/summary"
+            || http.Request.Cookies.ContainsKey(DirectorActor.OwnerCookie)
+            || !http.Request.Headers.TryGetValue(PlatformPanelOptions.SessionHeaderName, out var tokens)
+            || tokens.Count != 1)
+        {
+            return null;
+        }
+
+        var mfa = http.RequestServices.GetService<PlatformOperatorMfaService>();
+        if (mfa is null || !mfa.TryGetOperatorId(tokens[0], out Guid id) || id == Guid.Empty
+            || mfa.IsOperatorFactorRevoked(id))
+        {
+            return null;
+        }
+
+        IConfiguration? configuration = http.RequestServices.GetService<IConfiguration>();
+        return configuration?.GetSection("DirectorLicensing:SummaryReaders").GetChildren()
+            .Any(entry => Guid.TryParse(entry.Value, out Guid allowed) && allowed == id) == true ? id : null;
     }
 }

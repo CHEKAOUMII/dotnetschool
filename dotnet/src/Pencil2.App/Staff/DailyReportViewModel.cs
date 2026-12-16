@@ -758,7 +758,7 @@ public sealed partial class DailyReportViewModel : PageViewModel, IPageActivatio
             }
             OnPropertyChanged(nameof(ContextLabel));
         }
-        catch (OperationCanceledException)
+        catch (OperationCanceledException cancellation) when (ErrorClassifier.IsCancellation(cancellation))
         {
         }
         catch (Exception ex)
@@ -806,7 +806,7 @@ public sealed partial class DailyReportViewModel : PageViewModel, IPageActivatio
                 },
                 ct).ConfigureAwait(true);
         }
-        catch (OperationCanceledException)
+        catch (OperationCanceledException cancellation) when (ErrorClassifier.IsCancellation(cancellation))
         {
         }
         catch (Exception ex)
@@ -876,7 +876,7 @@ public sealed partial class DailyReportViewModel : PageViewModel, IPageActivatio
                 editing ? "DailyReport.NoteUpdated" : "DailyReport.NoteSaved"));
             await LoadAsync(ct).ConfigureAwait(true);
         }
-        catch (OperationCanceledException)
+        catch (OperationCanceledException cancellation) when (ErrorClassifier.IsCancellation(cancellation))
         {
         }
         catch (Exception ex)
@@ -967,7 +967,7 @@ public sealed partial class DailyReportViewModel : PageViewModel, IPageActivatio
 
             await LoadAsync(ct).ConfigureAwait(true);
         }
-        catch (OperationCanceledException)
+        catch (OperationCanceledException cancellation) when (ErrorClassifier.IsCancellation(cancellation))
         {
         }
         catch (Exception ex)
@@ -1027,7 +1027,7 @@ public sealed partial class DailyReportViewModel : PageViewModel, IPageActivatio
                     _localizer.GetString("DailyReport.SectionEntity")));
                 MentionSuggestions = suggestions;
             }
-            catch (OperationCanceledException)
+            catch (OperationCanceledException cancellation) when (ErrorClassifier.IsCancellation(cancellation))
             {
             }
             catch (Exception ex)

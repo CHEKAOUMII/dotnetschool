@@ -16,6 +16,14 @@ using NpgsqlTypes;
 
 namespace Pencil2.Server.DirectorLicensing;
 
+internal sealed record SubscriptionRequestLicensePreview(
+    long CurrentRevision,
+    string? CurrentKind,
+    DateTimeOffset? CurrentStartsAt,
+    DateTimeOffset? CurrentEndsAt,
+    DateTimeOffset? ExpectedStartsAt,
+    DateTimeOffset? ExpectedEndsAt);
+
 internal sealed record SubscriptionRequestRecord(
     Guid Id,
     Guid DirectorId,
@@ -43,6 +51,8 @@ internal sealed record SubscriptionRequestRecord(
     string CreateFingerprint)
 {
     internal string FullName { get; init; } = string.Empty;
+
+    internal SubscriptionRequestLicensePreview? LicensePreview { get; init; }
 }
 
 internal enum SubscriptionRequestWriteOutcome
@@ -385,15 +395,27 @@ internal sealed class SubscriptionRequestService
     {
         await using NpgsqlConnection connection = await _database.Owner
             .OpenConnectionAsync(ct).ConfigureAwait(false);
-        await using NpgsqlCommand command = CreateCommand(connection, null, $"""
+        SubscriptionRequestRecord? record;
+        await using (NpgsqlCommand command = CreateCommand(connection, null, $"""
             SELECT {DetailColumns}, coalesce(a.full_name, '')
             FROM director.subscription_requests r
             LEFT JOIN director.accounts a ON a.id = r.director_id
             WHERE r.id = @id
-            """);
-        AddGuid(command, "id", requestId);
-        await using NpgsqlDataReader reader = await command.ExecuteReaderAsync(ct).ConfigureAwait(false);
-        return await ReadSingleAsync(reader, includeFullName: true, ct).ConfigureAwait(false);
+            """))
+        {
+            AddGuid(command, "id", requestId);
+            await using NpgsqlDataReader reader = await command.ExecuteReaderAsync(ct).ConfigureAwait(false);
+            record = await ReadSingleAsync(reader, includeFullName: true, ct).ConfigureAwait(false);
+        }
+
+        if (record is null)
+        {
+            return null;
+        }
+
+        SubscriptionRequestLicensePreview preview = await LoadLicensePreviewAsync(
+            connection, record.DirectorId, record.Status, ct).ConfigureAwait(false);
+        return record with { LicensePreview = preview };
     }
 
     /// <summary>
@@ -484,8 +506,14 @@ internal sealed class SubscriptionRequestService
                 await LockAdvisoryAsync(connection, transaction,
                     FormattableString.Invariant($"subscription-request-license:{current.DirectorId:D}"), ct)
                     .ConfigureAwait(false);
-                (existingLicenseKind, existingLicenseEndsAt) = await LockLicenseRowAsync(
+                (existingLicenseKind, existingLicenseEndsAt, long existingLicenseRevision) = await LockLicenseRowAsync(
                     connection, transaction, current.DirectorId, ct).ConfigureAwait(false);
+                if (parsed.LicenseRevision != existingLicenseRevision)
+                {
+                    return new SubscriptionRequestDecisionResult(
+                        SubscriptionRequestDecisionOutcome.Conflict, null, "license_revision_changed");
+                }
+
                 if (!SubscriptionRequestValidation.TryComputePaidPeriod(
                         existingLicenseKind, existingLicenseEndsAt, now, _addYear,
                         out DateTimeOffset periodStart, out DateTimeOffset periodEnd))
@@ -522,6 +550,8 @@ internal sealed class SubscriptionRequestService
                 await InsertLedgerEntryAsync(connection, transaction, operationId, current.DirectorId,
                     requestId, licenseStartsAt.Value, licenseEndsAt.Value, parsed.PaymentRef!, now, ct)
                     .ConfigureAwait(false);
+                await TrialAllocationService.MarkConversionPendingAsync(
+                    connection, transaction, current.DirectorId, now, ct).ConfigureAwait(false);
             }
 
             await using (NpgsqlCommand update = CreateCommand(connection, transaction, """
@@ -620,11 +650,59 @@ internal sealed class SubscriptionRequestService
         return await ReadSingleAsync(reader, ct).ConfigureAwait(false);
     }
 
-    private static async Task<(string? Kind, DateTimeOffset? EndsAtUtc)> LockLicenseRowAsync(
+    private async Task<SubscriptionRequestLicensePreview> LoadLicensePreviewAsync(
+        NpgsqlConnection connection, Guid directorId, string requestStatus, CancellationToken ct)
+    {
+        string? currentKind = null;
+        DateTimeOffset? currentStartsAt = null;
+        DateTimeOffset? currentEndsAt = null;
+        long currentRevision = 0;
+        await using (NpgsqlCommand command = CreateCommand(connection, null, """
+            SELECT kind, starts_at, ends_at, revision
+            FROM director.licenses
+            WHERE director_id = @director_id
+            """))
+        {
+            AddGuid(command, "director_id", directorId);
+            await using NpgsqlDataReader reader = await command.ExecuteReaderAsync(ct).ConfigureAwait(false);
+            if (await reader.ReadAsync(ct).ConfigureAwait(false))
+            {
+                currentKind = reader.GetString(0);
+                currentStartsAt = reader.GetFieldValue<DateTimeOffset>(1).ToUniversalTime();
+                currentEndsAt = reader.GetFieldValue<DateTimeOffset>(2).ToUniversalTime();
+                currentRevision = reader.GetInt64(3);
+            }
+        }
+
+        DateTimeOffset? expectedStartsAt = null;
+        DateTimeOffset? expectedEndsAt = null;
+        if (string.Equals(requestStatus, SubscriptionRequestStatuses.Pending, StringComparison.Ordinal)
+            || string.Equals(requestStatus, SubscriptionRequestStatuses.NeedsInfo, StringComparison.Ordinal))
+        {
+            DateTimeOffset now = _timeProvider.GetUtcNow().ToUniversalTime();
+            if (SubscriptionRequestValidation.TryComputePaidPeriod(
+                    currentKind, currentEndsAt, now, _addYear,
+                    out DateTimeOffset starts, out DateTimeOffset ends))
+            {
+                expectedStartsAt = starts;
+                expectedEndsAt = ends;
+            }
+        }
+
+        return new SubscriptionRequestLicensePreview(
+            currentRevision,
+            currentKind,
+            currentStartsAt,
+            currentEndsAt,
+            expectedStartsAt,
+            expectedEndsAt);
+    }
+
+    private static async Task<(string? Kind, DateTimeOffset? EndsAtUtc, long Revision)> LockLicenseRowAsync(
         NpgsqlConnection connection, NpgsqlTransaction transaction, Guid directorId, CancellationToken ct)
     {
         await using NpgsqlCommand command = CreateCommand(connection, transaction, """
-            SELECT kind, ends_at FROM director.licenses
+            SELECT kind, ends_at, revision FROM director.licenses
             WHERE director_id = @director_id
             FOR UPDATE
             """);
@@ -632,10 +710,10 @@ internal sealed class SubscriptionRequestService
         await using NpgsqlDataReader reader = await command.ExecuteReaderAsync(ct).ConfigureAwait(false);
         if (!await reader.ReadAsync(ct).ConfigureAwait(false))
         {
-            return (null, null);
+            return (null, null, 0L);
         }
 
-        return (reader.GetString(0), reader.GetFieldValue<DateTimeOffset>(1).ToUniversalTime());
+        return (reader.GetString(0), reader.GetFieldValue<DateTimeOffset>(1).ToUniversalTime(), reader.GetInt64(2));
     }
 
     private static async Task<bool> AccountExistsAsync(

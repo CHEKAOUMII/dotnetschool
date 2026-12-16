@@ -130,7 +130,7 @@ public sealed partial class StaffAttendanceViewModel
 
                 ApplyImpact(impact, from, to);
             }
-            catch (OperationCanceledException)
+            catch (OperationCanceledException cancellation) when (ErrorClassifier.IsCancellation(cancellation))
             {
             }
             catch (Exception ex)

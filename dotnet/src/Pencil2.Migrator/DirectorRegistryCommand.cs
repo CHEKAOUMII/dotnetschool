@@ -68,10 +68,19 @@ internal static class DirectorRegistryCommand
                      .ThenBy(n => n, StringComparer.Ordinal))
         {
             using var reader = new StreamReader(assembly.GetManifestResourceStream(prefix + name)!);
-            steps.Add(new(name, reader.ReadToEnd().ReplaceLineEndings("\n")));
+            // The first release already recorded immutable hashes for these
+            // two scripts. Their idempotent replacements must be new steps,
+            // including on registries upgraded in place from that release.
+            string stepName = name switch
+            {
+                "SchoolSessions.sql" => "SchoolSessions.device-v2.sql",
+                "17-guards.sql" => "17-guards.permissions-v2.sql",
+                _ => name,
+            };
+            steps.Add(new(stepName, reader.ReadToEnd().ReplaceLineEndings("\n")));
         }
 
-        if (steps.Count < 2 || steps[0].Name != "00-core.sql" || steps[^1].Name != "17-guards.sql")
+        if (steps.Count < 2 || steps[0].Name != "00-core.sql" || steps[^1].Name != "17-guards.permissions-v2.sql")
         {
             throw new InvalidOperationException("Director registry scripts are missing.");
         }

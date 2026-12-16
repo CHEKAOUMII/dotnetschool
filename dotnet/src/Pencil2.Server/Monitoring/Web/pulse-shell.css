@@ -1,7 +1,8 @@
 /* Arabic Pulse shell for the monitoring dashboard only.
    Loaded after styles.css. Scoped to body.page-dashboard so login is untouched. */
 
-body.page-dashboard {
+body.page-dashboard,
+:root[data-theme="dark"] body.page-dashboard {
   color-scheme: dark;
   --pulse-panel: #111b2b;
   --pulse-soft: #1a273a;
@@ -23,7 +24,16 @@ body.page-dashboard {
   --on-accent: #04211d;
   --focus: #a694ff;
   --hover: #1a273a;
+  --ok: #6ee6bb;
+  --ok-wash: #14332a;
+  --failed: #ff9696;
+  --failed-wash: #3a2027;
+  --stale: #ffca7b;
+  --stale-wash: #38301a;
+  --unknown: #adbfd1;
+  --unknown-wash: #1e2e3f;
   --scroll: #526486;
+  background-image: none;
 }
 
 :root[data-theme="light"] body.page-dashboard,
@@ -31,25 +41,34 @@ body.page-dashboard {
   color-scheme: light;
   --pulse-panel: #ffffff;
   --pulse-soft: #ecf0f9;
-  --pulse-line: #dbe2f1;
+  --pulse-line: #c7d2e6;
   --pulse-muted: #526486;
   --pulse-text: #16234b;
-  --pulse-accent: #0b7a6e;
+  --pulse-accent: #08685d;
   --pulse-purple: #5b54d6;
 
   --ground: #eef2f8;
   --surface: #ffffff;
   --ink: #16234b;
   --muted: #526486;
-  --line: #dbe2f1;
-  --line-strong: #93a3bf;
-  --accent: #0b7a6e;
-  --accent-strong: #075e54;
+  --line: #c7d2e6;
+  --line-strong: #6e80a0;
+  --accent: #08685d;
+  --accent-strong: #065249;
   --secondary: #5b54d6;
   --on-accent: #ffffff;
   --focus: #5b54d6;
   --hover: #ecf0f9;
-  --scroll: #93a3bf;
+  --ok: #06674a;
+  --ok-wash: #e3f2ea;
+  --failed: #b22439;
+  --failed-wash: #fdecee;
+  --stale: #904b09;
+  --stale-wash: #fbf0da;
+  --unknown: #33526e;
+  --unknown-wash: #e7eef5;
+  --scroll: #6e80a0;
+  background-image: none;
 }
 
 /* Pre-JS / no-JS light preference: the data-theme rule above would be too
@@ -70,11 +89,22 @@ body.page-dashboard {
     --ink: #f1f5ff;
     --muted: #9cacc4;
     --line: #263348;
+    --line-strong: #556d86;
     --accent: #53e1c2;
+    --accent-strong: #8ff0e0;
     --secondary: #a694ff;
     --on-accent: #04211d;
     --focus: #a694ff;
     --hover: #1a273a;
+    --ok: #6ee6bb;
+    --ok-wash: #14332a;
+    --failed: #ff9696;
+    --failed-wash: #3a2027;
+    --stale: #ffca7b;
+    --stale-wash: #38301a;
+    --unknown: #adbfd1;
+    --unknown-wash: #1e2e3f;
+    --scroll: #526486;
   }
 }
 
@@ -264,7 +294,9 @@ body.page-dashboard .pulse-stage .top {
 }
 
 body.page-dashboard .pulse-stage .top-row {
-  justify-content: flex-end;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 0.75rem;
 }
 
 body.page-dashboard .pulse-stage .actions {
@@ -321,6 +353,14 @@ body.page-dashboard .pulse-stage .actions #logout-button:hover {
   color: var(--pulse-text);
 }
 
+body.page-dashboard .pulse-stage .actions :is(button, #logout-button):disabled {
+  background: var(--pulse-soft);
+  border-color: var(--pulse-line);
+  color: var(--pulse-muted);
+  opacity: 0.72;
+  cursor: not-allowed;
+}
+
 body.page-dashboard .pulse-stage .actions .auto {
   display: inline-flex;
   align-items: center;
@@ -335,7 +375,11 @@ body.page-dashboard .pulse-stage .actions .auto {
 }
 
 body.page-dashboard .pulse-stage .actions .auto input {
-  background: var(--pulse-line);
+  background: var(--line-strong);
+}
+
+body.page-dashboard .pulse-stage .actions .auto input:not(:checked)::before {
+  background: var(--pulse-panel);
 }
 
 body.page-dashboard .pulse-stage .actions .auto input:checked {
@@ -381,6 +425,16 @@ body.page-dashboard .pulse-stage .status[data-tone="outage"],
 body.page-dashboard .pulse-stage .status[data-tone="blocked"] {
   border-color: color-mix(in srgb, var(--failed) 45%, var(--pulse-line));
   background: color-mix(in srgb, var(--failed-wash) 65%, var(--pulse-panel));
+}
+
+body.page-dashboard .pulse-stage .status[data-compact="true"]:is([data-tone="attention"], [data-tone="outage"]) {
+  position: static;
+  clip-path: none;
+  overflow: visible;
+  width: auto;
+  height: auto;
+  margin: 0.85rem 0 0;
+  padding: 0.8rem 1rem;
 }
 
 body.page-dashboard .pulse-stage .alert:not(:empty) {
@@ -551,6 +605,23 @@ body.page-dashboard #summary-time {
   font-size: 0.82rem;
 }
 
+body.page-dashboard #database-state[data-status="ok"],
+body.page-dashboard #external-state[data-status="ok"],
+body.page-dashboard #issue-total[data-status="ok"] {
+  color: var(--ok);
+}
+
+body.page-dashboard #database-state[data-status="failed"],
+body.page-dashboard #external-state[data-status="failed"],
+body.page-dashboard #issue-total[data-status="failed"] {
+  color: var(--failed);
+}
+
+body.page-dashboard #external-state[data-status="stale"],
+body.page-dashboard #issue-total[data-status="caution"] {
+  color: var(--stale);
+}
+
 /* ---- Metrics, queue and capacity panels ---- */
 
 body.page-dashboard .metrics {
@@ -593,6 +664,7 @@ body.page-dashboard .metric-value {
   color: var(--pulse-text);
   font-size: 1.7rem;
   line-height: 1.35;
+  letter-spacing: 0;
   text-align: start;
   overflow-wrap: anywhere;
 }
@@ -715,6 +787,11 @@ body.page-dashboard .log-evidence .entry {
   min-height: 0;
 }
 
+body.page-dashboard .log-evidence .entry[data-status="ok"][data-untimed="true"] {
+  background: var(--stale-wash);
+  border-inline-start: 3px solid var(--stale);
+}
+
 body.page-dashboard .log-facts .fact-entry,
 body.page-dashboard .log-readings .reading-entry {
   grid-template-columns: 0.6rem minmax(0, 1fr) auto;
@@ -807,6 +884,49 @@ body.page-dashboard .status-indicator {
   align-self: center;
   background: var(--pulse-muted);
   box-shadow: 0 0 0 4px color-mix(in srgb, var(--pulse-muted) 16%, transparent);
+}
+
+body.page-dashboard .entry[data-status="ok"] > .value,
+body.page-dashboard .entry[data-status="ok"] > .state {
+  color: var(--ok);
+}
+
+body.page-dashboard .entry[data-status="failed"] > .value,
+body.page-dashboard .entry[data-status="failed"] > .state {
+  color: var(--failed);
+}
+
+body.page-dashboard .entry[data-status="caution"] > .value,
+body.page-dashboard .entry[data-status="caution"] > .state,
+body.page-dashboard .entry[data-status="stale"] > .value,
+body.page-dashboard .entry[data-status="stale"] > .state {
+  color: var(--stale);
+}
+
+body.page-dashboard .entry[data-status="unknown"] > .value,
+body.page-dashboard .entry[data-status="unknown"] > .state {
+  color: var(--unknown);
+}
+
+body.page-dashboard .status-indicator[data-status="ok"] {
+  background: var(--ok);
+  box-shadow: 0 0 0 4px color-mix(in srgb, var(--ok) 15%, transparent);
+}
+
+body.page-dashboard .status-indicator[data-status="failed"] {
+  background: var(--failed);
+  box-shadow: 0 0 0 4px color-mix(in srgb, var(--failed) 16%, transparent);
+}
+
+body.page-dashboard .status-indicator[data-status="caution"],
+body.page-dashboard .status-indicator[data-status="stale"] {
+  background: var(--stale);
+  box-shadow: 0 0 0 4px color-mix(in srgb, var(--stale) 16%, transparent);
+}
+
+body.page-dashboard .status-indicator[data-status="unknown"] {
+  background: var(--unknown);
+  box-shadow: 0 0 0 4px color-mix(in srgb, var(--unknown) 14%, transparent);
 }
 
 body.page-dashboard .fact-note {
@@ -1031,7 +1151,12 @@ body.page-dashboard .scope {
 
 /* ---- Desktop: force the nav open (summary is mobile-only) ---- */
 
-@media (min-width: 62.01rem) {
+@media (width > 62rem) {
+  body.page-dashboard .pulse-menu::details-content {
+    display: block;
+    content-visibility: visible;
+  }
+
   body.page-dashboard .pulse-menu-summary {
     display: none;
   }
@@ -1121,7 +1246,7 @@ body.page-dashboard .scope {
     gap: 0.4rem;
     max-height: 60dvh;
     margin-top: 0.6rem;
-    padding: 0.15rem;
+    padding: 0.35rem;
     overflow-y: auto;
   }
 
@@ -1186,10 +1311,6 @@ body.page-dashboard .scope {
     text-align: start;
     border-top: 1px solid var(--pulse-line);
     padding-top: 0.6rem;
-  }
-
-  body.page-dashboard .log-evidence .evidence-entry {
-    grid-template-columns: 0.6rem minmax(0, 1fr) auto;
   }
 
   body.page-dashboard .log-evidence .evidence-entry > .time {
@@ -1269,6 +1390,14 @@ body.page-dashboard .scope {
   }
 }
 
+@media (pointer: coarse) {
+  body.page-dashboard .fact-note > summary,
+  body.page-dashboard .full-readings > summary,
+  body.page-dashboard #chart-index {
+    min-height: 44px;
+  }
+}
+
 @media (prefers-reduced-motion: reduce) {
   body.page-dashboard *,
   body.page-dashboard *::before,
@@ -1320,6 +1449,40 @@ body.page-dashboard .scope {
 }
 
 @media print {
+  body.page-dashboard,
+  :root[data-theme="dark"] body.page-dashboard,
+  :root[data-theme="light"] body.page-dashboard,
+  :root:not([data-theme]) body.page-dashboard {
+    color-scheme: light;
+    --ground: #fff;
+    --surface: #fff;
+    --ink: #000;
+    --muted: #333;
+    --line: #777;
+    --line-strong: #555;
+    --accent: #065249;
+    --accent-strong: #043d36;
+    --secondary: #3f38a8;
+    --on-accent: #fff;
+    --ok: #06674a;
+    --ok-wash: #e3f2ea;
+    --failed: #8f1d2c;
+    --failed-wash: #fdecee;
+    --stale: #6a4a08;
+    --stale-wash: #fbf0da;
+    --unknown: #12365f;
+    --unknown-wash: #e7eef5;
+    --pulse-panel: #fff;
+    --pulse-soft: #f5f5f5;
+    --pulse-line: #777;
+    --pulse-text: #000;
+    --pulse-muted: #333;
+    --pulse-accent: #065249;
+    --pulse-purple: #3f38a8;
+    background: #fff;
+    color: #000;
+  }
+
   body.page-dashboard .shell {
     display: block;
     width: auto;
@@ -1345,8 +1508,13 @@ body.page-dashboard .scope {
   body.page-dashboard .log-facts .entry,
   body.page-dashboard .log-readings .entry,
   body.page-dashboard .log-evidence .entry,
-  body.page-dashboard .time-bar {
+  body.page-dashboard .time-bar,
+  body.page-dashboard .pr-panel,
+  body.page-dashboard .pa-panel,
+  body.page-dashboard .pb-panel,
+  body.page-dashboard .ph-chart {
     background: #fff;
+    color: #000;
     border-color: #777;
     box-shadow: none;
     break-inside: avoid;

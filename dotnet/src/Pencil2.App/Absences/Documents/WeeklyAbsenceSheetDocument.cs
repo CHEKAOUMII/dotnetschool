@@ -228,7 +228,7 @@ public sealed class WeeklyAbsenceSheetPdfDocument : ISealToggleablePdfDocument
     public IReadOnlyList<WeeklyAbsenceSheetData> Sheets { get; }
     public WeeklyAbsenceSheetData Data => Sheets[0];
     public PdfInputSize InputSize { get; }
-    public bool CanToggleSeal => Metadata.Branding?.HasSeal == true;
+    public bool CanToggleSeal => Sheets.Any(sheet => (sheet.Branding ?? Metadata.Branding)?.HasSeal == true);
 
     public ISealToggleablePdfDocument WithSeal(bool showSeal) =>
         new WeeklyAbsenceSheetPdfDocument(
@@ -240,7 +240,7 @@ public sealed class WeeklyAbsenceSheetPdfDocument : ISealToggleablePdfDocument
             Sheets.Select(sheet => sheet with
             {
                 ShowSeal = showSeal,
-                Branding = Metadata.Branding?.WithSeal(showSeal),
+                Branding = (sheet.Branding ?? Metadata.Branding)?.WithSeal(showSeal),
             }).ToArray());
 
     public static IReadOnlyList<byte[]> RenderPreviewPages(
@@ -732,6 +732,13 @@ private static string FormatGrandTotal(WeeklyAbsenceSheetData sheet, WeeklySheet
                     .AlignCenter()
                     .Text("ورقة الغياب الأسبوعية")
                     .FontSize(13f).Bold();
+
+                if (Metadata.ShowSeal && activeBranding is { HasSeal: true }
+                    && FlowDocumentBrandingBuilder.TryDecodeFrozenBitmap(activeBranding.SealBytes) is not null)
+                {
+                    row.ConstantItem(32).AlignCenter().AlignMiddle().MaxHeight(26)
+                        .Image(activeBranding.SealBytes.ToArray()).FitArea();
+                }
             });
 
             col.Item().PaddingTop(2).Row(meta =>
@@ -953,11 +960,10 @@ internal static class WeeklyAbsenceSheetFlowDocumentBuilder
                 pageSection.BreakPageBefore = true;
             }
 
-            AppendSheetBlocks(pageSection.Blocks, sheet, sheet.Branding ?? branding, font);
+            AppendSheetBlocks(pageSection.Blocks, sheet, (sheet.Branding ?? branding)?.WithSeal(showSeal), font);
             document.Blocks.Add(pageSection);
         }
 
-        _ = showSeal;
         return document;
     }
 
@@ -1361,6 +1367,16 @@ internal static class WeeklyAbsenceSheetFlowDocumentBuilder
         };
         Grid.SetColumn(titleBox, logoSource is not null ? 1 : 0);
         topRow.Children.Add(titleBox);
+
+        if (branding is { ShowSeal: true, HasSeal: true }
+            && FlowDocumentBrandingBuilder.TryDecodeFrozenBitmap(branding.SealBytes) is { } seal)
+        {
+            var stamp = new WpfImage { Source = seal, MaxHeight = 34, MaxWidth = 42, Stretch = Stretch.Uniform };
+            System.Windows.Automation.AutomationProperties.SetName(stamp, "طابع المؤسسة");
+            Grid.SetColumn(stamp, topRow.ColumnDefinitions.Count);
+            topRow.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
+            topRow.Children.Add(stamp);
+        }
 
         Grid metaGrid = new() { Margin = new Thickness(0, 6, 0, 4) };
         metaGrid.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star) });

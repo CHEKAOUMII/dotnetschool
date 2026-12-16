@@ -36,6 +36,18 @@ public sealed class ErrorClassifierTests
     }
 
     [Fact]
+    public void WrappedHttpTimeoutIsReportedAsAServerTimeout()
+    {
+        var timeout = new TimeoutException();
+        var error = new TaskCanceledException("Request timed out", timeout);
+        var classification = ErrorClassifier.Classify(error);
+
+        Assert.Equal(ErrorKind.Known, classification.Kind);
+        Assert.Same(timeout, classification.Root);
+        Assert.Equal(KnownFailureKeys.ServerTimeout, classification.MessageKey);
+    }
+
+    [Fact]
     public void TaskCanceledExceptionClassifiesAsCancelled()
     {
         var tce = new TaskCanceledException();

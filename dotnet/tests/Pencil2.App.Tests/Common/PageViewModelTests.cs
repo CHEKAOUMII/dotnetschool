@@ -55,6 +55,17 @@ public sealed class PageViewModelTests
     }
 
     [Fact]
+    public async Task HttpTimeoutReachesTheErrorSinkAndReleasesBusyState()
+    {
+        RecordingErrorSink sink = new();
+        using TestPageViewModel vm = new(sink);
+        var timeout = new TaskCanceledException("Request timed out", new TimeoutException());
+        await vm.Run(_ => Task.FromException(timeout)).ExecuteAsync(null);
+        Assert.Same(timeout, Assert.Single(sink.Reported));
+        Assert.False(vm.IsBusy);
+    }
+
+    [Fact]
     public void DisposeCancelsThePageToken()
     {
         TestPageViewModel vm = new(new RecordingErrorSink());

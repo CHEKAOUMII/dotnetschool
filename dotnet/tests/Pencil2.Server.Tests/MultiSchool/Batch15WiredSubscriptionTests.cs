@@ -648,17 +648,17 @@ public sealed class Batch15WiredSubscriptionTests(
     {
         IReadOnlyList<SubscriptionWritePathEntry> entries = SubscriptionWritePathInventory.Entries;
 
-        // 124 POST/PUT/DELETE/PATCH mappings scanned across Endpoints/*.cs.
-        Assert.Equal(128, entries.Count);
-        Assert.Equal(128, entries.Distinct().Count());
+        // 125 POST/PUT/DELETE/PATCH mappings scanned across Endpoints/*.cs + 5 Tenancy mappings.
+        Assert.Equal(130, entries.Count);
+        Assert.Equal(130, entries.Distinct().Count());
 
-        Assert.Equal(101, entries.Count(e => e.Kind == SubscriptionWritePathKind.BusinessWrite));
+        Assert.Equal(103, entries.Count(e => e.Kind == SubscriptionWritePathKind.BusinessWrite));
         Assert.Equal(2, entries.Count(e => e.Kind == SubscriptionWritePathKind.ImportPreview));
         Assert.Equal(1, entries.Count(e => e.Kind == SubscriptionWritePathKind.SideEffectRead));
         Assert.Equal(19, entries.Count(e => e.Kind == SubscriptionWritePathKind.ReadQuery));
         Assert.Equal(3, entries.Count(e => e.Kind == SubscriptionWritePathKind.Authentication));
         Assert.Equal(2, entries.Count(e => e.Kind == SubscriptionWritePathKind.AuditContinuation));
-        Assert.Equal(104, SubscriptionWritePathInventory.WriteGatedEntries.Count());
+        Assert.Equal(106, SubscriptionWritePathInventory.WriteGatedEntries.Count());
 
         // Sensitive commits and staged previews are write-gated.
         Assert.True(InventoryEntry("ImportCenterEndpoints.cs", "/commit", "CommitAsync").IsWriteGated);

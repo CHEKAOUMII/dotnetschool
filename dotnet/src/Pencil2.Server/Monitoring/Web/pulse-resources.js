@@ -89,15 +89,25 @@
     return null;
   }
 
+  function stampOf(timeText, parts) {
+    if (!parts || typeof timeText !== "function") return null;
+    var text = timeText(parts);
+    return typeof text === "string" && text.trim() ? text : null;
+  }
+
   function buildModel(data) {
+    data = isPlain(data) ? data : {};
     var timeText = data.stamp;
     var view = isPlain(data.view) ? data.view : null;
     var details = isPlain(data.details) ? data.details : null;
     var pending = data.detailState === "pending";
+    var databaseReading = readingByKey(view, "database");
+    var dbFailed = view && (view.databaseReady === false || (databaseReading && databaseReading.status === "failed"));
     var model = {
       view: view,
       details: details,
       pending: pending,
+      zone: data.zone === "casablanca" ? "casablanca" : data.zone === "utc" ? "utc" : null,
       go: typeof data.go === "function" ? data.go : null,
       cpuPercent: details ? nonnegOrNull(details.cpuPercent) : null,
       memoryUsedBytes: details ? countOrNull(details.memoryUsedBytes) : null,
@@ -113,9 +123,9 @@
       dbCacheHitPercent: details ? percentOrNull(details.dbCacheHitPercent) : null,
       dbLongestQueryMs: details ? nonnegOrNull(details.dbLongestQueryMs) : null,
       dbBlocked: details ? readBlocked(details.dbBlocked) : null,
-      responseMs: view ? nonnegOrNull(view.responseMs) : null,
-      startedText: view ? timeText(view.started) : null,
-      autovacuumText: details ? timeText(details.dbLastAutovacuumUtc) : null,
+      responseMs: view && !dbFailed ? nonnegOrNull(view.responseMs) : null,
+      startedText: view ? stampOf(timeText, view.started) : null,
+      autovacuumText: details ? stampOf(timeText, details.dbLastAutovacuumUtc) : null,
       external: null
     };
 
@@ -123,7 +133,7 @@
       ? model.memoryUsedBytes / model.memoryLimitBytes * 100
       : null;
 
-    model.diskUsedBytes = model.diskFreeBytes !== null && model.diskTotalBytes !== null && model.diskTotalBytes >= model.diskFreeBytes
+    model.diskUsedBytes = model.diskFreeBytes !== null && model.diskTotalBytes !== null && model.diskTotalBytes > 0 && model.diskTotalBytes >= model.diskFreeBytes
       ? model.diskTotalBytes - model.diskFreeBytes
       : null;
     var diskBytesPercent = model.diskUsedBytes !== null && model.diskTotalBytes > 0
@@ -143,7 +153,6 @@
     var uptime = view && typeof view.uptimeClock === "string" ? view.uptimeClock.trim() : "";
     model.uptimeText = /^\d+:\d{2}:\d{2}$/.test(uptime) ? uptime : null;
 
-    var databaseReading = readingByKey(view, "database");
     model.databaseReading = databaseReading && typeof databaseReading.value === "string" ? databaseReading : null;
 
     if (details && isPlain(details.external)) {
@@ -155,7 +164,7 @@
       model.external = {
         label: safeShortText(probe.label, 40),
         status: probe.status === "ok" || probe.status === "failed" || probe.status === "stale" || probe.status === "unknown" ? probe.status : "unknown",
-        time: timeText(probe.time),
+        time: stampOf(timeText, probe.time),
         completed: countsValid ? completed : null,
         health: countsValid ? health : null,
         ready: countsValid ? ready : null
@@ -203,6 +212,16 @@
     var node = el("span", cls || "pr-ltr", text);
     node.setAttribute("dir", "ltr");
     node.setAttribute("lang", "en");
+    return node;
+  }
+
+  function stampNode(model, text) {
+    var isUtc = model.zone === "utc";
+    var node = bdi(text, isUtc ? "pr-ltr" : "pr-meta-time");
+    if (isUtc) {
+      node.setAttribute("dir", "ltr");
+      node.setAttribute("lang", "en");
+    }
     return node;
   }
 
@@ -304,7 +323,7 @@
 
   function diskSub(model) {
     var lines = [];
-    var provenBytes = model.diskTotalBytes !== null && model.diskFreeBytes !== null && model.diskTotalBytes >= model.diskFreeBytes;
+    var provenBytes = model.diskTotalBytes !== null && model.diskTotalBytes > 0 && model.diskFreeBytes !== null && model.diskTotalBytes >= model.diskFreeBytes;
     if (provenBytes) {
       var first = el("span", "pr-dial-sub-line", null);
       appendAll(first, [bdi(formatBytes(model.diskFreeBytes)), span(" متاح من "), bdi(formatBytes(model.diskTotalBytes))]);
@@ -539,7 +558,7 @@
 
     var meta = el("div", "pr-meta");
     meta.append(metaRow("مدة تشغيل العملية", model.uptimeText ? ltrText(model.uptimeText, "pr-ltr pr-meta-ltr") : span("غير متوفر"), false));
-    meta.append(metaRow("بدء العملية", model.startedText ? ltrText(model.startedText) : span("غير متوفر"), false));
+    meta.append(metaRow("بدء العملية", model.startedText ? stampNode(model, model.startedText) : span("غير متوفر"), false));
     if (model.external) {
       var extParts = [span(model.external.label)];
       if (model.external.completed !== null) {
@@ -548,7 +567,7 @@
           span(" · جاهزية "), bdi(formatInt(model.external.ready) + " من " + formatInt(model.external.completed))
         );
       }
-      if (model.external.time) extParts.push(span(" · "), ltrText(model.external.time));
+      if (model.external.time) extParts.push(span(" · "), stampNode(model, model.external.time));
       meta.append(metaRow("الفحص الخارجي", extParts, model.external.status === "stale" || model.external.status === "failed"));
     } else {
       meta.append(metaRow("الفحص الخارجي", span(model.pending ? "بانتظار القراءة التفصيلية" : "غير متوفر في القراءة التفصيلية"), false));
@@ -633,7 +652,7 @@
     var meta = el("div", "pr-meta");
     meta.append(metaRow(
       "آخر صيانة للجداول (autovacuum)",
-      model.autovacuumText ? ltrText(model.autovacuumText) : span("غير متوفر"),
+      model.autovacuumText ? stampNode(model, model.autovacuumText) : span("غير متوفر"),
       false
     ));
     metricsBox.append(meta);

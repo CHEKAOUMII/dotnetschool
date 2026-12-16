@@ -11,6 +11,13 @@ public sealed class UnresolvedWorklistAuthorizationTests
 {
     private const string Qualifiant = "qualifiant";
 
+    [Fact]
+    public void MissingActorCannotBecomeADirecteur()
+    {
+        Assert.Throws<ArgumentNullException>("actor", () => new UnresolvedWorklistService(
+            new InMemoryUnresolvedReferenceStore(), new RecordingAliasWriter(), new NoOpUnitOfWork(), null!));
+    }
+
     private static UnresolvedReferenceRow PendingRow(
         string entityType, long entityRowId, string column, string raw,
         string? suggested = null, double? score = null) =>

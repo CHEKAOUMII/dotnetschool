@@ -28,6 +28,8 @@ public abstract class PageViewModel : ObservableObject, IDirtyAware, IDisposable
     /// <summary>Cancelled when the shell discards this page; long-running page work can observe it.</summary>
     protected CancellationToken PageToken => _pageCts.Token;
 
+    protected bool PageDisposed => _disposed;
+
     public bool IsBusy => _busyCount > 0;
 
     /// <summary>Cancels <see cref="PageToken"/> and releases it. Safe to call more than once.</summary>
@@ -138,7 +140,7 @@ public abstract class PageViewModel : ObservableObject, IDirtyAware, IDisposable
                 {
                     await execute(ct).ConfigureAwait(true);
                 }
-                catch (OperationCanceledException)
+                catch (OperationCanceledException ex) when (ErrorClassifier.IsCancellation(ex))
                 {
                     // A superseded/cancelled operation is not an error.
                 }
@@ -169,7 +171,7 @@ public abstract class PageViewModel : ObservableObject, IDirtyAware, IDisposable
                 {
                     execute();
                 }
-                catch (OperationCanceledException)
+                catch (OperationCanceledException ex) when (ErrorClassifier.IsCancellation(ex))
                 {
                 }
                 catch (Exception ex) when (errorSink is not null)
@@ -196,7 +198,7 @@ public abstract class PageViewModel : ObservableObject, IDirtyAware, IDisposable
                 {
                     execute(param);
                 }
-                catch (OperationCanceledException)
+                catch (OperationCanceledException ex) when (ErrorClassifier.IsCancellation(ex))
                 {
                 }
                 catch (Exception ex) when (errorSink is not null)
@@ -214,7 +216,7 @@ public abstract class PageViewModel : ObservableObject, IDirtyAware, IDisposable
         {
             await execute(ct).ConfigureAwait(true);
         }
-        catch (OperationCanceledException)
+        catch (OperationCanceledException ex) when (ErrorClassifier.IsCancellation(ex))
         {
             // A superseded/cancelled operation is not an error.
         }
@@ -232,7 +234,7 @@ public abstract class PageViewModel : ObservableObject, IDirtyAware, IDisposable
         {
             await execute(parameter!, ct).ConfigureAwait(true);
         }
-        catch (OperationCanceledException)
+        catch (OperationCanceledException ex) when (ErrorClassifier.IsCancellation(ex))
         {
             // A superseded/cancelled operation is not an error.
         }

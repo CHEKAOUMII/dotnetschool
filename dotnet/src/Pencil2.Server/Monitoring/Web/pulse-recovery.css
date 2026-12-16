@@ -164,10 +164,10 @@
 .pb-step:not(:last-child)::after {
   border-top: 2px dashed var(--pb-line);
   content: "";
-  left: calc(-50% + 25px);
+  inset-inline-start: calc(50% + 28px);
   position: absolute;
   top: 27px;
-  width: calc(100% - 50px);
+  width: calc(100% + 0.5rem - 56px);
 }
 
 .pb-symbol {
@@ -622,9 +622,9 @@
   }
 
   .pb-step:not(:last-child)::after {
-    left: calc(-50% + 20px);
+    inset-inline-start: calc(50% + 24px);
     top: 23px;
-    width: calc(100% - 40px);
+    width: calc(100% + 0.5rem - 48px);
   }
 
   .pb-step-name {
@@ -658,10 +658,9 @@
     color: CanvasText;
   }
 
-  .pb-donut-track,
-  .pb-bar-track {
-    stroke: CanvasText;
-    fill: CanvasText;
+  .pb-donut-track {
+    fill: none;
+    stroke: GrayText;
   }
 
   .pb-seg-accent,
@@ -669,12 +668,24 @@
   .pb-seg-ok,
   .pb-seg-warn,
   .pb-seg-failed,
-  .pb-seg-muted,
-  .pb-bar-fill,
-  .pb-sw {
+  .pb-seg-muted {
+    fill: none;
     stroke: CanvasText;
+  }
+
+  .pb-bar-track {
+    fill: Canvas;
+    stroke: CanvasText;
+    stroke-width: 1;
+  }
+
+  .pb-bar-fill {
     fill: CanvasText;
+  }
+
+  .pb-sw {
     background: CanvasText;
+    border: 1px solid CanvasText;
   }
 
   .pb-donut-num,

@@ -42,7 +42,11 @@ public interface IStaffOperationsClient
         string? search = null,
         int page = 1,
         int pageSize = 20,
-        bool seed = true,
+        CancellationToken ct = default);
+
+    Task<CompensationSeedResponse> SeedCompensationAsync(
+        CompensationSeedRequest request,
+        string operationId,
         CancellationToken ct = default);
 
     Task<CompensationToggleResponse> ToggleCompensationAsync(
@@ -173,7 +177,6 @@ public sealed class StaffOperationsClient : IStaffOperationsClient, IDisposable
         string? search = null,
         int page = 1,
         int pageSize = 20,
-        bool seed = true,
         CancellationToken ct = default)
     {
         ArgumentException.ThrowIfNullOrWhiteSpace(schoolYear);
@@ -183,7 +186,6 @@ public sealed class StaffOperationsClient : IStaffOperationsClient, IDisposable
         path.Append("&to=").Append(through.ToString("yyyy-MM-dd", CultureInfo.InvariantCulture));
         path.Append("&page=").Append(Math.Max(1, page).ToString(CultureInfo.InvariantCulture));
         path.Append("&pageSize=").Append(Math.Clamp(pageSize, 1, 200).ToString(CultureInfo.InvariantCulture));
-        path.Append("&seed=").Append(seed ? "true" : "false");
         AppendOptionalQuery(path, "section", section);
         AppendOptionalQuery(path, "subject", subject);
         AppendOptionalQuery(path, "teacherName", teacherName);
@@ -195,6 +197,21 @@ public sealed class StaffOperationsClient : IStaffOperationsClient, IDisposable
         AppendOptionalQuery(path, "status", status);
         AppendOptionalQuery(path, "search", search);
         return SendAsync<CompensationScreenResponse>(HttpMethod.Get, path.ToString(), body: null, operationId: null, ct);
+    }
+
+    public Task<CompensationSeedResponse> SeedCompensationAsync(
+        CompensationSeedRequest request,
+        string operationId,
+        CancellationToken ct = default)
+    {
+        ArgumentNullException.ThrowIfNull(request);
+        ArgumentException.ThrowIfNullOrWhiteSpace(operationId);
+        return SendAsync<CompensationSeedResponse>(
+            HttpMethod.Post,
+            "/api/v1/staff/compensation/seed",
+            request,
+            operationId,
+            ct);
     }
 
     public Task<CompensationToggleResponse> ToggleCompensationAsync(

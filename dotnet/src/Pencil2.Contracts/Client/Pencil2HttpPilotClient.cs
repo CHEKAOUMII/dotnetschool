@@ -539,6 +539,13 @@ public sealed class Pencil2HttpPilotClient : IPencil2PilotClient
     public Task<OfficeBindingDirectoryResponse> GetOfficeBindingsAsync(CancellationToken ct = default) =>
         SendGetAsync<OfficeBindingDirectoryResponse>("/api/v1/admin/office-bindings", ct, includeDestination: false);
 
+    public Task<SuspendedOfficesResponse> GetSuspendedOfficesAsync(CancellationToken ct = default) =>
+        SendGetAsync<SuspendedOfficesResponse>("/api/v1/admin/offices/suspended", ct, includeDestination: false);
+
+    public Task<CreateOfficeEnrollmentResponse> ReapproveOfficeAsync(Guid bindingId, CancellationToken ct = default) =>
+        SendWithBodyAsync<ReapproveOfficeRequest, CreateOfficeEnrollmentResponse>(HttpMethod.Post,
+            $"/api/v1/admin/offices/{bindingId:D}/reapprove", new ReapproveOfficeRequest(), operationId: null, ct);
+
     public Task<CreateOfficeEnrollmentResponse> CreateOfficeEnrollmentAsync(
         CreateOfficeEnrollmentRequest request, CancellationToken ct = default)
     {

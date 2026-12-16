@@ -583,6 +583,9 @@
   <data name="Compensation.StatusDone" xml:space="preserve"><value>Effectuée</value></data>
   <data name="Compensation.StatusAll" xml:space="preserve"><value>Toutes</value></data>
   <data name="Compensation.NoYear" xml:space="preserve"><value>Année scolaire non définie.</value></data>
+  <data name="Compensation.Switching" xml:space="preserve"><value>Attendez la fin du changement d’année scolaire ou de cycle.</value></data>
+  <data name="Compensation.LicenseExpired" xml:space="preserve"><value>Lecture seule. Votre licence personnelle a expiré. Vous ne pouvez plus générer ni modifier les séances.</value></data>
+  <data name="Compensation.SubscriptionReadOnly" xml:space="preserve"><value>Lecture seule. Votre abonnement ne permet pas de générer ni de modifier les séances.</value></data>
   <data name="Compensation.LoadError" xml:space="preserve"><value>Impossible de charger les heures de compensation.</value></data>
   <data name="Compensation.InvalidDate" xml:space="preserve"><value>Plage de dates invalide (du plus ancien au plus récent, format : JJ/MM/AAAA).</value></data>
   <data name="Compensation.Seeded" xml:space="preserve"><value>{0} séance(s) générée(s).</value></data>
@@ -889,4 +892,31 @@
   <data name="Offices.Column.LastUsed" xml:space="preserve"><value>Dernière utilisation</value></data>
   <data name="Offices.Column.Expires" xml:space="preserve"><value>Expiration</value></data>
   <data name="Offices.Column.CreatedBy" xml:space="preserve"><value>Créé par</value></data>
+  <data name="Director.Account.Recovery" xml:space="preserve"><value>Récupérer le compte</value></data>
+  <data name="Director.Account.SendCode" xml:space="preserve"><value>Envoyer un code</value></data>
+  <data name="Director.Account.Manual" xml:space="preserve"><value>Demander un examen manuel</value></data>
+  <data name="Director.Account.Code" xml:space="preserve"><value>Code de récupération</value></data>
+  <data name="Director.Account.NewPassword" xml:space="preserve"><value>Nouveau mot de passe</value></data>
+  <data name="Director.Account.Reset" xml:space="preserve"><value>Modifier le mot de passe</value></data>
+  <data name="Director.Account.ManualRequested" xml:space="preserve"><value>Demande enregistrée si les coordonnées correspondent.</value></data>
+  <data name="Director.Account.CodeRequested" xml:space="preserve"><value>Un code sera envoyé si ces coordonnées sont enregistrées.</value></data>
+  <data name="Director.Account.MissingContact" xml:space="preserve"><value>Saisissez le courriel ou le numéro associé au compte.</value></data>
+  <data name="Director.Account.MissingProof" xml:space="preserve"><value>Saisissez le code et un nouveau mot de passe.</value></data>
+  <data name="Director.Account.Recovered" xml:space="preserve"><value>Mot de passe modifié. Reconnectez-vous.</value></data>
+  <data name="Director.Account.Devices" xml:space="preserve"><value>Mes ordinateurs personnels</value></data>
+  <data name="Director.Account.LoadDevices" xml:space="preserve"><value>Afficher les ordinateurs actifs</value></data>
+  <data name="Director.Account.NoDevices" xml:space="preserve"><value>Aucun ordinateur actif pour ce compte.</value></data>
+  <data name="Director.Account.DevicesLoaded" xml:space="preserve"><value>Sélectionnez un ordinateur à désactiver.</value></data>
+  <data name="Director.Account.Revoke" xml:space="preserve"><value>Désactiver la sélection</value></data>
+  <data name="Director.Account.ConfirmRevoke" xml:space="preserve"><value>Fermer les sessions et désactiver cet ordinateur ?</value></data>
+  <data name="Director.Account.Revoked" xml:space="preserve"><value>Ordinateur désactivé.</value></data>
+  <data name="Director.Account.Closure" xml:space="preserve"><value>Demander la clôture du compte</value></data>
+  <data name="Director.Account.Password" xml:space="preserve"><value>Saisissez le mot de passe actuel</value></data>
+  <data name="Director.Account.ConfirmClosure" xml:space="preserve"><value>Demander la clôture du compte ? Les affectations seront examinées avant la clôture.</value></data>
+  <data name="Director.Account.ClosureRequested" xml:space="preserve"><value>Demande de clôture reçue. Les affectations seront examinées.</value></data>
+  <data name="Offices.Suspended" xml:space="preserve"><value>Afficher les bureaux suspendus après la mutation</value></data>
+  <data name="Offices.Reapprove" xml:space="preserve"><value>Réautoriser le bureau</value></data>
+  <data name="Offices.ConfirmReapprove" xml:space="preserve"><value>Créer un nouveau code pour « {0} » ? Son ancienne clé restera désactivée.</value></data>
+  <data name="Offices.NoneSuspended" xml:space="preserve"><value>Aucun bureau suspendu à réautoriser.</value></data>
+  <data name="Offices.Status.Suspended" xml:space="preserve"><value>Suspendu</value></data>
 </root>

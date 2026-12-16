@@ -225,4 +225,165 @@ public sealed class UserAdminStoreGuardTests
             Cleanup(dbPath);
         }
     }
+
+    [Fact]
+    public async Task PersonallyManagedDirectorBlocksLocalDirecteurCreatePromoteReactivateAndPasswordReset()
+    {
+        (string dbPath, Pencil2DbContextFactory factory, EfUserAdminStore store, long directeurId) =
+            await CreateStoreAsync();
+        try
+        {
+            await using (Pencil2DbContext db = factory.CreateDbContext())
+            {
+                UserAccount director = await db.Users.FirstAsync(u => u.Id == directeurId);
+                director.IsPersonallyManagedDirector = true;
+                await db.SaveChangesAsync();
+            }
+
+            long staffId = await store.CreateAsync(
+                new NewUserAccount("Censeur One", "censeur1", Roles.Censeur, null), "hash", directeurId);
+            UserAdminDto staffBefore = await store.GetByIdAsync(staffId)
+                ?? throw new InvalidOperationException("staff missing");
+            UserAdminDto directeurBefore = await store.GetByIdAsync(directeurId)
+                ?? throw new InvalidOperationException("directeur missing");
+
+            AuthorizationException createEx = await Assert.ThrowsAsync<AuthorizationException>(() =>
+                store.CreateAsync(
+                    new NewUserAccount("Second Dir", "dir2", Roles.Directeur, null),
+                    "hash",
+                    directeurId));
+            Assert.Equal("DIRECTOR_LOCAL_ADMIN_FORBIDDEN", createEx.Code);
+
+            AuthorizationException promoteEx = await Assert.ThrowsAsync<AuthorizationException>(() =>
+                store.SetRoleAsync(
+                    staffId, new ChangeUserRoleRequest(Roles.Directeur, staffBefore.Revision), directeurId));
+            Assert.Equal("DIRECTOR_LOCAL_ADMIN_FORBIDDEN", promoteEx.Code);
+
+            UserAdminDto disabledStaff = await store.SetDisabledAsync(
+                staffId, new SetUserDisabledRequest(true, staffBefore.Revision), directeurId);
+            AuthorizationException reactivateEx = await Assert.ThrowsAsync<AuthorizationException>(() =>
+                store.SetDisabledAsync(
+                    staffId,
+                    new SetUserDisabledRequest(false, disabledStaff.Revision, Roles.Directeur),
+                    directeurId));
+            Assert.Equal("DIRECTOR_LOCAL_ADMIN_FORBIDDEN", reactivateEx.Code);
+
+            AuthorizationException resetEx = await Assert.ThrowsAsync<AuthorizationException>(() =>
+                store.ResetPasswordAsync(
+                    directeurId, "new-hash", directeurBefore.Revision, directeurId));
+            Assert.Equal("DIRECTOR_LOCAL_ADMIN_FORBIDDEN", resetEx.Code);
+
+            // Normal staff administration continues working cleanly.
+            UserAdminDto reenabledStaff = await store.SetDisabledAsync(
+                staffId,
+                new SetUserDisabledRequest(false, disabledStaff.Revision, Roles.Surveillant),
+                directeurId);
+            Assert.False(reenabledStaff.Disabled);
+            Assert.Equal(Roles.Surveillant, reenabledStaff.Role);
+        }
+        finally
+        {
+            Cleanup(dbPath);
+        }
+    }
+
+    [Fact]
+    public async Task UserAdminServicePolicyBlocksDirecteurAdminInPersonalModeAndAllowsStaffAndLegacy()
+    {
+        (string dbPath, Pencil2DbContextFactory factory, EfUserAdminStore store, long directeurId) =
+            await CreateStoreAsync();
+        try
+        {
+            long staffId = await SeedUserAsync(factory, "staff1", Roles.Censeur);
+            long disabledStaffId = await SeedUserAsync(factory, "staff2", Roles.Specialiste, disabled: true);
+            UserAdminDto staffBefore = await store.GetByIdAsync(staffId)
+                ?? throw new InvalidOperationException("staff missing");
+            UserAdminDto disabledBefore = await store.GetByIdAsync(disabledStaffId)
+                ?? throw new InvalidOperationException("disabled staff missing");
+            UserAdminDto directeurBefore = await store.GetByIdAsync(directeurId)
+                ?? throw new InvalidOperationException("directeur missing");
+
+            var personalService = new UserAdminService(
+                store,
+                new StubActorProvider(directeurId),
+                hasher: new StubHasher(),
+                localDirectorPolicy: new PersonalModePolicy(directeurId));
+
+            AuthorizationException createEx = await Assert.ThrowsAsync<AuthorizationException>(() =>
+                personalService.CreateAsync(new CreateUserRequest("D2", "dir2", Roles.Directeur, "ValidPass!1")));
+            Assert.Equal("DIRECTOR_LOCAL_ADMIN_FORBIDDEN", createEx.Code);
+
+            AuthorizationException promoteEx = await Assert.ThrowsAsync<AuthorizationException>(() =>
+                personalService.SetRoleAsync(staffId, new ChangeUserRoleRequest(Roles.Directeur, staffBefore.Revision)));
+            Assert.Equal("DIRECTOR_LOCAL_ADMIN_FORBIDDEN", promoteEx.Code);
+
+            AuthorizationException reactivateEx = await Assert.ThrowsAsync<AuthorizationException>(() =>
+                personalService.SetDisabledAsync(
+                    disabledStaffId, new SetUserDisabledRequest(false, disabledBefore.Revision, Roles.Directeur)));
+            Assert.Equal("DIRECTOR_LOCAL_ADMIN_FORBIDDEN", reactivateEx.Code);
+
+            AuthorizationException resetEx = await Assert.ThrowsAsync<AuthorizationException>(() =>
+                personalService.ResetPasswordAsync(
+                    directeurId, new ResetUserPasswordRequest("NewValidPass!1", directeurBefore.Revision)));
+            Assert.Equal("DIRECTOR_LOCAL_ADMIN_FORBIDDEN", resetEx.Code);
+
+            // Staff creation succeeds under personal mode policy.
+            long createdStaffId = await personalService.CreateAsync(
+                new CreateUserRequest("Staff Three", "staff3", Roles.Surveillant, "ValidPass!1"));
+            Assert.True(createdStaffId > 0);
+
+            // Legacy mode preserves ADR 0004 last-directeur guard.
+            var legacyService = new UserAdminService(
+                store,
+                new StubActorProvider(directeurId),
+                hasher: new StubHasher(),
+                localDirectorPolicy: new AllowAllPolicy());
+            await Assert.ThrowsAsync<UserAdminException>(() =>
+                legacyService.SetRoleAsync(
+                    directeurId, new ChangeUserRoleRequest(Roles.Censeur, directeurBefore.Revision)));
+        }
+        finally
+        {
+            Cleanup(dbPath);
+        }
+    }
+
+    private sealed class StubActorProvider(long userId) : IActorProvider
+    {
+        public ActorContext Current => new(userId, "secondary_collegial", new HashSet<string> { Roles.Directeur }, "directeur");
+    }
+
+    private sealed class StubHasher : IPasswordHasher
+    {
+        public string Hash(string password) => "hash:" + password;
+
+        public bool Verify(string password, string? storedHash) => storedHash == "hash:" + password;
+
+        public bool NeedsRehash(string? storedHash) => false;
+    }
+
+    private sealed class PersonalModePolicy(long personalDirectorUserId) : ILocalDirectorAdminPolicy
+    {
+        public Task EnsureLocalDirectorCreateAllowedAsync(CancellationToken ct = default) =>
+            throw new AuthorizationException("DIRECTOR_LOCAL_ADMIN_FORBIDDEN", "Managed by personal identity.");
+
+        public Task EnsureLocalDirectorRoleTransitionAllowedAsync(long targetUserId, string canonicalRole, CancellationToken ct = default) =>
+            string.Equals(canonicalRole, Roles.Directeur, StringComparison.Ordinal) || targetUserId == personalDirectorUserId
+                ? throw new AuthorizationException("DIRECTOR_LOCAL_ADMIN_FORBIDDEN", "Managed by personal identity.")
+                : Task.CompletedTask;
+
+        public Task EnsureLocalDirectorPasswordResetAllowedAsync(long targetUserId, CancellationToken ct = default) =>
+            targetUserId == personalDirectorUserId
+                ? throw new AuthorizationException("DIRECTOR_LOCAL_ADMIN_FORBIDDEN", "Managed by personal identity.")
+                : Task.CompletedTask;
+    }
+
+    private sealed class AllowAllPolicy : ILocalDirectorAdminPolicy
+    {
+        public Task EnsureLocalDirectorCreateAllowedAsync(CancellationToken ct = default) => Task.CompletedTask;
+
+        public Task EnsureLocalDirectorRoleTransitionAllowedAsync(long targetUserId, string canonicalRole, CancellationToken ct = default) => Task.CompletedTask;
+
+        public Task EnsureLocalDirectorPasswordResetAllowedAsync(long targetUserId, CancellationToken ct = default) => Task.CompletedTask;
+    }
 }

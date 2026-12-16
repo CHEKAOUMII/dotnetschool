@@ -925,6 +925,23 @@ public sealed class ShellViewModelTests
     }
 
     [Fact]
+    public async Task BackgroundToastIsAddedOnTheUiDispatcher()
+    {
+        await WpfTestApp.Run(async () =>
+        {
+            ResxLocalizer localizer = new();
+            WpfMessageService messages = new(localizer);
+            using ShellViewModel vm = NewShell(
+                new PageRegistry(), new TrackingNavigationService(), messages, localizer);
+            var dispatcher = System.Windows.Threading.Dispatcher.CurrentDispatcher;
+            var delivered = new TaskCompletionSource<bool>(TaskCreationOptions.RunContinuationsAsynchronously);
+            vm.Toasts.CollectionChanged += (_, _) => delivered.TrySetResult(dispatcher.CheckAccess());
+            await Task.Run(() => messages.Toast("Background", MessageSeverity.Warning));
+            Assert.True(await delivered.Task.WaitAsync(TimeSpan.FromSeconds(5)));
+        });
+    }
+
+    [Fact]
     public void TransientToastsAutoDismissWhileWarningsStay()
     {
         ResxLocalizer localizer = new();

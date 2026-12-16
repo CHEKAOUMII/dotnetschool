@@ -71,7 +71,7 @@ public sealed class SubscriptionWriteDeniedException : InvalidOperationException
 /// <c>dotnet/src/Pencil2.Server/Endpoints</c> (124 routes at wave-8 scan)
 /// plus the four office-binding routes in
 /// <c>dotnet/src/Pencil2.Server/Tenancy/OfficeBindingEndpoints.cs</c>
-/// (128 entries since the stage-08 repair below),
+/// (129 entries including individual office reapproval),
 /// classified for the coordinator's <c>isWrite: true</c> wiring. Classification
 /// rules, applied handler by handler: mutations of school business data are
 /// <see cref="SubscriptionWritePathKind.BusinessWrite"/>; staged import
@@ -210,6 +210,7 @@ public static class SubscriptionWritePathInventory
         E("StaffAttendanceAndTeachersEndpoints.cs", "/assignments/decision", "UpdateAssignmentDecisionAsync", W),
         E("StaffAttendanceAndTeachersEndpoints.cs", "/assignments/suggestions", "AddAssignmentSuggestionsAsync", W),
 
+        E("StaffOperationsEndpoints.cs", "/compensation/seed", "SeedCompensationAsync", W),
         E("StaffOperationsEndpoints.cs", "/compensation/toggle", "ToggleCompensationAsync", W),
         E("StaffOperationsEndpoints.cs", "/daily-report/notes", "CreateDailyReportNoteAsync", W),
         E("StaffOperationsEndpoints.cs", "/daily-report/notes/{noteKey}", "UpdateDailyReportNoteAsync", W),
@@ -270,6 +271,7 @@ public static class SubscriptionWritePathInventory
         E("OfficeBindingEndpoints.cs", "/redeem", "RedeemAsync", W),
         E("OfficeBindingEndpoints.cs", "/enrollments", "CreateEnrollmentAsync", W),
         E("OfficeBindingEndpoints.cs", "/{bindingId:guid}/revoke", "RevokeAsync", W),
+        E("OfficeSuspensionEndpoints.cs", "/{bindingId:guid}/reapprove", "ReapproveAsync", W),
     ];
 
     /// <summary>

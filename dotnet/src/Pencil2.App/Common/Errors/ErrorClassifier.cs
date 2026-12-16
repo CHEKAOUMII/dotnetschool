@@ -19,6 +19,11 @@ public sealed record ErrorClassification(ErrorKind Kind, Exception Root, string?
 
 public static class ErrorClassifier
 {
+    // HttpClient wraps request timeouts in TaskCanceledException. Let the usual
+    // error handlers present those while keeping superseded operations silent.
+    internal static bool IsCancellation(OperationCanceledException exception) =>
+        exception.InnerException is not TimeoutException;
+
     public static ErrorClassification Classify(Exception exception)
     {
         ArgumentNullException.ThrowIfNull(exception);
@@ -36,7 +41,7 @@ public static class ErrorClassifier
 
         return root switch
         {
-            TaskCanceledException { InnerException: TimeoutException timeout } => new(ErrorKind.Known, timeout, KnownFailureKeys.ServerTimeout),
+            OperationCanceledException { InnerException: TimeoutException timeout } => new(ErrorKind.Known, timeout, KnownFailureKeys.ServerTimeout),
             OperationCanceledException => new(ErrorKind.Cancelled, root, null),
             TimeoutException => new(ErrorKind.Known, root, KnownFailureKeys.ServerTimeout),
             HttpRequestException => new(ErrorKind.Known, root, KnownFailureKeys.ServerConnectionFailed),

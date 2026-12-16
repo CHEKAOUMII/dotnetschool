@@ -34,6 +34,30 @@
     cancelled: "أُلغيت آخر دورة"
   };
 
+  var REQUEST_FORMS = {
+    one: "طلب واحد",
+    two: "طلبان",
+    few: "طلبات",
+    many: "طلبًا",
+    hundred: "طلب"
+  };
+
+  var OFFICE_COUNT_FORMS = {
+    one: "مكتب واحد",
+    two: "مكتبان",
+    few: "مكاتب",
+    many: "مكتبًا",
+    hundred: "مكتب"
+  };
+
+  var REPORTING_OFFICE_FORMS = {
+    one: "مكتب يبلّغ",
+    two: "مكتبين يبلّغان",
+    few: "مكاتب تبلّغ",
+    many: "مكتبًا يبلّغ",
+    hundred: "مكتب يبلّغ"
+  };
+
   var QUEUE_STEPS = [
     { field: "pending", label: "في الانتظار", icon: "clock", tone: "warn" },
     { field: "previewing", label: "قيد المعاينة", icon: "list", tone: "purple" },
@@ -90,12 +114,42 @@
     if (name === "eye") {
       svg.appendChild(svgEl("circle", { cx: 12, cy: 12, r: 3 }, "pa-icon-shape"));
     }
-    svg.appendChild(svgEl("path", { d: ICONS[name] || ICONS.unknown }, "pa-icon-shape"));
+    var path = Object.hasOwn(ICONS, name) ? ICONS[name] : ICONS.unknown;
+    svg.appendChild(svgEl("path", { d: path }, "pa-icon-shape"));
     return svg;
   }
 
   function isNum(value) {
     return typeof value === "number" && Number.isFinite(value);
+  }
+
+  function isNonNeg(value) {
+    return isNum(value) && value >= 0;
+  }
+
+  function errorRate(perf) {
+    if (isNonNeg(perf.errorRatePercent)) return perf.errorRatePercent;
+    return isNonNeg(perf.requestCount) && perf.requestCount > 0 && isNonNeg(perf.errorCount)
+      ? perf.errorCount / perf.requestCount * 100 : null;
+  }
+
+  function scaledFilled(active, baseline, slots) {
+    if (!isNonNeg(active) || !isNonNeg(baseline) || baseline <= 0 || slots <= 0) return null;
+    if (active <= 0) return 0;
+    if (active >= baseline) return slots;
+    if (baseline <= slots) return Math.min(Math.round(active), slots);
+    var proportional = Math.round((active / baseline) * slots);
+    return Math.min(slots - 1, Math.max(1, proportional));
+  }
+
+  function countPhrase(count, forms) {
+    var n = Math.max(0, Math.round(count));
+    if (n === 1) return forms.one;
+    if (n === 2) return forms.two;
+    var mod = n % 100;
+    if (mod >= 3 && mod <= 10) return fmtInt(n) + " " + forms.few;
+    if (mod === 0 || mod === 1 || mod === 2) return fmtInt(n) + " " + forms.hundred;
+    return fmtInt(n) + " " + forms.many;
   }
 
   function fmtInt(value) {
@@ -219,15 +273,16 @@
       focusable: "false"
     }, "pa-bar-svg" + (unknown ? " is-unknown" : ""));
     svg.appendChild(svgEl("rect", { x: 0, y: 0, width: 1000, height: 16 }, "pa-fill-track"));
-    var x = 0;
+    var right = 1000;
     (segments || []).forEach(function (segment) {
-      var width = Math.max(0, Math.min(1000 - x, segment.w || 0));
+      var rawWidth = segment && isNonNeg(segment.w) ? segment.w : 0;
+      var width = Math.max(0, Math.min(right, rawWidth));
+      right -= width;
       if (width > 0) {
         svg.appendChild(svgEl("rect", {
-          x: x.toFixed(2), y: 0, width: width.toFixed(2), height: 16
+          x: right.toFixed(2), y: 0, width: width.toFixed(2), height: 16
         }, segment.cls));
       }
-      x += segment.w || 0;
     });
     return svg;
   }
@@ -305,7 +360,7 @@
     var wrap = el("div", "pa-outcome");
     var requests = perf.requestCount;
     var errors = perf.errorCount;
-    if (!isNum(requests)) {
+    if (!isNonNeg(requests)) {
       wrap.appendChild(noteEl("عدد طلبات النافذة غير متوفر في هذه القراءة؛ لا يُرسم توزيع.", "unknown"));
       return wrap;
     }
@@ -316,7 +371,7 @@
       wrap.appendChild(noteEl("لا طلبات في النافذة؛ لا تُحسب نسبة خطأ.", "unknown"));
       return wrap;
     }
-    if (!isNum(errors)) {
+    if (!isNonNeg(errors)) {
       wrap.appendChild(barSvg([{ w: 1000, cls: "pa-fill-accent" }], false));
       wrap.appendChild(legendList([
         { bg: "pa-bg-accent", label: "طلبات", nodes: [bdi(fmtInt(requests))] }
@@ -324,18 +379,16 @@
       wrap.appendChild(noteEl("توزيع الأخطاء غير متوفر في هذه القراءة؛ الشريط للإجمالي فقط.", "unknown"));
       return wrap;
     }
-    var success = requests - errors;
-    var shownErrors = Math.min(Math.max(errors, 0), requests);
+    var success = Math.max(0, requests - errors);
+    var shownErrors = Math.min(errors, requests);
     var errorWidth = requests > 0 ? shownErrors / requests * 1000 : 0;
     wrap.appendChild(barSvg([
       { w: 1000 - errorWidth, cls: "pa-fill-good" },
       { w: errorWidth, cls: "pa-fill-warn" }
     ], false));
-    var rate = isNum(perf.errorRatePercent)
-      ? perf.errorRatePercent
-      : (requests > 0 ? errors / requests * 100 : null);
+    var rate = errorRate(perf);
     var errorNodes = [bdi(fmtInt(errors))];
-    if (isNum(rate)) errorNodes.push(el("span", null, "(" + fmtPct(rate) + ")"));
+    if (isNonNeg(rate)) errorNodes.push(el("span", null, "(" + fmtPct(rate) + ")"));
     wrap.appendChild(legendList([
       { bg: "pa-bg-good", label: "دون خطأ", nodes: [bdi(fmtInt(success))] },
       { bg: "pa-bg-warn", label: "أخطاء", nodes: errorNodes },
@@ -351,7 +404,7 @@
     var wrap = el("div", "pa-latency");
     var entries = [];
     function add(labelNode, value, approx, cls) {
-      if (isNum(value)) entries.push({ label: labelNode, value: value, approx: approx, cls: cls });
+      if (isNonNeg(value)) entries.push({ label: labelNode, value: value, approx: approx, cls: cls });
     }
     add(pctLabel("الوسيط", "P50"), perf.p50Ms, true, "pa-fill-accent");
     add(pctLabel("المئين", "P95"), perf.p95Ms, true, "pa-fill-purple");
@@ -377,7 +430,7 @@
         null));
     });
     if (topBucket) {
-      wrap.appendChild(noteEl("60 ثانية فأكثر هي فئة التجاوز العليا في المخطط، لا قراءة دقيقة؛ رسُمت الأشرطة عند ذلك الحد على مقياس خطي.", "warn"));
+      wrap.appendChild(noteEl("60 ثانية فأكثر هي فئة التجاوز العليا في المخطط، لا قراءة دقيقة؛ رُسمت الأشرطة عند ذلك الحد على مقياس خطي.", "warn"));
     }
     return wrap;
   }
@@ -396,29 +449,29 @@
       return wrap;
     }
     var sorted = modules.slice().sort(function (a, b) {
-      var rankA = isNum(a.requestCount) ? a.requestCount : -1;
-      var rankB = isNum(b.requestCount) ? b.requestCount : -1;
+      var rankA = isNonNeg(a.requestCount) ? a.requestCount : -1;
+      var rankB = isNonNeg(b.requestCount) ? b.requestCount : -1;
       if (rankB !== rankA) return rankB - rankA;
       return a.name < b.name ? -1 : a.name > b.name ? 1 : 0;
     });
     var shown = sorted.slice(0, 6);
     var max = 0;
     shown.forEach(function (item) {
-      if (isNum(item.requestCount) && item.requestCount > max) max = item.requestCount;
+      if (isNonNeg(item.requestCount) && item.requestCount > max) max = item.requestCount;
     });
     shown.forEach(function (item) {
       var valueNode;
-      if (isNum(item.requestCount)) {
-        valueNode = bdi(fmtInt(item.requestCount) + " طلب");
+      if (isNonNeg(item.requestCount)) {
+        valueNode = bdi(countPhrase(item.requestCount, REQUEST_FORMS));
       } else {
         valueNode = el("span", null, UNKNOWN);
       }
       var meta = null;
       var metaParts = [];
-      if (isNum(item.p95Ms)) metaParts.push("P95 " + msText(item.p95Ms, true));
-      if (metaParts.length || (isNum(item.errorCount) && item.errorCount > 0)) {
+      if (isNonNeg(item.p95Ms)) metaParts.push("P95 " + msText(item.p95Ms, true));
+      if (metaParts.length || (isNonNeg(item.errorCount) && item.errorCount > 0)) {
         meta = el("div", "pa-bar-meta");
-        if (isNum(item.errorCount) && item.errorCount > 0) {
+        if (isNonNeg(item.errorCount) && item.errorCount > 0) {
           meta.appendChild(el("span", "pa-meta-warn", "أخطاء " + fmtInt(item.errorCount)));
         }
         metaParts.forEach(function (part) {
@@ -429,7 +482,7 @@
         labelSpan(labels && Object.hasOwn(labels, item.name) ? labels[item.name] : item.name),
         valueNode,
         [{ w: ratio(item.requestCount, max) * 1000, cls: "pa-fill-accent" }],
-        !isNum(item.requestCount),
+        !isNonNeg(item.requestCount),
         meta));
     });
     if (sorted.length > shown.length) {
@@ -484,29 +537,30 @@
     }
     var requests = perf.requestCount;
     var errors = perf.errorCount;
+    var miniRate = errorRate(perf);
     var rateText;
     var rateMissing = false;
     if (requests === 0) {
       rateText = "لا نسبة";
       rateMissing = true;
-    } else if (isNum(perf.errorRatePercent)) {
-      rateText = fmtPct(perf.errorRatePercent);
+    } else if (miniRate !== null) {
+      rateText = fmtPct(miniRate);
     } else {
       rateText = UNKNOWN;
       rateMissing = true;
     }
     parts.body.appendChild(factsRow([
-      { label: "الطلبات في النافذة", text: isNum(requests) ? fmtInt(requests) : UNKNOWN, missing: !isNum(requests) },
-      { label: "الأخطاء", text: isNum(errors) ? fmtInt(errors) : UNKNOWN, tone: isNum(errors) && errors > 0 ? "pa-val-warn" : "", missing: !isNum(errors) },
+      { label: "الطلبات في النافذة", text: isNonNeg(requests) ? fmtInt(requests) : UNKNOWN, missing: !isNonNeg(requests) },
+      { label: "الأخطاء", text: isNonNeg(errors) ? fmtInt(errors) : UNKNOWN, tone: isNonNeg(errors) && errors > 0 ? "pa-val-warn" : "", missing: !isNonNeg(errors) },
       { label: "نسبة الخطأ", text: rateText, missing: rateMissing }
     ]));
     parts.body.appendChild(outcomeBlock(perf));
     var segments = [];
     var p95Segment = el("span");
     p95Segment.appendChild(el("span", null, "P95: "));
-    p95Segment.appendChild(msNode(perf.p95Ms, true));
+    p95Segment.appendChild(msNode(isNonNeg(perf.p95Ms) ? perf.p95Ms : null, true));
     segments.push(p95Segment);
-    if (isNum(perf.inFlight)) {
+    if (isNonNeg(perf.inFlight)) {
       var flight = el("span");
       flight.appendChild(el("span", null, "جارية الآن: "));
       flight.appendChild(bdi(fmtInt(perf.inFlight)));
@@ -519,7 +573,7 @@
   /* ---- Offices ---- */
 
   function peakOf(offices) {
-    return offices && isNum(offices.peakOffices) && offices.peakOffices > 0
+    return offices && isNonNeg(offices.peakOffices) && offices.peakOffices > 0
       ? offices.peakOffices
       : null;
   }
@@ -529,8 +583,8 @@
     return factsRow([
       {
         label: "مكاتب أبلغت مؤخرًا",
-        text: isNum(offices.activeOffices) ? fmtInt(offices.activeOffices) : UNKNOWN,
-        missing: !isNum(offices.activeOffices)
+        text: isNonNeg(offices.activeOffices) ? fmtInt(offices.activeOffices) : UNKNOWN,
+        missing: !isNonNeg(offices.activeOffices)
       },
       {
         label: "ذروة المكاتب",
@@ -539,8 +593,8 @@
       },
       {
         label: "الجلسات النشطة",
-        text: isNum(offices.activeSessions) ? fmtInt(offices.activeSessions) : UNKNOWN,
-        missing: !isNum(offices.activeSessions)
+        text: isNonNeg(offices.activeSessions) ? fmtInt(offices.activeSessions) : UNKNOWN,
+        missing: !isNonNeg(offices.activeSessions)
       }
     ]);
   }
@@ -551,11 +605,11 @@
     var peak = peakOf(offices);
 
     if (peak !== null) {
-      var totalCells = Math.min(peak, 60);
-      var filled = isNum(active) ? Math.min(Math.max(active, 0), totalCells) : null;
+      var totalCells = Math.min(Math.round(peak), 60);
+      var filled = scaledFilled(active, peak, totalCells);
       var matrix = el("div", "pa-matrix");
       matrix.setAttribute("role", "img");
-      matrix.setAttribute("aria-label", isNum(active)
+      matrix.setAttribute("aria-label", isNonNeg(active)
         ? "مكاتب أبلغت مؤخرًا " + fmtInt(active) + " من ذروة " + fmtInt(peak) + "."
         : "عدد المكاتب المبلغة مؤخرًا غير متوفر؛ الذروة " + fmtInt(peak) + ".");
       for (var i = 0; i < totalCells; i += 1) {
@@ -582,13 +636,13 @@
         }
       }
       if (peak > totalCells) {
-        wrap.appendChild(noteEl("الصورة مقصوصة عند " + fmtInt(totalCells) + " خانة؛ العدد الدقيق في الأعلى.", "list"));
+        wrap.appendChild(noteEl("المصفوفة ممثّلة تناسبيًا على " + fmtInt(totalCells) + " خانة؛ العدد الدقيق في الأعلى.", "list"));
       }
       return wrap;
     }
 
-    if (isNum(active) && active > 0) {
-      var onCells = Math.min(active, 60);
+    if (isNonNeg(active) && active > 0) {
+      var onCells = Math.min(Math.round(active), 60);
       var onMatrix = el("div", "pa-matrix");
       onMatrix.setAttribute("role", "img");
       onMatrix.setAttribute("aria-label", "مكاتب أبلغت مؤخرًا " + fmtInt(active) + "؛ الذروة غير متوفرة.");
@@ -726,14 +780,14 @@
   function officeDots(offices) {
     var active = offices.activeOffices;
     var peak = peakOf(offices);
-    var baseline = peak !== null ? peak : (isNum(active) && active > 0 ? active : 0);
+    var baseline = peak !== null ? peak : (isNonNeg(active) && active > 0 ? active : 0);
     if (baseline <= 0) return null;
-    var shown = Math.min(baseline, 32);
-    var filled = isNum(active) ? Math.min(Math.max(active, 0), shown) : null;
+    var shown = Math.min(Math.round(baseline), 32);
+    var filled = scaledFilled(active, baseline, shown);
     var dots = el("div", "pa-dots");
     dots.setAttribute("role", "img");
     dots.setAttribute("aria-label", filled === null
-      ? "الذروة " + fmtInt(baseline) + " مكتبا؛ العدد المبلّغ مؤخرًا غير متوفر."
+      ? "الذروة " + countPhrase(baseline, OFFICE_COUNT_FORMS) + "؛ العدد المبلّغ مؤخرًا غير متوفر."
       : "مكاتب أبلغت مؤخرًا " + fmtInt(active) + " من " + fmtInt(baseline) + ".");
     for (var i = 0; i < shown; i += 1) {
       var cls = "pa-dot";
@@ -765,8 +819,8 @@
     var facts = factsRow([
       {
         label: "مكاتب أبلغت مؤخرًا",
-        text: isNum(offices.activeOffices) ? fmtInt(offices.activeOffices) : UNKNOWN,
-        missing: !isNum(offices.activeOffices)
+        text: isNonNeg(offices.activeOffices) ? fmtInt(offices.activeOffices) : UNKNOWN,
+        missing: !isNonNeg(offices.activeOffices)
       },
       {
         label: "ذروة المكاتب",
@@ -785,7 +839,7 @@
           : "لا عدد مكاتب مبلغة ولا ذروة في هذه القراءة.",
         "unknown"));
     }
-    if (isNum(offices.activeSessions)) {
+    if (isNonNeg(offices.activeSessions)) {
       var sessions = el("span");
       sessions.appendChild(el("span", null, "جلسات نشطة: "));
       sessions.appendChild(bdi(fmtInt(offices.activeSessions)));
@@ -804,13 +858,13 @@
       var iconWrap = el("div", "pa-step-icon");
       iconWrap.appendChild(icon(def.icon));
       step.appendChild(iconWrap);
-      if (isNum(value)) {
+      if (isNonNeg(value)) {
         step.appendChild(el("strong", "pa-step-val", fmtInt(value)));
       } else {
         step.appendChild(el("strong", "pa-step-val pa-val-missing", "—"));
       }
       step.appendChild(el("span", "pa-step-label", def.label));
-      if (!isNum(value)) {
+      if (!isNonNeg(value)) {
         step.appendChild(el("span", "pa-step-note", UNKNOWN));
       }
       steps.appendChild(step);
@@ -823,14 +877,14 @@
     var total = 0;
     var anyMissing = false;
     QUEUE_FIELDS.forEach(function (def) {
-      if (isNum(queue[def.field])) total += queue[def.field];
+      if (isNonNeg(queue[def.field])) total += queue[def.field];
       else anyMissing = true;
     });
     var segments = [];
     if (total > 0) {
       QUEUE_FIELDS.forEach(function (def) {
         var value = queue[def.field];
-        if (isNum(value) && value > 0) {
+        if (isNonNeg(value) && value > 0) {
           segments.push({ w: value / total * 1000, cls: def.fill });
         }
       });
@@ -848,9 +902,9 @@
     var legendItems = QUEUE_FIELDS.map(function (def) {
       var value = queue[def.field];
       return {
-        bg: isNum(value) ? def.bg : "pa-swatch-unknown",
+        bg: isNonNeg(value) ? def.bg : "pa-swatch-unknown",
         label: def.label,
-        nodes: [isNum(value) ? bdi(fmtInt(value)) : el("span", null, UNKNOWN)]
+        nodes: [isNonNeg(value) ? bdi(fmtInt(value)) : el("span", null, UNKNOWN)]
       };
     });
     wrap.appendChild(legendList(legendItems));
@@ -860,8 +914,8 @@
   function buildQueuePanel(jobs) {
     var queue = jobs.officeQueue || null;
     var sub = queue
-      ? (isNum(queue.reportingOffices)
-          ? "من " + fmtInt(queue.reportingOffices) + " مكاتب تبلّغ؛ آخر قراءة لكل مكتب خلال خمس دقائق"
+      ? (isNonNeg(queue.reportingOffices)
+          ? "من " + countPhrase(queue.reportingOffices, REPORTING_OFFICE_FORMS) + "؛ آخر قراءة لكل مكتب خلال خمس دقائق"
           : "آخر قراءة لكل مكتب من المكاتب المبلّغة خلال خمس دقائق")
       : null;
     var parts = panel("طابور استيراد المكاتب", sub);
@@ -882,15 +936,17 @@
       return parts.root;
     }
     var effective = purge.status;
-    if (effective === "waiting" && PURGE_TEXT[purge.lastOutcome]) {
+    if (effective === "waiting" && typeof purge.lastOutcome === "string" && Object.hasOwn(PURGE_TEXT, purge.lastOutcome)) {
       effective = purge.lastOutcome;
     }
-    var statusText = PURGE_TEXT[effective] || (typeof purge.status === "string" && purge.status ? purge.status : UNKNOWN);
+    var statusText = typeof effective === "string" && Object.hasOwn(PURGE_TEXT, effective)
+      ? PURGE_TEXT[effective]
+      : (typeof purge.status === "string" && purge.status ? purge.status : UNKNOWN);
     var tagTone = "";
     var tagIcon = "unknown";
     if (effective === "succeeded") { tagTone = "pa-tag-good"; tagIcon = "check"; }
     else if (effective === "failed") { tagTone = "pa-tag-bad"; tagIcon = "warn"; }
-    else if (effective === "partial") { tagTone = "pa-tag-warn"; tagIcon = "warn"; }
+    else if (effective === "partial" || effective === "cancelled") { tagTone = "pa-tag-warn"; tagIcon = "warn"; }
     else if (effective === "running" || effective === "retrying") { tagTone = "pa-tag-accent"; tagIcon = "clock"; }
     else if (effective === "waiting") { tagTone = ""; tagIcon = "clock"; }
     parts.head.appendChild(tagEl(statusText, tagTone, tagIcon));
@@ -900,7 +956,7 @@
     }
     var scanned = purge.scannedCount;
     var purged = purge.purgedCount;
-    if (isNum(scanned) && scanned > 0 && isNum(purged)) {
+    if (isNonNeg(scanned) && scanned > 0 && isNonNeg(purged)) {
       var meta = null;
       if (purged > scanned) {
         meta = el("div", "pa-bar-meta");
@@ -915,9 +971,9 @@
         [{ w: ratio(purged, scanned) * 1000, cls: "pa-fill-good" }],
         false,
         meta));
-    } else if (isNum(scanned) && scanned === 0) {
+    } else if (isNonNeg(scanned) && scanned === 0) {
       parts.body.appendChild(noteEl("لا عناصر مفحوصة في آخر دورة مسجلة.", "unknown"));
-    } else if (isNum(scanned) && scanned > 0) {
+    } else if (isNonNeg(scanned) && scanned > 0) {
       parts.body.appendChild(barRow(
         labelSpan("حُذف في آخر دورة"),
         el("span", null, UNKNOWN),
@@ -927,7 +983,7 @@
     } else {
       parts.body.appendChild(noteEl("عدد العناصر المفحوصة في آخر دورة غير متوفر في هذه القراءة.", "unknown"));
     }
-    if (isNum(purge.attempts)) {
+    if (isNonNeg(purge.attempts)) {
       var attempts = el("span");
       attempts.appendChild(el("span", null, "محاولات مسجلة: "));
       attempts.appendChild(bdi(fmtInt(purge.attempts)));

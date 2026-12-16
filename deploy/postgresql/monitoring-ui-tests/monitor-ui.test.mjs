@@ -17,7 +17,7 @@ function readWeb(name) {
 }
 
 function load(name) {
-  const sandbox = {};
+  const sandbox = { AbortController, AbortSignal };
   vm.createContext(sandbox);
   vm.runInContext(readWeb(name), sandbox, { filename: name });
   return sandbox;
@@ -183,7 +183,8 @@ function bindDashboard(fetchImpl, options = {}) {
     const get = doc.getElementById;
     const extra = new Map(["storage-window", "history-window", "brand-mark", "chart-inspector", "chart-index", "chart-reading", "health-summary", "health-symbol", "overview-heading", "database-state", "external-state", "issue-total", "summary-time", "response-scale", "history-plot"].map(id => [id, element(id)]));
     doc.getElementById = id => get(id) || extra.get(id) || null;
-    doc.getElementById("brand-mark").namespaceURI = "http://www.w3.org/2000/svg";
+    if (options.omitBrand) extra.delete("brand-mark");
+    else doc.getElementById("brand-mark").namespaceURI = "http://www.w3.org/2000/svg";
     doc.createElementNS = (ns, tag) => element(tag);
     for (const id of ["storage-window", "chart-window", "history-window"]) doc.getElementById(id).value = "60";
     if (options.pulse) {
@@ -194,6 +195,7 @@ function bindDashboard(fetchImpl, options = {}) {
       doc.querySelectorAll = selector => selector === "[data-pulse-output]" ? outputs.map(id => extra.get(id)) : [];
       const ui = { document: doc, console: { error(message, error) { throw error || Error(message); } } };
       ui.window = ui;
+      Object.assign(ui, element("window"));
       doc.defaultView = ui;
       vm.createContext(ui);
       for (const [,file] of html.matchAll(/src="\/monitor\/(pulse-[\w-]+\.js)"/g)) {
@@ -218,7 +220,7 @@ function bindDashboard(fetchImpl, options = {}) {
     document: doc,
     fetch: fetchImpl,
     location,
-    now: () => NOW,
+    now: options.now || (() => NOW),
     motion: false,
     schedule(fn, ms) {
       scheduled.push({ fn, ms, id: scheduled.length + 1 });
@@ -859,7 +861,7 @@ test("Pulse breaks each series on missing values and restarts and labels P95 ove
     startedAtUtc: i < 3 ? "2026-12-12T08:00:00Z" : "2026-12-12T12:28:15Z",
     httpMeanMs:value, httpP95Ms:60000
   }));
-  const env = bindDashboard(routedFetch({history:jsonResponse({points,events:[]})}), {charts:true,pulse:true});
+  const env = bindDashboard(routedFetch({snapshot: snapshot({ measuredAtUtc: NOW.toISOString() }), history:jsonResponse({points,events:[]})}), {charts:true,pulse:true});
   await env.bound;
   const trace = env.doc.getElementById("pulse-trace");
   const paths = trace.children[0].children[1].children.filter(e => e.attrs.class?.startsWith("ph-line"));
@@ -955,7 +957,7 @@ test("internal readiness excludes unknown probes and never substitutes for exter
   for (const [stale, healthOk, status] of [[false,false,"failed"], [true,true,"unknown"], [false,true,"ok"]]) {
     const externalProbes = {measuredAtUtc:NOW.toISOString(), completed:10, healthSuccess:9,
       readySuccess:9, healthOk, readyOk:healthOk, stale};
-    const env = bindDashboard(routedFetch({details:jsonResponse(detailsSample({externalProbes})),
+    const env = bindDashboard(routedFetch({snapshot: snapshot({ measuredAtUtc: NOW.toISOString() }), details:jsonResponse(detailsSample({externalProbes})),
       history:jsonResponse({points,events:[]})}), {charts:true,pulse:true});
     await env.bound;
     const get = env.doc.getElementById;
@@ -1534,7 +1536,7 @@ test("chart preserves isolated points, separates gaps and restarts, and synchron
     serviceAvailable: true, responseMs: index === 2 ? null : index + 1,
     cpuPercent: index === 0 ? 14 : null, storageUsedPercent: 15
   }));
-  const env = bindDashboard(routedFetch({ history: jsonResponse({points, events: []}) }, calls), { charts: true });
+  const env = bindDashboard(routedFetch({ snapshot: snapshot({ measuredAtUtc: NOW.toISOString() }), history: jsonResponse({points, events: []}) }, calls), { charts: true });
   await env.bound;
   const get = env.doc.getElementById;
   await dispatch(get("section-button-charts"), "click");
@@ -2044,4 +2046,1215 @@ test("a missing insights endpoint is explicit, and an unauthorized one returns t
   assert.equal(denied.location.assigned, "/monitor/login");
   assert.equal(denied.doc.getElementById("insights-log").textContent, "");
   assert.equal(denied.doc.getElementById("readings-log").textContent, "");
+});
+
+test("login page locks dark semantic tokens and supports forced-colors without light-mode contrast washout", () => {
+  const login = readWeb("login.html");
+  const css = readWeb("styles.css");
+
+  assert.match(login, /<meta name="color-scheme" content="dark">/);
+  assert.match(login, /<meta name="theme-color" content="#071722">/);
+  assert.match(login, /class="access-signals"[^>]*role="list"/);
+  const listItems = login.match(/<span\s+role="listitem">/g) || [];
+  assert.equal(listItems.length, 3);
+
+  const blockMatch = css.match(/\.page-login\s*\{[\s\S]*?\}/);
+  assert.ok(blockMatch, "missing .page-login rule");
+  const block = blockMatch[0];
+  assert.match(block, /color-scheme:\s*dark/);
+  for (const token of ["--ground:", "--surface:", "--ink:", "--muted:", "--line:", "--line-strong:", "--accent:", "--accent-strong:", "--on-accent:", "--focus:", "--failed:", "--failed-wash:", "--scroll:"]) {
+    assert.ok(block.includes(token), `missing ${token} in .page-login`);
+  }
+
+  assert.match(css, /\.page-login\s+input\[type="text"\],\s*\.page-login\s+input\[type="password"\]\s*\{[\s\S]*?border-color:\s*#527e94/);
+  assert.match(css, /\.page-login\s+input\[aria-invalid="true"\]\s*\{[\s\S]*?color:\s*#f4fbff/);
+  assert.match(css, /\.page-login\s+\.button\.primary:hover:not\(:disabled\)/);
+  assert.match(css, /\.page-login\s+\.button\.primary:disabled/);
+  assert.match(css, /@media\s*\(forced-colors:\s*active\)[\s\S]*?\.page-login\s+\.button\.primary:disabled/);
+  assert.match(css, /@media\s*\(forced-colors:\s*active\)[\s\S]*?\.access-signals\s+i/);
+});
+
+test("styles.css elevates skip link, preserves chart-index and coarse touch targets, and keeps desktop pulse-menu visible without open attribute", () => {
+  const css = readWeb("styles.css");
+  const dash = readWeb("dashboard.html");
+
+  assert.match(css, /\.skip\s*\{[\s\S]*?position:\s*fixed[\s\S]*?z-index:\s*20/);
+  assert.match(css, /#chart-index\s*\{[^}]*min-height:\s*28px/);
+
+  assert.match(dash, /<details class="pulse-menu">/);
+  assert.doesNotMatch(dash, /<details class="pulse-menu"\s+open\b/);
+  assert.match(readWeb("pulse-shell.css"), /@media\s*\(width\s*>\s*62rem\)[\s\S]*?\.pulse-menu::details-content[\s\S]*?content-visibility:\s*visible/);
+});
+
+test("dashboard.html updates theme-color, fixes ARIA landmarks/labels, and uses RTL logout/bidi attributes while keeping all IDs", () => {
+  const dash = readWeb("dashboard.html");
+
+  assert.match(dash, /<meta name="color-scheme" content="light dark">/);
+  assert.match(dash, /<meta name="theme-color" content="#eef2f8" media="\(prefers-color-scheme: light\)">/);
+  assert.match(dash, /<meta name="theme-color" content="#0b111c" media="\(prefers-color-scheme: dark\)">/);
+
+  assert.match(dash, /<aside class="pulse-sidebar" aria-label="/);
+  assert.match(dash, /<section id="section-overview" aria-label="نظرة عامة">/);
+  assert.match(dash, /id="overview-heading"/);
+  assert.match(dash, /id="pulse-snapshot"[^>]*role="region"[^>]*aria-label="مؤشرات رئيسية"/);
+  assert.doesNotMatch(dash, /id="metric-uptime"[^>]*(?:dir="ltr"|lang="en")[^>]*>بانتظار القراءة/);
+  assert.match(dash, /<label class="period" for="history-window">/);
+  assert.match(dash, /id="zone-button"[^>]*><span dir="ltr" lang="en">UTC<\/span><\/button>/);
+  assert.match(dash, /id="logout-button"[\s\S]*?M15 21h4a2 2 0 0 0 2-2V5a2 2 0 0 0-2-2h-4M8 17l-5-5 5-5M3 12h12/);
+});
+
+test("pulse-shell preserves dark/light/pre-JS token authority, compact status, disabled controls, status colors, and Arabic letter-spacing", () => {
+  const shell = readWeb("pulse-shell.css");
+  const activity = readWeb("pulse-activity.css");
+
+  // CSP invariants on edited CSS files
+  for (const css of [shell, activity]) {
+    assert.doesNotMatch(css, /@import/i);
+    assert.doesNotMatch(css, /https?:\/\//i);
+    assert.doesNotMatch(css, /url\s*\(/i);
+  }
+
+  // dark & light & pre-JS token authority
+  assert.match(shell, /body\.page-dashboard,\s*:root\[data-theme="dark"\]\s+body\.page-dashboard\s*\{[\s\S]*?background-image:\s*none/);
+  assert.match(shell, /:root\[data-theme="light"\]\s+body\.page-dashboard,\s*:root:not\(\[data-theme\]\)\s+body\.page-dashboard\s*\{[\s\S]*?--pulse-line:\s*#c7d2e6[\s\S]*?--pulse-accent:\s*#08685d[\s\S]*?--ok:\s*#06674a[\s\S]*?background-image:\s*none/);
+  assert.match(shell, /@media\s*\(prefers-color-scheme:\s*dark\)\s*\{\s*:root:not\(\[data-theme\]\)\s+body\.page-dashboard\s*\{[\s\S]*?--line-strong:\s*#556d86[\s\S]*?--failed:\s*#ff9696/);
+
+  // pulse-activity unified purple across dark, light, and pre-JS
+  assert.match(activity, /\.pa\s*\{[\s\S]*?--pulse-purple:\s*var\(--secondary,\s*#a694ff\)/);
+  assert.match(activity, /:root\[data-theme="light"\]\s+\.pa,\s*:root:not\(\[data-theme\]\)\s+\.pa\s*\{\s*--pulse-purple:\s*#5b54d6;/i);
+  assert.match(activity, /@media\s*\(prefers-color-scheme:\s*dark\)\s*\{\s*:root:not\(\[data-theme\]\)\s+\.pa\s*\{\s*--pulse-purple:\s*var\(--secondary,\s*#a694ff\);/);
+  assert.doesNotMatch(activity, /#6d4fc2/i);
+
+  // top-row desktop space-between and mobile flex-start
+  assert.match(shell, /body\.page-dashboard\s+\.pulse-stage\s+\.top-row\s*\{[\s\S]*?justify-content:\s*space-between/);
+  assert.match(shell, /@media\s*\(max-width:\s*62rem\)[\s\S]*?body\.page-dashboard\s+\.pulse-stage\s+\.top-row\s*\{[\s\S]*?justify-content:\s*flex-start/);
+
+  // disabled buttons & auto-refresh unchecked knob contrast
+  assert.match(shell, /\.actions [^{]*:disabled\s*\{[^}]*cursor:\s*not-allowed/);
+  assert.match(shell, /body\.page-dashboard\s+\.pulse-stage\s+\.actions\s+\.auto\s+input\s*\{\s*background:\s*var\(--line-strong\)/);
+  assert.match(shell, /body\.page-dashboard\s+\.pulse-stage\s+\.actions\s+\.auto\s+input:not\(:checked\)::before\s*\{\s*background:\s*var\(--pulse-panel\)/);
+
+  // compact status banner stays visible for attention/outage on Overview while clear stays hidden
+  assert.match(shell, /body\.page-dashboard\s+\.pulse-stage\s+\.status\[data-compact="true"\]:is\(\[data-tone="attention"\],\s*\[data-tone="outage"\]\)\s*\{[\s\S]*?position:\s*static[\s\S]*?clip-path:\s*none[\s\S]*?overflow:\s*visible[\s\S]*?width:\s*auto[\s\S]*?height:\s*auto/);
+  assert.match(shell, /body\.page-dashboard\s+\.pulse-stage\s+\.status\[data-tone="clear"\]\s*\{[\s\S]*?clip-path:\s*inset\(50%\)/);
+
+  // health summary states, untimed wash, entry values/states, status-indicator, metric-value letter-spacing
+  assert.match(shell, /body\.page-dashboard\s+#database-state\[data-status="failed"\]/);
+  assert.match(shell, /body\.page-dashboard\s+#external-state\[data-status="failed"\]/);
+  assert.match(shell, /body\.page-dashboard\s+#external-state\[data-status="stale"\]/);
+  assert.match(shell, /body\.page-dashboard\s+#issue-total\[data-status="failed"\]/);
+  assert.match(shell, /body\.page-dashboard\s+\.metric-value\s*\{[\s\S]*?letter-spacing:\s*0/);
+  assert.match(shell, /body\.page-dashboard\s+\.log-evidence\s+\.entry\[data-status="ok"\]\[data-untimed="true"\]\s*\{[\s\S]*?background:\s*var\(--stale-wash\)[\s\S]*?border-inline-start:\s*3px solid var\(--stale\)/);
+  assert.match(shell, /body\.page-dashboard\s+\.entry\[data-status="failed"\]\s*>\s*\.value/);
+  assert.match(shell, /body\.page-dashboard\s+\.status-indicator\[data-status="failed"\]/);
+  assert.match(shell, /body\.page-dashboard\s+\.status-indicator\[data-status="ok"\]/);
+
+  // duplicate mobile .evidence-entry rule removed
+  const mobile42 = shell.match(/@media\s*\(max-width:\s*42rem\)\s*\{[\s\S]*?\n\}/);
+  assert.ok(mobile42, "missing @media (max-width: 42rem) block");
+  assert.doesNotMatch(mobile42[0], /grid-template-columns:\s*0\.6rem\s+minmax\(0,\s*1fr\)\s+auto;/);
+});
+
+test("pulse-shell print overrides dark/pre-JS tokens to dark ink on white paper for legacy and pulse panels", () => {
+  const shell = readWeb("pulse-shell.css");
+  const printMatch = shell.match(/@media\s+print\s*\{[\s\S]*$/);
+  assert.ok(printMatch, "missing @media print block");
+  const printBlock = printMatch[0];
+
+  assert.match(printBlock, /:root\[data-theme="dark"\]\s+body\.page-dashboard/);
+  assert.match(printBlock, /:root\[data-theme="light"\]\s+body\.page-dashboard/);
+  assert.match(printBlock, /:root:not\(\[data-theme\]\)\s+body\.page-dashboard/);
+  assert.match(printBlock, /--pulse-panel:\s*#fff/);
+  assert.match(printBlock, /--pulse-text:\s*#000/);
+  assert.match(printBlock, /--pulse-muted:\s*#333/);
+  assert.match(printBlock, /--pulse-accent:\s*#065249/);
+  assert.match(printBlock, /--pulse-purple:\s*#3f38a8/);
+  assert.match(printBlock, /--failed:\s*#8f1d2c/);
+  assert.match(printBlock, /\.pr-panel/);
+  assert.match(printBlock, /\.pa-panel/);
+  assert.match(printBlock, /\.pb-panel/);
+  assert.match(printBlock, /\.ph-chart/);
+  assert.match(printBlock, /color:\s*#000/);
+});
+
+test("pulse-shell closes 62rem breakpoint gap, prevents mobile menu focus clipping, and enforces 44px coarse targets on chart-index and fact-note", () => {
+  const shell = readWeb("pulse-shell.css");
+
+  assert.doesNotMatch(shell, /min-width:\s*62\.01rem/);
+  assert.match(shell, /@media\s*\(width\s*>\s*62rem\)/);
+  assert.match(shell, /body\.page-dashboard\s+\.pulse-menu\[open\]\s+\.sections-nav\s*\{[\s\S]*?padding:\s*0\.35rem/);
+
+  const coarseMatch = shell.match(/@media\s*\(pointer:\s*coarse\)\s*\{[\s\S]*?\n\}/);
+  assert.ok(coarseMatch, "missing @media (pointer: coarse) block in pulse-shell.css");
+  const coarseBlock = coarseMatch[0];
+  assert.match(coarseBlock, /body\.page-dashboard\s+\.fact-note\s*>\s*summary/);
+  assert.match(coarseBlock, /body\.page-dashboard\s+#chart-index/);
+  assert.match(coarseBlock, /min-height:\s*44px/);
+});
+
+function findNodes(node, predicate = () => true, out = []) {
+  if (!node || typeof node === "string") return out;
+  if (predicate(node)) out.push(node);
+  for (const child of node.children || []) findNodes(child, predicate, out);
+  return out;
+}
+
+function nodeClass(node) {
+  return String(node?.attrs?.class || node?.className || "");
+}
+
+function hasClass(node, token) {
+  return nodeClass(node).split(/\s+/).includes(token);
+}
+
+test("pulse-activity clamps error-free requests to zero, computes mini fallback rate, and guards negative counts", async () => {
+  const env = bindDashboard(routedFetch({
+    performance: jsonResponse(performanceSample({ requestCount: 10, errorCount: 15 }))
+  }), { charts: true, pulse: true });
+  await env.bound;
+  const get = env.doc.getElementById;
+
+  // 1. No negative error-free count when errors > requests
+  assert.doesNotMatch(get("pulse-performance").textContent, /-\s*5/);
+  assert.match(get("pulse-performance").textContent, /دون خطأ.*0/);
+  assert.match(get("pulse-performance").textContent, /عدد الأخطاء يتجاوز عدد الطلبات/);
+
+  // 2. Direct renderPulseActivity with errorRatePercent: null and negative values
+  const ui = env.doc.defaultView;
+  ui.renderPulseActivity({
+    performance: { requestCount: 10, errorCount: 15, errorRatePercent: null, p95Ms: 40, inFlight: 1, modules: [] },
+    offices: null,
+    jobs: null
+  });
+  assert.match(get("pulse-perf-mini").textContent, /150٪/);
+  assert.doesNotMatch(get("pulse-performance").textContent, /-\s*5/);
+
+  ui.renderPulseActivity({
+    performance: { requestCount: -3, errorCount: -1, errorRatePercent: null, p50Ms: -5, p95Ms: null, modules: [] },
+    offices: { activeOffices: -2, peakOffices: -5, activeSessions: -1 },
+    jobs: null
+  });
+  assert.doesNotMatch(get("pulse-performance").textContent, /-3|-1|-5/);
+  assert.match(get("pulse-performance").textContent, /غير متوفر/);
+  assert.match(get("pulse-offices").textContent, /غير متوفر/);
+});
+
+test("pulse-activity scales large office matrices and overview dots proportionally", async () => {
+  const env = bindDashboard(routedFetch({
+    offices: jsonResponse(officesSample({ activeOffices: 60, peakOffices: 100 }))
+  }), { charts: true, pulse: true });
+  await env.bound;
+  const get = env.doc.getElementById;
+
+  const officeCells = findNodes(get("pulse-offices")).filter(n => (n.className || "").includes("pa-cell"));
+  const onCells = officeCells.filter(n => n.className.includes("is-on"));
+  assert.equal(officeCells.length, 60);
+  assert.equal(onCells.length, 36);
+
+  const miniDots = findNodes(get("pulse-office-mini")).filter(n => {
+    const c = n.className || "";
+    return c.includes("pa-dot") && !c.includes("pa-dots");
+  });
+  const onDots = miniDots.filter(n => n.className.includes("is-on"));
+  assert.equal(miniDots.length, 32);
+  assert.equal(onDots.length, 19);
+
+  // Edge cases: 1 of 1000 stays >= 1; 999 of 1000 stays <= slots - 1; 0 stays 0; null stays unknown
+  const ui = env.doc.defaultView;
+  ui.renderPulseActivity({ offices: { activeOffices: 1, peakOffices: 1000 } });
+  assert.equal(findNodes(get("pulse-offices")).filter(n => (n.className || "").includes("is-on")).length, 1);
+  assert.equal(findNodes(get("pulse-office-mini")).filter(n => (n.className || "").includes("is-on")).length, 1);
+
+  ui.renderPulseActivity({ offices: { activeOffices: 999, peakOffices: 1000 } });
+  assert.equal(findNodes(get("pulse-offices")).filter(n => (n.className || "").includes("is-on")).length, 59);
+  assert.equal(findNodes(get("pulse-office-mini")).filter(n => (n.className || "").includes("is-on")).length, 31);
+
+  ui.renderPulseActivity({ offices: { activeOffices: 0, peakOffices: 100 } });
+  assert.equal(findNodes(get("pulse-offices")).filter(n => (n.className || "").includes("is-on")).length, 0);
+  assert.equal(findNodes(get("pulse-office-mini")).filter(n => (n.className || "").includes("is-on")).length, 0);
+
+  ui.renderPulseActivity({ offices: { activeOffices: null, peakOffices: 15 } });
+  const dotsBox = findNodes(get("pulse-office-mini")).find(n => (n.className || "").includes("pa-dots"));
+  assert.match(dotsBox.getAttribute("aria-label"), /15 مكتبًا/);
+  assert.equal(findNodes(get("pulse-office-mini")).filter(n => (n.className || "").includes("is-unknown")).length, 15);
+});
+
+test("pulse-activity styles cancelled purge status with warn tag and guards prototype keys", async () => {
+  const env = bindDashboard(routedFetch({
+    jobs: jsonResponse(jobsSample({ purge: { ...jobsSample().purge, status: "waiting", lastOutcome: "cancelled" } }))
+  }), { charts: true, pulse: true });
+  await env.bound;
+
+  const tag = findNodes(env.doc.getElementById("pulse-jobs"), n => nodeClass(n).includes("pa-tag"))[0];
+  assert.ok(tag);
+  assert.match(tag.textContent, /أُلغيت آخر دورة/);
+  assert.match(tag.className, /\bpa-tag-warn\b/);
+  const iconPath = tag.children[0].children[0].getAttribute("d");
+  assert.match(iconPath, /^M12 4L2\.8 19\.5/); // warn icon, not unknown
+
+  // Prototype property names must not leak Object.prototype methods
+  const ui = env.doc.defaultView;
+  ui.renderPulseActivity({
+    jobs: { purge: { status: "waiting", lastOutcome: "toString" }, officeQueue: null }
+  });
+  const safeTag = findNodes(env.doc.getElementById("pulse-jobs"), n => nodeClass(n).includes("pa-tag"))[0];
+  assert.doesNotMatch(safeTag.textContent, /function/);
+  assert.match(safeTag.textContent, /بانتظار الدورة التالية/);
+});
+
+test("pulse-activity uses valid Arabic spelling, count plurals, and RTL SVG bar segments", async () => {
+  const activity = readWeb("pulse-activity.js");
+  assert.doesNotMatch(activity, /رسُمت/);
+  assert.doesNotMatch(activity, /مكتبا(?![ًتن])/);
+
+  const env = bindDashboard(routedFetch({
+    performance: jsonResponse(performanceSample({
+      requestCount: 100,
+      errorCount: 25,
+      p95Ms: 60000,
+      modules: [
+        { name: "absences", requestCount: 1, errorCount: 0, p95Ms: 10 },
+        { name: "grades", requestCount: 2, errorCount: 0, p95Ms: 10 },
+        { name: "students", requestCount: 3, errorCount: 0, p95Ms: 10 },
+        { name: "timetable", requestCount: 11, errorCount: 0, p95Ms: 10 },
+        { name: "imports", requestCount: 101, errorCount: 0, p95Ms: 10 },
+        { name: "auth", requestCount: 102, errorCount: 0, p95Ms: 10 }
+      ]
+    })),
+    jobs: jsonResponse(jobsSample({ officeQueue: { ...jobsSample().officeQueue, reportingOffices: 1 } }))
+  }), { charts: true, pulse: true });
+  await env.bound;
+
+  const get = env.doc.getElementById;
+  const perfText = get("pulse-performance").textContent;
+  assert.match(perfText, /رُسمت الأشرطة/);
+  assert.match(perfText, /طلب واحد/);
+  assert.match(perfText, /طلبان/);
+  assert.match(perfText, /3 طلبات/);
+  assert.match(perfText, /11 طلبًا/);
+  assert.match(perfText, /101 طلب/);
+  assert.match(perfText, /102 طلب/);
+
+  assert.doesNotMatch(get("pulse-jobs").textContent, /من 1 مكاتب/);
+  assert.match(get("pulse-jobs").textContent, /من مكتب يبلّغ/);
+
+  // RTL SVG bar segments fill from right (x + width = 1000) leftward
+  const outcomeSvg = findNodes(get("pulse-performance"), n => nodeClass(n).includes("pa-bar-svg"))[0];
+  const segRects = outcomeSvg.children.slice(1); // skip background track
+  assert.equal(segRects.length, 2);
+  assert.equal(segRects[0].getAttribute("class"), "pa-fill-good");
+  assert.equal(segRects[0].getAttribute("x"), "250.00");
+  assert.equal(segRects[0].getAttribute("width"), "750.00");
+  assert.equal(segRects[1].getAttribute("class"), "pa-fill-warn");
+  assert.equal(segRects[1].getAttribute("x"), "0.00");
+  assert.equal(segRects[1].getAttribute("width"), "250.00");
+
+  const ui = env.doc.defaultView;
+  ui.renderPulseActivity({
+    jobs: {
+      purge: { status: "succeeded", scannedCount: 100, purgedCount: 25 },
+      officeQueue: { reportingOffices: 2, pending: 1, committed: 3 }
+    }
+  });
+  assert.match(get("pulse-jobs").textContent, /من مكتبين يبلّغان/);
+  const jobSvgs = findNodes(get("pulse-jobs"), n => nodeClass(n).includes("pa-bar-svg"));
+  const queueRects = jobSvgs[0].children.slice(1);
+  assert.equal(queueRects[0].getAttribute("x"), "750.00");
+  assert.equal(queueRects[0].getAttribute("width"), "250.00");
+  assert.equal(queueRects[1].getAttribute("x"), "0.00");
+  assert.equal(queueRects[1].getAttribute("width"), "750.00");
+  const purgeRect = jobSvgs[1].children[1];
+  assert.equal(purgeRect.getAttribute("x"), "750.00");
+  assert.equal(purgeRect.getAttribute("width"), "250.00");
+
+  for (const [count, expected] of [[3, /من 3 مكاتب تبلّغ/], [11, /من 11 مكتبًا يبلّغ/], [100, /من 100 مكتب يبلّغ/], [101, /من 101 مكتب يبلّغ/], [102, /من 102 مكتب يبلّغ/]]) {
+    ui.renderPulseActivity({ jobs: { purge: { status: "unknown" }, officeQueue: { reportingOffices: count } } });
+    assert.match(get("pulse-jobs").textContent, expected);
+  }
+});
+
+test("pulse-recovery.css preserves strict CSP, repairs forced-colors donut/bar fills, and uses RTL-safe logical connector geometry", () => {
+  const css = readWeb("pulse-recovery.css");
+  assert.doesNotMatch(css, /https?:\/\//i);
+  assert.doesNotMatch(css, /@import/i);
+  assert.doesNotMatch(css, /url\s*\(/i);
+
+  // forced-colors keeps donut interiors unfilled and bar track distinct
+  const fcBlock = css.match(/@media\s*\(forced-colors:\s*active\)\s*\{[\s\S]*$/);
+  assert.ok(fcBlock, "missing forced-colors block");
+  assert.match(fcBlock[0], /\.pb-donut-track\s*\{[^}]*fill:\s*none/);
+  assert.match(fcBlock[0], /\.pb-donut-track\s*\{[^}]*stroke:\s*GrayText/);
+  assert.match(fcBlock[0], /\.pb-seg-failed[\s\S]*?\{[^}]*fill:\s*none[^}]*stroke:\s*CanvasText/);
+  assert.match(fcBlock[0], /\.pb-bar-track\s*\{[^}]*fill:\s*Canvas[^}]*stroke:\s*CanvasText/);
+  assert.match(fcBlock[0], /\.pb-bar-fill\s*\{[^}]*fill:\s*CanvasText/);
+  assert.match(fcBlock[0], /\.pb-sw\s*\{[^}]*background:\s*CanvasText[^}]*border:\s*1px solid CanvasText/);
+
+  // logical connector geometry instead of physical left: calc(-50% ...)
+  assert.doesNotMatch(css, /\bleft:\s*calc\(-50%/);
+  assert.match(css, /\.pb-step:not\(:last-child\)::after\s*\{[^}]*inset-inline-start:\s*calc\(50%\s*\+/);
+  assert.match(css, /\.pb-step:not\(:last-child\)::after\s*\{[^}]*width:\s*calc\(100%\s*\+\s*0\.5rem\s*-/);
+});
+
+test("pulse-recovery.js handles stale failure severity, sub-minute/fractional RPO, tiny donut segments, release outcomes, and coverage null guards", async () => {
+  // Real server shape for stale incidents with an open failure (IncidentSummaryReader contract)
+  const staleFailureIncidents = incidentsSample({
+    measuredAtUtc: "2026-12-12T10:00:00.000Z",
+    stale: true,
+    incidents: [
+      {
+        incident: "service",
+        stage: "healthz,readyz",
+        reason: "unreachable",
+        severity: "failure",
+        openedAtUtc: "2026-12-12T09:50:00.000Z",
+        lastSeenAtUtc: "2026-12-12T09:58:00.000Z",
+        recoveredAtUtc: null,
+        ackedAtUtc: null,
+        delivery: "accepted",
+        attempts: 1,
+        lastAttemptAtUtc: "2026-12-12T09:50:00.000Z",
+        notice: "failure"
+      }
+    ]
+  });
+
+  const env = bindDashboard(routedFetch({
+    incidents: jsonResponse(staleFailureIncidents),
+    recovery: jsonResponse(recoverySample({
+      backupDurationSeconds: 59.6,
+      dataAgeSeconds: 89940, // 24h 59m
+      rpoTargetHours: 24.5,
+      rpoExceeded: true
+    })),
+    offices: jsonResponse(officesSample({
+      versions: [
+        { version: "1.2.0", count: 1000 },
+        { version: "1.1.9", count: 1 }
+      ]
+    }))
+  }), { charts: true, pulse: true });
+  await env.bound;
+  const get = env.doc.getElementById;
+
+  // 1. Stale summary with open failure must keep failed tone on header tag, open stat, and donut segment
+  const eventsEl = get("pulse-events");
+  const headerTag = findNodes(eventsEl, n => nodeClass(n).includes("pb-tag"))[0];
+  assert.ok(headerTag, "missing events header tag");
+  assert.equal(headerTag.dataset.tone, "failed");
+  assert.match(headerTag.textContent, /الملخص قديم/);
+  assert.match(headerTag.textContent, /حادثة جارية/);
+
+  const openStat = findNodes(eventsEl, n => hasClass(n, "pb-stat") && n.textContent.includes("جارية"))[0];
+  const openValue = findNodes(openStat, n => hasClass(n, "pb-stat-value"))[0];
+  assert.equal(openValue.dataset.tone, "failed");
+
+  const failedSeg = findNodes(eventsEl, n => nodeClass(n).includes("pb-seg-failed"));
+  assert.equal(failedSeg.length, 1, "open failure donut slice must use pb-seg-failed");
+
+  // 2. Duration shows hours + minutes (no 24h vs 24h contradiction), rounds 59.6s to 1 minute, preserves 24.5 RPO
+  const backupText = get("pulse-backup").textContent;
+  assert.match(backupText, /24 ساعة و59 دقيقة/);
+  assert.match(backupText, /24\.5/);
+  assert.doesNotMatch(backupText, /60 ثانية/);
+  assert.match(backupText, /دقيقة/);
+
+  // 3. Tiny donut segment (1/1001 = 0.1%) stays visible instead of clamping to 0
+  const releaseSegs = findNodes(get("pulse-releases"), n => nodeClass(n).includes("pb-seg-"));
+  assert.equal(releaseSegs.length, 2);
+  for (const seg of releaseSegs) {
+    const dash = parseFloat(seg.attrs["stroke-dasharray"]);
+    assert.ok(dash >= 0.6, `expected visible donut segment >= 0.6, got ${dash}`);
+  }
+
+  // 4. Direct renderPulseRecovery checks: unknown release outcome, null coverage completed, missing data.relative
+  const recoveryApi = load("pulse-recovery.js");
+  const directDoc = createDocument(["pulse-backup", "pulse-releases", "pulse-events"]);
+  directDoc.createElementNS = (ns, tag) => element(tag);
+  const stamp = p => (p && (p.utc || p.casablancaClock)) || "";
+
+  recoveryApi.renderPulseRecovery({
+    document: directDoc,
+    zone: "utc",
+    stamp,
+    releases: {
+      serverVersion: "1.2.3.0",
+      minClientVersion: "0.2.0",
+      started: { utc: "2026-12-12 08:00:00 UTC" },
+      events: [{ at: { utc: "2026-12-12 03:00:00 UTC" }, action: "activate", outcome: "unexpected-state", fromImage: "0123456789ab", toImage: "fedcba987654" }]
+    },
+    incidents: {
+      measured: { utc: "2026-12-12 10:00:00 UTC", relative: "قبل ساعتين" },
+      completed: null,
+      expected: 288,
+      longestGapSeconds: 900,
+      coverageAvailable: true,
+      truncated: false,
+      stale: false,
+      incidents: []
+    }
+  });
+
+  const relTag = findNodes(directDoc.getElementById("pulse-releases"), n => nodeClass(n).includes("pb-tag"))[0];
+  assert.equal(relTag.dataset.tone, "unknown");
+  assert.match(relTag.textContent, /غير معروفة/);
+  assert.doesNotMatch(directDoc.getElementById("pulse-releases").textContent, /آخر نشر مؤكّد/);
+
+  const covText = findNodes(directDoc.getElementById("pulse-events"), n => nodeClass(n).includes("pb-coverage-text"))[0].textContent;
+  assert.doesNotMatch(covText, /0٪/);
+  assert.doesNotMatch(covText, /المنجزة فوق التقدير المتوقع/);
+  assert.match(covText, /غير متوفرة/);
+});
+
+test("pulse-recovery.js uses grammatical Arabic plurals, RTL coverage bar alignment, and zone-aware Bidi <bdi> timestamp isolation", async () => {
+  const recoveryApi = load("pulse-recovery.js");
+  const doc = createDocument(["pulse-backup", "pulse-releases", "pulse-events"]);
+  doc.createElementNS = (ns, tag) => element(tag);
+
+  function makeEvents(count) {
+    return Array.from({ length: count }, (_, i) => ({
+      at: { utc: `2026-12-12 0${i % 10}:00:00 UTC`, casablancaClock: `12/12/2026, 0${i % 10}:00:00` },
+      action: "activate",
+      outcome: "healthy",
+      fromImage: "0123456789ab",
+      toImage: "fedcba987654"
+    }));
+  }
+
+  function makeOpenIncidents(count) {
+    return Array.from({ length: count }, (_, i) => ({
+      incident: "service", stage: "healthz", reason: "unreachable", severity: "warning",
+      status: "open", delivery: "accepted", notice: "failure"
+    }));
+  }
+
+  // 1. Arabic plural forms for retentionDays (101 -> يوم not يومًا), older events (1, 2, 3, 11), and open incidents (1, 2, 3, 12)
+  const cases = [
+    { days: 101, daysRe: /101 يوم(?!ًا)/, evCount: 9, evRe: /وحدث أقدم في التفاصيل/, incCount: 1, incRe: /^حادثة جارية$/ },
+    { days: 11, daysRe: /11 يومًا/, evCount: 10, evRe: /وحدثان أقدم في التفاصيل/, incCount: 2, incRe: /^حادثتان جاريتان$/ },
+    { days: 2, daysRe: /^يومان$/, evCount: 11, evRe: /و3 أحداث أقدم في التفاصيل/, incCount: 3, incRe: /^3 حوادث جارية$/ },
+    { days: 14, daysRe: /14 يومًا/, evCount: 19, evRe: /و11 حدثًا أقدم في التفاصيل/, incCount: 12, incRe: /^12 حادثة جارية$/ }
+  ];
+
+  for (const c of cases) {
+    recoveryApi.renderPulseRecovery({
+      document: doc,
+      zone: "utc",
+      stamp: p => p.utc,
+      relative: () => "",
+      recovery: {
+        retentionDays: c.days,
+        nextWindowStart: { utc: "2026-12-13 02:15:00 UTC" },
+        nextWindowEnd: { utc: "2026-12-13 02:35:00 UTC" }
+      },
+      releases: {
+        serverVersion: "1.2.3.0",
+        minClientVersion: "0.2.0",
+        started: { utc: "2026-12-12 08:00:00 UTC" },
+        events: makeEvents(c.evCount)
+      },
+      incidents: {
+        measured: { utc: "2026-12-12 12:25:00 UTC" },
+        completed: 144,
+        expected: 288,
+        coverageAvailable: true,
+        truncated: false,
+        stale: false,
+        incidents: makeOpenIncidents(c.incCount)
+      }
+    });
+
+    const retentionVal = findNodes(doc.getElementById("pulse-backup"), n => nodeClass(n).includes("pb-stat") && n.textContent.includes("الاحتفاظ بالنسخ"))[0];
+    assert.match(findNodes(retentionVal, n => nodeClass(n).includes("pb-stat-value"))[0].textContent, c.daysRe);
+
+    const moreText = findNodes(doc.getElementById("pulse-releases"), n => nodeClass(n).includes("pb-tl-more"))[0].textContent;
+    assert.match(moreText, c.evRe);
+
+    const incTagText = findNodes(doc.getElementById("pulse-events"), n => nodeClass(n).includes("pb-tag"))[0].textContent;
+    assert.match(incTagText, c.incRe);
+  }
+
+  // 2. RTL coverage bar fills from right edge (x = 300 - width = 150.00 for 50% in viewBox 0 0 300 14)
+  const barFill = findNodes(doc.getElementById("pulse-events"), n => nodeClass(n).includes("pb-bar-fill"))[0];
+  assert.equal(barFill.attrs.width, "150.00");
+  assert.equal(barFill.attrs.x, "150.00");
+
+  // 3. Zone-aware Bidi timestamp isolation through full dashboard binding
+  const env = bindDashboard(routedFetch({}), { charts: true, pulse: true });
+  await env.bound;
+  const fullPanels = ["pulse-backup", "pulse-releases", "pulse-events"].map(id => env.doc.getElementById(id));
+
+  // In UTC mode, all timestamps are in <bdi dir="ltr" lang="en">
+  for (const panel of fullPanels) {
+    const bdis = findNodes(panel, n => n.tagName === "bdi" && n.textContent.includes("UTC"));
+    assert.ok(bdis.length > 0, `expected <bdi> UTC timestamps in ${panel.tagName}`);
+    for (const bdi of bdis) {
+      assert.equal(bdi.attrs.dir, "ltr");
+      assert.equal(bdi.attrs.lang, "en");
+    }
+  }
+  const miniBdis = findNodes(env.doc.getElementById("pulse-backup-mini"), n => n.tagName === "bdi" && /\d{2}\/\d{2} · \d{2}:\d{2}/.test(n.textContent));
+  assert.ok(miniBdis.length >= 4, "expected compact <bdi> timestamps in pulse-backup-mini");
+  for (const bdi of miniBdis) {
+    assert.equal(bdi.attrs.dir, "ltr");
+    assert.equal(bdi.attrs.lang, "en");
+  }
+
+  // Toggle to Casablanca: Arabic timestamps stay in <bdi> WITHOUT dir="ltr" or lang="en"
+  await dispatch(env.doc.getElementById("zone-button"), "click");
+  for (const panel of fullPanels) {
+    const casaBdis = findNodes(panel, n => n.tagName === "bdi" && n.textContent.includes("بتوقيت الدار البيضاء"));
+    assert.ok(casaBdis.length > 0, `expected <bdi> Casablanca timestamps in ${panel.tagName}`);
+    for (const bdi of casaBdis) {
+      assert.equal(bdi.attrs.dir, undefined, "Casablanca Arabic timestamp must not force dir=ltr");
+      assert.equal(bdi.attrs.lang, undefined, "Casablanca Arabic timestamp must not force lang=en");
+    }
+  }
+  const miniCasaBdis = findNodes(env.doc.getElementById("pulse-backup-mini"), n => n.tagName === "bdi" && /\d{2}\/\d{2} · \d{2}:\d{2}/.test(n.textContent));
+  assert.ok(miniCasaBdis.length >= 4);
+  for (const bdi of miniCasaBdis) {
+    assert.equal(bdi.attrs.dir, "ltr", "numeric compact dd/mm · hh:mm keeps dir=ltr against RTL flipping");
+    assert.equal(bdi.attrs.lang, undefined, "Casablanca compact numeric timestamp must not tag lang=en");
+  }
+  const tlMetaLtr = findNodes(env.doc.getElementById("pulse-releases"), n => nodeClass(n).includes("pb-ltr") && n.textContent.includes("بتوقيت الدار البيضاء"));
+  assert.equal(tlMetaLtr.length, 0, "release timeline Arabic timestamp must not use .pb-ltr");
+});
+
+test("pulse-history and pulse-resources CSS enforce layering, forced-colors, 360px dials, caution visibility, and coarse touch targets", () => {
+  const historyCss = readWeb("pulse-history.css");
+  const resourcesCss = readWeb("pulse-resources.css");
+
+  // top-row specificity conflict removed from pulse-history.css
+  assert.doesNotMatch(historyCss, /body\.page-dashboard\s+\.pulse-stage\s+\.top-row\s*\{/);
+
+  // forced-colors distinguishes down strip and grid/p95 in history, and dial track in resources
+  const historyFc = historyCss.match(/@media\s*\(forced-colors:\s*active\)\s*\{[\s\S]*?\n\}/);
+  assert.ok(historyFc, "missing forced-colors block in pulse-history.css");
+  assert.match(historyFc[0], /\.ph-strip\s+\.down[\s\S]*?border/);
+  assert.match(historyFc[0], /\.ph-grid\s*\{[\s\S]*?GrayText/);
+  assert.match(historyFc[0], /\.ph-p95/);
+
+  const resourcesFc = resourcesCss.match(/@media\s*\(forced-colors:\s*active\)\s*\{[\s\S]*?\n\}/);
+  assert.ok(resourcesFc, "missing forced-colors block in pulse-resources.css");
+  assert.match(resourcesFc[0], /\.pr-dial-track\s*\{[\s\S]*?GrayText/);
+
+  // 30rem mobile breakpoint comes after 49rem and resets #pulse-meters .pr-dials and .pr-waffle
+  const idx49 = resourcesCss.search(/@media\s*\(\s*max-width:\s*49rem\s*\)/);
+  const idx30 = resourcesCss.search(/@media\s*\(\s*max-width:\s*30rem\s*\)/);
+  assert.ok(idx49 > -1 && idx30 > idx49, "30rem mobile breakpoint must come after 49rem");
+  const mobileBlock = resourcesCss.slice(idx30);
+  assert.match(mobileBlock, /#pulse-meters\s+\.pr-dials\s*\{[\s\S]*?grid-template-columns:\s*minmax\(0,\s*1fr\)/);
+  assert.match(mobileBlock, /\.pr-waffle\s*\{[\s\S]*?repeat\(10,\s*minmax\(0,\s*1fr\)\)/);
+
+  // disk caution uses amber (--stale) and keeps warning text visible in #pulse-meters
+  assert.match(resourcesCss, /\.pr-dial--caution\s+\.pr-dial-value[\s\S]*?var\(--stale/);
+  assert.match(resourcesCss, /#pulse-meters\s+\.pr-dial--caution\s+\.pr-dial-sub\s*\{[\s\S]*?display:\s*block[\s\S]*?color:\s*var\(--stale/);
+
+  // touch targets for ph-slider and pr-details (>=24px base, >=44px coarse pointer)
+  assert.match(historyCss, /\.ph-slider\s*\{[\s\S]*?min-height:\s*(?:1\.75rem|28px)/);
+  const historyCoarse = historyCss.match(/@media\s*\(pointer:\s*coarse\)\s*\{[\s\S]*?\n\}/);
+  assert.ok(historyCoarse, "missing coarse pointer media query in pulse-history.css");
+  assert.match(historyCoarse[0], /\.ph-slider[\s\S]*?min-height:\s*44px/);
+
+  const resourcesCoarse = resourcesCss.match(/@media\s*\(pointer:\s*coarse\)\s*\{[\s\S]*?\n\}/);
+  assert.ok(resourcesCoarse, "missing coarse pointer media query in pulse-resources.css");
+  assert.match(resourcesCoarse[0], /\.pr-head\s+\.pr-details[\s\S]*?min-height:\s*44px/);
+});
+
+test("pulse-history omits failed DB probe latency, labels sample readout series, and survives invalid data", async () => {
+  // 1. Failed DB probe latency must be omitted in #pulse-values (both with points and without)
+  const dbOnlyPoints = [
+    { measuredAtUtc: "2026-12-12T12:25:00.000Z", serviceAvailable: true, databaseReady: true, responseMs: 12, startedAtUtc: "2026-12-12T08:00:00Z" },
+    { measuredAtUtc: "2026-12-12T12:28:00.000Z", serviceAvailable: true, databaseReady: false, responseMs: 2, startedAtUtc: "2026-12-12T08:00:00Z" }
+  ];
+  const env = bindDashboard(routedFetch({
+    snapshot: snapshot({ measuredAtUtc: NOW.toISOString(), databaseReady: false, responseMs: 2 }),
+    performance: jsonResponse({ requestCount: 0, errorCount: 0, windowMinutes: 60 }),
+    history: jsonResponse({ state: "ok", points: dbOnlyPoints, events: [], sampleIntervalSeconds: 60 })
+  }), { charts: true, pulse: true });
+  await env.bound;
+  const valuesText = env.doc.getElementById("pulse-values").textContent;
+  assert.match(env.doc.getElementById("pulse-trace").textContent, /فحص القاعدة.*12 ms/);
+  assert.doesNotMatch(env.doc.getElementById("metric-response").textContent, /2 مللي/);
+  assert.doesNotMatch(valuesText, /2 ms/);
+  assert.match(valuesText, /غير متوفر/);
+
+  // 2. Multi-series readout labels, output/slider linkage, and pointer guard
+  const httpEnv = bindDashboard(routedFetch({
+    history: jsonResponse(historySample({
+      points: [
+        { measuredAtUtc: "2026-12-12T11:58:00.000Z", serviceAvailable: true, databaseReady: true, httpMeanMs: 12, httpP95Ms: 44, startedAtUtc: "2026-12-12T08:00:00.000Z" }
+      ]
+    }))
+  }), { charts: true, pulse: true });
+  await httpEnv.bound;
+  const trace = httpEnv.doc.getElementById("pulse-trace");
+  assert.match(trace.textContent, /المتوسط/);
+  assert.match(trace.textContent, /P95 تقديري/);
+  const slider = trace.children[1];
+  const readout = trace.children[2];
+  assert.equal(slider.getAttribute("id"), "pulse-trace-index");
+  assert.equal(readout.getAttribute("for"), "pulse-trace-index");
+  assert.match(slider.getAttribute("aria-valuetext") || "", /المتوسط/);
+
+  // Zero-width bounding box on pointer move must not throw or produce NaN
+  const svg = trace.children[0].children[1];
+  svg.getBoundingClientRect = () => ({ left: 0, width: 0 });
+  svg.onpointermove({ clientX: 50 });
+  svg.getBoundingClientRect = () => null;
+  svg.onpointerdown({ clientX: 50 });
+
+  // 3. Direct renderPulseHistory call with missing optional metadata, NaN/negative values, and missing observation
+  const ui = httpEnv.doc.defaultView;
+  const badPoints = Array.from({ length: 12 }, (_, idx) => ({
+    measuredAt: new Date(+NOW - (12 - idx) * 60000),
+    time: { utc: "invalid-stamp" },
+    ready: idx % 2 === 0,
+    databaseReady: idx % 2 === 0,
+    responseMs: idx === 0 ? NaN : idx === 1 ? -5 : 10 + idx,
+    httpMeanMs: idx === 2 ? Infinity : 10 + idx,
+    httpP95Ms: idx === 3 ? -1 : 20 + idx
+  }));
+  assert.doesNotThrow(() => {
+    ui.renderPulseHistory({
+      now: NOW,
+      zone: "utc",
+      historyState: "ok",
+      history: { state: "ok", points: badPoints },
+      performance: { requestCount: 0, meanMs: NaN, p95Ms: -1 },
+      view: { databaseReady: false, responseMs: 2 }
+    });
+  });
+  assert.doesNotMatch(httpEnv.doc.getElementById("pulse-trace").textContent, /NaN|undefined|Infinity/);
+  assert.doesNotMatch(httpEnv.doc.getElementById("pulse-values").textContent, /NaN|undefined|Infinity/);
+});
+
+test("pulse-resources and pulse-history isolate timestamps by zone, guard invalid disk totals, and obey CSP", async () => {
+  // 1. UTC vs Casablanca <bdi> wrapping and dir/lang attributes in pulse-resources & pulse-history
+  const env = bindDashboard(routedFetch({
+    details: jsonResponse(detailsSample({
+      externalProbes: { measuredAtUtc: "2026-12-12T12:25:00.000Z", completed: 10, healthSuccess: 10, readySuccess: 10, healthOk: true, readyOk: true, stale: false }
+    }))
+  }), { charts: true, pulse: true });
+  await env.bound;
+
+
+  const serverUtcBdis = findNodes(env.doc.getElementById("pulse-server"), n => n.tagName === "bdi" && /UTC/.test(n.textContent));
+  assert.ok(serverUtcBdis.length >= 2, "expected UTC timestamps wrapped in <bdi> in pulse-server");
+  for (const node of serverUtcBdis) {
+    assert.equal(node.getAttribute("dir"), "ltr");
+    assert.equal(node.getAttribute("lang"), "en");
+  }
+  const dbUtcBdis = findNodes(env.doc.getElementById("pulse-database"), n => n.tagName === "bdi" && /UTC/.test(n.textContent));
+  assert.ok(dbUtcBdis.length >= 1, "expected UTC autovacuum timestamp wrapped in <bdi> in pulse-database");
+  for (const node of dbUtcBdis) {
+    assert.equal(node.getAttribute("dir"), "ltr");
+    assert.equal(node.getAttribute("lang"), "en");
+  }
+
+  const traceUtcBdis = findNodes(env.doc.getElementById("pulse-trace"), n => n.tagName === "bdi" && /UTC/.test(n.textContent));
+  assert.ok(traceUtcBdis.length >= 1, "expected trace readout UTC timestamp wrapped in <bdi>");
+  assert.equal(traceUtcBdis[0].getAttribute("dir"), "ltr");
+  assert.equal(traceUtcBdis[0].getAttribute("lang"), "en");
+
+  // Switch to Casablanca: Arabic timestamps stay inside <bdi> WITHOUT dir="ltr" or lang="en"
+  await dispatch(env.doc.getElementById("zone-button"), "click");
+  const serverCasaBdis = findNodes(env.doc.getElementById("pulse-server"), n => n.tagName === "bdi" && /الدار البيضاء/.test(n.textContent));
+  assert.ok(serverCasaBdis.length >= 2, "expected Casablanca timestamps wrapped in <bdi>");
+  for (const node of serverCasaBdis) {
+    assert.equal(node.getAttribute("dir"), null);
+    assert.equal(node.getAttribute("lang"), null);
+  }
+  const dbCasaBdis = findNodes(env.doc.getElementById("pulse-database"), n => n.tagName === "bdi" && /الدار البيضاء/.test(n.textContent));
+  assert.ok(dbCasaBdis.length >= 1, "expected autovacuum Casablanca timestamp wrapped in <bdi>");
+  assert.equal(dbCasaBdis[0].getAttribute("dir"), null);
+  assert.equal(dbCasaBdis[0].getAttribute("lang"), null);
+
+  const traceCasaBdis = findNodes(env.doc.getElementById("pulse-trace"), n => n.tagName === "bdi" && /الدار البيضاء/.test(n.textContent));
+  assert.ok(traceCasaBdis.length >= 1, "expected trace readout Casablanca timestamp wrapped in <bdi>");
+  assert.equal(traceCasaBdis[0].getAttribute("dir"), null);
+  assert.equal(traceCasaBdis[0].getAttribute("lang"), null);
+
+  // 2. diskTotalBytes === 0 guard and missing stamp guard in pulse-resources.js
+  const zeroDiskEnv = bindDashboard(routedFetch({
+    snapshot: snapshot({ storageUsedPercent: null }),
+    details: jsonResponse(detailsSample({ diskFreeBytes: 0, diskTotalBytes: 0 }))
+  }), { charts: true, pulse: true });
+  await zeroDiskEnv.bound;
+  assert.doesNotMatch(zeroDiskEnv.doc.getElementById("pulse-server").textContent, /0 بايت متاح من 0 بايت/);
+
+  const ui = zeroDiskEnv.doc.defaultView;
+  assert.doesNotThrow(() => {
+    ui.renderPulseResources(null);
+    ui.renderPulseResources({ view: { started: {} }, details: { diskTotalBytes: 0, diskFreeBytes: 0 } });
+  });
+
+});
+
+test("Pulse scripts and styles use only local assets and safe DOM operations", () => {
+  for (const file of fs.readdirSync(web).filter(name => /^pulse-.*\.(js|css)$/.test(name))) {
+    const src = readWeb(file);
+    assert.doesNotMatch(src.replace(/http:\/\/www\.w3\.org\/2000\/svg/g, ""), /https?:\/\//i, file);
+    assert.doesNotMatch(src.replace(/url\(#ph-/g, ""), /url\s*\(/i, file);
+    assert.doesNotMatch(src, /@import/i, file);
+    for (const token of ["localStorage", "sessionStorage", "indexedDB", "document.cookie", "serviceWorker", "innerHTML", "outerHTML", "insertAdjacentHTML", "document.write", "eval(", "new Function", ".style.", "WebSocket", "EventSource"]) {
+      assert.equal(src.includes(token), false, `${file} contains forbidden ${token}`);
+    }
+  }
+});
+
+const tick = () => new Promise(resolve => setImmediate(resolve));
+
+test("dashboard formatDurationSeconds avoids 60s rounding, shows hours+minutes under 48h, and handles 101+ Arabic plurals", () => {
+  const recovery = dashboardApi.interpretRecovery(recoverySample({
+    dataAgeSeconds: 59.6,
+    backupDurationSeconds: 89940,
+    rpoTargetHours: 24.5,
+    rpoExceeded: true
+  }), NOW);
+  const rows = dashboardApi.buildBackupExtraRows(null, "ok", recovery);
+  const ageRow = rows.find((r) => r.key === "backup-data-age");
+  assert.doesNotMatch(ageRow.value, /60 ثانية/);
+  assert.equal(ageRow.value, "دقيقة");
+  assert.match(ageRow.note, /24\.5/);
+  assert.equal(rows.find((r) => r.key === "backup-duration").value, "24 ساعة و59 دقيقة");
+
+  const longIncident = dashboardApi.interpretIncidents(incidentsSample({
+    incidents: [{
+      incident: "service", stage: "healthz", reason: "unreachable", severity: "failure",
+      openedAtUtc: "2026-09-02T10:00:00.000Z", lastSeenAtUtc: "2026-12-12T10:00:00.000Z",
+      recoveredAtUtc: null, ackedAtUtc: null, delivery: "accepted",
+      attempts: 1, lastAttemptAtUtc: null, notice: "failure"
+    }]
+  }), NOW);
+  const incRows = dashboardApi.buildIncidentRows(longIncident, "ok");
+  const incRow = incRows.find((r) => r.key.startsWith("incident-0-"));
+  assert.match(incRow.note, /101 يوم(?:\s|·|$)/);
+  assert.doesNotMatch(incRow.note, /101 يومًا/);
+});
+
+test("interpretSnapshot includes measuredAtMs and databaseReady without leaking extra fields", () => {
+  const view = dashboardApi.interpretSnapshot(snapshot({ databaseReady: false, studentName: "تلميذ-سري-99" }), NOW);
+  assert.equal(view.measuredAtMs, Date.parse("2026-12-12T12:00:00.000Z"));
+  assert.equal(view.databaseReady, false);
+  assert.equal(JSON.stringify(view).includes("تلميذ-سري-99"), false);
+  assert.equal(dashboardApi.interpretSnapshot(snapshot({ databaseReady: null }), NOW).databaseReady, null);
+});
+
+test("subsequent refreshes avoid pending flash, manual refresh resets timer, and period change fetches history only", async () => {
+  const calls = [];
+  let holdSupplemental = false;
+  let releaseHistory;
+  let releaseDetails;
+  const base = routedFetch({}, calls);
+  const env = bindDashboard((url, options) => {
+    if (holdSupplemental && url.startsWith("/monitor/history")) {
+      calls.push({ url, options });
+      return new Promise((resolve) => { releaseHistory = () => resolve(jsonResponse(historySample())); });
+    }
+    if (holdSupplemental && url === "/monitor/details") {
+      calls.push({ url, options });
+      return new Promise((resolve) => { releaseDetails = () => resolve(jsonResponse(detailsSample())); });
+    }
+    return base(url, options);
+  }, { charts: true, pulse: true });
+  await env.bound;
+
+  const initialScheduled = env.scheduled.length;
+  holdSupplemental = true;
+  const secondRefresh = dispatch(env.doc.getElementById("refresh-button"), "click");
+  await tick();
+
+  assert.ok(env.canceled.length >= 1, "manual refresh must reset auto-refresh schedule");
+  assert.ok(env.scheduled.length > initialScheduled);
+  assert.doesNotMatch(env.doc.getElementById("pulse-trace").textContent, /بانتظار عينات التاريخ/);
+  assert.match(env.doc.getElementById("pulse-meters").textContent, /42\.5/);
+  assert.match(env.doc.getElementById("server-log").textContent, /42\.5٪/);
+  assert.match(env.doc.getElementById("events-log").textContent, /50٪/);
+
+  releaseHistory();
+  releaseDetails();
+  await secondRefresh;
+
+  holdSupplemental = false;
+  const beforeCount = calls.length;
+  env.doc.getElementById("pulse-window").value = "1440";
+  await dispatch(env.doc.getElementById("pulse-window"), "change");
+  const deltaUrls = calls.slice(beforeCount).map((c) => c.url);
+  assert.deepEqual(deltaUrls, ["/monitor/history?minutes=1440"]);
+  assert.equal(env.doc.getElementById("chart-window").value, "1440");
+  assert.equal(env.doc.getElementById("history-window").value, "1440");
+  assert.equal(env.doc.getElementById("storage-window").value, "1440");
+});
+
+test("stale supplemental history cannot overwrite a newer window changed mid-refresh or rapid window switches", async () => {
+  let holdCycle2 = false;
+  let staleHistorySignal = null;
+  let resolveStaleHistory;
+  let resolveJobs;
+  let hold1440 = false;
+  let signal1440 = null;
+  let resolve1440;
+  const base = routedFetch({ snapshot: snapshot({ measuredAtUtc: NOW.toISOString() }) });
+
+  const env = bindDashboard((url, options) => {
+    if (holdCycle2 && url === "/monitor/history?minutes=60") {
+      staleHistorySignal = options?.signal || null;
+      return new Promise((resolve) => { resolveStaleHistory = resolve; });
+    }
+    if (holdCycle2 && url === "/monitor/jobs") {
+      return new Promise((resolve) => { resolveJobs = resolve; });
+    }
+    if (url === "/monitor/history?minutes=1440") {
+      if (hold1440) {
+        signal1440 = options?.signal || null;
+        return new Promise((resolve) => { resolve1440 = resolve; });
+      }
+      return Promise.resolve(jsonResponse({
+        state: "ok",
+        points: [{ measuredAtUtc: NOW.toISOString(), serviceAvailable: true, databaseReady: true, responseMs: 77, startedAtUtc: "2026-12-12T08:00:00Z" }],
+        events: []
+      }));
+    }
+    if (url === "/monitor/history?minutes=10080") {
+      return Promise.resolve(jsonResponse({
+        state: "ok",
+        points: [{ measuredAtUtc: NOW.toISOString(), serviceAvailable: true, databaseReady: true, responseMs: 99, startedAtUtc: "2026-12-12T08:00:00Z" }],
+        events: []
+      }));
+    }
+    return base(url, options);
+  }, { charts: true });
+  await env.bound;
+
+  // Start cycle 2 with /monitor/history?minutes=60 and /monitor/jobs held open
+  holdCycle2 = true;
+  const refreshPromise = dispatch(env.doc.getElementById("refresh-button"), "click");
+  await tick();
+
+  // User switches window to 1440 mid-refresh while supplemental 60m history is still in-flight
+  env.doc.getElementById("chart-window").value = "1440";
+  await dispatch(env.doc.getElementById("chart-window"), "change");
+  assert.equal(staleHistorySignal?.aborted, true);
+  assert.match(env.doc.getElementById("chart-stats").textContent, /77 مللي ثانية/);
+
+  // Even if the transport ignores abort and resolves stale 60m history with an error or old payload later, 1440 must stay
+  resolveStaleHistory(http(500, { headers: { "content-type": "application/json" }, json: {} }));
+  resolveJobs(jsonResponse(jobsSample()));
+  await refreshPromise;
+  assert.match(env.doc.getElementById("chart-stats").textContent, /77 مللي ثانية/);
+  assert.match(env.doc.getElementById("jobs-log").textContent, /نجحت آخر دورة/);
+
+  // Rapid consecutive window change: 1440 held, then 10080 resolves first, then 1440 resolves late
+  holdCycle2 = false;
+  hold1440 = true;
+  env.doc.getElementById("chart-window").value = "1440";
+  const p1440 = dispatch(env.doc.getElementById("chart-window"), "change");
+  await tick();
+  env.doc.getElementById("chart-window").value = "10080";
+  await dispatch(env.doc.getElementById("chart-window"), "change");
+  assert.equal(signal1440?.aborted, true);
+  assert.match(env.doc.getElementById("chart-stats").textContent, /99 مللي ثانية/);
+  resolve1440(jsonResponse({
+    state: "ok",
+    points: [{ measuredAtUtc: NOW.toISOString(), serviceAvailable: true, databaseReady: true, responseMs: 22, startedAtUtc: "2026-12-12T08:00:00Z" }],
+    events: []
+  }));
+  await p1440;
+  assert.match(env.doc.getElementById("chart-stats").textContent, /99 مللي ثانية/);
+});
+
+test("loadInsights is not duplicated even when resolved before loadExtras finishes, nor wiped by pre-snapshot resetSources", async () => {
+  const calls = [];
+  let holdSnapshot = true;
+  let releaseSnapshot;
+  let holdJobs = true;
+  let releaseJobs;
+  let releaseInsights;
+  const base = routedFetch({}, calls);
+
+  const env = bindDashboard((url, options) => {
+    if (holdSnapshot && url === "/monitor/snapshot") {
+      calls.push({ url, options });
+      return new Promise((resolve) => { releaseSnapshot = () => resolve(jsonResponse(snapshot())); });
+    }
+    if (holdJobs && url === "/monitor/jobs") {
+      calls.push({ url, options });
+      return new Promise((resolve) => { releaseJobs = () => resolve(jsonResponse(jobsSample())); });
+    }
+    if (url === "/monitor/insights") {
+      calls.push({ url, options });
+      return new Promise((resolve) => { releaseInsights = () => resolve(jsonResponse(insightsSample())); });
+    }
+    return base(url, options);
+  }, { charts: true });
+
+  const insightsCalls = () => calls.filter((c) => c.url === "/monitor/insights");
+
+  // Part A: click database BEFORE initial snapshot resolves, and resolve insights BEFORE snapshot
+  await tick();
+  const dbClick1 = dispatch(env.doc.getElementById("section-button-database"), "click");
+  await tick();
+  assert.equal(insightsCalls().length, 1);
+  releaseInsights();
+  await dbClick1;
+  assert.match(env.doc.getElementById("insights-log").textContent, /استعلام 101/);
+
+  holdSnapshot = false;
+  releaseSnapshot();
+  await tick();
+  releaseJobs();
+  await env.bound;
+  assert.equal(insightsCalls().length, 1);
+  assert.match(env.doc.getElementById("insights-log").textContent, /استعلام 101/);
+
+  // Part B: switch to overview, start a new refresh with /monitor/jobs held, switch to database mid-refresh,
+  // resolve insights BEFORE /monitor/jobs resolves, then resolve /monitor/jobs -> still only 1 insights call for this cycle
+  await dispatch(env.doc.getElementById("section-button-overview"), "click");
+  const refreshPromise = dispatch(env.doc.getElementById("refresh-button"), "click");
+  await tick();
+  const dbClick2 = dispatch(env.doc.getElementById("section-button-database"), "click");
+  await tick();
+  assert.equal(insightsCalls().length, 2);
+  releaseInsights();
+  await dbClick2;
+  releaseJobs();
+  await refreshPromise;
+  assert.equal(insightsCalls().length, 2, "must not re-fetch insights after extras finish when already resolved in same cycle");
+
+  // Clicking database again when already on database does not duplicate
+  await dispatch(env.doc.getElementById("section-button-database"), "click");
+  assert.equal(insightsCalls().length, 2);
+});
+
+test("TimeoutError / DOMException failures in extras, insights, or reloadHistory stay isolated and never break snapshot", async () => {
+  const base = routedFetch({});
+  let failHistory = false;
+  const env = bindDashboard((url, options) => {
+    if (url === "/monitor/details") return Promise.reject(new DOMException("Timed out", "TimeoutError"));
+    if (url === "/monitor/jobs") return Promise.reject(new DOMException("Custom failure", "SecurityError"));
+    if (url === "/monitor/insights") return Promise.reject(new DOMException("Timed out", "TimeoutError"));
+    if (failHistory && url.startsWith("/monitor/history")) return Promise.reject(new DOMException("Timed out", "TimeoutError"));
+    return base(url, options);
+  }, { charts: true });
+  await env.bound;
+
+  assert.match(env.doc.getElementById("status-sentence").textContent, /سليمة/);
+  assert.match(env.doc.getElementById("server-log").textContent, /غير متوفر/);
+  assert.match(env.doc.getElementById("jobs-log").textContent, /غير متوفر/);
+
+  await dispatch(env.doc.getElementById("section-button-database"), "click");
+  assert.match(env.doc.getElementById("insights-log").textContent, /غير متوفر/);
+  assert.match(env.doc.getElementById("status-sentence").textContent, /سليمة/);
+
+  failHistory = true;
+  env.doc.getElementById("chart-window").value = "1440";
+  await dispatch(env.doc.getElementById("chart-window"), "change");
+  assert.match(env.doc.getElementById("events-log").textContent, /غير متوفر/);
+  assert.match(env.doc.getElementById("status-sentence").textContent, /سليمة/);
+});
+
+test("clearReading resets incident filter options and openPriorities, and aborts in-flight insights and history", async () => {
+  let insightsSignal = null;
+  let historySignal = null;
+  const base = routedFetch({});
+  const env = bindDashboard((url, options) => {
+    if (url === "/monitor/insights") {
+      insightsSignal = options?.signal || null;
+      return new Promise(() => {});
+    }
+    if (url === "/monitor/history?minutes=1440") {
+      historySignal = options?.signal || null;
+      return new Promise(() => {});
+    }
+    return base(url, options);
+  }, { charts: true });
+  await env.bound;
+
+  const compFilter = env.doc.getElementById("incident-component-filter");
+  assert.ok(compFilter.children.length > 1);
+
+  // Trigger pending insights and pending reloadHistory, then logout
+  dispatch(env.doc.getElementById("section-button-database"), "click");
+  env.doc.getElementById("chart-window").value = "1440";
+  dispatch(env.doc.getElementById("chart-window"), "change");
+  await tick();
+
+  await dispatch(env.doc.getElementById("logout-button"), "click");
+  assert.equal(insightsSignal?.aborted, true);
+  assert.equal(historySignal?.aborted, true);
+  assert.equal(compFilter.children.length, 1);
+  assert.equal(compFilter.children[0].value, "all");
+});
+
+test("MODULE_LABELS localize performance rows while preserving keys, referenceNow resists clock skew, and renderPlot clamps x", async () => {
+  const perf = dashboardApi.interpretPerformance(performanceSample({
+    modules: [{ name: "absences", requestCount: 10, errorCount: 0, p95Ms: 25 }]
+  }));
+  const perfRows = dashboardApi.buildPerformanceRows(dashboardApi.interpretSnapshot(snapshot(), NOW), perf, "ok");
+  const absRow = perfRows.find((r) => r.key === "module-absences");
+  assert.ok(absRow, "module-absences key must be preserved");
+  assert.ok(absRow.label.includes("الغياب"), "module label must be localized");
+  assert.ok(absRow.label.includes("absences"), "module slug must remain searchable");
+
+  // Client clock 60s behind server UTC (snapshot measuredAtUtc === NOW, client now === NOW - 60s)
+  const skewedNow = new Date(NOW.getTime() - 60000);
+  const env = bindDashboard(routedFetch({
+    snapshot: snapshot({ measuredAtUtc: NOW.toISOString() }),
+    history: jsonResponse({
+      state: "ok",
+      points: [
+        { measuredAtUtc: new Date(NOW.getTime() - 70 * 60000).toISOString(), serviceAvailable: true, databaseReady: true, responseMs: 5, startedAtUtc: "2026-12-12T08:00:00Z" },
+        { measuredAtUtc: NOW.toISOString(), serviceAvailable: true, databaseReady: true, responseMs: 11, startedAtUtc: "2026-12-12T08:00:00Z" }
+      ],
+      events: []
+    })
+  }), { charts: true, now: () => skewedNow });
+  await env.bound;
+  assert.match(env.doc.getElementById("chart-stats").textContent, /11 مللي ثانية/);
+  assert.match(env.doc.getElementById("events-log").textContent, /12:30:00 UTC/);
+
+  // Verify history-plot SVG path x coordinates are clamped within [0, 760]
+  const plotSvg = env.doc.getElementById("history-plot").children[1];
+  const pathEl = plotSvg.children[0];
+  const coords = [...pathEl.attrs.d.matchAll(/[ML](-?\d+(?:\.\d+)?)\s+(-?\d+(?:\.\d+)?)/g)].map((m) => Number(m[1]));
+  assert.ok(coords.length >= 2);
+  for (const x of coords) {
+    assert.ok(x >= 0 && x <= 760, `x coordinate ${x} out of [0, 760]`);
+  }
+});
+
+test("missing brand-mark/title never throws, export blocks double-click, setZone preserves alert, logout failure refreshes aborted sources, and metric-uptime uses bdi", async () => {
+  const calls = [];
+  let holdExport = false;
+  let releaseExport;
+  let logoutMode = "ok";
+  let holdDetails = false;
+  let detailsSignal = null;
+  let releaseDetails;
+  const base = routedFetch({}, calls);
+
+  const env = bindDashboard((url, options) => {
+    calls.push({ url, options });
+    if (url === "/monitor/export" && holdExport) {
+      return new Promise((resolve) => { releaseExport = () => resolve(http(200, { headers: { "content-type": "application/json" }, blob: { ok: 1 } })); });
+    }
+    if (url === "/monitor/details" && holdDetails) {
+      detailsSignal = options?.signal || null;
+      return new Promise((resolve) => { releaseDetails = () => resolve(jsonResponse(detailsSample())); });
+    }
+    if (url === "/monitor/logout") {
+      return Promise.resolve(http(logoutMode === "fail" ? 500 : 204));
+    }
+    return base(url, options);
+  }, { charts: true, omitBrand: true });
+  await env.bound;
+
+  // Missing brand-mark & pulse-page-title did not crash summary, priorities, gauge, or navigation
+  await dispatch(env.doc.getElementById("section-button-server"), "click");
+  assert.equal(env.doc.getElementById("section-server").hidden, false);
+
+  // metric-uptime wraps uptimeClock inside <bdi dir="ltr" lang="en">
+  const uptime = env.doc.getElementById("metric-uptime");
+  assert.equal(uptime.getAttribute("dir"), null);
+  assert.equal(uptime.getAttribute("lang"), null);
+  assert.equal(uptime.children[0].tagName, "bdi");
+  assert.equal(uptime.children[0].attrs.dir, "ltr");
+  assert.equal(uptime.children[0].attrs.lang, "en");
+  assert.equal(uptime.children[0].textContent, "04:00:00");
+
+  // export double-click prevention
+  holdExport = true;
+  const exp1 = dispatch(env.doc.getElementById("export-link"), "click");
+  const exp2 = dispatch(env.doc.getElementById("export-link"), "click");
+  await tick();
+  assert.equal(calls.filter((c) => c.url === "/monitor/export").length, 1);
+  releaseExport();
+  await Promise.all([exp1, exp2]);
+  assert.equal(env.downloads.length, 1);
+
+  // setZone preserves alert banner
+  const env2 = bindDashboard((url) => {
+    if (url === "/monitor/export") return Promise.resolve(http(500));
+    return base(url);
+  });
+  await env2.bound;
+  await dispatch(env2.doc.getElementById("export-link"), "click");
+  assert.match(env2.doc.getElementById("alert-banner").textContent, /تعذر تنزيل/);
+  await dispatch(env2.doc.getElementById("zone-button"), "click");
+  assert.match(env2.doc.getElementById("alert-banner").textContent, /تعذر تنزيل/);
+
+  // logout failure recovers aborted in-flight refresh and keeps logout failure alert
+  holdDetails = true;
+  logoutMode = "fail";
+  const pendingRefresh = dispatch(env.doc.getElementById("refresh-button"), "click");
+  await tick();
+  holdDetails = false;
+  const logoutPromise = dispatch(env.doc.getElementById("logout-button"), "click");
+  assert.equal(detailsSignal?.aborted, true);
+  releaseDetails();
+  await Promise.all([logoutPromise, pendingRefresh]);
+  assert.equal(env.doc.getElementById("logout-button").disabled, false);
+  assert.match(env.doc.getElementById("alert-banner").textContent, /لم يتم الخروج/);
+  assert.match(env.doc.getElementById("server-log").textContent, /42\.5٪/);
+});
+
+test("a fast client clock cannot move the server's latest measurements off the timeline", async () => {
+  const env = bindDashboard(routedFetch({}), { charts: true, pulse: true, now: () => new Date(+NOW + 7200000) });
+  await env.bound;
+  assert.match(env.doc.getElementById("pulse-trace").textContent, /44 ms/);
+  assert.match(env.doc.getElementById("history-plot").textContent, /12:00:00 UTC/);
+});
+
+test("changing period during a snapshot request reads the selected history once", async () => {
+  const calls = [];
+  const base = routedFetch({}, calls);
+  let hold = false;
+  let release;
+  const env = bindDashboard((url, options) => {
+    if (hold && url === "/monitor/snapshot") return new Promise(resolve => { release = resolve; });
+    return base(url, options);
+  }, { charts: true });
+  await env.bound;
+  hold = true;
+  const refresh = dispatch(env.doc.getElementById("refresh-button"), "click");
+  const period = env.doc.getElementById("chart-window");
+  period.value = "1440";
+  const change = dispatch(period, "change");
+  release(jsonResponse(snapshot()));
+  await Promise.all([change, refresh]);
+  assert.equal(calls.filter(c => c.url === "/monitor/history?minutes=1440").length, 1);
+});
+
+test("late logout failure and export cannot restore data after the page is hidden", async () => {
+  const base = routedFetch({});
+  let releaseLogout, releaseExport;
+  const env = bindDashboard((url, options) => {
+    if (url === "/monitor/logout") return new Promise(resolve => { releaseLogout = resolve; });
+    if (url === "/monitor/export") return new Promise(resolve => { releaseExport = resolve; });
+    return base(url, options);
+  }, { charts: true, pulse: true });
+  await env.bound;
+  const scheduled = env.scheduled.length;
+  const download = dispatch(env.doc.getElementById("export-link"), "click");
+  const logout = dispatch(env.doc.getElementById("logout-button"), "click");
+  await dispatch(env.doc.defaultView, "pagehide");
+  releaseLogout(http(500));
+  await logout;
+  releaseExport(jsonResponse({}));
+  await download;
+  assert.equal(env.doc.getElementById("server-log").textContent, "");
+  assert.equal(env.scheduled.length, scheduled);
+  assert.equal(env.downloads.length, 0);
+});
+
+test("snapshot, supplemental reads, insights, export and logout have independent deadlines", async () => {
+  const calls = [];
+  const env = bindDashboard(routedFetch({}, calls));
+  await env.bound;
+  await dispatch(env.doc.getElementById("section-button-database"), "click");
+  await dispatch(env.doc.getElementById("export-link"), "click");
+  await dispatch(env.doc.getElementById("logout-button"), "click");
+  const signals = calls.map(call => call.options.signal);
+  assert.ok(signals.every(signal => signal instanceof AbortSignal));
+  assert.equal(new Set(signals).size, calls.length);
 });

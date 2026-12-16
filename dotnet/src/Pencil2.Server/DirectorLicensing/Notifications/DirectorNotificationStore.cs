@@ -27,6 +27,25 @@ internal interface IDirectorNotificationStore
     Task<int> CancelPendingForSourceAsync(
         string sourceKind, Guid sourceId, long? beforeVersionExclusive, DateTimeOffset nowUtc, CancellationToken ct);
 
+    /// <summary>
+    /// Cancels already-enqueued pending (or expired-claim) threshold rows of
+    /// the same source version and recipient that are older (larger
+    /// <c>threshold_days</c>) than the nearest useful due threshold.
+    /// </summary>
+    Task<int> CancelSupersededThresholdsAsync(
+        string sourceKind, Guid sourceId, long sourceVersion, Guid recipientId,
+        int minKeptThresholdDays, DateTimeOffset nowUtc, CancellationToken ct);
+
+    /// <summary>
+    /// Cancels pending (or expired-claim) hold escalation rows for one archive,
+    /// keeping only <paramref name="keepDedupKey"/> when supplied.
+    /// </summary>
+    Task<int> CancelPendingHoldEscalationsAsync(
+        Guid archiveId, string? keepDedupKey, DateTimeOffset nowUtc, CancellationToken ct);
+
+    /// <summary>Records a documented audit event (e.g. overdue hold escalation) when newly triggered.</summary>
+    Task RecordEventAsync(Guid actorId, Guid resourceId, string kind, DateTimeOffset occurredAtUtc, CancellationToken ct);
+
     /// <summary>Atomically leases up to <paramref name="batchSize"/> due rows to one worker.</summary>
     Task<IReadOnlyList<DirectorNotificationClaim>> ClaimDueAsync(
         DateTimeOffset nowUtc, TimeSpan leaseDuration, int batchSize, CancellationToken ct);
@@ -60,17 +79,18 @@ internal static class DirectorNotificationOutboxWriter
     {
         ArgumentNullException.ThrowIfNull(connection);
         ArgumentNullException.ThrowIfNull(plan);
+        bool hasSource = !string.IsNullOrEmpty(plan.SourceKind);
         await using var command = new NpgsqlCommand(EnqueueSql, connection, transaction);
         command.Parameters.Add(new NpgsqlParameter("id", NpgsqlDbType.Uuid) { Value = Guid.NewGuid() });
         command.Parameters.Add(new NpgsqlParameter("dedup_key", NpgsqlDbType.Text) { Value = plan.DedupKey });
         command.Parameters.Add(new NpgsqlParameter("recipient_id", NpgsqlDbType.Uuid) { Value = plan.RecipientId });
         command.Parameters.Add(new NpgsqlParameter("kind", NpgsqlDbType.Text) { Value = plan.Kind });
         command.Parameters.Add(new NpgsqlParameter("due_at", NpgsqlDbType.TimestampTz) { Value = plan.DueAtUtc });
-        command.Parameters.Add(new NpgsqlParameter("source_kind", NpgsqlDbType.Text) { Value = plan.SourceKind });
-        command.Parameters.Add(new NpgsqlParameter("source_id", NpgsqlDbType.Uuid) { Value = plan.SourceId });
-        command.Parameters.Add(new NpgsqlParameter("source_version", NpgsqlDbType.Bigint) { Value = plan.SourceVersion });
-        command.Parameters.Add(new NpgsqlParameter("threshold_days", NpgsqlDbType.Integer) { Value = plan.ThresholdDays });
-        command.Parameters.Add(new NpgsqlParameter("deadline_at", NpgsqlDbType.TimestampTz) { Value = plan.DeadlineUtc });
+        command.Parameters.Add(new NpgsqlParameter("source_kind", NpgsqlDbType.Text) { Value = hasSource ? plan.SourceKind : DBNull.Value });
+        command.Parameters.Add(new NpgsqlParameter("source_id", NpgsqlDbType.Uuid) { Value = hasSource ? plan.SourceId : DBNull.Value });
+        command.Parameters.Add(new NpgsqlParameter("source_version", NpgsqlDbType.Bigint) { Value = hasSource ? plan.SourceVersion : DBNull.Value });
+        command.Parameters.Add(new NpgsqlParameter("threshold_days", NpgsqlDbType.Integer) { Value = hasSource ? plan.ThresholdDays : DBNull.Value });
+        command.Parameters.Add(new NpgsqlParameter("deadline_at", NpgsqlDbType.TimestampTz) { Value = hasSource ? plan.DeadlineUtc : DBNull.Value });
         object? scalar = await command.ExecuteScalarAsync(ct).ConfigureAwait(false);
         return scalar is not null;
     }
@@ -128,6 +148,79 @@ internal sealed class DirectorNotificationNpgsqlStore : IDirectorNotificationSto
         });
         command.Parameters.Add(new NpgsqlParameter("now", NpgsqlDbType.TimestampTz) { Value = nowUtc.ToUniversalTime() });
         return await command.ExecuteNonQueryAsync(ct).ConfigureAwait(false);
+    }
+
+    public async Task<int> CancelSupersededThresholdsAsync(
+        string sourceKind, Guid sourceId, long sourceVersion, Guid recipientId,
+        int minKeptThresholdDays, DateTimeOffset nowUtc, CancellationToken ct)
+    {
+        if (string.IsNullOrWhiteSpace(sourceKind))
+        {
+            throw new ArgumentException("Source kind is required.", nameof(sourceKind));
+        }
+
+        if (sourceId == Guid.Empty || recipientId == Guid.Empty)
+        {
+            throw new ArgumentOutOfRangeException(nameof(sourceId), "Source id and recipient id are required.");
+        }
+
+        await using NpgsqlConnection connection = await _dataSource.OpenConnectionAsync(ct).ConfigureAwait(false);
+        await using var command = new NpgsqlCommand(CancelSupersededThresholdsSql, connection);
+        command.Parameters.Add(new NpgsqlParameter("source_kind", NpgsqlDbType.Text) { Value = sourceKind });
+        command.Parameters.Add(new NpgsqlParameter("source_id", NpgsqlDbType.Uuid) { Value = sourceId });
+        command.Parameters.Add(new NpgsqlParameter("source_version", NpgsqlDbType.Bigint) { Value = sourceVersion });
+        command.Parameters.Add(new NpgsqlParameter("recipient_id", NpgsqlDbType.Uuid) { Value = recipientId });
+        command.Parameters.Add(new NpgsqlParameter("min_kept_threshold_days", NpgsqlDbType.Integer) { Value = minKeptThresholdDays });
+        command.Parameters.Add(new NpgsqlParameter("now", NpgsqlDbType.TimestampTz) { Value = nowUtc.ToUniversalTime() });
+        return await command.ExecuteNonQueryAsync(ct).ConfigureAwait(false);
+    }
+
+    public async Task<int> CancelPendingHoldEscalationsAsync(
+        Guid archiveId, string? keepDedupKey, DateTimeOffset nowUtc, CancellationToken ct)
+    {
+        if (archiveId == Guid.Empty)
+        {
+            throw new ArgumentOutOfRangeException(nameof(archiveId), archiveId, "Archive id is required.");
+        }
+
+        await using NpgsqlConnection connection = await _dataSource.OpenConnectionAsync(ct).ConfigureAwait(false);
+        await using var command = new NpgsqlCommand(CancelPendingHoldEscalationsSql, connection);
+        command.Parameters.Add(new NpgsqlParameter("archive_prefix", NpgsqlDbType.Text)
+        {
+            Value = DirectorNotificationPlanner.HoldEscalationPrefix(archiveId) + "%",
+        });
+        command.Parameters.Add(new NpgsqlParameter("keep_dedup_key", NpgsqlDbType.Text)
+        {
+            Value = string.IsNullOrWhiteSpace(keepDedupKey) ? DBNull.Value : keepDedupKey,
+        });
+        command.Parameters.Add(new NpgsqlParameter("now", NpgsqlDbType.TimestampTz) { Value = nowUtc.ToUniversalTime() });
+        return await command.ExecuteNonQueryAsync(ct).ConfigureAwait(false);
+    }
+
+    public async Task RecordEventAsync(
+        Guid actorId, Guid resourceId, string kind, DateTimeOffset occurredAtUtc, CancellationToken ct)
+    {
+        if (actorId == Guid.Empty || resourceId == Guid.Empty || string.IsNullOrWhiteSpace(kind))
+        {
+            return;
+        }
+
+        await using NpgsqlConnection connection = await _dataSource.OpenConnectionAsync(ct).ConfigureAwait(false);
+        await using (var check = new NpgsqlCommand("SELECT to_regclass('director.events') IS NOT NULL;", connection))
+        {
+            if (await check.ExecuteScalarAsync(ct).ConfigureAwait(false) is not true)
+            {
+                return;
+            }
+        }
+
+        await using var command = new NpgsqlCommand(RecordEventSql, connection);
+        command.Parameters.Add(new NpgsqlParameter("id", NpgsqlDbType.Uuid) { Value = Guid.NewGuid() });
+        command.Parameters.Add(new NpgsqlParameter("actor_id", NpgsqlDbType.Uuid) { Value = actorId });
+        command.Parameters.Add(new NpgsqlParameter("resource_id", NpgsqlDbType.Uuid) { Value = resourceId });
+        command.Parameters.Add(new NpgsqlParameter("kind", NpgsqlDbType.Text) { Value = kind });
+        command.Parameters.Add(new NpgsqlParameter("occurred_at", NpgsqlDbType.TimestampTz) { Value = occurredAtUtc.ToUniversalTime() });
+        _ = await command.ExecuteNonQueryAsync(ct).ConfigureAwait(false);
     }
 
     public async Task<IReadOnlyList<DirectorNotificationClaim>> ClaimDueAsync(
@@ -240,6 +333,7 @@ internal sealed class DirectorNotificationNpgsqlStore : IDirectorNotificationSto
             FROM director.outbox
             WHERE status IN ('Pending', 'Claimed')
               AND delivered_at IS NULL
+              AND kind NOT IN ('ContactVerification', 'AccountRecovery', 'DeviceStepUp')
               AND COALESCE(next_attempt_at, due_at) <= @now
               AND (status = 'Pending' OR claim_expires_at IS NULL OR claim_expires_at <= @now)
             ORDER BY COALESCE(next_attempt_at, due_at), id
@@ -323,5 +417,44 @@ internal sealed class DirectorNotificationNpgsqlStore : IDirectorNotificationSto
           AND delivered_at IS NULL
           AND (@before_version IS NULL OR source_version < @before_version)
           AND (status = 'Pending' OR (status = 'Claimed' AND claim_expires_at <= @now));
+        """;
+
+    private const string CancelSupersededThresholdsSql = """
+        UPDATE director.outbox
+        SET status = 'Cancelled',
+            claim_token = NULL,
+            claim_expires_at = NULL,
+            next_attempt_at = NULL,
+            version = version + 1,
+            updated_at = @now
+        WHERE source_kind = @source_kind
+          AND source_id = @source_id
+          AND source_version = @source_version
+          AND recipient_id = @recipient_id
+          AND threshold_days IS NOT NULL
+          AND threshold_days > @min_kept_threshold_days
+          AND due_at <= @now
+          AND delivered_at IS NULL
+          AND (status = 'Pending' OR (status = 'Claimed' AND claim_expires_at <= @now));
+        """;
+
+    private const string CancelPendingHoldEscalationsSql = """
+        UPDATE director.outbox
+        SET status = 'Cancelled',
+            claim_token = NULL,
+            claim_expires_at = NULL,
+            next_attempt_at = NULL,
+            version = version + 1,
+            updated_at = @now
+        WHERE source_kind IS NULL
+          AND dedup_key LIKE @archive_prefix
+          AND (@keep_dedup_key IS NULL OR dedup_key <> @keep_dedup_key)
+          AND delivered_at IS NULL
+          AND (status = 'Pending' OR (status = 'Claimed' AND claim_expires_at <= @now));
+        """;
+
+    private const string RecordEventSql = """
+        INSERT INTO director.events (id, actor_id, resource_id, kind, occurred_at)
+        VALUES (@id, @actor_id, @resource_id, @kind, @occurred_at);
         """;
 }

@@ -11,6 +11,9 @@
 // contract with unknown dates stays Unknown (fail-closed) until one is
 // supplied. Disabled by default with the enforcement gate; registering this
 // service alone changes no production behaviour.
+using Npgsql;
+using Pencil2.Server.DirectorLicensing;
+
 namespace Pencil2.Server.Tenancy.Subscriptions;
 
 /// <summary>
@@ -22,6 +25,27 @@ public sealed class PlatformSubscriptionAccessDeniedException : UnauthorizedAcce
 {
     public PlatformSubscriptionAccessDeniedException(string operation)
         : base($"Actor is not authorized for platform subscription operation '{operation}'.")
+    {
+        Operation = operation;
+    }
+
+    public string Operation { get; }
+}
+
+/// <summary>
+/// Thrown when a legacy subscription mutation is attempted for a tenant whose
+/// entitlement source has moved past Legacy/Shadow (Personal, Frozen, or Unknown).
+/// </summary>
+public sealed class LegacySubscriptionFrozenException : InvalidOperationException
+{
+    public LegacySubscriptionFrozenException(string operation)
+        : base($"Legacy subscription operation '{operation}' is frozen after entitlement cutover.")
+    {
+        Operation = operation;
+    }
+
+    public LegacySubscriptionFrozenException(string operation, Exception innerException)
+        : base($"Legacy subscription operation '{operation}' is frozen after entitlement cutover.", innerException)
     {
         Operation = operation;
     }
@@ -71,6 +95,8 @@ public sealed class PlatformAdminService
     private readonly RegistrySubscriptionStore _store;
     private readonly bool _ledgerEnabled;
     private readonly TimeProvider _clock;
+    private readonly ITenantEntitlementEvaluator? _entitlements;
+    private readonly Func<Guid, CancellationToken, Task<bool>>? _isLegacyWriteFrozen;
 
     /// <summary>
     /// Wave-9: <paramref name="ledgerEnabled"/> (default false) makes every
@@ -84,11 +110,41 @@ public sealed class PlatformAdminService
         RegistrySubscriptionStore store,
         bool ledgerEnabled = false,
         TimeProvider? clock = null)
+        : this(store, ledgerEnabled, clock, entitlements: null, isLegacyWriteFrozen: null)
+    {
+    }
+
+    public PlatformAdminService(
+        RegistrySubscriptionStore store,
+        bool ledgerEnabled,
+        TimeProvider? clock,
+        Func<Guid, CancellationToken, Task<bool>>? isLegacyWriteFrozen)
+        : this(store, ledgerEnabled, clock, entitlements: null, isLegacyWriteFrozen)
+    {
+    }
+
+    internal PlatformAdminService(
+        RegistrySubscriptionStore store,
+        bool ledgerEnabled,
+        TimeProvider? clock,
+        ITenantEntitlementEvaluator? entitlements)
+        : this(store, ledgerEnabled, clock, entitlements, isLegacyWriteFrozen: null)
+    {
+    }
+
+    private PlatformAdminService(
+        RegistrySubscriptionStore store,
+        bool ledgerEnabled,
+        TimeProvider? clock,
+        ITenantEntitlementEvaluator? entitlements,
+        Func<Guid, CancellationToken, Task<bool>>? isLegacyWriteFrozen)
     {
         ArgumentNullException.ThrowIfNull(store);
         _store = store;
         _ledgerEnabled = ledgerEnabled;
         _clock = clock ?? TimeProvider.System;
+        _entitlements = entitlements;
+        _isLegacyWriteFrozen = isLegacyWriteFrozen;
     }
 
     /// <summary>
@@ -146,6 +202,7 @@ public sealed class PlatformAdminService
     {
         string actorText = RequirePlatformOperator(actor, SuspendAction);
         RequireTenantAndOperation(tenantId, operationId);
+        await EnsureLegacyWriteAllowedAsync(tenantId, SuspendAction, ct).ConfigureAwait(false);
         var audit = new RegistrySubscriptionAudit(operationId, actorText, SuspendAction, reason, AppliedOutcome);
         string operationText = operationId.ToString("D");
 
@@ -180,7 +237,16 @@ public sealed class PlatformAdminService
                     current.GraceEndUtc, current.RetentionEndUtc,
                     actorText, reason, _clock.GetUtcNow())
                 : null;
-            RegistrySubscriptionRecord? updated = await _store.UpdateAsync(write, current.Revision, audit, ledger, ct).ConfigureAwait(false);
+            RegistrySubscriptionRecord? updated;
+            try
+            {
+                updated = await _store.UpdateAsync(write, current.Revision, audit, ledger, ct).ConfigureAwait(false);
+            }
+            catch (PostgresException ex) when (IsCutoverFrozenError(ex))
+            {
+                throw new LegacySubscriptionFrozenException(SuspendAction, ex);
+            }
+
             if (updated is not null)
             {
                 return new PlatformSubscriptionMutationResult(updated, AlreadyApplied: false, RevivesExistingSessions: false, ReactivatesOperationalState: false);
@@ -230,6 +296,7 @@ public sealed class PlatformAdminService
     {
         string actorText = RequirePlatformOperator(actor, action);
         RequireTenantAndOperation(tenantId, operationId);
+        await EnsureLegacyWriteAllowedAsync(tenantId, action, ct).ConfigureAwait(false);
         var audit = new RegistrySubscriptionAudit(operationId, actorText, action, reason, AppliedOutcome);
         string operationText = operationId.ToString("D");
 
@@ -305,9 +372,18 @@ public sealed class PlatformAdminService
                     actorText, reason, _clock.GetUtcNow());
             }
 
-            RegistrySubscriptionRecord? applied = current is null
-                ? await _store.InsertAsync(write, audit, ledger, ct).ConfigureAwait(false)
-                : await _store.UpdateAsync(write, current.Revision, audit, ledger, ct).ConfigureAwait(false);
+            RegistrySubscriptionRecord? applied;
+            try
+            {
+                applied = current is null
+                    ? await _store.InsertAsync(write, audit, ledger, ct).ConfigureAwait(false)
+                    : await _store.UpdateAsync(write, current.Revision, audit, ledger, ct).ConfigureAwait(false);
+            }
+            catch (PostgresException ex) when (IsCutoverFrozenError(ex))
+            {
+                throw new LegacySubscriptionFrozenException(action, ex);
+            }
+
             if (applied is not null)
             {
                 return new PlatformSubscriptionMutationResult(applied, AlreadyApplied: false, RevivesExistingSessions: false, ReactivatesOperationalState: false);
@@ -391,4 +467,28 @@ public sealed class PlatformAdminService
             throw new ArgumentException("Operation id must not be empty.", nameof(operationId));
         }
     }
+
+    internal async Task EnsureLegacyWriteAllowedAsync(Guid tenantId, string operation, CancellationToken ct)
+    {
+        if (_isLegacyWriteFrozen is not null && await _isLegacyWriteFrozen(tenantId, ct).ConfigureAwait(false))
+        {
+            throw new LegacySubscriptionFrozenException(operation);
+        }
+
+        if (_entitlements is not null)
+        {
+            DirectorEntitlementDecision decision = await _entitlements
+                .EvaluateAsync(tenantId, TenantOperationalState.Active, isWrite: true, ct)
+                .ConfigureAwait(false);
+            if (decision.Mode is not (DirectorEntitlementMode.Legacy or DirectorEntitlementMode.Shadow))
+            {
+                throw new LegacySubscriptionFrozenException(operation);
+            }
+        }
+    }
+
+    private static bool IsCutoverFrozenError(PostgresException ex) =>
+        string.Equals(ex.SqlState, PostgresErrorCodes.InsufficientPrivilege, StringComparison.Ordinal)
+        && ((ex.Where?.Contains("cutover_legacy_write_guard", StringComparison.Ordinal) ?? false)
+            || ex.MessageText.Contains("frozen for tenant", StringComparison.OrdinalIgnoreCase));
 }

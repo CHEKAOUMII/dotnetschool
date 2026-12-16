@@ -113,7 +113,7 @@ internal static class DirectorLifecycleCommand
             if (result.ExitCode != DirectorLifecycleRunner.ExitOk)
             {
                 stderr.WriteLine(
-                    $"director-lifecycle run-once result=failed error={result.ErrorCode} transfers={result.TransfersProcessed} purge_pending={result.ArchivesBecamePurgePending} purge_overdue={result.ArchivesBecamePurgeOverdue}");
+                    $"director-lifecycle run-once result=failed error={result.ErrorCode} transfers={result.TransfersProcessed} sealed={result.ArchivesSealed} reserved={result.ArchivesReserved} held={result.ArchivesHeld} purge_pending={result.ArchivesBecamePurgePending} purge_overdue={result.ArchivesBecamePurgeOverdue} existing_activated={result.ExistingSchoolsActivated} ledger_written={result.ExternalLedgerEntriesWritten}");
                 return result.ExitCode;
             }
 
@@ -123,12 +123,12 @@ internal static class DirectorLifecycleCommand
                 // dependency means the pass is incomplete: report failure
                 // rather than a simulated success.
                 stderr.WriteLine(
-                    $"director-lifecycle run-once result=incomplete error={activeComposition.DependencyWarnings[0]} transfers={result.TransfersProcessed} purge_pending={result.ArchivesBecamePurgePending} purge_overdue={result.ArchivesBecamePurgeOverdue}");
+                    $"director-lifecycle run-once result=incomplete error={activeComposition.DependencyWarnings[0]} transfers={result.TransfersProcessed} sealed={result.ArchivesSealed} reserved={result.ArchivesReserved} held={result.ArchivesHeld} purge_pending={result.ArchivesBecamePurgePending} purge_overdue={result.ArchivesBecamePurgeOverdue} existing_activated={result.ExistingSchoolsActivated} ledger_written={result.ExternalLedgerEntriesWritten}");
                 return DirectorLifecycleRunner.ExitDependencyFailure;
             }
 
             stdout.WriteLine(
-                $"director-lifecycle run-once result=ok transfers={result.TransfersProcessed} purge_pending={result.ArchivesBecamePurgePending} purge_overdue={result.ArchivesBecamePurgeOverdue}");
+                $"director-lifecycle run-once result=ok transfers={result.TransfersProcessed} sealed={result.ArchivesSealed} reserved={result.ArchivesReserved} held={result.ArchivesHeld} purge_pending={result.ArchivesBecamePurgePending} purge_overdue={result.ArchivesBecamePurgeOverdue} existing_activated={result.ExistingSchoolsActivated} ledger_written={result.ExternalLedgerEntriesWritten}");
             return DirectorLifecycleRunner.ExitOk;
         }
         catch (OperationCanceledException) when (timeout.IsCancellationRequested)

@@ -65,12 +65,15 @@ CREATE INDEX IF NOT EXISTS ix_rollovers_tenant_switched
 CREATE OR REPLACE FUNCTION director.entitlement_rollovers_append_only_guard()
 RETURNS trigger
 LANGUAGE plpgsql
+SET search_path = pg_catalog, director, pg_temp
 AS $guard$
 BEGIN
     RAISE EXCEPTION 'director.entitlement_rollovers is append-only'
         USING ERRCODE = '42501';
 END
 $guard$;
+
+REVOKE ALL ON FUNCTION director.entitlement_rollovers_append_only_guard() FROM PUBLIC;
 
 DROP TRIGGER IF EXISTS entitlement_rollovers_no_update ON director.entitlement_rollovers;
 CREATE TRIGGER entitlement_rollovers_no_update
@@ -111,6 +114,7 @@ $personal_op$;
 CREATE OR REPLACE FUNCTION director.entitlement_sources_insert_guard()
 RETURNS trigger
 LANGUAGE plpgsql
+SET search_path = pg_catalog, director, pg_temp
 AS $guard$
 BEGIN
     IF NEW.mode = 'Personal' THEN
@@ -120,6 +124,8 @@ BEGIN
     RETURN NEW;
 END
 $guard$;
+
+REVOKE ALL ON FUNCTION director.entitlement_sources_insert_guard() FROM PUBLIC;
 
 DO $insert_trigger$
 BEGIN
@@ -135,6 +141,7 @@ $insert_trigger$;
 CREATE OR REPLACE FUNCTION director.entitlement_sources_transition_guard()
 RETURNS trigger
 LANGUAGE plpgsql
+SET search_path = pg_catalog, director, pg_temp
 AS $guard$
 BEGIN
     IF NEW.tenant_id IS DISTINCT FROM OLD.tenant_id THEN
@@ -159,6 +166,8 @@ BEGIN
 END
 $guard$;
 
+REVOKE ALL ON FUNCTION director.entitlement_sources_transition_guard() FROM PUBLIC;
+
 DO $transition_trigger$
 BEGIN
     IF to_regclass('director.entitlement_sources') IS NOT NULL THEN
@@ -173,13 +182,16 @@ $transition_trigger$;
 CREATE OR REPLACE FUNCTION director.cutover_legacy_write_guard()
 RETURNS trigger
 LANGUAGE plpgsql
+SECURITY DEFINER
+SET search_path = pg_catalog, director, pg_temp
 AS $guard$
 DECLARE
     current_mode text;
 BEGIN
     SELECT s.mode INTO current_mode
     FROM director.entitlement_sources s
-    WHERE s.tenant_id = NEW.tenant_id;
+    WHERE s.tenant_id = NEW.tenant_id
+    FOR SHARE;
     IF current_mode IN ('Personal', 'Frozen') THEN
         RAISE EXCEPTION 'Legacy subscription writes are frozen for tenant % after entitlement cutover (mode %)', NEW.tenant_id, current_mode
             USING ERRCODE = '42501';
@@ -187,6 +199,8 @@ BEGIN
     RETURN NEW;
 END
 $guard$;
+
+REVOKE ALL ON FUNCTION director.cutover_legacy_write_guard() FROM PUBLIC;
 
 DO $legacy_triggers$
 BEGIN

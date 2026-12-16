@@ -2,6 +2,7 @@ using System.Globalization;
 using System.Text.Json;
 using Microsoft.Data.Sqlite;
 using Npgsql;
+using Pencil2.Migrator.Schools.DirectorLicenses.Recovery;
 
 namespace Pencil2.Migrator;
 
@@ -39,6 +40,11 @@ internal static class Program
         }
 
         string command = args[0].Trim().ToLowerInvariant();
+        if (command is DirectorLicenseRecoveryCommand.CommandVerifyRestore or DirectorLicenseRecoveryCommand.CommandExportLedger)
+        {
+            return await DirectorLicenseRecoveryCommand.RunAsync(command, args[1..]).ConfigureAwait(false);
+        }
+
         if (command == "director-grant-features")
         {
             return await DirectorFeatureGrantsCommand.RunAsync(args[1..]).ConfigureAwait(false);
@@ -558,6 +564,8 @@ internal static class Program
               Pencil2.Migrator director-apply-schema --postgres-env <ENV>
               Pencil2.Migrator director-grant-features --postgres-env <ENV>
               Pencil2.Migrator director-provision --help
+              Pencil2.Migrator director-verify-restore --help
+              Pencil2.Migrator director-export-ledger --help
 
             director-discover reads school connections from PENCIL2_DISCOVERY_<tenant GUID, N format>.
             A missing connection flags that school for review. Only director-apply-schema writes registry DDL.

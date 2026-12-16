@@ -1,5 +1,6 @@
 using System.Globalization;
 using CommunityToolkit.Mvvm.Input;
+using Pencil2.App.Common.Errors;
 using Pencil2.App.Common.Mvvm;
 using Pencil2.App.Navigation;
 using Pencil2.Application.Grades;
@@ -320,7 +321,7 @@ public sealed class ContinuousAssessmentMarksViewModel : PageViewModel, IPageAct
 
             Apply(sheet);
         }
-        catch (OperationCanceledException)
+        catch (OperationCanceledException cancellation) when (ErrorClassifier.IsCancellation(cancellation))
         {
         }
         catch (Exception ex)

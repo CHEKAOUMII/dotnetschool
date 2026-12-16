@@ -17,7 +17,8 @@ public sealed record DirectorAssignmentSchoolSessionReady(
     LoginResponse LoginResponse,
     Guid TenantId,
     string SchoolCode,
-    Guid AssignmentId);
+    Guid AssignmentId,
+    bool IsTrialWorkspace = false);
 
 /// <summary>
 /// Pure fail-closed checks bridging <c>POST /api/v1/director/assignments/{id}/open</c>

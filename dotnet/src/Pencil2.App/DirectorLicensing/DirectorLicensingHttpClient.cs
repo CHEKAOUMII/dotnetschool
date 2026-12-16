@@ -21,8 +21,11 @@ namespace Pencil2.App.DirectorLicensing;
 /// </summary>
 internal sealed class DirectorLicensingHttpClient(
     ServerPilotOptions options,
-    Func<Uri, HttpClient>? httpClientFactory = null) : IDirectorLicensingClient
+    Func<Uri, HttpClient>? httpClientFactory = null,
+    DirectorDeviceKeyStore? deviceKeys = null) : IDirectorLicensingClient
 {
+    private readonly DirectorDeviceKeyStore _deviceKeys = deviceKeys ?? new();
+    private (Uri Server, string Contact, Guid Id)? _signedInDevice;
     private static readonly JsonSerializerOptions JsonOptions = new(JsonSerializerDefaults.Web);
 
     private const string CapabilitiesPath = "api/v1/capabilities";
@@ -104,18 +107,65 @@ internal sealed class DirectorLicensingHttpClient(
             idempotencyKey: null,
             ct);
 
-    public Task<DirectorLoginResponse> LoginAsync(
-        Uri serverUri, string contact, string password, CancellationToken ct = default) =>
-        PostAsync<DirectorLoginRequest, DirectorLoginResponse>(
-            serverUri,
-            LoginPath,
-            new DirectorLoginRequest(contact, password),
-            bearerToken: null,
-            idempotencyKey: null,
-            ct);
+    public async Task<DirectorLoginResponse> LoginAsync(
+        Uri serverUri, string contact, string password, CancellationToken ct = default)
+    {
+        Uri origin = ValidateServerUri(serverUri);
+        string? key = _deviceKeys.Read(origin, contact);
+        DirectorLoginResponse response;
+        try
+        {
+            response = await PostAsync<DirectorLoginRequest, DirectorLoginResponse>(
+                serverUri, LoginPath, new DirectorLoginRequest(contact, password, key, Environment.MachineName),
+                bearerToken: null, idempotencyKey: null, ct).ConfigureAwait(false);
+        }
+        catch (Pencil2ApiException ex) when (key is not null && ex.ErrorCode is "DEVICE_REVOKED" or "DEVICE_KEY_INVALID")
+        {
+            _deviceKeys.Delete(origin, contact);
+            throw;
+        }
+
+        _signedInDevice = response.DeviceId is Guid id ? (origin, contact, id) : null;
+        if (!string.IsNullOrWhiteSpace(response.EffectiveToken) && !string.IsNullOrWhiteSpace(response.DeviceKey))
+        {
+            _deviceKeys.Save(origin, contact, response.DeviceKey);
+        }
+        return response with { DeviceKey = null };
+    }
 
     public Task LogoutAsync(Uri serverUri, string directorToken, CancellationToken ct = default) =>
         PostWithoutBodyAsync<DirectorAccountAcknowledgement>(serverUri, "api/v1/director/logout", directorToken, null, ct);
+
+    public Task RequestRecoveryAsync(Uri serverUri, string contact, bool manual, CancellationToken ct = default) =>
+        PostAsync<object, DirectorAccountAcknowledgement>(serverUri,
+            manual ? "api/v1/director/recovery/manual" : "api/v1/director/recovery/start",
+            new { contact }, null, null, ct);
+
+    public async Task CompleteRecoveryAsync(Uri serverUri, string contact, string code, string newPassword, CancellationToken ct = default)
+    {
+        await PostAsync<object, DirectorAccountAcknowledgement>(serverUri, "api/v1/director/recovery/complete",
+            new { contact, code, newPassword }, null, null, ct).ConfigureAwait(false);
+        _deviceKeys.Delete(ValidateServerUri(serverUri), contact);
+    }
+
+    public async Task<IReadOnlyList<DirectorPersonalDevice>> ListDevicesAsync(
+        Uri serverUri, string directorToken, CancellationToken ct = default) =>
+        await GetAsync<List<DirectorPersonalDevice>>(serverUri, "api/v1/director/devices", directorToken, ct).ConfigureAwait(false);
+
+    public async Task RevokeDeviceAsync(Uri serverUri, string directorToken, Guid deviceId, CancellationToken ct = default)
+    {
+        await PostWithoutBodyAsync<DirectorAccountAcknowledgement>(serverUri, $"api/v1/director/devices/{deviceId:D}/revoke",
+            directorToken, null, ct).ConfigureAwait(false);
+        if (_signedInDevice is { } device && device.Id == deviceId && device.Server == ValidateServerUri(serverUri))
+        {
+            _deviceKeys.Delete(device.Server, device.Contact);
+            _signedInDevice = null;
+        }
+    }
+
+    public Task RequestClosureAsync(Uri serverUri, string directorToken, string password, CancellationToken ct = default) =>
+        PostAsync<object, DirectorAccountAcknowledgement>(serverUri, "api/v1/director/account/close",
+            new { password }, directorToken, null, ct);
 
     public Task<DirectorSchoolRequestCreatedResponse> ResubmitSchoolAsync(Uri serverUri, string directorToken,
         Guid id, long revision, DirectorSchoolRequestCreateRequest request, CancellationToken ct = default)

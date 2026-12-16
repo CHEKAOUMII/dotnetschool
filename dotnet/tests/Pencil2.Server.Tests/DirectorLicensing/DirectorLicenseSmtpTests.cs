@@ -327,6 +327,37 @@ public sealed class DirectorLicenseSmtpTests
         Assert.Equal("30 يوماً", DirectorDeliverySmtpTemplates.DaysPhrase(30));
     }
 
+    [Theory]
+    [InlineData(DirectorNotificationKinds.SubscriptionRequestApproved, "قبول طلب الاشتراك الشخصي", "تاريخي السريان")]
+    [InlineData(DirectorNotificationKinds.SubscriptionRequestRejected, "قرار بشأن طلب الاشتراك الشخصي", "السبب المعلن")]
+    [InlineData(DirectorNotificationKinds.SubscriptionRequestNeedsInfo, "استكمال معلومات طلب الاشتراك", "إعادة إرسال الطلب")]
+    [InlineData(DirectorNotificationKinds.SubscriptionRequestResubmitted, "تم استكمال طلب اشتراك", "لوحة مالك المنصة")]
+    [InlineData(DirectorNotificationKinds.TransferConfirmed, "تأكيد طلب الانتقال", "موعد القطع")]
+    [InlineData(DirectorNotificationKinds.TransferRejected, "قرار بشأن طلب الانتقال", "السبب المعلن")]
+    [InlineData(DirectorNotificationKinds.TransferCompleted, "إكمال انتقال التكليف", "للمتابعة")]
+    [InlineData(DirectorNotificationKinds.SecurityChanged, "تنبيه أمني", "إبطال الجلسات السابقة")]
+    [InlineData(DirectorNotificationKinds.ManualRecoveryRequested, "طلب استرجاع يدوي", "قيد المراجعة من مالك المنصة")]
+    [InlineData(DirectorNotificationKinds.ArchiveHoldOverdue, "تنبيه فوري: فوات موعد مراجعة أرشيف", "لوحة مالك المنصة")]
+    [InlineData(DirectorNotificationKinds.ArchiveHoldEscalation, "تصعيد يومي: أرشيف قيد التعليق", "لحسم المانع")]
+    public void DecisionSecurityAndHoldEscalationTemplatesAreArabicAndLeakFree(
+        string kind, string subjectFragment, string bodyFragment)
+    {
+        var message = new DirectorNotificationMessage(
+            Guid.NewGuid(),
+            $"dedup:{kind}",
+            Guid.NewGuid(),
+            kind,
+            Deadline,
+            string.Empty,
+            Guid.Empty,
+            0,
+            0,
+            1);
+        Assert.True(DirectorDeliverySmtpTemplates.TryCreateForNotification(message, out DirectorDeliverySmtpEmail email));
+        Assert.Contains(subjectFragment, email.Subject, StringComparison.Ordinal);
+        Assert.Contains(bodyFragment, email.Body, StringComparison.Ordinal);
+    }
+
     // ------------------------------------------------------------ eligibility (shared with gateway)
 
     [Fact]
@@ -559,6 +590,9 @@ public sealed class DirectorLicenseSmtpTests
 
         public Task<IReadOnlyList<(Guid DirectorId, string Status)>> LoadClaimsAsync(Guid archiveId, CancellationToken ct) =>
             Task.FromResult<IReadOnlyList<(Guid DirectorId, string Status)>>([]);
+
+        public Task<bool> IsOpenHoldAsync(Guid archiveId, Guid holdId, CancellationToken ct) =>
+            Task.FromResult(false);
     }
 
     /// <summary>

@@ -67,7 +67,7 @@ public sealed class DirectorLicenseRecoveryBackupCompatibilityTests
 
         DirectorLicenseBackupCompatibilityResult purgedRow = DirectorLicenseBackupCompatibility.Plan(
         [
-            Row(tenantAReloaded, "p2_school_a", "Archived", generation: 4),
+            Row(tenantAReloaded, "p2_school_a", "Archived", generation: 4, archiveGeneration: 4, archiveStatus: "OperationallyDeleted"),
             Row(_tenantB, "p2_school_b", "Active", generation: 4),
         ],
         ledger.Entries,
@@ -84,12 +84,55 @@ public sealed class DirectorLicenseRecoveryBackupCompatibilityTests
         // Same institution after a fresh generation: the old purge proof
         // is generation-specific and must not exclude the live target.
         DirectorLicenseBackupCompatibilityResult newGeneration = DirectorLicenseBackupCompatibility.Plan(
-            [Row(_tenantA, "p2_school_a", "Active", generation: 5)],
+            [Row(_tenantA, "p2_school_a", "Active", generation: 5, archiveGeneration: 5, archiveStatus: "Restored")],
             ledger.Entries,
             Key);
         AssertThatSingleIncluded(newGeneration);
         AssertThatSingleIncluded(DirectorLicenseBackupCompatibility.Plan(
-            [Row(_tenantA, "p2_school_a", "Active", generation: 4)], ledger.Entries, Key));
+            [Row(_tenantA, "p2_school_a", "Active", generation: 4, archiveGeneration: 4, archiveStatus: "OperationallyDeleted")], ledger.Entries, Key));
+    }
+
+    [Fact]
+    public void SeparatedAccessGenerationAndArchiveGenerationBindExplicitlyToInstitutionAndArchiveState()
+    {
+        var ledger = new DirectorLicenseExternalLedger(Key);
+        Guid archive = Guid.NewGuid();
+        ledger.Append(new DirectorLicenseExternalLedgerAppendRequest(
+            EventId: Guid.NewGuid(),
+            Kind: DirectorLicenseExternalEventKind.OperationallyDeleted,
+            TenantId: _tenantA,
+            Generation: 1,
+            ArchiveId: archive,
+            OccurredAtUtc: Cutoff.AddDays(91),
+            CutoffAtUtc: Cutoff,
+            PurgeAtUtc: Cutoff.AddDays(90),
+            ArchiveGeneration: 1,
+            AccessGeneration: 3));
+
+        // Real-world case: access_generation=3 while archive_generation=1.
+        DirectorLicenseBackupCompatibilityResult matched = DirectorLicenseBackupCompatibility.Plan(
+            [Row(_tenantA, "p2_school_a", "Archived", generation: 3, archiveGeneration: 1, archiveStatus: "OperationallyDeleted")],
+            ledger.Entries,
+            Key);
+        AssertDispositions(matched, (_tenantA, DirectorLicenseBackupTargetDisposition.ExcludeProvenPurgedGeneration));
+
+        // Different archive_generation (2) must NOT be excluded even if access_generation=3.
+        AssertThatSingleIncluded(DirectorLicenseBackupCompatibility.Plan(
+            [Row(_tenantA, "p2_school_a", "Archived", generation: 3, archiveGeneration: 2, archiveStatus: "Sealed")],
+            ledger.Entries,
+            Key));
+
+        // Different access_generation (4) must NOT be excluded.
+        AssertThatSingleIncluded(DirectorLicenseBackupCompatibility.Plan(
+            [Row(_tenantA, "p2_school_a", "Archived", generation: 4, archiveGeneration: 1, archiveStatus: "OperationallyDeleted")],
+            ledger.Entries,
+            Key));
+
+        // Missing archive_generation / non-purged archive status must NOT be excluded.
+        AssertThatSingleIncluded(DirectorLicenseBackupCompatibility.Plan(
+            [Row(_tenantA, "p2_school_a", "Archived", generation: 3)],
+            ledger.Entries,
+            Key));
     }
 
     [Fact]
@@ -109,7 +152,7 @@ public sealed class DirectorLicenseRecoveryBackupCompatibilityTests
             PurgeAtUtc: Cutoff.AddDays(90)));
 
         DirectorLicenseBackupCompatibilityResult result = DirectorLicenseBackupCompatibility.Plan(
-            [Row(_tenantA, "p2_school_a", "Archived", generation: 4)],
+            [Row(_tenantA, "p2_school_a", "Archived", generation: 4, archiveGeneration: 4, archiveStatus: "PurgePending")],
             ledger.Entries,
             Key);
 
@@ -132,7 +175,7 @@ public sealed class DirectorLicenseRecoveryBackupCompatibilityTests
             PurgeAtUtc: Cutoff.AddDays(90)));
 
         DirectorLicenseBackupCompatibilityResult result = DirectorLicenseBackupCompatibility.Plan(
-            [Row(_tenantA, "p2_school_a", "Archived", generation: 2)],
+            [Row(_tenantA, "p2_school_a", "Archived", generation: 2, archiveGeneration: 2, archiveStatus: "BackupExpiryVerified")],
             ledger.Entries,
             Key);
 
@@ -190,11 +233,14 @@ public sealed class DirectorLicenseRecoveryBackupCompatibilityTests
 
         // Generation-specific proof is consulted before a school target
         // from the registry branch is added, and the registry query in
-        // ledger mode selects the row's current access generation.
+        // ledger mode selects both access_generation and latest archive_generation/status.
         Assert.Contains("external_generation_proven_purged", script);
         Assert.Contains("t.access_generation", script);
+        Assert.Contains("director.archives", script);
+        Assert.Contains("command -v openssl", script);
+        Assert.Contains("previousFingerprint", script);
         int proofCheck = script.IndexOf(
-            "external_generation_proven_purged \"$tenant\" \"$generation\"", StringComparison.Ordinal);
+            "external_generation_proven_purged \"$tenant\" \"$archive_generation\" \"$access_generation\"", StringComparison.Ordinal);
         int registryBranch = script.IndexOf("FROM registry.tenants AS t", StringComparison.Ordinal);
         Assert.True(registryBranch >= 0 && proofCheck > registryBranch,
             "The proven-purge check must run inside registry discovery before add_target for that row.");
@@ -242,7 +288,9 @@ public sealed class DirectorLicenseRecoveryBackupCompatibilityTests
         Guid tenantId,
         string database,
         string status,
-        long generation) => new(tenantId, database, status, generation);
+        long generation,
+        long? archiveGeneration = null,
+        string? archiveStatus = null) => new(tenantId, database, status, generation, archiveGeneration, archiveStatus);
 
     private static DirectorLicenseExternalLedgerAppendRequest OperationallyDeleted(
         Guid tenantId,
@@ -257,20 +305,35 @@ public sealed class DirectorLicenseRecoveryBackupCompatibilityTests
         CutoffAtUtc: Cutoff,
         PurgeAtUtc: Cutoff.AddDays(90));
 
-    private static string ReadRepoFile(string relativePath)
+    private static string ReadRepoFile(
+        string relativePath,
+        [System.Runtime.CompilerServices.CallerFilePath] string callerPath = "")
     {
-        DirectoryInfo? dir = new(AppContext.BaseDirectory);
-        for (int depth = 0; depth < 12 && dir is not null; depth++)
+        foreach (string start in new[]
         {
-            string candidate = Path.Combine(dir.FullName, relativePath);
-            if (File.Exists(candidate)
-                && Directory.Exists(Path.Combine(dir.FullName, "deploy"))
-                && Directory.Exists(Path.Combine(dir.FullName, "dotnet")))
+            Path.GetDirectoryName(callerPath) ?? string.Empty,
+            AppContext.BaseDirectory,
+            Directory.GetCurrentDirectory(),
+        })
+        {
+            if (string.IsNullOrWhiteSpace(start))
             {
-                return File.ReadAllText(candidate);
+                continue;
             }
 
-            dir = dir.Parent;
+            DirectoryInfo? dir = new(start);
+            for (int depth = 0; depth < 12 && dir is not null; depth++)
+            {
+                string candidate = Path.Combine(dir.FullName, relativePath);
+                if (File.Exists(candidate)
+                    && Directory.Exists(Path.Combine(dir.FullName, "deploy"))
+                    && Directory.Exists(Path.Combine(dir.FullName, "dotnet")))
+                {
+                    return File.ReadAllText(candidate);
+                }
+
+                dir = dir.Parent;
+            }
         }
 
         throw new FileNotFoundException($"Repo file not found by walking up from the test output: {relativePath}");

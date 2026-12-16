@@ -767,6 +767,79 @@ public sealed class DirectorLicense08EntitlementEvaluatorTests(DisposableCluster
         Assert.NotEqual(secondOccurrence, result);
     }
 
+    [Fact]
+    public void DecideTrialTenantGovernsOpenReadWriteAndExpiryWithoutLegacySubscription()
+    {
+        Guid trialId = Guid.NewGuid();
+        Guid workspaceId = WorkspaceId;
+        Guid directorId = DirectorA;
+        Guid schoolId = TenantA;
+
+        var activeAssignment = new DirectorAssignmentSnapshot(
+            Guid.NewGuid(), directorId, schoolId, null, DirectorAssignmentStatuses.Active, 1, null, null);
+        var activeTrial = new DirectorTrialSnapshot(
+            directorId, schoolId, workspaceId, DirectorTrialStatuses.TrialActive, LongBefore, LongAfter, 1);
+        var readyTrial = new DirectorTrialSnapshot(
+            directorId, schoolId, workspaceId, DirectorTrialStatuses.Ready, null, null, 1);
+        var expiredTrial = new DirectorTrialSnapshot(
+            directorId, schoolId, workspaceId, DirectorTrialStatuses.TrialActive, LongBefore, Now, 1);
+
+        // Ready allows read only inside explicit ReadyOpen flow, never regular reads/writes.
+        DirectorEntitlementDecision readyOpen = DirectorEntitlementEvaluator.DecideTrialTenant(
+            Now, TenantOperationalState.Active, workspaceId,
+            new DirectorTrialTenantFacts(readyTrial, activeAssignment, true, null),
+            isWrite: false, allowReadyOpen: true);
+        DirectorEntitlementDecision readyWrite = DirectorEntitlementEvaluator.DecideTrialTenant(
+            Now, TenantOperationalState.Active, workspaceId,
+            new DirectorTrialTenantFacts(readyTrial, activeAssignment, true, null),
+            isWrite: true, allowReadyOpen: true);
+        Assert.True(readyOpen.Allowed);
+        Assert.False(readyWrite.Allowed);
+        Assert.Equal(DirectorEntitlementReasonCodes.TrialNotStarted, readyWrite.ReasonCode);
+
+        // Active trial allows both read and write without any Paid license or legacy subscription.
+        DirectorEntitlementDecision activeWrite = DirectorEntitlementEvaluator.DecideTrialTenant(
+            Now, TenantOperationalState.Active, workspaceId,
+            new DirectorTrialTenantFacts(activeTrial, activeAssignment, true, null),
+            isWrite: true);
+        Assert.True(activeWrite.Allowed);
+        Assert.Equal(DirectorTrialStatuses.TrialActive, activeWrite.ReasonCode);
+        Assert.Equal(DirectorEntitlementSource.Personal, activeWrite.GoverningSource);
+
+        // At exclusive trial expiry, both reads and writes fail closed.
+        DirectorEntitlementDecision expiredRead = DirectorEntitlementEvaluator.DecideTrialTenant(
+            Now, TenantOperationalState.Active, workspaceId,
+            new DirectorTrialTenantFacts(expiredTrial, activeAssignment, true, null),
+            isWrite: false);
+        Assert.False(expiredRead.Allowed);
+        Assert.Equal(DirectorEntitlementReasonCodes.TrialExpiredCode, expiredRead.ReasonCode);
+
+        // Ended assignment or active Paid license blocks trial slot access.
+        var endedAssignment = activeAssignment with { Status = DirectorAssignmentStatuses.Ending, EndsAtUtc = Now };
+        DirectorEntitlementDecision assignmentEnded = DirectorEntitlementEvaluator.DecideTrialTenant(
+            Now, TenantOperationalState.Active, workspaceId,
+            new DirectorTrialTenantFacts(activeTrial, endedAssignment, true, null),
+            isWrite: false);
+        Assert.False(assignmentEnded.Allowed);
+
+        var paidLicense = new DirectorLicenseSnapshot(
+            directorId, "Paid", LongBefore, LongAfter, 1, trialId);
+        DirectorEntitlementDecision superseded = DirectorEntitlementEvaluator.DecideTrialTenant(
+            Now, TenantOperationalState.Active, workspaceId,
+            new DirectorTrialTenantFacts(activeTrial, activeAssignment, true, paidLicense),
+            isWrite: true);
+        Assert.False(superseded.Allowed);
+        Assert.Equal(DirectorEntitlementReasonCodes.TrialNotActive, superseded.ReasonCode);
+
+        // Missing trial row fails closed.
+        DirectorEntitlementDecision missing = DirectorEntitlementEvaluator.DecideTrialTenant(
+            Now, TenantOperationalState.Active, workspaceId,
+            new DirectorTrialTenantFacts(null, null, false, null),
+            isWrite: false);
+        Assert.False(missing.Allowed);
+        Assert.Equal(DirectorEntitlementReasonCodes.TrialMissing, missing.ReasonCode);
+    }
+
     // ------------------------------------------------- store over PostgreSQL
 
     [MultiSchoolPostgreSqlFact]

@@ -10,6 +10,17 @@ namespace Pencil2.App.DirectorLicensing;
 /// </summary>
 public interface IDirectorLicensingClient
 {
+    Task RequestRecoveryAsync(Uri serverUri, string contact, bool manual, CancellationToken ct = default) =>
+        throw new NotSupportedException();
+    Task CompleteRecoveryAsync(Uri serverUri, string contact, string code, string newPassword, CancellationToken ct = default) =>
+        throw new NotSupportedException();
+    Task<IReadOnlyList<DirectorPersonalDevice>> ListDevicesAsync(Uri serverUri, string directorToken, CancellationToken ct = default) =>
+        throw new NotSupportedException();
+    Task RevokeDeviceAsync(Uri serverUri, string directorToken, Guid deviceId, CancellationToken ct = default) =>
+        throw new NotSupportedException();
+    Task RequestClosureAsync(Uri serverUri, string directorToken, string password, CancellationToken ct = default) =>
+        throw new NotSupportedException();
+
     Task LogoutAsync(Uri serverUri, string directorToken, CancellationToken ct = default) =>
         throw new NotSupportedException();
 

@@ -32,6 +32,7 @@ internal sealed class SchoolSessionsModule : IDirectorModule
         ArgumentNullException.ThrowIfNull(configuration);
 
         services.TryAddSingleton(TimeProvider.System);
+        services.TryAddSingleton<IHttpContextAccessor, HttpContextAccessor>();
         services.TryAddSingleton<ISchoolSessionBindingStore>(sp =>
             new DirectorSchoolSessionBindingStore(sp.GetService<DirectorDatabase>()?.Identity));
         services.TryAddSingleton<ISchoolSessionSnapshotLoader>(sp =>
@@ -41,12 +42,27 @@ internal sealed class SchoolSessionsModule : IDirectorModule
                 sp.GetService<DirectorDatabase>()?.Entitlements,
                 sp.GetService<TimeProvider>() ?? TimeProvider.System,
                 sp.GetService<DirectorTrialSessions>()));
+        services.TryAddSingleton<ISuccessorOfficeApprovalGuard>(sp =>
+            new DirectorSuccessorOfficeApprovalGuard(
+                sp.GetService<DirectorDatabase>()?.Entitlements,
+                sp.GetService<TimeProvider>() ?? TimeProvider.System));
+        services.TryAddSingleton<Pencil2.Server.Tenancy.Invitations.IFirstSetupProgressCutoverGuard>(sp =>
+            new DirectorFirstSetupCutoverGuard(
+                sp.GetService<DirectorDatabase>()?.Entitlements,
+                sp.GetService<TimeProvider>() ?? TimeProvider.System));
+        services.TryAddTransient<Pencil2.Application.SettingsMin.ILocalDirectorAdminPolicy>(sp =>
+            new TenantLocalDirectorAdminPolicy(
+                sp.GetRequiredService<ISchoolSessionAssignmentValidator>(),
+                sp.GetRequiredService<IDbContextFactory<Pencil2DbContext>>(),
+                sp.GetService<TenantOperationScope>(),
+                sp.GetService<IHttpContextAccessor>()));
         services.TryAddSingleton<ISchoolSessionDestinationResolver>(sp =>
             new TenantRouterSchoolSessionDestinationResolver(sp.GetService<TenantRouter>()));
         services.TryAddSingleton<ISchoolSessionIssuer>(sp =>
             new DbOpaqueSchoolSessionIssuer(
                 sp.GetRequiredService<DbOpaqueSessionStore>(),
-                sp.GetService<OfficeBindingStore>()));
+                sp.GetService<OfficeBindingStore>(),
+                sp.GetService<IHttpContextAccessor>()));
     }
 
     public void Map(IEndpointRouteBuilder routes)
@@ -113,6 +129,28 @@ internal sealed class SchoolSessionsModule : IDirectorModule
         }
 
         TimeProvider clock = services.GetService<TimeProvider>() ?? TimeProvider.System;
+        DirectorDatabase? directorDatabase = services.GetService<DirectorDatabase>();
+        Guid? deviceId = null;
+        try
+        {
+            deviceId = await DirectorIdentitySessions.ResolveActiveDeviceIdAsync(
+                http, directorId, directorDatabase?.Identity, clock, ct).ConfigureAwait(false);
+        }
+        catch (OperationCanceledException) when (ct.IsCancellationRequested)
+        {
+            throw;
+        }
+        catch (Exception ex) when (IsUnavailable(ex))
+        {
+            return Error(http, StatusCodes.Status503ServiceUnavailable, SchoolSessionReasonCodes.Unavailable,
+                "School session service is unavailable.");
+        }
+
+        if (directorDatabase is not null && deviceId is null)
+        {
+            return Error(http, StatusCodes.Status401Unauthorized, "UNAUTHENTICATED",
+                "A verified active personal device session is required.");
+        }
         SchoolSessionOpenSnapshot? snapshot;
         try
         {
@@ -147,6 +185,12 @@ internal sealed class SchoolSessionsModule : IDirectorModule
         try
         {
             destination = await resolver.ResolveAsync(assignment.TenantId, ct).ConfigureAwait(false);
+            if (snapshot.Archive?.ReplacementAccessGeneration is long replacement &&
+                destination.AccessGeneration < replacement)
+            {
+                return Error(http, StatusCodes.Status403Forbidden, "SCHOOL_ARCHIVED",
+                    "The destination predates the verified replacement.");
+            }
         }
         catch (TenantNotFoundException)
         {
@@ -259,7 +303,7 @@ internal sealed class SchoolSessionsModule : IDirectorModule
 
             var request = new SchoolSessionIssueRequest(
                 destination.TenantId, localUser.Id, localUser.Name, localUser.Email, role,
-                assignment.Id, assignment.Version, directorId, officeBindingId);
+                assignment.Id, assignment.Version, directorId, officeBindingId, deviceId);
             (string RawToken, OpaqueSessionRecord Session) created;
             try
             {
@@ -341,7 +385,8 @@ internal sealed class SchoolSessionsModule : IDirectorModule
 /// </summary>
 internal sealed class DbOpaqueSchoolSessionIssuer(
     DbOpaqueSessionStore store,
-    OfficeBindingStore? offices) : ISchoolSessionIssuer
+    OfficeBindingStore? offices,
+    IHttpContextAccessor? httpContextAccessor = null) : ISchoolSessionIssuer
 {
     private static readonly string[] FullAccessCycles =
     [
@@ -352,15 +397,18 @@ internal sealed class DbOpaqueSchoolSessionIssuer(
 
     private readonly DbOpaqueSessionStore _store = store ?? throw new ArgumentNullException(nameof(store));
     private readonly OfficeBindingStore? _offices = offices;
+    private readonly IHttpContextAccessor? _httpContextAccessor = httpContextAccessor;
 
     public async Task<(string RawToken, OpaqueSessionRecord Session)> IssueAsync(
         SchoolSessionIssueRequest request, CancellationToken ct)
     {
         ArgumentNullException.ThrowIfNull(request);
+        Guid? effectiveDeviceId = request.DeviceId
+            ?? DirectorDeviceContext.TryGetDeviceId(_httpContextAccessor?.HttpContext);
         (string RawToken, OpaqueSessionRecord Session) created = await _store
             .CreateForAssignmentAsync(
                 request.LocalUserId, request.UserName, request.Email, request.Role, FullAccessCycles,
-                request.AssignmentId, request.AssignmentVersion, request.DirectorId, ct)
+                request.AssignmentId, request.AssignmentVersion, request.DirectorId, effectiveDeviceId, ct)
             .ConfigureAwait(false);
         if (_offices is not null && request.OfficeBindingId is { } bindingId)
         {

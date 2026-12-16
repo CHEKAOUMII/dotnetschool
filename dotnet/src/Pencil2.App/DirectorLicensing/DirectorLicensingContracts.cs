@@ -38,10 +38,14 @@ public sealed record DirectorVerifyRequest(
     [property: JsonPropertyName("contact")] string Contact,
     [property: JsonPropertyName("code")] string Code);
 
-/// <summary><c>POST /api/v1/director/login</c> body: <c>{contact, password}</c>.</summary>
+/// <summary>The key is scoped to the authorized server and the personal account.</summary>
 public sealed record DirectorLoginRequest(
     [property: JsonPropertyName("contact")] string Contact,
-    [property: JsonPropertyName("password")] string Password);
+    [property: JsonPropertyName("password")] string Password,
+    string? DeviceKey = null, string? DisplayName = null)
+{
+    public override string ToString() => nameof(DirectorLoginRequest);
+}
 
 /// <summary>
 /// <c>POST /api/v1/director/login</c> result. The server returns <c>token</c>
@@ -50,6 +54,10 @@ public sealed record DirectorLoginRequest(
 /// </summary>
 public sealed record DirectorLoginResponse
 {
+    public string? DeviceKey { get; init; }
+    public Guid? DeviceId { get; init; }
+    public override string ToString() => nameof(DirectorLoginResponse);
+
     [JsonPropertyName("token")]
     public string? Token { get; init; }
 

@@ -159,6 +159,10 @@ public static class PlatformPanelEndpoints
                     $"/api/v1/platform/subscriptions/{tenantId}/dual-control/{request.OperationId}",
                     ToDualControlResponse(pending, alreadyApplied: false));
             }
+            catch (LegacySubscriptionFrozenException)
+            {
+                return Results.Conflict(new { code = "LEGACY_SUBSCRIPTION_FROZEN" });
+            }
             catch (PlatformDualControlDeniedException ex)
             {
                 return DeniedResult(ex);
@@ -192,6 +196,10 @@ public static class PlatformPanelEndpoints
                     $"/api/v1/platform/subscriptions/{tenantId}/dual-control/{request.OperationId}",
                     ToDualControlResponse(pending, alreadyApplied: false));
             }
+            catch (LegacySubscriptionFrozenException)
+            {
+                return Results.Conflict(new { code = "LEGACY_SUBSCRIPTION_FROZEN" });
+            }
             catch (PlatformDualControlDeniedException ex)
             {
                 return DeniedResult(ex);
@@ -222,6 +230,10 @@ public static class PlatformPanelEndpoints
                 return Results.Accepted(
                     $"/api/v1/platform/subscriptions/{tenantId}/dual-control/{request.OperationId}",
                     ToDualControlResponse(pending, alreadyApplied: false));
+            }
+            catch (LegacySubscriptionFrozenException)
+            {
+                return Results.Conflict(new { code = "LEGACY_SUBSCRIPTION_FROZEN" });
             }
             catch (PlatformDualControlDeniedException ex)
             {
@@ -260,6 +272,10 @@ public static class PlatformPanelEndpoints
                         request.FactorProofTotpCode, tenantId, operationId,
                         request.Reason, ct).ConfigureAwait(false);
                 return Results.Ok(ToMutationResponse(result));
+            }
+            catch (LegacySubscriptionFrozenException)
+            {
+                return Results.Conflict(new { code = "LEGACY_SUBSCRIPTION_FROZEN" });
             }
             catch (PlatformDualControlDeniedException ex)
             {

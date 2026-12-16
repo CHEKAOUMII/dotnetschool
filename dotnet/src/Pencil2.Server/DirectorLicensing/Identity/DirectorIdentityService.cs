@@ -16,9 +16,10 @@ internal sealed class DirectorIdentityHttpException(string code, int statusCode,
     internal TimeSpan? RetryAfter { get; } = retryAfter;
 }
 
-internal sealed record DirectorIdentityRegisterResult(Guid DirectorId, string Status, bool Verified, string Contact);
+internal sealed record DirectorIdentityRegisterResult(bool Accepted, string Status, bool Verified, string Contact);
 internal sealed record DirectorIdentityVerifyResult(Guid DirectorId, bool Verified, string Status);
-internal sealed record DirectorIdentityLoginResult(string Token, Guid DirectorId, DateTimeOffset ExpiresAtUtc, string Status);
+internal sealed record DirectorIdentityLoginResult(
+    string Token, Guid DirectorId, DateTimeOffset ExpiresAtUtc, string Status, Guid DeviceId, string? DeviceKey);
 internal sealed record DirectorIdentityDeviceRegistration(
     Guid DeviceId, string DisplayName, string Status, string DeviceKey, DateTimeOffset CreatedAtUtc);
 internal sealed record DirectorIdentityClosureResult(
@@ -152,9 +153,8 @@ internal sealed class DirectorIdentityService
             .ConfigureAwait(false);
 
         string passwordHash = _hasher.Hash(password);
-        Guid directorId;
-        Guid challengeId;
-        string code;
+        Guid? challengeIdToDeliver = null;
+        string? codeToDeliver = null;
         await using (NpgsqlConnection connection = await OpenAsync(ct).ConfigureAwait(false))
         await using (NpgsqlTransaction tx = await connection.BeginTransactionAsync(ct).ConfigureAwait(false))
         {
@@ -167,39 +167,50 @@ internal sealed class DirectorIdentityService
             object? insertedScalar = await insert.ExecuteScalarAsync(ct).ConfigureAwait(false);
             if (insertedScalar is Guid insertedId)
             {
-                directorId = insertedId;
+                (Guid challengeId, string code) = await IssueChallengeAsync(
+                    connection, tx, insertedId, contact, DirectorIdentityPurposes.Verify, now, ct).ConfigureAwait(false);
+                await InsertOutboxAsync(connection, tx, "verify:" + challengeId.ToString("D", CultureInfo.InvariantCulture),
+                    insertedId, "ContactVerification", now, ct).ConfigureAwait(false);
+                await InsertEventAsync(connection, tx, insertedId, insertedId, "AccountRegistered", now, ct)
+                    .ConfigureAwait(false);
+                challengeIdToDeliver = challengeId;
+                codeToDeliver = code;
             }
             else
             {
-                // Contact already registered: only a still-Pending (unverified) account may be re-issued
-                // a code with the freshly supplied name/password; a verified account is a conflict.
-                (Guid ExistingId, string ExistingStatus, bool ExistingVerified) = await LoadAccountForUpdateAsync(
-                    connection, tx, contact, ct).ConfigureAwait(false);
-                if (ExistingVerified || !string.Equals(ExistingStatus, DirectorIdentityAccountStatuses.Pending, StringComparison.Ordinal))
+                // Uniform response & pending-secret protection (B4): never reveal whether the
+                // contact is pending or already registered, and never overwrite full_name or
+                // password_hash of an existing Pending account. Re-issue a verification code only
+                // if the caller proves knowledge of the existing Pending secret.
+                (Guid existingId, string existingStatus, bool existingVerified, string existingPasswordHash) =
+                    await LoadAccountForRegistrationConflictAsync(connection, tx, contact, ct).ConfigureAwait(false);
+                bool isPending = !existingVerified
+                    && string.Equals(existingStatus, DirectorIdentityAccountStatuses.Pending, StringComparison.Ordinal);
+                bool secretMatches = isPending
+                    ? _hasher.Verify(password, existingPasswordHash)
+                    : _hasher.Verify(password, _dummyHash);
+                if (isPending && secretMatches)
                 {
-                    throw Error("CONTACT_ALREADY_REGISTERED", 409, "An account with this contact already exists.");
+                    (Guid challengeId, string code) = await IssueChallengeAsync(
+                        connection, tx, existingId, contact, DirectorIdentityPurposes.Verify, now, ct).ConfigureAwait(false);
+                    await InsertOutboxAsync(connection, tx, "verify:" + challengeId.ToString("D", CultureInfo.InvariantCulture),
+                        existingId, "ContactVerification", now, ct).ConfigureAwait(false);
+                    challengeIdToDeliver = challengeId;
+                    codeToDeliver = code;
                 }
-
-                directorId = ExistingId;
-                await using NpgsqlCommand update = Command(connection, tx, """
-                    UPDATE director.accounts SET full_name = @p1, password_hash = @p2 WHERE id = @p3;
-                    """, P("p1", name), P("p2", passwordHash), P("p3", directorId));
-                await update.ExecuteNonQueryAsync(ct).ConfigureAwait(false);
             }
 
-            (challengeId, code) = await IssueChallengeAsync(
-                connection, tx, directorId, contact, DirectorIdentityPurposes.Verify, now, ct).ConfigureAwait(false);
-            await InsertOutboxAsync(connection, tx, "verify:" + challengeId.ToString("D", CultureInfo.InvariantCulture),
-                directorId, "ContactVerification", now, ct).ConfigureAwait(false);
-            await InsertEventAsync(connection, tx, directorId, directorId, "AccountRegistered", now, ct)
-                .ConfigureAwait(false);
             await tx.CommitAsync(ct).ConfigureAwait(false);
         }
 
-        await DeliverOrInvalidateAsync(challengeId, contact, code, DirectorIdentityPurposes.Verify, ct)
-            .ConfigureAwait(false);
+        if (challengeIdToDeliver is { } issuedChallengeId && codeToDeliver is not null)
+        {
+            await DeliverOrInvalidateAsync(issuedChallengeId, contact, codeToDeliver, DirectorIdentityPurposes.Verify, ct)
+                .ConfigureAwait(false);
+        }
+
         return new DirectorIdentityRegisterResult(
-            directorId, DirectorIdentityAccountStatuses.Pending, false, contact);
+            Accepted: true, DirectorIdentityAccountStatuses.Pending, Verified: false, contact);
     }
 
     public async Task<DirectorIdentityVerifyResult> VerifyAsync(
@@ -243,8 +254,13 @@ internal sealed class DirectorIdentityService
         return new DirectorIdentityVerifyResult(accountId, true, DirectorIdentityAccountStatuses.Active);
     }
 
+    public Task<DirectorIdentityLoginResult> LoginAsync(
+        string? contactRaw, string? password, string? sourceKey, CancellationToken ct) =>
+        LoginAsync(contactRaw, password, deviceKeyRaw: null, displayNameRaw: null, sourceKey, ct);
+
     public async Task<DirectorIdentityLoginResult> LoginAsync(
-        string? contactRaw, string? password, string? sourceKey, CancellationToken ct)
+        string? contactRaw, string? password, string? deviceKeyRaw, string? displayNameRaw,
+        string? sourceKey, CancellationToken ct)
     {
         ct.ThrowIfCancellationRequested();
         if (!string.IsNullOrWhiteSpace(password) && NormalizeContact(contactRaw) is null)
@@ -257,6 +273,13 @@ internal sealed class DirectorIdentityService
             throw Error("INVALID_INPUT", 400, "Contact and password are required.");
         }
 
+        string? trimmedDisplayName = string.IsNullOrWhiteSpace(displayNameRaw) ? null : displayNameRaw.Trim();
+        if (trimmedDisplayName is { Length: > 100 })
+        {
+            throw Error("INVALID_INPUT", 422, "Device display name must not exceed 100 characters.");
+        }
+
+        string effectiveDisplayName = trimmedDisplayName ?? "Personal Device";
         string contact = NormalizeContact(contactRaw)!;
         DateTimeOffset now = Now();
         await AcquireRateLimitAsync(
@@ -300,22 +323,106 @@ internal sealed class DirectorIdentityService
         string token = DirectorIdentityHashing.NewToken();
         string tokenHash = DirectorIdentityHashing.TokenHash(token);
         DateTimeOffset expiresAt = now.AddDays(_options.SessionLifetimeDays);
+        Guid deviceId;
+        string? issuedDeviceKey = null;
+        string? suppliedDeviceKey = string.IsNullOrWhiteSpace(deviceKeyRaw) ? null : deviceKeyRaw.Trim();
+
         await using (NpgsqlConnection connection = await OpenAsync(ct).ConfigureAwait(false))
         await using (NpgsqlTransaction tx = await connection.BeginTransactionAsync(ct).ConfigureAwait(false))
         {
+            await using (NpgsqlCommand lockAccount = Command(connection, tx, """
+                SELECT id FROM director.accounts WHERE id = @p1 FOR UPDATE;
+                """, P("p1", account.Id)))
+            await using (NpgsqlDataReader lockReader = await lockAccount.ExecuteReaderAsync(ct).ConfigureAwait(false))
+            {
+                if (!await lockReader.ReadAsync(ct).ConfigureAwait(false))
+                {
+                    throw InvalidCredentials();
+                }
+            }
+
+            if (suppliedDeviceKey is not null)
+            {
+                string suppliedHash = DirectorIdentityHashing.TokenHash(suppliedDeviceKey);
+                string? deviceStatus = null;
+                DateTimeOffset? deviceRevokedAt = null;
+                Guid? foundDeviceId = null;
+                await using (NpgsqlCommand findDevice = Command(connection, tx, """
+                    SELECT id, status, revoked_at
+                    FROM director.director_devices
+                    WHERE key_hash = @p1 AND director_id = @p2
+                    FOR UPDATE;
+                    """, P("p1", suppliedHash), P("p2", account.Id)))
+                await using (NpgsqlDataReader deviceReader = await findDevice.ExecuteReaderAsync(ct).ConfigureAwait(false))
+                {
+                    if (await deviceReader.ReadAsync(ct).ConfigureAwait(false))
+                    {
+                        foundDeviceId = deviceReader.GetFieldValue<Guid>(0);
+                        deviceStatus = deviceReader.GetFieldValue<string>(1);
+                        deviceRevokedAt = deviceReader.IsDBNull(2) ? null : deviceReader.GetFieldValue<DateTimeOffset>(2);
+                    }
+                }
+
+                if (foundDeviceId is null)
+                {
+                    throw Error("DEVICE_KEY_INVALID", 401, "The supplied device key is invalid.");
+                }
+
+                if (!string.Equals(deviceStatus, "Active", StringComparison.Ordinal) || deviceRevokedAt is not null)
+                {
+                    throw Error("DEVICE_REVOKED", 401, "This device has been revoked.");
+                }
+
+                deviceId = foundDeviceId.Value;
+                await using NpgsqlCommand touchDevice = Command(connection, tx, """
+                    UPDATE director.director_devices SET last_used_at = @p1
+                    WHERE id = @p2 AND director_id = @p3;
+                    """, P("p1", now), P("p2", deviceId), P("p3", account.Id));
+                await touchDevice.ExecuteNonQueryAsync(ct).ConfigureAwait(false);
+            }
+            else
+            {
+                long activeCount;
+                await using (NpgsqlCommand countCommand = Command(connection, tx, """
+                    SELECT count(*) FROM director.director_devices
+                    WHERE director_id = @p1 AND status = 'Active' AND revoked_at IS NULL;
+                    """, P("p1", account.Id)))
+                {
+                    object? scalar = await countCommand.ExecuteScalarAsync(ct).ConfigureAwait(false);
+                    activeCount = Convert.ToInt64(scalar, CultureInfo.InvariantCulture);
+                }
+
+                if (activeCount >= _options.MaxActiveDevices)
+                {
+                    throw Error("DEVICE_LIMIT_REACHED", 409,
+                        "The active device limit has been reached. Sign in from an existing device or replace a device with step-up verification.");
+                }
+
+                deviceId = Guid.NewGuid();
+                issuedDeviceKey = DirectorIdentityHashing.NewToken();
+                string keyHash = DirectorIdentityHashing.TokenHash(issuedDeviceKey);
+                await using NpgsqlCommand insertDevice = Command(connection, tx, """
+                    INSERT INTO director.director_devices (id, director_id, display_name, key_hash, status, created_at, last_used_at)
+                    VALUES (@p1, @p2, @p3, @p4, 'Active', @p5, @p5);
+                    """, P("p1", deviceId), P("p2", account.Id), P("p3", effectiveDisplayName), P("p4", keyHash), P("p5", now));
+                await insertDevice.ExecuteNonQueryAsync(ct).ConfigureAwait(false);
+                await InsertEventAsync(connection, tx, account.Id, deviceId, "DeviceRegistered", now, ct)
+                    .ConfigureAwait(false);
+            }
+
             await using NpgsqlCommand insert = Command(connection, tx, """
                 INSERT INTO director.director_sessions
-                    (id, director_id, token_hash, security_version, created_at, expires_at)
-                VALUES (@p1, @p2, @p3, @p4, @p5, @p6);
+                    (id, director_id, token_hash, security_version, device_id, created_at, expires_at, last_used_at)
+                VALUES (@p1, @p2, @p3, @p4, @p5, @p6, @p7, @p6);
                 """, P("p1", Guid.NewGuid()), P("p2", account.Id), P("p3", tokenHash),
-                P("p4", account.SecurityVersion), P("p5", now), P("p6", expiresAt));
+                P("p4", account.SecurityVersion), P("p5", deviceId), P("p6", now), P("p7", expiresAt));
             await insert.ExecuteNonQueryAsync(ct).ConfigureAwait(false);
             await InsertEventAsync(connection, tx, account.Id, account.Id, "DirectorLoggedIn", now, ct)
                 .ConfigureAwait(false);
             await tx.CommitAsync(ct).ConfigureAwait(false);
         }
 
-        return new DirectorIdentityLoginResult(token, account.Id, expiresAt, account.Status);
+        return new DirectorIdentityLoginResult(token, account.Id, expiresAt, account.Status, deviceId, issuedDeviceKey);
     }
 
     /// <summary>
@@ -440,10 +547,14 @@ internal sealed class DirectorIdentityService
         await using (NpgsqlCommand revokeSessions = Command(connection, tx, """
             UPDATE director.director_sessions SET revoked_at = @p1
             WHERE director_id = @p2 AND revoked_at IS NULL;
+            UPDATE director.director_devices SET status = 'Revoked', revoked_at = @p1
+            WHERE director_id = @p2 AND status = 'Active';
             """, P("p1", now), P("p2", accountId)))
         {
             await revokeSessions.ExecuteNonQueryAsync(ct).ConfigureAwait(false);
         }
+
+        await RevokeSchoolSessionBindingsForDirectorAsync(connection, tx, accountId, ct).ConfigureAwait(false);
 
         await InsertEventAsync(connection, tx, accountId, accountId, "RecoveryCompleted", now, ct)
             .ConfigureAwait(false);
@@ -625,7 +736,7 @@ internal sealed class DirectorIdentityService
             long activeCount;
             await using (NpgsqlCommand countCommand = Command(connection, tx, """
                 SELECT count(*) FROM director.director_devices
-                WHERE director_id = @p1 AND status = 'Active';
+                WHERE director_id = @p1 AND status = 'Active' AND revoked_at IS NULL;
                 """, P("p1", directorId)))
             {
                 object? scalar = await countCommand.ExecuteScalarAsync(ct).ConfigureAwait(false);
@@ -645,10 +756,21 @@ internal sealed class DirectorIdentityService
                     throw Error("STEP_UP_REQUIRED", 409, "Step-up verification is required to replace a device.");
                 }
 
+                await EnsureActiveDeviceExistsForUpdateAsync(connection, tx, directorId, revokeDeviceId.Value, ct)
+                    .ConfigureAwait(false);
                 string stepUpContact = await LoadContactForUpdateAsync(connection, tx, directorId, ct)
                     .ConfigureAwait(false);
                 _ = await LoadLatestStepUpChallengeAsync(
                     connection, tx, directorId, stepUpContact, now, stepUpCodeRaw.Trim(), ct).ConfigureAwait(false);
+                int revoked = await RevokeDeviceRowAsync(connection, tx, directorId, revokeDeviceId.Value, now, ct)
+                    .ConfigureAwait(false);
+                if (revoked == 0)
+                {
+                    throw Error("DEVICE_NOT_FOUND", 404, "Device not found.");
+                }
+
+                await InsertEventAsync(connection, tx, directorId, revokeDeviceId.Value, "DeviceRevoked", now, ct)
+                    .ConfigureAwait(false);
             }
             else if (revokeDeviceId is not null)
             {
@@ -658,16 +780,9 @@ internal sealed class DirectorIdentityService
                 {
                     throw Error("DEVICE_NOT_FOUND", 404, "Device not found.");
                 }
-            }
 
-            if (revokeDeviceId is not null && activeCount >= _options.MaxActiveDevices)
-            {
-                int revoked = await RevokeDeviceRowAsync(connection, tx, directorId, revokeDeviceId.Value, now, ct)
+                await InsertEventAsync(connection, tx, directorId, revokeDeviceId.Value, "DeviceRevoked", now, ct)
                     .ConfigureAwait(false);
-                if (revoked == 0)
-                {
-                    throw Error("DEVICE_NOT_FOUND", 404, "Device not found.");
-                }
             }
 
             await using NpgsqlCommand insert = Command(connection, tx, """
@@ -693,6 +808,17 @@ internal sealed class DirectorIdentityService
         DateTimeOffset now = Now();
         await using NpgsqlConnection connection = await OpenAsync(ct).ConfigureAwait(false);
         await using NpgsqlTransaction tx = await connection.BeginTransactionAsync(ct).ConfigureAwait(false);
+        await using (NpgsqlCommand lockAccount = Command(connection, tx, """
+            SELECT id FROM director.accounts WHERE id = @p1 FOR UPDATE;
+            """, P("p1", directorId)))
+        await using (NpgsqlDataReader lockReader = await lockAccount.ExecuteReaderAsync(ct).ConfigureAwait(false))
+        {
+            if (!await lockReader.ReadAsync(ct).ConfigureAwait(false))
+            {
+                throw Error("DEVICE_NOT_FOUND", 404, "Device not found.");
+            }
+        }
+
         string status;
         DateTimeOffset createdAt;
         DateTimeOffset? lastUsedAt;
@@ -1030,6 +1156,27 @@ internal sealed class DirectorIdentityService
         reader.IsDBNull(4) ? null : reader.GetFieldValue<DateTimeOffset>(4),
         reader.GetFieldValue<long>(5));
 
+    private static async Task<(Guid Id, string Status, bool Verified, string PasswordHash)>
+        LoadAccountForRegistrationConflictAsync(
+            NpgsqlConnection connection, NpgsqlTransaction tx, string contact, CancellationToken ct)
+    {
+        await using NpgsqlCommand command = Command(connection, tx, """
+            SELECT id, status, verified_at, password_hash FROM director.accounts
+            WHERE contact = @p1 FOR UPDATE;
+            """, P("p1", contact));
+        await using NpgsqlDataReader reader = await command.ExecuteReaderAsync(ct).ConfigureAwait(false);
+        if (!await reader.ReadAsync(ct).ConfigureAwait(false))
+        {
+            throw InvalidCredentials();
+        }
+
+        return (
+            reader.GetFieldValue<Guid>(0),
+            reader.GetFieldValue<string>(1),
+            !reader.IsDBNull(2),
+            reader.GetFieldValue<string>(3));
+    }
+
     private static async Task<(Guid Id, string Status, bool Verified)> LoadAccountForUpdateAsync(
         NpgsqlConnection connection, NpgsqlTransaction tx, string contact, CancellationToken ct)
     {
@@ -1186,6 +1333,21 @@ internal sealed class DirectorIdentityService
         await command.ExecuteNonQueryAsync(ct).ConfigureAwait(false);
     }
 
+    private static async Task EnsureActiveDeviceExistsForUpdateAsync(
+        NpgsqlConnection connection, NpgsqlTransaction tx, Guid directorId, Guid deviceId, CancellationToken ct)
+    {
+        await using NpgsqlCommand command = Command(connection, tx, """
+            SELECT id FROM director.director_devices
+            WHERE id = @p1 AND director_id = @p2 AND status = 'Active' AND revoked_at IS NULL
+            FOR UPDATE;
+            """, P("p1", deviceId), P("p2", directorId));
+        object? scalar = await command.ExecuteScalarAsync(ct).ConfigureAwait(false);
+        if (scalar is not Guid)
+        {
+            throw Error("DEVICE_NOT_FOUND", 404, "Device not found.");
+        }
+    }
+
     private static async Task<int> RevokeDeviceRowAsync(
         NpgsqlConnection connection, NpgsqlTransaction tx, Guid directorId, Guid deviceId,
         DateTimeOffset now, CancellationToken ct)
@@ -1198,12 +1360,54 @@ internal sealed class DirectorIdentityService
             await revokeSessions.ExecuteNonQueryAsync(ct).ConfigureAwait(false);
         }
 
+        await RevokeSchoolSessionBindingsForDeviceAsync(connection, tx, directorId, deviceId, ct)
+            .ConfigureAwait(false);
+
         await using NpgsqlCommand revoke = Command(connection, tx, """
             UPDATE director.director_devices
             SET status = 'Revoked', revoked_at = @p1
             WHERE id = @p2 AND director_id = @p3 AND status = 'Active';
             """, P("p1", now), P("p2", deviceId), P("p3", directorId));
         return await revoke.ExecuteNonQueryAsync(ct).ConfigureAwait(false);
+    }
+
+    private static async Task RevokeSchoolSessionBindingsForDeviceAsync(
+        NpgsqlConnection connection, NpgsqlTransaction tx, Guid directorId, Guid deviceId, CancellationToken ct)
+    {
+        if (!await HasSchoolSessionBindingsTableAsync(connection, tx, ct).ConfigureAwait(false))
+        {
+            return;
+        }
+
+        await using NpgsqlCommand deleteBindings = Command(connection, tx, """
+            DELETE FROM director.school_session_bindings
+            WHERE device_id = @p1 AND director_id = @p2;
+            """, P("p1", deviceId), P("p2", directorId));
+        await deleteBindings.ExecuteNonQueryAsync(ct).ConfigureAwait(false);
+    }
+
+    private static async Task RevokeSchoolSessionBindingsForDirectorAsync(
+        NpgsqlConnection connection, NpgsqlTransaction tx, Guid directorId, CancellationToken ct)
+    {
+        if (!await HasSchoolSessionBindingsTableAsync(connection, tx, ct).ConfigureAwait(false))
+        {
+            return;
+        }
+
+        await using NpgsqlCommand deleteBindings = Command(connection, tx, """
+            DELETE FROM director.school_session_bindings
+            WHERE director_id = @p1;
+            """, P("p1", directorId));
+        await deleteBindings.ExecuteNonQueryAsync(ct).ConfigureAwait(false);
+    }
+
+    private static async Task<bool> HasSchoolSessionBindingsTableAsync(
+        NpgsqlConnection connection, NpgsqlTransaction tx, CancellationToken ct)
+    {
+        await using NpgsqlCommand exists = Command(connection, tx, """
+            SELECT to_regclass('director.school_session_bindings') IS NOT NULL;
+            """);
+        return await exists.ExecuteScalarAsync(ct).ConfigureAwait(false) is true;
     }
 
     private static async Task<DirectorIdentityClosureResult?> LoadOpenClosureAsync(

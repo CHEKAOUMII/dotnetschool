@@ -8,7 +8,7 @@
   --pulse-muted: var(--muted, #9fb6c5);
   --pulse-text: var(--ink, #f4fbff);
   --pulse-accent: var(--accent, #5eead4);
-  --pulse-purple: #a694ff;
+  --pulse-purple: var(--secondary, #a694ff);
   --pa-good: var(--ok, #52e2a9);
   --pa-warn: var(--stale, #ffbc66);
   --pa-bad: var(--failed, #ff8585);
@@ -16,13 +16,14 @@
   font-variant-numeric: tabular-nums;
 }
 
-:root[data-theme="light"] .pa {
-  --pulse-purple: #6d4fc2;
+:root[data-theme="light"] .pa,
+:root:not([data-theme]) .pa {
+  --pulse-purple: #5b54d6;
 }
 
-@media (prefers-color-scheme: light) {
-  body:not(.page-dashboard) .pa {
-    --pulse-purple: #6d4fc2;
+@media (prefers-color-scheme: dark) {
+  :root:not([data-theme]) .pa {
+    --pulse-purple: var(--secondary, #a694ff);
   }
 }
 

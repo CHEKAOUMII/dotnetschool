@@ -95,6 +95,41 @@ internal sealed class DirectorEntitlementStore
         return new DirectorDirectorFacts(mode, license, trial, assignments);
     }
 
+    /// <summary>
+    /// Loads trial-workspace entitlement facts for a Trial tenant slot
+    /// (<c>director.trials.workspace_id = workspaceId</c>), never consulting
+    /// <c>registry.tenant_subscriptions</c>.
+    /// </summary>
+    internal async Task<DirectorTrialTenantFacts> LoadTrialTenantFactsAsync(
+        Guid workspaceId, CancellationToken ct = default)
+    {
+        if (workspaceId == Guid.Empty)
+        {
+            throw new ArgumentException("Workspace id must not be empty.", nameof(workspaceId));
+        }
+
+        ct.ThrowIfCancellationRequested();
+        await using NpgsqlConnection connection = await _entitlements
+            .OpenConnectionAsync(ct).ConfigureAwait(false);
+
+        DirectorTrialSnapshot? trial = await LoadTrialByWorkspaceAsync(connection, workspaceId, ct)
+            .ConfigureAwait(false);
+        if (trial is null)
+        {
+            return new DirectorTrialTenantFacts(null, null, AccountActiveAndVerified: false, null);
+        }
+
+        List<DirectorAssignmentSnapshot> assignments = await LoadDirectorAssignmentsAsync(
+            connection, trial.DirectorId, trial.TenantId, ct).ConfigureAwait(false);
+        DirectorAssignmentSnapshot? assignment = SelectTrialAssignment(assignments);
+        bool accountActiveAndVerified = await IsAccountActiveAndVerifiedAsync(
+            connection, trial.DirectorId, ct).ConfigureAwait(false);
+        DirectorLicenseSnapshot? license = await LoadLicenseAsync(
+            connection, trial.DirectorId, ct).ConfigureAwait(false);
+
+        return new DirectorTrialTenantFacts(trial, assignment, accountActiveAndVerified, license);
+    }
+
     private static async Task<DirectorEntitlementModeSnapshot> LoadModeAsync(
         NpgsqlConnection connection, Guid tenantId, CancellationToken ct)
     {
@@ -218,11 +253,76 @@ internal sealed class DirectorEntitlementStore
         return new DirectorTrialSnapshot(
             directorId,
             reader.GetGuid(0),
-            reader.GetGuid(1),
+            reader.IsDBNull(1) ? Guid.Empty : reader.GetGuid(1),
             reader.IsDBNull(2) ? null : reader.GetString(2),
             ReadTimestamp(reader, 3),
             ReadTimestamp(reader, 4),
             reader.IsDBNull(5) ? 1 : reader.GetInt64(5));
+    }
+
+    private static async Task<DirectorTrialSnapshot?> LoadTrialByWorkspaceAsync(
+        NpgsqlConnection connection, Guid workspaceId, CancellationToken ct)
+    {
+        await using var command = new NpgsqlCommand(
+            """
+            SELECT director_id, tenant_id, workspace_id, status, starts_at, ends_at, revision
+            FROM director.trials
+            WHERE workspace_id = @workspace_id
+            """,
+            connection);
+        command.Parameters.Add(UuidParameter("workspace_id", workspaceId));
+        await using NpgsqlDataReader reader = await command.ExecuteReaderAsync(ct).ConfigureAwait(false);
+        if (!await reader.ReadAsync(ct).ConfigureAwait(false))
+        {
+            return null;
+        }
+
+        return new DirectorTrialSnapshot(
+            reader.GetGuid(0),
+            reader.GetGuid(1),
+            reader.GetGuid(2),
+            reader.IsDBNull(3) ? null : reader.GetString(3),
+            ReadTimestamp(reader, 4),
+            ReadTimestamp(reader, 5),
+            reader.IsDBNull(6) ? 1 : reader.GetInt64(6));
+    }
+
+    private static async Task<bool> IsAccountActiveAndVerifiedAsync(
+        NpgsqlConnection connection, Guid directorId, CancellationToken ct)
+    {
+        await using var command = new NpgsqlCommand(
+            """
+            SELECT 1
+            FROM director.accounts
+            WHERE id = @director_id AND verified_at IS NOT NULL AND status = 'Active'
+            """,
+            connection);
+        command.Parameters.Add(UuidParameter("director_id", directorId));
+        return await command.ExecuteScalarAsync(ct).ConfigureAwait(false) is not null;
+    }
+
+    private static DirectorAssignmentSnapshot? SelectTrialAssignment(
+        IReadOnlyList<DirectorAssignmentSnapshot> assignments)
+    {
+        DirectorAssignmentSnapshot? best = null;
+        int bestRank = int.MaxValue;
+        foreach (DirectorAssignmentSnapshot candidate in assignments)
+        {
+            int rank = candidate.Status switch
+            {
+                DirectorAssignmentStatuses.Active => 0,
+                DirectorAssignmentStatuses.Ending => 1,
+                DirectorAssignmentStatuses.Verified => 2,
+                _ => 3,
+            };
+            if (rank < bestRank || (rank == bestRank && best is not null && candidate.Version > best.Version))
+            {
+                best = candidate;
+                bestRank = rank;
+            }
+        }
+
+        return best;
     }
 
     private static DirectorAssignmentSnapshot ReadAssignment(NpgsqlDataReader reader) => new(
@@ -253,3 +353,9 @@ internal sealed record DirectorDirectorFacts(
     DirectorLicenseSnapshot? License,
     DirectorTrialSnapshot? Trial,
     IReadOnlyList<DirectorAssignmentSnapshot> Assignments);
+
+internal sealed record DirectorTrialTenantFacts(
+    DirectorTrialSnapshot? Trial,
+    DirectorAssignmentSnapshot? Assignment,
+    bool AccountActiveAndVerified,
+    DirectorLicenseSnapshot? License);

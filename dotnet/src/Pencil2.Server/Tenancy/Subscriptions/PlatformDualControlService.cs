@@ -613,6 +613,7 @@ public sealed class PlatformDualControlService
 
         string fingerprint = PayloadFingerprint(tenantId, action, periodStartUtc, periodEndUtc, graceEndUtc, retentionEndUtc);
         DateTimeOffset now = _clock.GetUtcNow();
+        await _admin.EnsureLegacyWriteAllowedAsync(tenantId, action.ToString(), ct).ConfigureAwait(false);
         var pending = new PlatformDualControlPending(
             operationId, tenantId, action, requesterOperatorId, now,
             now + _options.PendingLifetime,

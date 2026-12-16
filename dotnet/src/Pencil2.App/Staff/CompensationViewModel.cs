@@ -14,6 +14,7 @@ using Pencil2.App.Services.Pilot;
 using Pencil2.Application.Auth;
 using Pencil2.Application.SettingsMin;
 using Pencil2.Application.Staff;
+using Pencil2.Domain.Common;
 using Pencil2.Domain.Teachers;
 using ISchoolYearProvider = Pencil2.App.Common.Session.ISchoolYearProvider;
 
@@ -71,6 +72,7 @@ public sealed class CompensationViewModel : PageViewModel, IPageActivation, IDis
 
     private bool _isActivated;
     private bool _showSeal;
+    private AcademicWriteDecision _writeDecision = AcademicWriteDecision.Allowed;
     private string _schoolYear = string.Empty;
     private string? _loadedSchoolYear;
     private string? _errorMessage;
@@ -174,7 +176,18 @@ public sealed class CompensationViewModel : PageViewModel, IPageActivation, IDis
         }
     }
 
-    public bool CanWrite => AccessPolicy.IsAllowed(_actor.Current, Capability.StaffWrite);
+    public bool CanWrite => AccessPolicy.IsAllowed(_actor.Current, Capability.StaffWrite) && _writeDecision.IsAllowed;
+
+    public string? WriteReason => _writeDecision.IsAllowed ? null : _localizer.GetString(_writeDecision.Code switch
+    {
+        AcademicWriteGuardErrorCodes.YearClosed => "Errors.YEAR_CLOSED",
+        AcademicWriteGuardErrorCodes.NonCurrentYear => "Errors.NON_CURRENT_SCHOOL_YEAR",
+        AcademicWriteGuardErrorCodes.TermClosed => "Errors.TERM_CLOSED",
+        AcademicWriteGuardErrorCodes.DestinationSwitching => "Compensation.Switching",
+        "LICENSE_EXPIRED" or "DirectorLicenseExpired" => "Compensation.LicenseExpired",
+        string code when code.StartsWith("Subscription", StringComparison.OrdinalIgnoreCase) => "Compensation.SubscriptionReadOnly",
+        _ => "Errors.FORBIDDEN",
+    });
 
     public bool CanPrint => Rows.Count > 0;
 
@@ -538,6 +551,7 @@ public sealed class CompensationViewModel : PageViewModel, IPageActivation, IDis
                 CompensationFilter filter = BuildFilter(from, to);
                 CompensationScreenSnapshot snapshot = await screenLoader
                     .LoadScreenAsync(filter, StatusFilterCode, seed, ct).ConfigureAwait(true);
+                SetWriteDecision(snapshot.WriteDecision ?? AcademicWriteDecision.Allowed);
                 if (seed)
                 {
                     SeedNotice = snapshot.SeedOutcome.Inserted > 0
@@ -556,14 +570,26 @@ public sealed class CompensationViewModel : PageViewModel, IPageActivation, IDis
                 return;
             }
 
+            AcademicWriteDecision writeDecision = _writeDecision;
             if (seed)
             {
-                CompensationSeedOutcome outcome = await _service
-                    .SeedFromAttendanceAsync(from, to, ct).ConfigureAwait(true);
-                SeedNotice = outcome.Inserted > 0
-                    ? _localizer.GetString("Compensation.Seeded", outcome.Inserted)
-                    : null;
+                try
+                {
+                    CompensationSeedOutcome outcome = await _service
+                        .SeedFromAttendanceAsync(from, to, ct).ConfigureAwait(true);
+                    writeDecision = AcademicWriteDecision.Allowed;
+                    SeedNotice = outcome.Inserted > 0
+                        ? _localizer.GetString("Compensation.Seeded", outcome.Inserted)
+                        : null;
+                }
+                catch (Exception ex) when (TryGetReadOnlyRefusal(ex, out AcademicWriteDecision? refusal))
+                {
+                    writeDecision = refusal!;
+                    SeedNotice = null;
+                }
             }
+
+            SetWriteDecision(writeDecision);
 
             CompensationFilterOptions options = await _service
                 .GetFilterOptionsAsync(from, to, ct).ConfigureAwait(true);
@@ -577,7 +603,7 @@ public sealed class CompensationViewModel : PageViewModel, IPageActivation, IDis
             await QueryPageAsync(from, to, ct).ConfigureAwait(true);
             ErrorMessage = null;
         }
-        catch (OperationCanceledException)
+        catch (OperationCanceledException cancellation) when (ErrorClassifier.IsCancellation(cancellation))
         {
         }
         catch (Exception ex)
@@ -685,7 +711,7 @@ public sealed class CompensationViewModel : PageViewModel, IPageActivation, IDis
             _prompts.Toast(_localizer.GetString("Compensation.Toggled", row.Ids.Count));
             await RefreshCoreAsync(seed: false, ct).ConfigureAwait(true);
         }
-        catch (OperationCanceledException)
+        catch (OperationCanceledException cancellation) when (ErrorClassifier.IsCancellation(cancellation))
         {
         }
         catch (Exception ex)
@@ -738,7 +764,7 @@ public sealed class CompensationViewModel : PageViewModel, IPageActivation, IDis
                 },
                 ct).ConfigureAwait(true);
         }
-        catch (OperationCanceledException)
+        catch (OperationCanceledException cancellation) when (ErrorClassifier.IsCancellation(cancellation))
         {
         }
         catch (Exception ex)
@@ -791,7 +817,7 @@ public sealed class CompensationViewModel : PageViewModel, IPageActivation, IDis
         {
             await QueryPageAsync(from, to, ct).ConfigureAwait(true);
         }
-        catch (OperationCanceledException)
+        catch (OperationCanceledException cancellation) when (ErrorClassifier.IsCancellation(cancellation))
         {
         }
         catch (Exception ex)
@@ -834,7 +860,7 @@ public sealed class CompensationViewModel : PageViewModel, IPageActivation, IDis
             {
                 await QueryPageAsync(from, to, ct).ConfigureAwait(true);
             }
-            catch (OperationCanceledException)
+            catch (OperationCanceledException cancellation) when (ErrorClassifier.IsCancellation(cancellation))
             {
             }
             catch (Exception ex)
@@ -842,6 +868,45 @@ public sealed class CompensationViewModel : PageViewModel, IPageActivation, IDis
                 SetLoadError(ex);
             }
         });
+    }
+
+    private void SetWriteDecision(AcademicWriteDecision decision)
+    {
+        if (Equals(_writeDecision, decision))
+        {
+            return;
+        }
+
+        _writeDecision = decision;
+        OnPropertyChanged(nameof(CanWrite));
+        OnPropertyChanged(nameof(WriteReason));
+    }
+
+    private static bool TryGetReadOnlyRefusal(Exception ex, out AcademicWriteDecision? refusal)
+    {
+        if (ex is AuthorizationException authEx
+            && string.Equals(authEx.Code, AuthorizationErrorCodes.Forbidden, StringComparison.OrdinalIgnoreCase))
+        {
+            refusal = AcademicWriteDecision.Refused(
+                AuthorizationErrorCodes.Forbidden,
+                AcademicWriteGuard.DefaultForbiddenReason);
+            return true;
+        }
+
+        if (ex is BusinessRuleException bre
+            && (string.Equals(bre.Code, AcademicWriteGuardErrorCodes.YearClosed, StringComparison.OrdinalIgnoreCase)
+                || string.Equals(bre.Code, AcademicWriteGuardErrorCodes.NonCurrentYear, StringComparison.OrdinalIgnoreCase)
+                || string.Equals(bre.Code, AcademicWriteGuardErrorCodes.TermClosed, StringComparison.OrdinalIgnoreCase)
+                || string.Equals(bre.Code, AcademicWriteGuardErrorCodes.DestinationSwitching, StringComparison.OrdinalIgnoreCase)))
+        {
+            refusal = AcademicWriteDecision.Refused(
+                bre.Code!,
+                AcademicWriteGuard.DefaultYearClosedReason);
+            return true;
+        }
+
+        refusal = null;
+        return false;
     }
 
     private void SetLoadError(Exception ex)

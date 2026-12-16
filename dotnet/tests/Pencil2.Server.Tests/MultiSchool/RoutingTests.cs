@@ -5,6 +5,7 @@ using NpgsqlTypes;
 using Pencil2.Contracts.Tenancy;
 using Pencil2.Infrastructure.Data;
 using Pencil2.Infrastructure.PostgreSql.Registry;
+using Pencil2.Server.DirectorLicensing;
 using Pencil2.Server.Tenancy.Routing;
 using Xunit;
 
@@ -74,6 +75,50 @@ public sealed class RoutingTests : IClassFixture<RoutingFixture>
         await Assert.ThrowsAnyAsync<OperationCanceledException>(
             () => router.ResolveAsync("DEMO-A", cancelled.Token));
         Assert.Empty(resolver.Calls);
+    }
+
+    [MultiSchoolPostgreSqlFact]
+    public async Task CachedSourceCanOpenAnotherPhysicalConnectionAfterFirstRequestIsCancelled()
+    {
+        var router = new TenantRouter(Live.RegistrySource!, new RecordingCredentialResolver(Live.CredentialConnectionStrings));
+        using var firstRequest = new CancellationTokenSource();
+        var first = await router.ResolveAsync("routing-a", firstRequest.Token);
+        await using var source = first.DataSource;
+        await using var held = await source.OpenConnectionAsync();
+        await firstRequest.CancelAsync();
+
+        var second = await router.ResolveAsync("routing-a");
+        Assert.Same(source, second.DataSource);
+        await using var another = await second.DataSource.OpenConnectionAsync();
+        Assert.NotEqual(held.ProcessID, another.ProcessID);
+        Assert.Equal(Live.TenantADatabaseName, another.Database);
+    }
+
+    [MultiSchoolPostgreSqlFact]
+    public async Task ArchiveCheckViolationPreservesEarlierAndLaterTenantUpdates()
+    {
+        await using var registry = NpgsqlDataSource.Create(await Live.CreateDatabaseAsync());
+        Guid first = Guid.NewGuid(), incompatible = Guid.NewGuid(), last = Guid.NewGuid();
+        await using (var setup = registry.CreateCommand("""
+            CREATE SCHEMA registry;
+            CREATE TABLE registry.tenants (
+                tenant_id uuid PRIMARY KEY, status text NOT NULL, updated_at_utc timestamptz,
+                legacy boolean NOT NULL CHECK (NOT legacy OR status <> 'Archived'));
+            INSERT INTO registry.tenants (tenant_id, status, legacy)
+            VALUES (@first, 'Archiving', false), (@legacy, 'Archiving', true), (@last, 'Archiving', false);
+            """))
+        {
+            setup.Parameters.AddWithValue("first", first);
+            setup.Parameters.AddWithValue("legacy", incompatible);
+            setup.Parameters.AddWithValue("last", last);
+            await setup.ExecuteNonQueryAsync();
+        }
+
+        await DirectorLifecycleComposition.MarkTenantsArchivedAsync(
+            registry, [first, incompatible, last, incompatible], DateTimeOffset.UtcNow, CancellationToken.None);
+        await using var check = registry.CreateCommand(
+            "SELECT count(*) FROM registry.tenants WHERE status = CASE WHEN legacy THEN 'Archiving' ELSE 'Archived' END");
+        Assert.Equal(3L, await check.ExecuteScalarAsync());
     }
 
     [MultiSchoolPostgreSqlFact]
@@ -713,7 +758,7 @@ public sealed class RoutingFixture : IAsyncLifetime, IDisposable
         }
     }
 
-    private async Task<string> CreateDatabaseAsync()
+    internal async Task<string> CreateDatabaseAsync()
     {
         string databaseName = "pencil2_phase2_" + Guid.NewGuid().ToString("N");
         string connectionString = await Phase2NpgsqlAdmin.CreateDisposableDatabaseAsync(

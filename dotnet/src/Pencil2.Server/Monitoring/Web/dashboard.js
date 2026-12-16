@@ -55,7 +55,7 @@
     if (count === 2) return forms.two;
     var mod = count % 100;
     if (mod >= 3 && mod <= 10) return count + " " + forms.few;
-    if (mod === 0) return count + " " + forms.hundred;
+    if (mod === 0 || mod === 1 || mod === 2) return count + " " + forms.hundred;
     return count + " " + forms.many;
   }
 
@@ -202,6 +202,8 @@
     if (!response.ok || !storage.ok) return null;
     if (response.value !== null && response.value < 0) return null;
 
+    var failedProbe = data.databaseReady === false && response.value !== null;
+
     var items = [];
     for (var keyIndex = 0; keyIndex < EVIDENCE_KEYS.length; keyIndex += 1) {
       var key = EVIDENCE_KEYS[keyIndex];
@@ -263,8 +265,10 @@
       title: tone === "outage" ? "عطل — مراقبة نبراس" : tone === "attention" ? "تنبيه — مراقبة نبراس" : "مراقبة نبراس",
       sentence: parts.join(" "),
       measured: timeParts(measuredAt, now),
+      measuredAtMs: measuredAt.getTime(),
       started: timeParts(startedAt, now),
-      responseMs: response.value,
+      databaseReady: data.databaseReady,
+      responseMs: failedProbe ? null : response.value,
       uptimeClock: uptimeClock,
       uptimeSeconds: uptimeSeconds,
       storageUsedPercent: storage.value,
@@ -291,8 +295,8 @@
           heading: "زمن فحص قاعدة البيانات",
           status: response.value === null ? "unknown" : "plain",
           valueKind: response.value === null ? "state" : "number",
-          value: response.value === null ? "غير مقاس" : formatDecimal(response.value) + " مللي ثانية",
-          note: response.value === null ? "لم يُرجع الفحص مدة." : "مدة فحص قاعدة البيانات، لا زمن فتح الصفحة."
+          value: failedProbe ? "غير متوفر" : response.value === null ? "غير مقاس" : formatDecimal(response.value) + " مللي ثانية",
+          note: failedProbe ? "فشل فحص الجاهزية، فلا يُعرض زمنه." : response.value === null ? "لم يُرجع الفحص مدة." : "مدة فحص قاعدة البيانات، لا زمن فتح الصفحة."
         },
         {
           key: "errors",
@@ -368,10 +372,17 @@
   }
 
   function formatDurationSeconds(value) {
-    if (value === null || value === undefined) return "غير متوفر";
-    if (value < 60) return countPhrase(Math.round(value), SECOND);
-    if (value < 3600) return countPhrase(Math.floor(value / 60), MINUTE);
-    return countPhrase(Math.floor(value / 3600), HOUR);
+    if (typeof value !== "number" || !Number.isFinite(value) || value < 0) return "غير متوفر";
+    var roundedSeconds = Math.round(value);
+    if (roundedSeconds < 60) return countPhrase(roundedSeconds, SECOND);
+    var totalMinutes = Math.floor(roundedSeconds / 60);
+    if (totalMinutes < 60) return countPhrase(totalMinutes, MINUTE);
+    var hours = Math.floor(totalMinutes / 60);
+    var minutes = totalMinutes % 60;
+    if (hours < 48 && minutes > 0) {
+      return countPhrase(hours, HOUR) + " و" + countPhrase(minutes, MINUTE);
+    }
+    return countPhrase(hours, HOUR);
   }
 
   function formatMs(value) {
@@ -1829,7 +1840,9 @@
         var parts = [];
         if (moduleItem.errorCount !== null) parts.push("أخطاء " + moduleItem.errorCount);
         if (moduleItem.p95Ms !== null) parts.push("P95 " + formatApproxMs(moduleItem.p95Ms));
-        rows.push(factRow("module-" + moduleItem.name, "وحدة " + moduleItem.name, moduleItem.requestCount !== null ? moduleItem.requestCount + " طلب" : "غير متوفر", moduleItem.errorCount ? "caution" : "plain", parts.join(" · ")));
+        var translated = Object.hasOwn(MODULE_LABELS, moduleItem.name) ? MODULE_LABELS[moduleItem.name] : moduleItem.name;
+        var moduleTitle = translated !== moduleItem.name ? "وحدة " + translated + " (" + moduleItem.name + ")" : "وحدة " + moduleItem.name;
+        rows.push(factRow("module-" + moduleItem.name, moduleTitle, moduleItem.requestCount !== null ? moduleItem.requestCount + " طلب" : "غير متوفر", moduleItem.errorCount ? "caution" : "plain", parts.join(" · ")));
       });
       if (!any) rows.push(factRow("perf-extra", "قياسات الأداء التفصيلية", "غير متوفرة", "unknown", "لا قياس أداء في القراءة المستلمة."));
     } else {
@@ -2162,16 +2175,20 @@
       if (!values.length) return;
       var end = now().getTime();
       var duration = history.windowMs || 3600000;
-      var max = Math.max(...values.map(function(p){return p.responseMs;}));
+      var max = 0;
+      for (var vi = 0; vi < values.length; vi += 1) {
+        if (values[vi].responseMs > max) max = values[vi].responseMs;
+      }
       var label = doc.createElement("h3");
       label.textContent = "مدة فحص القاعدة · أعلى قياس معروض " + formatMs(max);
       var svg = vector("svg", {viewBox:"0 0 760 124",preserveAspectRatio:"none","aria-hidden":"true"});
+      if (!svg) return;
       var path = "";
       var previous = null;
       var cadence = Math.max(history.intervalMs, duration / Math.max(1, history.limit - 1));
       points.forEach(function(p){
         if (p.responseMs === null || !p.databaseReady) { previous=null; return; }
-        var x = 758 * (1 - (end-p.measuredAt.getTime())/duration)+1;
+        var x = Math.min(760, Math.max(0, 760 * (1 - (end - p.measuredAt.getTime()) / duration)));
         var y = 119 - p.responseMs/Math.max(1, max)*113;
         var restarted = previous && p.startedAt && previous.startedAt && p.startedAt.getTime() !== previous.startedAt.getTime();
         path += (previous && !restarted && p.measuredAt-previous.measuredAt <= cadence*2.5 ? "L" : "M") + x.toFixed(2)+" "+y.toFixed(2)+"h0.1";
@@ -2264,6 +2281,7 @@
       }
       if (!doc.createElementNS) return;
       var svg = vector("svg", { viewBox: "0 0 760 180", preserveAspectRatio: "none", "aria-hidden": "true" });
+      if (!svg) return;
       svg.append(vector("path", { d: "M0 16H760M0 90H760M0 164H760", fill: "none", "class": "chart-grid" }));
       svg.append(vector("path", { d: path, fill: "none", stroke: "currentColor", "stroke-width": 2.5, "stroke-linecap": "round", "vector-effect": "non-scaling-stroke" }));
       var axis = doc.createElement("div");
@@ -2356,7 +2374,11 @@
       sectionPanels[key] = doc.getElementById("section-" + key);
     });
     var now = options.now || function () { return new Date(); };
-    var charts = createHistoryCharts(doc, vector, stampText, now);
+    var currentView = null;
+    function referenceNow() {
+      return currentView ? new Date(currentView.measuredAtMs) : now();
+    }
+    var charts = createHistoryCharts(doc, vector, stampText, referenceNow);
     var extrasPresent = !!(prioritiesLog || storageGauge || serverLog || databaseLog || insightsLog || performanceLog || backupExtraLog || eventsLog || officesLog || incidentsLog || jobsLog || storageTrendLog || releasesLog || charts.present);
     if (!sentence || !alert || !refreshButton || !autoBox || !exportLink || !logoutButton || !evidenceLog || !readingsLog || !measuredAt || !startedAt || !main || !doc.body) {
       return Promise.resolve();
@@ -2372,9 +2394,14 @@
     var timer = 0;
     var serial = 0;
     var insightsSerial = 0;
+    var insightsCycle = -1;
+    var historySerial = 0;
     var stopped = false;
+    var hasLoaded = false;
+    var exporting = false;
     var current = null;
-    var currentView = null;
+    var insightsController = null;
+    var historyController = null;
     var views = {};
     var states = {};
     function resetSources() {
@@ -2382,8 +2409,10 @@
         views[source.key] = null;
         states[source.key] = "pending";
       });
-      views.insights = null;
-      states.insights = "pending";
+      if (insightsCycle !== serial) {
+        views.insights = null;
+        states.insights = "pending";
+      }
     }
 
     var zone = "utc";
@@ -2415,18 +2444,28 @@
 
     function startAuto() {
       stopAuto();
-      if (!autoBox.checked || isHidden()) return;
+      if (stopped || !autoBox.checked || isHidden()) return;
       timer = schedule(function () { refresh(); }, 60000);
     }
 
-    function beginRequest() {
-      if (current && typeof current.abort === "function") current.abort();
-      if (typeof AbortController !== "function") return null;
-      current = new AbortController();
-      if (typeof AbortSignal !== "undefined" && AbortSignal.any && AbortSignal.timeout) {
-        return AbortSignal.any([current.signal, AbortSignal.timeout(15000)]);
-      }
-      return current.signal;
+    function phaseSignal(controller) {
+      var timeout = globalThis.AbortSignal?.timeout?.(15000);
+      if (!controller) return timeout;
+      return timeout && AbortSignal.any ? AbortSignal.any([controller.signal, timeout]) : controller.signal;
+    }
+
+    function newController() {
+      return typeof AbortController === "function" ? new AbortController() : null;
+    }
+
+    function cancelReads() {
+      current?.abort();
+      insightsController?.abort();
+      historyController?.abort();
+      current = insightsController = historyController = null;
+      insightsCycle = -1;
+      insightsSerial += 1;
+      historySerial += 1;
     }
 
     function fillAlert(message) {
@@ -2509,7 +2548,8 @@
       var icon = doc.createElement("span");
       icon.className = "flag-icon";
       icon.setAttribute("aria-hidden", "true");
-      if (brand) icon.append(iconFor(status,16));
+      var flagIcon = iconFor(status, 16);
+      if (flagIcon) icon.append(flagIcon);
       var text = doc.createElement("span");
       text.textContent = label;
       flag.append(icon, text);
@@ -2562,10 +2602,18 @@
       if (metricResponse) metricResponse.textContent = response ? response.value : "غير متوفر";
       drawScale(view.responseMs);
       if (metricErrors) metricErrors.textContent = errors ? errors.value : "غير متوفر";
-      if (metricUptime && view.uptimeClock) {
-        metricUptime.textContent = view.uptimeClock;
-        metricUptime.setAttribute("dir", "ltr");
-        metricUptime.setAttribute("lang", "en");
+      if (metricUptime) {
+        metricUptime.removeAttribute("dir");
+        metricUptime.removeAttribute("lang");
+        if (view.uptimeClock) {
+          var uptimeBdi = doc.createElement("bdi");
+          uptimeBdi.setAttribute("dir", "ltr");
+          uptimeBdi.setAttribute("lang", "en");
+          uptimeBdi.textContent = view.uptimeClock;
+          metricUptime.replaceChildren(uptimeBdi);
+        } else {
+          metricUptime.textContent = "غير متوفر";
+        }
       }
     }
 
@@ -2586,8 +2634,16 @@
       down: "M6 9l6 6 6-6"
     };
 
+    function svgNamespace() {
+      if (brand && brand.namespaceURI) return brand.namespaceURI;
+      var existingSvg = doc.querySelector && doc.querySelector("svg");
+      return existingSvg && existingSvg.namespaceURI ? existingSvg.namespaceURI : null;
+    }
+
     function vector(tag, attrs) {
-      var el = doc.createElementNS(brand.namespaceURI, tag);
+      var ns = svgNamespace();
+      if (!ns || typeof doc.createElementNS !== "function") return null;
+      var el = doc.createElementNS(ns, tag);
       Object.keys(attrs).forEach(function (key) { el.setAttribute(key, String(attrs[key])); });
       return el;
     }
@@ -2595,7 +2651,9 @@
     function iconFor(name, size) {
       var el = vector("svg", { width:size, height:size, viewBox:"0 0 24 24", fill:"none", stroke:"currentColor",
         "stroke-width":1.8, "stroke-linecap":"round", "stroke-linejoin":"round", "aria-hidden":"true" });
-      el.append(vector("path", { d: paths[name] || paths.local }));
+      if (!el) return null;
+      var path = vector("path", { d: paths[name] || paths.local });
+      if (path) el.append(path);
       return el;
     }
 
@@ -2617,35 +2675,52 @@
       var total = doc.getElementById("issue-total");
       summaryPanel.hidden = false;
       summaryPanel.dataset.status = state;
-      doc.getElementById("health-symbol").replaceChildren(iconFor(state,32));
-      doc.getElementById("overview-heading").textContent = service.status === "failed" ? "الخادم لا يستجيب"
+      var healthSymbol = doc.getElementById("health-symbol");
+      var healthIcon = iconFor(state, 32);
+      if (healthSymbol) {
+        if (healthIcon) healthSymbol.replaceChildren(healthIcon);
+        else healthSymbol.replaceChildren();
+      }
+      var overviewHeading = doc.getElementById("overview-heading");
+      if (overviewHeading) overviewHeading.textContent = service.status === "failed" ? "الخادم لا يستجيب"
         : probe?.status === "failed" ? "فشل الفحص الخارجي"
         : db.status === "failed" ? "قاعدة البيانات غير جاهزة" : "الخادم يستجيب";
       var dbState = doc.getElementById("database-state");
-      dbState.dataset.status = db.status;
-      dbState.replaceChildren(iconFor("database",17), "قاعدة البيانات " + db.value);
+      if (dbState) {
+        dbState.dataset.status = db.status;
+        var dbIcon = iconFor("database", 17);
+        if (dbIcon) dbState.replaceChildren(dbIcon, "قاعدة البيانات " + db.value);
+        else dbState.textContent = "قاعدة البيانات " + db.value;
+      }
       var externalState = doc.getElementById("external-state");
-      externalState.dataset.status = probe ? probe.status : "unknown";
-      var probeRelative = relativeText(probe && probe.time);
-      externalState.textContent = probe
-        ? "الفحص الخارجي " + probe.label + (probeRelative ? " · " + probeRelative : "")
-        : states.details === "pending" ? "بانتظار الفحص الخارجي" : "الفحص الخارجي غير متوفر";
-      if (probe && probe.status !== "stale") {
-        externalState.textContent += " · نجاح الوصول خلال 30 يومًا " + probe.health + " من " + probe.completed + " فحصًا منجزًا";
+      if (externalState) {
+        externalState.dataset.status = probe ? probe.status : "unknown";
+        var probeRelative = relativeText(probe && probe.time);
+        externalState.textContent = probe
+          ? "الفحص الخارجي " + probe.label + (probeRelative ? " · " + probeRelative : "")
+          : states.details === "pending" ? "بانتظار الفحص الخارجي" : "الفحص الخارجي غير متوفر";
+        if (probe && probe.status !== "stale") {
+          externalState.textContent += " · نجاح الوصول خلال 30 يومًا " + probe.health + " من " + probe.completed + " فحصًا منجزًا";
+        }
       }
-      total.dataset.status = level;
-      var missingSources = SUPPLEMENTAL_SOURCES.filter(function (source) {
-        return states[source.key] === "pending" || states[source.key] === "unavailable";
-      }).length;
-      var headline = items.length ? "للمراجعة " + items.length + " · " + items[0].name + " · " + items[0].label : "الفحوص المتاحة سليمة";
-      if (items.length && items.every(function(item){return item.status === "unknown";})) {
-        headline = "تغطية جزئية · عدد القراءات الناقصة " + items.length;
-      } else if (missingSources > 0) {
-        headline = "تغطية جزئية · " + headline;
+      if (total) {
+        total.dataset.status = level;
+        var missingSources = SUPPLEMENTAL_SOURCES.filter(function (source) {
+          return states[source.key] === "pending" || states[source.key] === "unavailable";
+        }).length;
+        var headline = items.length ? "للمراجعة " + items.length + " · " + items[0].name + " · " + items[0].label : "الفحوص المتاحة سليمة";
+        if (items.length && items.every(function(item){return item.status === "unknown";})) {
+          headline = "تغطية جزئية · عدد القراءات الناقصة " + items.length;
+        } else if (missingSources > 0) {
+          headline = "تغطية جزئية · " + headline;
+        }
+        var totalIcon = iconFor(level, 18);
+        if (totalIcon) total.replaceChildren(totalIcon, headline);
+        else total.textContent = headline;
       }
-      total.replaceChildren(iconFor(level,18), headline);
+      var summaryTime = doc.getElementById("summary-time");
       var measuredRelative = relativeText(currentView.measured);
-      doc.getElementById("summary-time").textContent = "وقت القراءة "+ "\u2066" + stampText(currentView.measured) + "\u2069" + (measuredRelative ? " · " + measuredRelative : "");
+      if (summaryTime) summaryTime.textContent = "وقت القراءة "+ "\u2066" + stampText(currentView.measured) + "\u2069" + (measuredRelative ? " · " + measuredRelative : "");
     }
 
     function drawScale(ms) {
@@ -2654,6 +2729,7 @@
       if (ms === null) return;
       var max = Math.max(20, Math.ceil(ms / 20) * 20);
       var ticks = vector("svg", {viewBox:"0 0 404 20",preserveAspectRatio:"none"});
+      if (!ticks) return;
       var labels = doc.createElement("div");
       labels.className = "axis";
       for (var i=0; i<=40; i++) {
@@ -2681,8 +2757,8 @@
       storageGauge.replaceChildren();
       var dial = doc.createElement("div");
       dial.className = "dial";
-      if (brand) {
-        var arc = vector("svg", {viewBox:"0 0 220 120","aria-hidden":"true"});
+      var arc = vector("svg", {viewBox:"0 0 220 120","aria-hidden":"true"});
+      if (arc) {
         for (var i=0;i<=50;i++) {
           var active = known && i*2 < percent;
           arc.append(vector("path", {d:i===40 ? "M110 11V32" : "M110 11V25", "stroke-width":3.2,
@@ -2742,7 +2818,8 @@
           var icon = doc.createElement("span");
           icon.className = "priority-icon";
           icon.setAttribute("aria-hidden", "true");
-          if (brand) icon.append(iconFor(item.id.split("-")[1],20));
+          var priorityIcon = iconFor(item.id.split("-")[1], 20);
+          if (priorityIcon) icon.append(priorityIcon);
           var texts = doc.createElement("span");
           texts.className = "priority-text";
           var name = doc.createElement("strong");
@@ -2753,7 +2830,8 @@
           var chev = doc.createElement("span");
           chev.className = "priority-chev";
           chev.setAttribute("aria-hidden", "true");
-          if (brand) chev.append(iconFor("down",16));
+          var chevIcon = iconFor("down", 16);
+          if (chevIcon) chev.append(chevIcon);
           summary.append(icon, texts, makeFlag(item.status, item.label), chev);
           var explain = doc.createElement("p");
           explain.className = "priority-explain";
@@ -2771,7 +2849,7 @@
     }
 
     function renderIncidentComponentOptions() {
-      if (!incidentComponentFilter || !views.incidents) return;
+      if (!incidentComponentFilter) return;
       var current = incidentComponentFilter.value || "all";
       var values = ["all"];
       if (views.incidents) {
@@ -2874,7 +2952,7 @@
     }
 
     function renderStorageTrend() {
-      renderFactRows(storageTrendLog, buildStorageTrendRows(views.history, views.details, states.history, stampText, now().getTime()));
+      renderFactRows(storageTrendLog, buildStorageTrendRows(views.history, views.details, states.history, stampText, referenceNow().getTime()));
     }
 
     function renderHistorySection() {
@@ -2910,7 +2988,7 @@
           ui.scrollTo(0, 0);
         },
         officeFilter: officeIssuesOnly, jobsFilter: jobsIssuesOnly, incidentFilters: currentIncidentFilters(),
-        detailState: states.details, zone: zone, now: now(), timeParts: timeParts,
+        detailState: states.details, zone: zone, now: referenceNow(), timeParts: timeParts,
         relative: relativeText, moduleLabels: MODULE_LABELS
       };
       SUPPLEMENTAL_SOURCES.forEach(function (item) {
@@ -2958,10 +3036,11 @@
     function applySection(key) {
       activeSection = key;
       var title = doc.getElementById("pulse-page-title");
-      if (title) title.textContent = sectionButtons[key].textContent.trim();
+      if (title && sectionButtons[key]) title.textContent = sectionButtons[key].textContent.trim();
       if (menu && compactMenu?.matches && menu.open) {
         menu.open = false;
-        menu.querySelector("summary").focus();
+        var summaryEl = menu.querySelector && menu.querySelector("summary");
+        if (summaryEl && typeof summaryEl.focus === "function") summaryEl.focus();
       }
       sentence.dataset.compact = key === "overview" ? "true" : "false";
       sectionKeys.forEach(function (item) {
@@ -2975,13 +3054,23 @@
     function setZone(next) {
       zone = next;
       if (zoneButton) {
-        zoneButton.textContent = zone === "utc" ? "UTC" : "الدار البيضاء";
+        if (zone === "utc") {
+          var utc = doc.createElement("span");
+          utc.setAttribute("dir", "ltr");
+          utc.setAttribute("lang", "en");
+          utc.textContent = "UTC";
+          zoneButton.replaceChildren(utc);
+        } else {
+          zoneButton.textContent = "الدار البيضاء";
+        }
         zoneButton.setAttribute("aria-pressed", zone === "casablanca" ? "true" : "false");
         zoneButton.setAttribute("aria-label", zone === "utc" ? "التوقيت الحالي UTC. بدّل إلى توقيت الدار البيضاء" : "التوقيت الحالي الدار البيضاء. بدّل إلى UTC");
       }
       if (currentView) {
         if (sentence.dataset.tone !== "blocked") {
+          var savedAlert = alert.textContent;
           render(currentView);
+          if (savedAlert) fillAlert(savedAlert);
           return;
         }
         showLoadFailure();
@@ -3080,9 +3169,13 @@
 
     function clearReading() {
       stopped = true;
-      insightsSerial += 1;
+      serial += 1;
+      hasLoaded = false;
+      exporting = false;
+      exportLink.removeAttribute("aria-disabled");
+      openPriorities = {};
       stopAuto();
-      if (current) current.abort();
+      cancelReads();
       doc.title = "مراقبة نبراس";
       currentView = null;
       resetSources();
@@ -3091,6 +3184,10 @@
       if (incidentStatusFilter) incidentStatusFilter.value = "all";
       if (incidentDurationFilter) incidentDurationFilter.value = "all";
       if (incidentComponentFilter) incidentComponentFilter.value = "all";
+      if (metricUptime) {
+        metricUptime.removeAttribute("dir");
+        metricUptime.removeAttribute("lang");
+      }
       if (summaryPanel) summaryPanel.hidden = true;
       var clearList = [scale, doc.getElementById("issue-total"), doc.getElementById("summary-time"), doc.getElementById("external-state"),
         doc.getElementById("overview-heading"), doc.getElementById("database-state"), sentence, alert, readingsLog, evidenceLog, measuredAt, startedAt, prioritiesLog, storageGauge, serverLog, databaseLog, insightsLog, performanceLog, backupExtraLog, eventsLog, officesLog, incidentsLog, incidentsSummary, metricResponse, metricErrors, metricUptime, doc.getElementById("jobs-log"), doc.getElementById("storage-trend-log"), doc.getElementById("releases-log")];
@@ -3117,21 +3214,22 @@
       return request;
     }
 
-    async function loadExtra(source, mine, signal) {
+    async function loadExtra(source, mine, controller, historyRequest) {
+      function superseded() {
+        return stopped || mine !== serial || (historyRequest !== undefined && historyRequest !== historySerial);
+      }
       var payload;
       try {
-        var response = await fetchImpl(source.url, readOptions(signal));
-        if (stopped || mine !== serial) return;
+        var response = await fetchImpl(source.url, readOptions(phaseSignal(controller)));
+        if (superseded()) return;
         if (authFailed(response)) return returnToLogin();
-        var type = response.headers.get("content-type") || "";
+        var type = response.headers?.get?.("content-type") || "";
         if (response.ok && (!type || type.includes("json"))) payload = await response.json();
       } catch (error) {
-        if (stopped || mine !== serial) return;
-        if (error.name === "AbortError") return;
-        if (!["TypeError", "SyntaxError", "TimeoutError", "Error", "NetworkError"].includes(error.name)) throw error;
+        if (error?.name === "AbortError") return;
       }
-      if (stopped || mine !== serial) return;
-      var view = payload == null ? null : source.interpret(payload, now());
+      if (superseded()) return;
+      var view = payload == null ? null : source.interpret(payload, referenceNow());
       views[source.key] = view;
       states[source.key] = !view || view.state === "unavailable" ? "unavailable" : "ok";
       source.render.forEach(function (renderSection) { renderSection(); });
@@ -3144,25 +3242,31 @@
     // on refresh cycles that find it still open. Hidden-section auto-refresh
     // never polls it. A missing or failed read stays an explicit unavailable
     // row in that section and never breaks the snapshot.
-    async function loadInsights(cycle, signal) {
+    async function loadInsights(cycle) {
       if (!insightsLog || stopped) return;
+      insightsController?.abort();
+      var myController = newController();
+      insightsController = myController;
       var mine = ++insightsSerial;
-      views.insights = null;
-      states.insights = "pending";
-      renderInsightsSection();
+      insightsCycle = cycle;
+      if (!views.insights) {
+        states.insights = "pending";
+        renderInsightsSection();
+      }
       var payload;
       try {
-        var response = await fetchImpl("/monitor/insights", readOptions(signal || null));
-        if (stopped || mine !== insightsSerial || (cycle !== undefined && cycle !== serial)) return;
+        var response = await fetchImpl("/monitor/insights", readOptions(phaseSignal(myController)));
+        if (stopped || mine !== insightsSerial || cycle !== serial) return;
         if (authFailed(response)) return returnToLogin();
-        var type = response.headers.get("content-type") || "";
+        var type = response.headers && response.headers.get ? (response.headers.get("content-type") || "") : "";
         if (response.ok && (!type || type.includes("json"))) payload = await response.json();
       } catch (error) {
-        if (stopped || mine !== insightsSerial) return;
-        if (error.name === "AbortError") return;
-        if (!["TypeError", "SyntaxError", "TimeoutError", "Error", "NetworkError"].includes(error.name)) throw error;
+        if (stopped || mine !== insightsSerial || cycle !== serial) return;
+        if (error && error.name === "AbortError") return;
+      } finally {
+        if (myController && insightsController === myController) insightsController = null;
       }
-      if (stopped || mine !== insightsSerial || (cycle !== undefined && cycle !== serial)) return;
+      if (stopped || mine !== insightsSerial || cycle !== serial) return;
       var view = payload == null ? null : interpretInsights(payload);
       views.insights = view;
       states.insights = view ? "ok" : "unavailable";
@@ -3170,8 +3274,27 @@
       renderPrioritiesSection();
     }
 
+    var pulseWindow = doc.getElementById("pulse-window");
+    var periods = [period, chartWindow, storageWindow, pulseWindow].filter(Boolean);
+    var initialPeriodValue = (period && period.value) || (periods[0] && periods[0].value) || "60";
+    periods.forEach(function (select) { select.value = initialPeriodValue; });
+
+    function historySource() {
+      var minutes = Number(periods[0]?.value || 60);
+      if (!Number.isInteger(minutes) || minutes < 1 || minutes > 43200) minutes = 60;
+      return {
+        key: "history",
+        url: minutes === 60 ? "/monitor/history?minutes=60" : "/monitor/history?minutes=" + minutes,
+        interpret: function (payload, measuredAt) {
+          var view = interpretHistory(payload, measuredAt);
+          if (view) view.windowMs = minutes * 60000;
+          return view;
+        },
+        render: [renderHistorySection]
+      };
+    }
+
     function supplementalSources() {
-      var minutes = Number(period && period.value || 60);
       return [
         { key: "details", url: "/monitor/details",
           interpret: interpretDetails,
@@ -3193,24 +3316,26 @@
           render: [renderJobsSection] },
         { key: "releases", url: "/monitor/releases",
           interpret: interpretReleases,
-          render: [renderReleasesSection] },
-        { key: "history", url: period ? "/monitor/history?minutes=" + minutes : "/monitor/history?minutes=60",
-          interpret: function (payload, measuredAt) {
-            var view = interpretHistory(payload, measuredAt);
-            if (view) view.windowMs = minutes * 60000;
-            return view;
-          },
-          render: [renderHistorySection] }
+          render: [renderReleasesSection] }
       ];
     }
 
-    function loadExtras(mine, signal) {
+    function reloadHistory() {
+      historyController?.abort();
+      historyController = newController();
+      return loadExtra(historySource(), serial, historyController, ++historySerial);
+    }
+
+    function loadExtras(mine, controller, historyAtStart) {
       if (!extrasPresent) return Promise.resolve();
-      return Promise.all(supplementalSources().map(function (source) {
-        return loadExtra(source, mine, signal);
-      })).then(function () {
-        if (activeSection === "database" && mine === serial && !stopped) {
-          return loadInsights(mine, signal);
+      var pending = supplementalSources().map(function (source) {
+        return loadExtra(source, mine, controller);
+      });
+      // A period change while the snapshot was in flight already started its own request.
+      if (historyAtStart === historySerial) pending.push(reloadHistory());
+      return Promise.all(pending).then(function () {
+        if (activeSection === "database" && mine === serial && !stopped && insightsCycle !== mine) {
+          return loadInsights(mine);
         }
         return undefined;
       });
@@ -3219,7 +3344,10 @@
     function refresh() {
       if (stopped) return Promise.resolve();
       var mine = ++serial;
-      var signal = beginRequest();
+      cancelReads();
+      current = newController();
+      var controller = current;
+      var historyAtStart = historySerial;
       refreshButton.disabled = true;
       refreshButton.textContent = "جارٍ التحديث";
       main.setAttribute("aria-busy", "true");
@@ -3228,7 +3356,7 @@
         sentence.textContent = "جارٍ قراءة المؤشرات.";
         sentence.dataset.tone = "loading";
       }
-      return fetchImpl("/monitor/snapshot", readOptions(signal)).then(function (response) {
+      return fetchImpl("/monitor/snapshot", readOptions(phaseSignal(controller))).then(function (response) {
         if (stopped || mine !== serial) return;
         if (authFailed(response)) {
           returnToLogin();
@@ -3241,9 +3369,10 @@
           if (stopped || mine !== serial) return;
           var view = interpretSnapshot(payload, now());
           if (!view) throw new Error("shape");
-          resetSources();
+          if (!hasLoaded) resetSources();
+          hasLoaded = true;
           render(view);
-          return loadExtras(mine, signal);
+          return loadExtras(mine, controller, historyAtStart);
         });
       }).catch(function (error) {
         if (stopped || mine !== serial) return;
@@ -3259,8 +3388,12 @@
 
     function exportReading(event) {
       if (event && typeof event.preventDefault === "function") event.preventDefault();
+      if (stopped || exporting) return Promise.resolve();
+      exporting = true;
+      exportLink.setAttribute("aria-disabled", "true");
       fillAlert("");
-      return fetchImpl("/monitor/export", readOptions(null)).then(function (response) {
+      return fetchImpl("/monitor/export", readOptions(phaseSignal(null))).then(function (response) {
+        if (stopped) return;
         if (authFailed(response)) {
           returnToLogin();
           return;
@@ -3271,6 +3404,7 @@
           return;
         }
         return response.blob().then(function (blob) {
+          if (stopped) return;
           var url = createObjectUrl(blob);
           var anchor = doc.createElement("a");
           anchor.href = url;
@@ -3282,54 +3416,74 @@
           revokeObjectUrl(url);
         });
       }).catch(function () {
+        if (stopped) return;
         fillAlert("تعذر تنزيل القراءة. المؤشرات على الشاشة لم تتغير. أعد المحاولة.");
+      }).then(function () {
+        exporting = false;
+        exportLink.removeAttribute("aria-disabled");
       });
     }
 
     function logout() {
+      if (stopped) return;
+      var mine = ++serial;
+      var interrupted = refreshButton.disabled || insightsController || states.history === "pending";
       stopped = true;
       stopAuto();
-      if (current && typeof current.abort === "function") current.abort();
+      cancelReads();
       logoutButton.disabled = true;
-      return fetchImpl("/monitor/logout", {
+      var req = {
         method: "POST",
         credentials: "same-origin",
         cache: "no-store",
         redirect: "manual",
         headers: { Accept: "application/json" }
-      }).then(function (response) {
+      };
+      var sig = phaseSignal(null);
+      if (sig) req.signal = sig;
+      var logoutFailureMessage = "تعذر إنهاء الجلسة. لم يتم الخروج. أعد المحاولة.";
+      function recoverFromLogoutFailure(shouldRefresh) {
+        if (mine !== serial) return;
+        stopped = false;
+        startAuto();
+        logoutButton.disabled = false;
+        fillAlert(logoutFailureMessage);
+        if (!shouldRefresh) return undefined;
+        return refresh().then(function () {
+          if (!stopped) fillAlert(logoutFailureMessage);
+        });
+      }
+      return fetchImpl("/monitor/logout", req).then(function (response) {
+        if (mine !== serial) return;
         if (response.status === 204 || response.status === 401) {
           returnToLogin();
           return;
         }
-        stopped = false;
-        startAuto();
-        logoutButton.disabled = false;
-        fillAlert("تعذر إنهاء الجلسة. لم يتم الخروج. أعد المحاولة.");
+        return recoverFromLogoutFailure(interrupted || response.status !== 403);
       }).catch(function () {
-        stopped = false;
-        startAuto();
-        logoutButton.disabled = false;
-        fillAlert("تعذر إنهاء الجلسة. لم يتم الخروج. أعد المحاولة.");
+        return recoverFromLogoutFailure(true);
       });
     }
 
-    var pulseWindow = doc.getElementById("pulse-window");
-    var periods = [period, chartWindow, storageWindow, pulseWindow].filter(Boolean);
     periods.forEach(function (select) {
       select.addEventListener("change", function () {
+        if (stopped) return;
         periods.forEach(function (other) { other.value = select.value; });
+        if (!currentView) return;
         views.history = null;
         states.history = "pending";
         renderHistorySection();
         renderPulse("history");
-        return refresh();
+        return reloadHistory();
       });
     });
     if (charts.metric) charts.metric.addEventListener("change", function () {
       if (currentView) charts.renderChart(views.history, states.history);
     });
-    refreshButton.addEventListener("click", function () { return refresh(); });
+    refreshButton.addEventListener("click", function () {
+      startAuto();
+      return refresh();
+    });
     exportLink.addEventListener("click", exportReading);
     logoutButton.addEventListener("click", logout);
     autoBox.addEventListener("change", function () {
@@ -3408,8 +3562,9 @@
       var button = sectionButtons[key];
       if (button) {
         button.addEventListener("click", function () {
+          var entering = activeSection !== key;
           applySection(key);
-          if (key === "database") return loadInsights(serial, null);
+          if (key === "database" && entering) return loadInsights(serial);
           return undefined;
         });
       }

@@ -590,14 +590,17 @@ public sealed class PilotSessionState : IDisposable
         }, ct);
     }
 
-    private void RequireCurrentScope(RequestScope scope)
+    internal void RequireCurrentScope(RequestScope scope)
     {
         // T15: a response arriving after a school switch (or sign-out) is stale and
         // must be discarded instead of updating the new school's screen.
-        if (!IsCurrentScopeLocked(scope))
+        lock (_sync)
         {
-            throw new BusinessRuleException("تغيرت الجلسة أو الوجهة الدراسية؛ أعد تحميل البيانات.",
-                AcademicWriteGuardErrorCodes.NonCurrentYear);
+            if (!IsCurrentScopeLocked(scope))
+            {
+                throw new BusinessRuleException("تغيرت الجلسة أو الوجهة الدراسية؛ أعد تحميل البيانات.",
+                    AcademicWriteGuardErrorCodes.NonCurrentYear);
+            }
         }
     }
 

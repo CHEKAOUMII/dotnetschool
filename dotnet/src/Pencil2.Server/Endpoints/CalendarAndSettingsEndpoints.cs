@@ -10,8 +10,10 @@ using Pencil2.Domain.Absences;
 using Pencil2.Domain.Calendar;
 using Pencil2.Domain.Common;
 using Pencil2.Infrastructure.Data;
+using Pencil2.Server.DirectorLicensing;
 using Pencil2.Server.Reliability;
 using Pencil2.Server.Security;
+using Pencil2.Server.Tenancy;
 
 namespace Pencil2.Server.Endpoints;
 
@@ -545,15 +547,28 @@ public static class CalendarAndSettingsEndpoints
     }
 
     private static async Task<IResult> CreateUserAsync(
-        CreateUserRequest request, ServerRequestContextAccessor accessor,
+        HttpContext httpContext, CreateUserRequest request, ServerRequestContextAccessor accessor,
         IUserAdminOperations userAdmin, IConfigVersionService configVersion, CancellationToken ct)
     {
         ArgumentNullException.ThrowIfNull(request);
         ServerRequestContext context = RequireAuthenticatedContext(accessor);
         ServerPageAccessGuard.RequirePageAccess(context.Session.Role, "settings-users");
-        long id = await userAdmin.CreateAsync(request, ct).ConfigureAwait(false);
-        configVersion.Bump();
-        return Results.Ok(new AdminCreateUserResponse(id));
+        try
+        {
+            if (GetFallbackDirectorPolicy(httpContext) is { } fallback
+                && string.Equals(Roles.Normalize(request.Role), Roles.Directeur, StringComparison.Ordinal))
+            {
+                await fallback.EnsureLocalDirectorCreateAllowedAsync(ct).ConfigureAwait(false);
+            }
+
+            long id = await userAdmin.CreateAsync(request, ct).ConfigureAwait(false);
+            configVersion.Bump();
+            return Results.Ok(new AdminCreateUserResponse(id));
+        }
+        catch (LocalDirectorAdminUnavailableException)
+        {
+            return DirectorModeUnavailable(httpContext);
+        }
     }
 
     private static async Task<IResult> UpdateUserProfileAsync(
@@ -570,39 +585,116 @@ public static class CalendarAndSettingsEndpoints
     }
 
     private static async Task<IResult> SetUserRoleAsync(
-        long userId, ChangeUserRoleRequest request, ServerRequestContextAccessor accessor,
+        HttpContext httpContext, long userId, ChangeUserRoleRequest request, ServerRequestContextAccessor accessor,
         IUserAdminOperations userAdmin, IConfigVersionService configVersion, CancellationToken ct)
     {
         ArgumentNullException.ThrowIfNull(request);
         ServerRequestContext context = RequireAuthenticatedContext(accessor);
         ServerPageAccessGuard.RequirePageAccess(context.Session.Role, "settings-users");
-        UserAdminDto updated = await userAdmin.SetRoleAsync(userId, request, ct).ConfigureAwait(false);
-        configVersion.Bump();
-        return Results.Ok(updated);
+        try
+        {
+            if (GetFallbackDirectorPolicy(httpContext) is { } fallback)
+            {
+                await fallback.EnsureLocalDirectorRoleTransitionAllowedAsync(
+                    userId, Roles.Normalize(request.Role) ?? request.Role, ct).ConfigureAwait(false);
+            }
+
+            UserAdminDto updated = await userAdmin.SetRoleAsync(userId, request, ct).ConfigureAwait(false);
+            configVersion.Bump();
+            return Results.Ok(updated);
+        }
+        catch (LocalDirectorAdminUnavailableException)
+        {
+            return DirectorModeUnavailable(httpContext);
+        }
     }
 
     private static async Task<IResult> SetUserDisabledAsync(
-        long userId, SetUserDisabledRequest request, ServerRequestContextAccessor accessor,
+        HttpContext httpContext, long userId, SetUserDisabledRequest request, ServerRequestContextAccessor accessor,
         IUserAdminOperations userAdmin, IConfigVersionService configVersion, CancellationToken ct)
     {
         ArgumentNullException.ThrowIfNull(request);
         ServerRequestContext context = RequireAuthenticatedContext(accessor);
         ServerPageAccessGuard.RequirePageAccess(context.Session.Role, "settings-users");
-        UserAdminDto updated = await userAdmin.SetDisabledAsync(userId, request, ct).ConfigureAwait(false);
-        configVersion.Bump();
-        return Results.Ok(updated);
+        try
+        {
+            if (GetFallbackDirectorPolicy(httpContext) is { } fallback)
+            {
+                string targetRole = request.Disabled
+                    ? string.Empty
+                    : Roles.Normalize(request.Role) ?? request.Role ?? string.Empty;
+                await fallback.EnsureLocalDirectorRoleTransitionAllowedAsync(userId, targetRole, ct)
+                    .ConfigureAwait(false);
+            }
+
+            UserAdminDto updated = await userAdmin.SetDisabledAsync(userId, request, ct).ConfigureAwait(false);
+            configVersion.Bump();
+            return Results.Ok(updated);
+        }
+        catch (LocalDirectorAdminUnavailableException)
+        {
+            return DirectorModeUnavailable(httpContext);
+        }
     }
 
     private static async Task<IResult> ResetUserPasswordAsync(
-        long userId, ResetUserPasswordRequest request, ServerRequestContextAccessor accessor,
+        HttpContext httpContext, long userId, ResetUserPasswordRequest request, ServerRequestContextAccessor accessor,
         IUserAdminOperations userAdmin, IConfigVersionService configVersion, CancellationToken ct)
     {
         ArgumentNullException.ThrowIfNull(request);
         ServerRequestContext context = RequireAuthenticatedContext(accessor);
         ServerPageAccessGuard.RequirePageAccess(context.Session.Role, "settings-users");
-        PasswordResetResult result = await userAdmin.ResetPasswordAsync(userId, request, ct).ConfigureAwait(false);
-        configVersion.Bump();
-        return Results.Ok(result);
+        try
+        {
+            if (GetFallbackDirectorPolicy(httpContext) is { } fallback)
+            {
+                await fallback.EnsureLocalDirectorPasswordResetAllowedAsync(userId, ct).ConfigureAwait(false);
+            }
+
+            PasswordResetResult result = await userAdmin.ResetPasswordAsync(userId, request, ct).ConfigureAwait(false);
+            configVersion.Bump();
+            return Results.Ok(result);
+        }
+        catch (LocalDirectorAdminUnavailableException)
+        {
+            return DirectorModeUnavailable(httpContext);
+        }
+    }
+
+    private static TenantLocalDirectorAdminPolicy? GetFallbackDirectorPolicy(HttpContext httpContext)
+    {
+        IServiceProvider services = httpContext.RequestServices;
+        if (services.GetService<ILocalDirectorAdminPolicy>() is not null)
+        {
+            return null;
+        }
+
+        ISchoolSessionAssignmentValidator? validator = services.GetService<ISchoolSessionAssignmentValidator>();
+        IDbContextFactory<Pencil2DbContext>? schoolFactory = services.GetService<IDbContextFactory<Pencil2DbContext>>();
+        if (validator is null || schoolFactory is null || httpContext.GetTenantBinding() is not { } binding)
+        {
+            return null;
+        }
+
+        return new TenantLocalDirectorAdminPolicy(
+            validator,
+            schoolFactory,
+            services.GetService<TenantOperationScope>(),
+            new StaticHttpContextAccessor(httpContext));
+    }
+
+    private static IResult DirectorModeUnavailable(HttpContext httpContext) =>
+        Results.Json(
+            new ApiErrorResponse(
+                SchoolSessionReasonCodes.Unavailable,
+                "School entitlement mode could not be verified. Please retry.",
+                "Availability",
+                httpContext.TraceIdentifier),
+            statusCode: StatusCodes.Status503ServiceUnavailable);
+
+    private sealed class StaticHttpContextAccessor(HttpContext httpContext) : IHttpContextAccessor
+    {
+        public HttpContext? HttpContext { get; set; } = httpContext;
     }
 
     private static async Task<IResult> GetSettingValueAsync(

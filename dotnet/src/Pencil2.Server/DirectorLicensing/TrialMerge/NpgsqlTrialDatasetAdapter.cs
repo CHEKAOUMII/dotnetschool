@@ -77,6 +77,44 @@ internal sealed class NpgsqlTrialDatasetAdapter : ITrialDatasetAdapter
         }
     }
 
+    public async Task<TrialMergeOperationMarkerState> ProbeOperationAsync(
+        TrialDatasetLocation destination,
+        Guid operationId,
+        string expectedPlanFingerprint,
+        CancellationToken ct)
+    {
+        if (destination.SchoolDirector.HasValue)
+        {
+            return await SchoolWorkDataset.ProbeOperationAsync(
+                destination, operationId, expectedPlanFingerprint, ct).ConfigureAwait(false);
+        }
+
+        NpgsqlDataSource dataSource = RequireDataSource(destination);
+        try
+        {
+            await using NpgsqlConnection connection =
+                await dataSource.OpenConnectionAsync(ct).ConfigureAwait(false);
+            await using NpgsqlTransaction transaction =
+                await connection.BeginTransactionAsync(IsolationLevel.ReadCommitted, ct).ConfigureAwait(false);
+            (string Fingerprint, int Inserted, int Skipped, long VersionAfter)? marker =
+                await ReadMarkerAsync(connection, transaction, operationId, ct).ConfigureAwait(false);
+            await transaction.CommitAsync(ct).ConfigureAwait(false);
+            if (marker is null)
+            {
+                return TrialMergeOperationMarkerState.Absent;
+            }
+
+            return string.Equals(marker.Value.Fingerprint, expectedPlanFingerprint, StringComparison.Ordinal)
+                ? TrialMergeOperationMarkerState.Applied
+                : TrialMergeOperationMarkerState.Conflict;
+        }
+        catch (NpgsqlException ex)
+        {
+            throw new TrialDatasetUnavailableException(
+                "Trusted trial destination is unavailable.", ex);
+        }
+    }
+
     public async Task<TrialMergeExecutionResult> ExecuteAsync(
         TrialDatasetLocation source,
         TrialDatasetLocation destination,
@@ -95,6 +133,23 @@ internal sealed class NpgsqlTrialDatasetAdapter : ITrialDatasetAdapter
 
         try
         {
+            await using (NpgsqlConnection destProbe =
+                await destination.DataSource.OpenConnectionAsync(ct).ConfigureAwait(false))
+            await using (NpgsqlTransaction probeTx =
+                await destProbe.BeginTransactionAsync(IsolationLevel.ReadCommitted, ct).ConfigureAwait(false))
+            {
+                (string Fingerprint, int Inserted, int Skipped, long VersionAfter)? marker =
+                    await ReadMarkerAsync(destProbe, probeTx, plan.OperationId, ct).ConfigureAwait(false);
+                if (marker is not null)
+                {
+                    return string.Equals(marker.Value.Fingerprint, plan.PlanFingerprint, StringComparison.Ordinal)
+                        ? new TrialMergeExecutionResult(
+                            true, true, marker.Value.Inserted, marker.Value.Skipped,
+                            marker.Value.VersionAfter, null)
+                        : TrialMergeExecutionResult.Failed(OperationConflictFailure);
+                }
+            }
+
             Dictionary<(string, string), TrialDatasetRow> sourceRows =
                 await ReadSourceRowsAsync(source.DataSource, plan, ct).ConfigureAwait(false);
             if (sourceRows.Count != plan.Inserts.Count

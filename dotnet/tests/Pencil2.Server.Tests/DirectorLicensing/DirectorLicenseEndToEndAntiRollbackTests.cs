@@ -491,7 +491,7 @@ public sealed class DirectorLicenseEndToEndAntiRollbackTests : IDisposable
         string storageRoot = NewStorageRoot();
         try
         {
-            var builder = CompositionTestHost.CreateBuilder();
+            var builder = CompositionTestHost.CreateBuilder("Testing");
             builder.WebHost.UseTestServer();
             builder.Logging.ClearProviders();
             builder.Environment.EnvironmentName = "Testing";

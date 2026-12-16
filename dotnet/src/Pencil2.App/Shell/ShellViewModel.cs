@@ -1032,8 +1032,16 @@ public sealed class ShellViewModel : PageViewModel, IDisposable
         }
     }
 
-    private void OnToastRaised(object? sender, (string Message, MessageSeverity Severity) toast)
+    private void OnToastRaised(object? sender, (string Message, MessageSeverity Severity) toast) =>
+        RunOnDispatcher(() => ShowToast(toast));
+
+    private void ShowToast((string Message, MessageSeverity Severity) toast)
     {
+        if (PageDisposed)
+        {
+            return;
+        }
+
         if (toast.Message.StartsWith("DONE:", StringComparison.Ordinal))
         {
             string done = toast.Message[5..];
@@ -1067,17 +1075,7 @@ public sealed class ShellViewModel : PageViewModel, IDisposable
         }
     }
 
-    private void DismissDueToast(ToastItem toast)
-    {
-        var dispatcher = System.Windows.Application.Current?.Dispatcher;
-        if (dispatcher is null || dispatcher.CheckAccess())
-        {
-            DismissToast(toast);
-            return;
-        }
-
-        dispatcher.BeginInvoke(new Action(() => DismissToast(toast)));
-    }
+    private void DismissDueToast(ToastItem toast) => RunOnDispatcher(() => DismissToast(toast));
 
     private void DismissToast(ToastItem? toast)
     {

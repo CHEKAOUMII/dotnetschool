@@ -12,7 +12,7 @@
 // templates, so there were 125 rules for 124 inventory entries (101 gated).
 // Stage-08 repair (V12/V25): the four office-binding routes from
 // Tenancy/OfficeBindingEndpoints.cs join the inventory and this rule set as
-// BusinessWrites (129 rules for 128 entries, 105 gated) — creating a
+// BusinessWrites (including reapproval, 130 rules for 129 entries, 106 gated) — creating a
 // binding, issuing an enrollment token and revoking a binding all persist
 // tenant state and must be denied while the entitlement is read-only.
 // bind-directeur/redeem are pre-session enrollment paths: this
@@ -109,9 +109,9 @@ public static class SubscriptionWritePolicy
         new(method, template, handler, file, kind);
 
     /// <summary>
-    /// All runtime write templates: 125 from Endpoints/*.cs plus the 4
-    /// Tenancy office-binding routes (129 rules for 128 inventory entries;
-    /// 105 write-gated).
+    /// All runtime write templates: 126 from Endpoints/*.cs plus the 5
+    /// Tenancy office-binding/reapproval routes (131 rules for 130 inventory
+    /// entries; 107 write-gated).
     /// </summary>
     public static IReadOnlyList<SubscriptionWriteRouteRule> Rules { get; } =
     [
@@ -238,6 +238,7 @@ public static class SubscriptionWritePolicy
         Rule("POST", "/api/v1/teachers/manage/assignments/suggestions", "AddAssignmentSuggestionsAsync", "StaffAttendanceAndTeachersEndpoints.cs", W),
 
         // StaffOperationsEndpoints.cs (group /api/v1/staff)
+        Rule("POST", "/api/v1/staff/compensation/seed", "SeedCompensationAsync", "StaffOperationsEndpoints.cs", W),
         Rule("POST", "/api/v1/staff/compensation/toggle", "ToggleCompensationAsync", "StaffOperationsEndpoints.cs", W),
         Rule("POST", "/api/v1/staff/daily-report/notes", "CreateDailyReportNoteAsync", "StaffOperationsEndpoints.cs", W),
         Rule("PUT", "/api/v1/staff/daily-report/notes/{noteKey}", "UpdateDailyReportNoteAsync", "StaffOperationsEndpoints.cs", W),
@@ -297,6 +298,7 @@ public static class SubscriptionWritePolicy
         Rule("POST", "/api/v1/auth/office-bindings/redeem", "RedeemAsync", "OfficeBindingEndpoints.cs", W),
         Rule("POST", "/api/v1/admin/office-bindings/enrollments", "CreateEnrollmentAsync", "OfficeBindingEndpoints.cs", W),
         Rule("POST", "/api/v1/admin/office-bindings/{bindingId:guid}/revoke", "RevokeAsync", "OfficeBindingEndpoints.cs", W),
+        Rule("POST", "/api/v1/admin/offices/{bindingId:guid}/reapprove", "ReapproveAsync", "OfficeSuspensionEndpoints.cs", W),
     ];
 
     /// <summary>

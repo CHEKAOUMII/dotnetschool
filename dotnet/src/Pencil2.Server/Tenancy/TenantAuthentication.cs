@@ -250,6 +250,8 @@ internal static class TenantAuthentication
                     ? OfficeBindingRequestContext.Enter(new OfficeBindingRequestContext(
                         bindingValidation.BindingId, destination.TenantId, bindingValidation.OfficeLabel))
                     : null;
+                using IDisposable trialAdmissionScope = DirectorLicensing.TrialTenantAdmissionScope.EnterTenantKind(
+                    destination.TenantId, destination.TenantKind);
                 await next(context).ConfigureAwait(false);
                 return true;
             }
@@ -331,10 +333,26 @@ internal static class TenantAuthentication
                 }
                 else if (ex.Status is DirectorLicensing.DirectorEntitlementReasonCodes.AssignmentEnded
                     or DirectorLicensing.DirectorEntitlementReasonCodes.AssignmentMissing
-                    or DirectorLicensing.DirectorEntitlementReasonCodes.AssignmentNotActive)
+                    or DirectorLicensing.DirectorEntitlementReasonCodes.AssignmentNotActive
+                    or DirectorLicensing.DirectorEntitlementReasonCodes.AssignmentNotYetActive
+                    or DirectorLicensing.DirectorEntitlementReasonCodes.AssignmentEndingWithoutCutoff
+                    or DirectorLicensing.DirectorEntitlementReasonCodes.Frozen)
                 {
                     await WriteErrorAsync(context, StatusCodes.Status403Forbidden, "ASSIGNMENT_ACCESS_DENIED",
                         "School access is no longer authorized.", "Authorization").ConfigureAwait(false);
+                }
+                else if (ex.Status is DirectorLicensing.DirectorEntitlementReasonCodes.TrialExpiredCode
+                    or DirectorLicensing.DirectorEntitlementReasonCodes.TrialNotActive
+                    or DirectorLicensing.DirectorEntitlementReasonCodes.TrialNotStarted
+                    or DirectorLicensing.DirectorEntitlementReasonCodes.TrialMissing
+                    or DirectorLicensing.DirectorEntitlementReasonCodes.TrialDirectorMismatch
+                    or DirectorLicensing.DirectorEntitlementReasonCodes.TrialWorkspaceMismatch
+                    or DirectorLicensing.DirectorEntitlementReasonCodes.TrialContractInvalid
+                    or DirectorLicensing.DirectorEntitlementReasonCodes.TrialStatusUnknown
+                    or DirectorLicensing.DirectorEntitlementReasonCodes.TrialDoesNotOpenSchool)
+                {
+                    await WriteErrorAsync(context, StatusCodes.Status403Forbidden, "TRIAL_ACCESS_ENDED",
+                        "Trial access is no longer authorized.", "Authorization").ConfigureAwait(false);
                 }
                 else
                 {

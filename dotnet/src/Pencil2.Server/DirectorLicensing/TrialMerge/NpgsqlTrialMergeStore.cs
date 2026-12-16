@@ -164,13 +164,23 @@ internal sealed class NpgsqlTrialMergeStore(DirectorDatabase database) : ITrialM
                              set status = @pending_status, revision = revision + 1
                              where director_id = @director_id and workspace_id = @workspace_id
                                and revision = @expected_revision
-                               and status in (@active_status, @expired_status)
+                               and (status in (@active_status, @expired_status)
+                                    or (status = @pending_status
+                                        and not exists (
+                                            select 1 from director.trial_merge_operations op
+                                            where op.director_id = @director_id
+                                              and op.workspace_id = @workspace_id
+                                              and op.trial_revision_after_freeze = @expected_revision
+                                              and op.status in (@prepared_status, @failed_status, @succeeded_status))))
                              """,
                              ct))
             {
                 command.Parameters.AddWithValue("pending_status", TrialMergeTrialStatuses.ConversionPending);
                 command.Parameters.AddWithValue("active_status", TrialMergeTrialStatuses.TrialActive);
                 command.Parameters.AddWithValue("expired_status", TrialMergeTrialStatuses.TrialExpired);
+                command.Parameters.AddWithValue("prepared_status", TrialMergeOperationStatuses.Prepared);
+                command.Parameters.AddWithValue("failed_status", TrialMergeOperationStatuses.Failed);
+                command.Parameters.AddWithValue("succeeded_status", TrialMergeOperationStatuses.Succeeded);
                 command.Parameters.AddWithValue("director_id", directorId);
                 command.Parameters.AddWithValue("workspace_id", workspaceId);
                 command.Parameters.AddWithValue("expected_revision", expectedRevision);
@@ -182,11 +192,16 @@ internal sealed class NpgsqlTrialMergeStore(DirectorDatabase database) : ITrialM
 
             TrialRow? trial = await ReadTrialAsync(directorId, workspaceId, locking: false, ct)
                 .ConfigureAwait(false);
-            return trial is not null
-                && trial.Status == TrialMergeTrialStatuses.ConversionPending
-                && trial.Revision == expectedRevision
-                    ? expectedRevision
-                    : null;
+            if (trial is null
+                || trial.Status != TrialMergeTrialStatuses.ConversionPending
+                || trial.Revision != expectedRevision)
+            {
+                return null;
+            }
+
+            Guid? existingOp = await PendingOperationAsync(directorId, workspaceId, expectedRevision, ct)
+                .ConfigureAwait(false);
+            return existingOp is null ? expectedRevision : null;
         }
 
         public async Task InsertOperationAsync(
@@ -305,6 +320,115 @@ internal sealed class NpgsqlTrialMergeStore(DirectorDatabase database) : ITrialM
             command.Parameters.AddWithValue("operation_id", operationId);
             command.Parameters.AddWithValue("failure_code", failureCode);
             _ = await command.ExecuteNonQueryAsync(ct).ConfigureAwait(false);
+        }
+
+        public async Task<bool> TryRecoverFailedOperationAsync(
+            Guid directorId,
+            Guid workspaceId,
+            long expectedTrialRevision,
+            string targetTrialStatus,
+            Guid previewId,
+            Guid operationId,
+            DateTimeOffset now,
+            CancellationToken ct)
+        {
+            if (targetTrialStatus is not (TrialMergeTrialStatuses.TrialActive or TrialMergeTrialStatuses.TrialExpired))
+            {
+                return false;
+            }
+
+            await using (NpgsqlCommand previewCmd = CreateCommand(
+                             """
+                             update director.trial_merge_previews
+                             set status = @superseded_status
+                             where id = @preview_id
+                               and status = @reserved_status
+                               and consumed_operation_id = @operation_id
+                             """,
+                             ct))
+            {
+                previewCmd.Parameters.AddWithValue("superseded_status", TrialMergePreviewStatuses.Superseded);
+                previewCmd.Parameters.AddWithValue("reserved_status", TrialMergePreviewStatuses.Reserved);
+                previewCmd.Parameters.AddWithValue("preview_id", previewId);
+                previewCmd.Parameters.AddWithValue("operation_id", operationId);
+                if (await previewCmd.ExecuteNonQueryAsync(ct).ConfigureAwait(false) != 1)
+                {
+                    return false;
+                }
+            }
+
+            await using (NpgsqlCommand opCmd = CreateCommand(
+                             """
+                             update director.trial_merge_operations
+                             set status = @failed_status,
+                                 failure_code = coalesce(failure_code, 'recovered_no_copy')
+                             where operation_id = @operation_id
+                               and status in (@prepared_status, @failed_status)
+                             """,
+                             ct))
+            {
+                opCmd.Parameters.AddWithValue("failed_status", TrialMergeOperationStatuses.Failed);
+                opCmd.Parameters.AddWithValue("prepared_status", TrialMergeOperationStatuses.Prepared);
+                opCmd.Parameters.AddWithValue("operation_id", operationId);
+                if (await opCmd.ExecuteNonQueryAsync(ct).ConfigureAwait(false) != 1)
+                {
+                    return false;
+                }
+            }
+
+            await using (NpgsqlCommand trialCmd = CreateCommand(
+                             """
+                             update director.trials
+                             set status = @target_status, revision = revision + 1
+                             where director_id = @director_id
+                               and workspace_id = @workspace_id
+                               and status = @pending_status
+                               and revision = @expected_revision
+                             """,
+                             ct))
+            {
+                trialCmd.Parameters.AddWithValue("target_status", targetTrialStatus);
+                trialCmd.Parameters.AddWithValue("pending_status", TrialMergeTrialStatuses.ConversionPending);
+                trialCmd.Parameters.AddWithValue("director_id", directorId);
+                trialCmd.Parameters.AddWithValue("workspace_id", workspaceId);
+                trialCmd.Parameters.AddWithValue("expected_revision", expectedTrialRevision);
+                if (await trialCmd.ExecuteNonQueryAsync(ct).ConfigureAwait(false) != 1)
+                {
+                    return false;
+                }
+            }
+
+            await InsertEventAsync(directorId, previewId, "TrialMergeRecovered", now, ct)
+                .ConfigureAwait(false);
+            return true;
+        }
+
+        public async Task<bool> TryRevokeExpiredApprovalAsync(
+            Guid approvalId,
+            DateTimeOffset now,
+            CancellationToken ct)
+        {
+            await using NpgsqlCommand command = CreateCommand(
+                """
+                update director.trial_destination_approvals
+                set status = @revoked_status, revision = revision + 1, revoked_at = @now
+                where id = @approval_id and status = @approved_status
+                returning approved_by
+                """,
+                ct);
+            command.Parameters.AddWithValue("revoked_status", TrialMergeApprovalStatuses.Revoked);
+            command.Parameters.AddWithValue("approved_status", TrialMergeApprovalStatuses.Approved);
+            command.Parameters.AddWithValue("approval_id", approvalId);
+            command.Parameters.AddWithValue("now", now);
+            object? actor = await command.ExecuteScalarAsync(ct).ConfigureAwait(false);
+            if (actor is not Guid approvedBy)
+            {
+                return false;
+            }
+
+            await InsertEventAsync(approvedBy, approvalId, "TrialDestinationApprovalRevoked", now, ct)
+                .ConfigureAwait(false);
+            return true;
         }
 
         public async Task CommitAsync(CancellationToken ct)

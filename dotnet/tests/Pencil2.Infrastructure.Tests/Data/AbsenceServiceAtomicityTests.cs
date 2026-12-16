@@ -165,6 +165,23 @@ public sealed class AbsenceServiceAtomicityTests
     }
 
     [Fact]
+    public async Task SingleSaveRejectsStudentOutsideTheActiveCycleWithoutPersistingAnAbsence()
+    {
+        await using TestDatabase db = await TestDatabase.CreateAsync();
+        var students = new EfStudentRepository(db.Factory, ambient: db.Scope);
+        var repo = new EfAbsenceRepository(db.Factory, db.Scope);
+        await students.InsertAsync(NewStudent("ST-Q", cycle: "Q"));
+        var service = CreateService(db, repo);
+
+        var error = await Assert.ThrowsAsync<AbsenceValidationException>(
+            () => service.SaveOneAsync(NewAbsence("ST-Q", hours: 4)));
+
+        Assert.Equal("CYCLE_SCOPE_MISMATCH", error.Code);
+        Assert.Empty(await repo.ListByYearAsync(Year, CycleCode));
+        Assert.Empty(await repo.ListByYearAsync(Year, "Q"));
+    }
+
+    [Fact]
     public async Task WritesUseTheActorCycleEvenWhenThePayloadNamesAnother()
     {
         await using TestDatabase db = await TestDatabase.CreateAsync();

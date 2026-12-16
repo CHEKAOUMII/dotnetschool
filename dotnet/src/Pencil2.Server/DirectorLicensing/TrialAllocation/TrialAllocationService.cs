@@ -274,6 +274,79 @@ internal sealed class TrialAllocationService
     }
 
     /// <summary>
+    /// Moves an allocated workspace to <c>ReclaimPending</c> outside HTTP once its
+    /// bound trial is finished (<c>Converted</c>/<c>Ended</c>) or detached, so
+    /// physical cleanup and credential rotation can proceed.
+    /// </summary>
+    internal static async Task<TrialPoolWorkspaceState> ReclaimWorkspaceAsync(
+        NpgsqlDataSource dataSource,
+        Guid workspaceId,
+        CancellationToken ct)
+    {
+        ArgumentNullException.ThrowIfNull(dataSource);
+        if (workspaceId == Guid.Empty)
+        {
+            throw new TrialAllocationValidationException(
+                "TRIAL_WORKSPACE_ID_REQUIRED", "A workspace id is required.");
+        }
+
+        await using NpgsqlConnection connection =
+            await OpenConnectionAsync(dataSource, ct).ConfigureAwait(false);
+        await using NpgsqlTransaction transaction =
+            await connection.BeginTransactionAsync(ct).ConfigureAwait(false);
+
+        TrialPoolRecordRow pool = await LockPoolWorkspaceAsync(connection, transaction, workspaceId, ct)
+            .ConfigureAwait(false)
+            ?? throw new TrialAllocationNotFoundException(
+                "TRIAL_WORKSPACE_NOT_FOUND", "The trial workspace was not found.");
+        if (!string.Equals(pool.Status, TrialWorkspaceStatuses.Allocated, StringComparison.Ordinal))
+        {
+            throw new TrialAllocationConflictException(
+                "TRIAL_WORKSPACE_NOT_RECLAIMABLE",
+                "Only an allocated trial workspace can be reclaimed.");
+        }
+
+        if (pool.DirectorId is Guid holderId)
+        {
+            TrialRecordRow? trial = await LockTrialAsync(connection, transaction, holderId, ct)
+                .ConfigureAwait(false);
+            if (trial is not null
+                && trial.WorkspaceId == workspaceId
+                && trial.Status is not (TrialStatuses.Ended or TrialStatuses.Converted or TrialStatuses.TrialExpired))
+            {
+                throw new TrialAllocationConflictException(
+                    "TRIAL_WORKSPACE_STILL_ACTIVE",
+                    "An active or pending trial cannot be reclaimed before it ends or converts.");
+            }
+        }
+
+        await using (NpgsqlCommand update = Command(
+                         connection,
+                         transaction,
+                         """
+                         UPDATE director.trial_workspaces
+                         SET status = @status, revision = revision + 1
+                         WHERE workspace_id = @workspace_id
+                         """,
+                         TextParam("status", TrialWorkspaceStatuses.ReclaimPending),
+                         GuidParam("workspace_id", workspaceId)))
+        {
+            await update.ExecuteNonQueryAsync(ct).ConfigureAwait(false);
+        }
+
+        await transaction.CommitAsync(ct).ConfigureAwait(false);
+        return new TrialPoolWorkspaceState(
+            workspaceId,
+            pool.Generation,
+            TrialWorkspaceStatuses.ReclaimPending,
+            pool.DirectorId,
+            pool.TenantId,
+            pool.CredentialRef,
+            pool.StorageRef,
+            pool.Revision + 1);
+    }
+
+    /// <summary>
     /// Confirms, outside HTTP, that a reclaimed slot has been emptied and its
     /// credential rotated, and only then returns it to the pool: generation
     /// increases, the credential reference changes, and the previous holder is
@@ -340,10 +413,13 @@ internal sealed class TrialAllocationService
                          """
                          UPDATE director.trials
                          SET workspace_id = NULL, revision = revision + 1
-                         WHERE workspace_id = @workspace_id AND status = @status
+                         WHERE workspace_id = @workspace_id
+                           AND status IN (@ended_status, @converted_status, @expired_status)
                          """,
                          GuidParam("workspace_id", workspaceId),
-                         TextParam("status", TrialStatuses.Ended)))
+                         TextParam("ended_status", TrialStatuses.Ended),
+                         TextParam("converted_status", TrialStatuses.Converted),
+                         TextParam("expired_status", TrialStatuses.TrialExpired)))
         {
             await detach.ExecuteNonQueryAsync(ct).ConfigureAwait(false);
         }
@@ -465,6 +541,65 @@ internal sealed class TrialAllocationService
             connection, transaction, trial, now, ct).ConfigureAwait(false);
         await transaction.CommitAsync(ct).ConfigureAwait(false);
         return state;
+    }
+
+    /// <summary>
+    /// Transitions a paid director's <c>TrialActive</c> trial to <c>ConversionPending</c>
+    /// inside an existing license-activation transaction so the trial remains frozen
+    /// for handover/merge preview without adding more isolated trial work.
+    /// </summary>
+    internal static async Task<bool> MarkConversionPendingAsync(
+        NpgsqlConnection connection,
+        NpgsqlTransaction transaction,
+        Guid directorId,
+        DateTimeOffset now,
+        CancellationToken ct)
+    {
+        ArgumentNullException.ThrowIfNull(connection);
+        ArgumentNullException.ThrowIfNull(transaction);
+        if (directorId == Guid.Empty)
+        {
+            return false;
+        }
+
+        await using NpgsqlCommand update = Command(
+            connection,
+            transaction,
+            """
+            UPDATE director.trials
+            SET status = @conversion_pending_status,
+                revision = revision + 1
+            WHERE director_id = @director_id
+              AND status = @trial_active_status
+            RETURNING workspace_id, tenant_id
+            """,
+            TextParam("conversion_pending_status", TrialStatuses.ConversionPending),
+            TextParam("trial_active_status", TrialStatuses.TrialActive),
+            GuidParam("director_id", directorId));
+
+        await using NpgsqlDataReader reader = await update.ExecuteReaderAsync(ct).ConfigureAwait(false);
+        if (!await reader.ReadAsync(ct).ConfigureAwait(false))
+        {
+            return false;
+        }
+
+        Guid resourceId = reader.IsDBNull(0) ? reader.GetFieldValue<Guid>(1) : reader.GetFieldValue<Guid>(0);
+        await reader.DisposeAsync().ConfigureAwait(false);
+
+        await using NpgsqlCommand ev = Command(
+            connection,
+            transaction,
+            """
+            INSERT INTO director.events(id, actor_id, resource_id, kind, occurred_at)
+            VALUES (@id, @actor_id, @resource_id, @kind, @occurred_at)
+            """,
+            GuidParam("id", Guid.NewGuid()),
+            GuidParam("actor_id", directorId),
+            GuidParam("resource_id", resourceId),
+            TextParam("kind", "TrialConversionPending"),
+            TimestampParam("occurred_at", now));
+        await ev.ExecuteNonQueryAsync(ct).ConfigureAwait(false);
+        return true;
     }
 
     // ------------------------------------------------------------------

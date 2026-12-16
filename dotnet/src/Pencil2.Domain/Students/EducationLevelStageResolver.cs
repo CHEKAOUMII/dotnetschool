@@ -166,7 +166,7 @@ public static partial class EducationLevelStageResolver
 
     private static string NormalizeArabic(string value)
     {
-        Span<char> buffer = stackalloc char[value.Length];
+        Span<char> buffer = value.Length <= 256 ? stackalloc char[value.Length] : new char[value.Length];
         int length = 0;
         bool previousSpace = false;
         foreach (char ch in value.Trim())

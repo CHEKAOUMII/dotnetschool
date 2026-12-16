@@ -583,6 +583,9 @@
   <data name="Compensation.StatusDone" xml:space="preserve"><value>مكتمل</value></data>
   <data name="Compensation.StatusAll" xml:space="preserve"><value>الكل</value></data>
   <data name="Compensation.NoYear" xml:space="preserve"><value>لم يتم تحديد السنة الدراسية.</value></data>
+  <data name="Compensation.Switching" xml:space="preserve"><value>انتظر اكتمال تغيير السنة الدراسية أو السلك التعليمي.</value></data>
+  <data name="Compensation.LicenseExpired" xml:space="preserve"><value>وضع القراءة فقط: انتهت صلاحية الترخيص الشخصي ولا يمكن توليد أو تعديل الحصص.</value></data>
+  <data name="Compensation.SubscriptionReadOnly" xml:space="preserve"><value>وضع القراءة فقط: الاشتراك الحالي لا يسمح بتوليد أو تعديل الحصص.</value></data>
   <data name="Compensation.LoadError" xml:space="preserve"><value>تعذر تحميل الحصص التعويضية. حاول مرة أخرى.</value></data>
   <data name="Compensation.InvalidDate" xml:space="preserve"><value>نطاق تاريخ غير صحيح (من الأقدم إلى الأحدث، الصيغة: dd/MM/yyyy)</value></data>
   <data name="Compensation.Seeded" xml:space="preserve"><value>تم توليد {0} حصة</value></data>
@@ -889,4 +892,31 @@
   <data name="Offices.Column.LastUsed" xml:space="preserve"><value>آخر استخدام</value></data>
   <data name="Offices.Column.Expires" xml:space="preserve"><value>الانتهاء</value></data>
   <data name="Offices.Column.CreatedBy" xml:space="preserve"><value>أنشأه</value></data>
+  <data name="Director.Account.Recovery" xml:space="preserve"><value>استرجاع حساب المدير</value></data>
+  <data name="Director.Account.SendCode" xml:space="preserve"><value>إرسال رمز الاسترجاع</value></data>
+  <data name="Director.Account.Manual" xml:space="preserve"><value>طلب مراجعة من مالك المنصة</value></data>
+  <data name="Director.Account.Code" xml:space="preserve"><value>رمز الاسترجاع</value></data>
+  <data name="Director.Account.NewPassword" xml:space="preserve"><value>كلمة المرور الجديدة</value></data>
+  <data name="Director.Account.Reset" xml:space="preserve"><value>تغيير كلمة المرور</value></data>
+  <data name="Director.Account.ManualRequested" xml:space="preserve"><value>سُجّل طلب المراجعة إن كانت وسيلة الاتصال مطابقة.</value></data>
+  <data name="Director.Account.CodeRequested" xml:space="preserve"><value>إذا كانت وسيلة الاتصال مسجّلة، سيصلك رمز الاسترجاع.</value></data>
+  <data name="Director.Account.MissingContact" xml:space="preserve"><value>أدخل البريد أو الهاتف المرتبط بالحساب.</value></data>
+  <data name="Director.Account.MissingProof" xml:space="preserve"><value>أدخل رمز الاسترجاع وكلمة مرور جديدة.</value></data>
+  <data name="Director.Account.Recovered" xml:space="preserve"><value>تم تغيير كلمة المرور. سجّل الدخول من جديد.</value></data>
+  <data name="Director.Account.Devices" xml:space="preserve"><value>حواسيبي الشخصية</value></data>
+  <data name="Director.Account.LoadDevices" xml:space="preserve"><value>عرض الحواسب المفعّلة</value></data>
+  <data name="Director.Account.NoDevices" xml:space="preserve"><value>لا توجد حواسيب مفعّلة لهذا الحساب.</value></data>
+  <data name="Director.Account.DevicesLoaded" xml:space="preserve"><value>اختر الحاسوب الذي تريد إلغاء تفعيله.</value></data>
+  <data name="Director.Account.Revoke" xml:space="preserve"><value>إلغاء تفعيل الحاسوب المحدد</value></data>
+  <data name="Director.Account.ConfirmRevoke" xml:space="preserve"><value>هل تريد قطع جلسات هذا الحاسوب وإلغاء تفعيله؟</value></data>
+  <data name="Director.Account.Revoked" xml:space="preserve"><value>أُلغي تفعيل الحاسوب.</value></data>
+  <data name="Director.Account.Closure" xml:space="preserve"><value>طلب إغلاق حساب المدير</value></data>
+  <data name="Director.Account.Password" xml:space="preserve"><value>أدخل كلمة المرور الحالية</value></data>
+  <data name="Director.Account.ConfirmClosure" xml:space="preserve"><value>هل تريد إرسال طلب إغلاق الحساب؟ تتم مراجعة التكليفات قبل الإغلاق.</value></data>
+  <data name="Director.Account.ClosureRequested" xml:space="preserve"><value>استُلم طلب إغلاق الحساب. ينتظر الطلب مراجعة التكليفات.</value></data>
+  <data name="Offices.Suspended" xml:space="preserve"><value>عرض المكاتب المعلّقة بعد انتقال المدير</value></data>
+  <data name="Offices.Reapprove" xml:space="preserve"><value>إعادة اعتماد المكتب</value></data>
+  <data name="Offices.ConfirmReapprove" xml:space="preserve"><value>إصدار رمز التحاق جديد لمكتب «{0}»؟ سيبقى مفتاحه السابق معطّلاً.</value></data>
+  <data name="Offices.NoneSuspended" xml:space="preserve"><value>لا توجد مكاتب معلّقة قابلة لإعادة الاعتماد.</value></data>
+  <data name="Offices.Status.Suspended" xml:space="preserve"><value>معلّق</value></data>
 </root>

@@ -31,10 +31,11 @@ namespace Pencil2.App.DirectorLicensing;
 /// is inline Arabic, matching the surrounding login window; moving these
 /// strings into the ar/fr resources is a parent follow-up.
 /// </summary>
-public sealed class DirectorLicensingViewModel : PageViewModel
+public sealed partial class DirectorLicensingViewModel : PageViewModel
 {
     private readonly IDirectorLicensingClient _client;
     private readonly IDirectorSchoolIdentityFileInspector _fileInspector;
+    private readonly Dictionary<string, (string Key, string Display)> _identityEvidence = new(StringComparer.Ordinal);
     private readonly Func<Uri?>? _serverUriProvider;
     private readonly Uri? _fixedServerUri;
     private readonly Func<string?>? _officeBindingHeaderProvider;
@@ -100,7 +101,8 @@ public sealed class DirectorLicensingViewModel : PageViewModel
         Func<Uri?>? serverUriProvider = null,
         Uri? serverUri = null,
         Func<string?>? officeBindingHeaderProvider = null,
-        Func<string?>? boundSchoolCodeProvider = null)
+        Func<string?>? boundSchoolCodeProvider = null,
+        Services.ILocalizer? localizer = null)
         : base(errors)
     {
         _client = client ?? throw new ArgumentNullException(nameof(client));
@@ -109,6 +111,7 @@ public sealed class DirectorLicensingViewModel : PageViewModel
         _fixedServerUri = serverUri;
         _officeBindingHeaderProvider = officeBindingHeaderProvider;
         _boundSchoolCodeProvider = boundSchoolCodeProvider;
+        _labels = localizer ?? new Services.ResxLocalizer();
 
         RegisterCommand = GuardedCommand<string>((password, ct) =>
             RegisterAsync(password, ct));
@@ -727,7 +730,8 @@ public sealed class DirectorLicensingViewModel : PageViewModel
             // A new sign-in is an account change: any preview, conflict choice or
             // pending merge operation from a previous director is discarded before
             // the new token is used, so one director can never act on another's review.
-            ClearTrialMergeState();
+            ClearDirectorSession();
+            _currentDeviceId = login.DeviceId;
             _directorToken = token;
             IsSignedIn = true;
             StatusMessage = "تم تسجيل دخول المدير. يمكنك الآن تقديم طلب المؤسسة أو الاشتراك.";
@@ -755,7 +759,11 @@ public sealed class DirectorLicensingViewModel : PageViewModel
     /// missing fields keep the manual value for the director to complete.
     /// The file is read locally only; nothing about it is sent anywhere.
     /// </summary>
-    public async Task<bool> InspectFileAsync(string path, CancellationToken ct = default)
+    public Task<bool> InspectFileAsync(string path, CancellationToken ct = default) =>
+        InspectFileAsync(path, null, ct);
+
+    public async Task<bool> InspectFileAsync(string path, Func<string, bool>? confirmCombination,
+        CancellationToken ct = default)
     {
         ClearMessages();
         if (string.IsNullOrWhiteSpace(path))
@@ -766,8 +774,41 @@ public sealed class DirectorLicensingViewModel : PageViewModel
 
         try
         {
+            string? session = _directorToken;
             SchoolIdentityFileProposal proposal =
                 await _fileInspector.InspectAsync(path, ct).ConfigureAwait(true);
+            if (session != _directorToken)
+            {
+                return false;
+            }
+            var next = new Dictionary<string, (string Key, string Display)>(StringComparer.Ordinal);
+            foreach ((string field, SchoolIdentityFieldProvenance source) in proposal.Provenance)
+            {
+                if (field == SchoolIdentityFields.Cycles || source.State != SchoolIdentityFieldState.Proposed
+                    || string.IsNullOrWhiteSpace(source.Value))
+                {
+                    continue;
+                }
+                string key = source.Candidates.Count == 0 ? source.Value.Trim() : source.Candidates[0].NormalizedValue;
+                if (_identityEvidence.TryGetValue(field, out var prior)
+                    && !string.Equals(prior.Key, key, StringComparison.OrdinalIgnoreCase))
+                {
+                    ErrorMessage = $"تعارض بين الملفين في «{prior.Display}» و«{source.Value}». لم تُضف بيانات الملف الأخير. راجع المؤسسة أو أدخل التصحيح يدويًا.";
+                    return false;
+                }
+                next.Add(field, (key, source.Value));
+            }
+            if (_identityEvidence.Count > 0 && (!_identityEvidence.ContainsKey(SchoolIdentityFields.SchoolCode)
+                || !next.ContainsKey(SchoolIdentityFields.SchoolCode)))
+            {
+                string previous = string.Join("، ", _identityEvidence.Values.Select(v => v.Display));
+                string incoming = string.Join("، ", next.Values.Select(v => v.Display));
+                if (confirmCombination?.Invoke($"لا يوجد رمز مشترك يثبت تطابق المؤسسة.\nالبيانات السابقة — {previous}\nالملف الجديد — {incoming}\nهل تؤكد أن الملفين يخصّان المؤسسة نفسها؟") != true)
+                {
+                    StatusMessage = "احتُفظ بالبيانات السابقة دون إضافة الملف الجديد.";
+                    return false;
+                }
+            }
             DirectorSchoolIdentityMerged merged = DirectorSchoolIdentityMerger.Merge(
                 proposal,
                 SchoolCode,
@@ -782,6 +823,10 @@ public sealed class DirectorLicensingViewModel : PageViewModel
             Directorate = merged.Directorate ?? string.Empty;
             Commune = merged.Commune ?? string.Empty;
             ApplyCycles(merged.Cycles);
+            foreach (var entry in next)
+            {
+                _identityEvidence[entry.Key] = entry.Value;
+            }
 
             if (proposal.HasConflicts)
             {
@@ -1034,6 +1079,7 @@ public sealed class DirectorLicensingViewModel : PageViewModel
             if (_correction is not null)
             {
                 SchoolRequestIdText = requestId.ToString("D");
+                _identityEvidence.Clear();
                 SchoolCode = detail.SchoolCode ?? string.Empty;
                 SchoolName = detail.SchoolName ?? string.Empty;
                 Academy = detail.Academy ?? string.Empty;
@@ -1142,7 +1188,8 @@ public sealed class DirectorLicensingViewModel : PageViewModel
     }
 
     private async Task<bool> CompleteSchoolSessionAsync(DirectorAssignmentOpenResponse open,
-        Guid assignmentId, Uri serverUri, string? boundSchoolCode, string? officeBindingHeader, CancellationToken ct)
+        Guid assignmentId, Uri serverUri, string? boundSchoolCode, string? officeBindingHeader, CancellationToken ct,
+        bool isTrialWorkspace = false)
     {
         if (!DirectorAssignmentSchoolSessionGuard.TryValidateOpen(
                 open, assignmentId, out string schoolToken, out string normalizedSchoolCode))
@@ -1198,7 +1245,7 @@ public sealed class DirectorLicensingViewModel : PageViewModel
         var login = new LoginResponse(schoolToken, open.ExpiresAtUtc!.Value, sessionInfo);
         AssignmentSchoolSessionReady?.Invoke(
             new DirectorAssignmentSchoolSessionReady(
-                serverUri!, login, open.TenantId!.Value, normalizedSchoolCode, assignmentId));
+                serverUri!, login, open.TenantId!.Value, normalizedSchoolCode, assignmentId, isTrialWorkspace));
         StatusMessage = "تم فتح التكليف والتحقق من الجلسة المدرسية. جارٍ الدخول إلى المؤسسة…";
         return true;
     }
@@ -1320,12 +1367,6 @@ public sealed class DirectorLicensingViewModel : PageViewModel
             return false;
         }
 
-        if (SafeOfficeBindingHeader() is not null || !string.IsNullOrWhiteSpace(SafeBoundSchoolCode()))
-        {
-            ErrorMessage = "افتح التجربة من جهاز المدير غير المرتبط بمكتب.";
-            return false;
-        }
-
         try
         {
             Guid? expected = null;
@@ -1371,7 +1412,8 @@ public sealed class DirectorLicensingViewModel : PageViewModel
                     return false;
                 }
 
-                return await CompleteSchoolSessionAsync(session, expectedAssignment, serverUri!, null, null, ct)
+                return await CompleteSchoolSessionAsync(session, expectedAssignment, serverUri!, null, null, ct,
+                    isTrialWorkspace: true)
                     .ConfigureAwait(true);
             }
             StatusMessage = state.Status == "TrialActive"
@@ -2349,6 +2391,8 @@ public sealed class DirectorLicensingViewModel : PageViewModel
         // is sensitive to the signed-in account and must never survive it.
         ClearTrialMergeState();
         _directorToken = null;
+        _currentDeviceId = null;
+        PersonalDevices.Clear();
         _pendingSubscriptionIdempotencyKey = null;
         LastAssignmentId = LastSchoolRequestId = LastSubscriptionRequestId = LastKnownTenantId = null;
         _correction = null;
@@ -2359,6 +2403,7 @@ public sealed class DirectorLicensingViewModel : PageViewModel
         _lastSchoolRequestSchoolCode = null;
         AssignmentIdText = SchoolRequestIdText = TransferIdText = TargetTenantIdText = string.Empty;
         TrialWorkspaceIdText = TrialTenantIdText = TrialReviewIdText = TrialReason = TransferReason = string.Empty;
+        _identityEvidence.Clear();
         SchoolCode = SchoolName = Academy = Directorate = Commune = string.Empty;
         CyclePrimary = CycleCollegial = CycleQualifiant = false;
         SubscriptionLines.Clear();

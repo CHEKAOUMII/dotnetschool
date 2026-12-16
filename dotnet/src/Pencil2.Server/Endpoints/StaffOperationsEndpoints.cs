@@ -35,11 +35,19 @@ public static class StaffOperationsEndpoints
 
         // 1. compensation-tracking
         group.MapGet("/compensation", GetCompensationAsync);
+        group.MapPost("/compensation/seed", SeedCompensationAsync)
+            .WithMetadata(new IdempotencyMetadata(
+                "staff.compensation.seed",
+                Capability.StaffWrite,
+                IdempotencyTransactionMode.Filter,
+                RequiredPage: StaffOperationsClient.CompensationPageId))
+            .AddEndpointFilter<IdempotencyEndpointFilter>();
         group.MapPost("/compensation/toggle", ToggleCompensationAsync)
             .WithMetadata(new IdempotencyMetadata(
                 "staff.compensation.toggle",
                 Capability.StaffWrite,
-                IdempotencyTransactionMode.Filter))
+                IdempotencyTransactionMode.Filter,
+                RequiredPage: StaffOperationsClient.CompensationPageId))
             .AddEndpointFilter<IdempotencyEndpointFilter>();
 
         // 2. staff-daily-report
@@ -109,11 +117,9 @@ public static class StaffOperationsEndpoints
         string? search,
         int? page,
         int? pageSize,
-        bool? seed,
         ServerRequestContextAccessor accessor,
         ICompensationService compensationService,
         ITeacherRepository teachers,
-        IActorProvider actor,
         IAcademicWriteGuard guard,
         TimeProvider clock,
         CancellationToken ct)
@@ -175,11 +181,6 @@ public static class StaffOperationsEndpoints
         }
 
         AcademicWriteDecision writeDecision = guard.Evaluate(AcademicWriteIntent.ForYear(Capability.StaffWrite, year));
-        CompensationSeedOutcome seedOutcome = new(0, 0);
-        if ((seed ?? true) && AccessPolicy.IsAllowed(actor.Current, Capability.StaffWrite) && writeDecision.IsAllowed)
-        {
-            seedOutcome = await compensationService.SeedFromAttendanceAsync(parsedFrom, parsedTo, ct).ConfigureAwait(false);
-        }
 
         CompensationFilterOptions filterOptions = await compensationService
             .GetFilterOptionsAsync(parsedFrom, parsedTo, ct).ConfigureAwait(false);
@@ -206,13 +207,48 @@ public static class StaffOperationsEndpoints
         return Results.Ok(new CompensationScreenResponse(
             cycle,
             year,
-            seedOutcome,
             filterOptions,
             stats,
             topTeachers,
             topSections,
             pageResult,
             ToWriteDecisionDto(writeDecision)));
+    }
+
+    private static async Task<IResult> SeedCompensationAsync(
+        HttpContext httpContext,
+        CompensationSeedRequest request,
+        ServerRequestContextAccessor accessor,
+        ICompensationService compensationService,
+        IActorProvider actor,
+        IAcademicWriteGuard guard,
+        CancellationToken ct)
+    {
+        ArgumentNullException.ThrowIfNull(request);
+        ServerRequestContext scope = await ServerPageAccessGuard.RequireAcademicPageAsync(
+            accessor,
+            request.SchoolYear,
+            StaffOperationsClient.CompensationPageId,
+            ct).ConfigureAwait(false);
+        string year = scope.SelectedSchoolYear!;
+        AccessPolicy.Require(actor.Current, Capability.StaffWrite);
+        string cycle = guard.Require(AcademicWriteIntent.ForYear(Capability.StaffWrite, year));
+
+        if (request.From == default || request.Through == default)
+        {
+            return EndpointRequestHelpers.BadRequest(httpContext, "INVALID_DATE", "Both 'from' and 'through' dates are required.");
+        }
+
+        if (request.Through < request.From)
+        {
+            return EndpointRequestHelpers.BadRequest(httpContext, "INVALID_DATE_RANGE", "The 'through' date must be on or after 'from'.");
+        }
+
+        CompensationSeedOutcome outcome = await compensationService
+            .SeedFromAttendanceAsync(request.From, request.Through, ct)
+            .ConfigureAwait(false);
+
+        return Results.Ok(new CompensationSeedResponse(cycle, year, outcome));
     }
 
     private static async Task<IResult> ToggleCompensationAsync(

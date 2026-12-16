@@ -750,6 +750,133 @@ public sealed class DirectorLicenseTrialMergeTests
         }
     }
 
+    [Fact]
+    public async Task PostPaymentConversionPendingPreviewsAndCommitsCleanly()
+    {
+        (FakeTrialMergeStore store, FakeTrialDatasetAdapter adapter, ManualTimeProvider clock) = SeededFixture();
+        store.Trial = store.Trial! with { Status = TrialMergeTrialStatuses.ConversionPending, Revision = 4 };
+        TrialMergeService service = CreateService(store, adapter, clock);
+
+        TrialMergePreviewResponse preview = await service.PreviewAsync(
+            DirectorId, WorkspaceId, new TrialMergePreviewRequest(TenantId), CancellationToken.None);
+        Assert.Null(preview.ResumeOperationId);
+        Assert.Equal(2, preview.InsertableCount);
+
+        Guid opId = Guid.NewGuid();
+        TrialMergeCommitResponse commit = await service.CommitAsync(
+            DirectorId,
+            WorkspaceId,
+            new TrialMergeCommitRequest(preview.PreviewId, opId, SkipAllResolutions()),
+            CancellationToken.None);
+        Assert.Equal(TrialMergeOperationStatuses.Succeeded, commit.Status);
+        Assert.Equal(TrialMergeTrialStatuses.Converted, store.Trial!.Status);
+        Assert.Equal(TrialMergeApprovalStatuses.Consumed, store.Approval!.Status);
+    }
+
+    [Fact]
+    public async Task FailedOperationWithoutMarkerRecoversPreviewWhenDestinationOrBasisChangesAndRejectsStaleRetry()
+    {
+        (FakeTrialMergeStore store, FakeTrialDatasetAdapter adapter, ManualTimeProvider clock) = SeededFixture();
+        TrialMergeService service = CreateService(store, adapter, clock);
+
+        TrialMergePreviewResponse first = await service.PreviewAsync(
+            DirectorId, WorkspaceId, new TrialMergePreviewRequest(TenantId), CancellationToken.None);
+        Guid failedOpId = Guid.NewGuid();
+        adapter.FailNextExecuteWith = "destination_changed";
+
+        await ThrowsCodeAsync(
+            () => service.CommitAsync(
+                DirectorId,
+                WorkspaceId,
+                new TrialMergeCommitRequest(first.PreviewId, failedOpId, SkipAllResolutions()),
+                CancellationToken.None),
+            TrialMergeCodes.DatasetChanged,
+            409);
+
+        Assert.Equal(TrialMergeTrialStatuses.ConversionPending, store.Trial!.Status);
+        Assert.Equal(TrialMergeOperationStatuses.Failed, store.Operations[failedOpId].Status);
+
+        // Destination advances and approval matches the new version; Preview must probe destination,
+        // prove Absent, recover ConversionPending -> TrialActive, supersede old preview, and re-preview.
+        adapter.DestinationVersion = 11;
+        store.Approval = store.Approval! with { DestinationVersion = 11, Revision = store.Approval.Revision + 1 };
+
+        TrialMergePreviewResponse recovered = await service.PreviewAsync(
+            DirectorId, WorkspaceId, new TrialMergePreviewRequest(TenantId), CancellationToken.None);
+        Assert.NotEqual(first.PreviewId, recovered.PreviewId);
+        Assert.Null(recovered.ResumeOperationId);
+        Assert.Equal(TrialMergeTrialStatuses.TrialActive, store.Trial!.Status);
+        Assert.Equal(TrialMergePreviewStatuses.Superseded, store.Previews[first.PreviewId].Status);
+
+        // Retrying the superseded failed operation ID must fail with PreviewStale (409).
+        await ThrowsCodeAsync(
+            () => service.CommitAsync(
+                DirectorId,
+                WorkspaceId,
+                new TrialMergeCommitRequest(first.PreviewId, failedOpId, SkipAllResolutions()),
+                CancellationToken.None),
+            TrialMergeCodes.PreviewStale,
+            409);
+
+        // Committing the recovered preview converts cleanly.
+        TrialMergeCommitResponse commit = await service.CommitAsync(
+            DirectorId,
+            WorkspaceId,
+            new TrialMergeCommitRequest(recovered.PreviewId, Guid.NewGuid(), SkipAllResolutions()),
+            CancellationToken.None);
+        Assert.Equal(TrialMergeOperationStatuses.Succeeded, commit.Status);
+        Assert.Equal(TrialMergeTrialStatuses.Converted, store.Trial!.Status);
+    }
+
+    [Fact]
+    public async Task ConversionPendingWithUnreachableDestinationFailsClosedAndKeepsTrialFrozen()
+    {
+        (FakeTrialMergeStore store, FakeTrialDatasetAdapter adapter, ManualTimeProvider clock) = SeededFixture();
+        TrialMergeService service = CreateService(store, adapter, clock);
+
+        TrialMergePreviewResponse first = await service.PreviewAsync(
+            DirectorId, WorkspaceId, new TrialMergePreviewRequest(TenantId), CancellationToken.None);
+        Guid opId = Guid.NewGuid();
+        adapter.FailNextExecuteWith = "destination_changed";
+        await ThrowsCodeAsync(
+            () => service.CommitAsync(
+                DirectorId,
+                WorkspaceId,
+                new TrialMergeCommitRequest(first.PreviewId, opId, SkipAllResolutions()),
+                CancellationToken.None),
+            TrialMergeCodes.DatasetChanged,
+            409);
+
+        long frozenRevision = store.Trial!.Revision;
+        adapter.ProbeUnavailable = true;
+        await ThrowsCodeAsync(
+            () => service.PreviewAsync(
+                DirectorId, WorkspaceId, new TrialMergePreviewRequest(TenantId), CancellationToken.None),
+            TrialMergeCodes.DatasetUnavailable,
+            503);
+
+        Assert.Equal(TrialMergeTrialStatuses.ConversionPending, store.Trial!.Status);
+        Assert.Equal(frozenRevision, store.Trial!.Revision);
+        Assert.Equal(TrialMergePreviewStatuses.Reserved, store.Previews[first.PreviewId].Status);
+    }
+
+    [Fact]
+    public async Task EndedAssignmentRevokesExpiredApprovalBeforeRejectingPreview()
+    {
+        (FakeTrialMergeStore store, FakeTrialDatasetAdapter adapter, ManualTimeProvider clock) = SeededFixture();
+        store.Assignment = store.Assignment! with { Status = "Ending", EndsAt = Now };
+        TrialMergeService service = CreateService(store, adapter, clock);
+
+        await ThrowsCodeAsync(
+            () => service.PreviewAsync(
+                DirectorId, WorkspaceId, new TrialMergePreviewRequest(TenantId), CancellationToken.None),
+            TrialMergeCodes.AssignmentNotValid,
+            409);
+
+        Assert.Equal(TrialMergeApprovalStatuses.Revoked, store.Approval!.Status);
+        Assert.Contains(store.Events, e => e.Kind == "TrialDestinationApprovalRevoked");
+    }
+
     private static (FakeTrialMergeStore Store, FakeTrialDatasetAdapter Adapter,
         ManualTimeProvider Clock) SeededFixture()
     {
@@ -935,9 +1062,31 @@ public sealed class DirectorLicenseTrialMergeTests
 
         public bool DescribeUnavailable { get; set; }
 
+        public bool ProbeUnavailable { get; set; }
+
         public bool ForceDuplicateSourceEntry { get; set; }
 
         public string? FailNextExecuteWith { get; set; }
+
+        public Task<TrialMergeOperationMarkerState> ProbeOperationAsync(
+            TrialDatasetLocation destination, Guid operationId, string expectedPlanFingerprint, CancellationToken ct)
+        {
+            _ = destination;
+            _ = ct;
+            if (ProbeUnavailable)
+            {
+                throw new TrialDatasetUnavailableException("fake probe unavailable");
+            }
+
+            if (!_markers.TryGetValue(operationId, out var marker))
+            {
+                return Task.FromResult(TrialMergeOperationMarkerState.Absent);
+            }
+
+            return Task.FromResult(string.Equals(marker.Fingerprint, expectedPlanFingerprint, StringComparison.Ordinal)
+                ? TrialMergeOperationMarkerState.Applied
+                : TrialMergeOperationMarkerState.Conflict);
+        }
 
         public Task<TrialDatasetSnapshot> DescribeAsync(
             TrialDatasetLocation location, CancellationToken ct)
@@ -1139,9 +1288,25 @@ public sealed class DirectorLicenseTrialMergeTests
                 return Task.FromResult(true);
             }
 
+            public Task<Guid?> PendingOperationAsync(
+                Guid directorId, Guid workspaceId, long revision, CancellationToken ct)
+            {
+                _ = ct;
+                Guid? match = store.Operations.Values
+                    .Where(op => op.DirectorId == directorId
+                        && op.WorkspaceId == workspaceId
+                        && op.TrialRevisionAfterFreeze == revision
+                        && op.Status is TrialMergeOperationStatuses.Prepared
+                            or TrialMergeOperationStatuses.Failed)
+                    .Select(op => (Guid?)op.OperationId)
+                    .FirstOrDefault();
+                return Task.FromResult(match);
+            }
+
             public Task<long?> TryFreezeTrialAsync(
                 Guid directorId, Guid workspaceId, long expectedRevision, CancellationToken ct)
             {
+                _ = ct;
                 if (store.Trial is null
                     || store.Trial.DirectorId != directorId
                     || store.Trial.WorkspaceId != workspaceId
@@ -1150,8 +1315,18 @@ public sealed class DirectorLicenseTrialMergeTests
                     return Task.FromResult<long?>(null);
                 }
 
+                bool canFreezeFromPending = store.Trial.Status == TrialMergeTrialStatuses.ConversionPending
+                    && !store.Operations.Values.Any(op =>
+                        op.DirectorId == directorId
+                        && op.WorkspaceId == workspaceId
+                        && op.TrialRevisionAfterFreeze == expectedRevision
+                        && op.Status is TrialMergeOperationStatuses.Prepared
+                            or TrialMergeOperationStatuses.Failed
+                            or TrialMergeOperationStatuses.Succeeded);
+
                 if (store.Trial.Status is TrialMergeTrialStatuses.TrialActive
-                    or TrialMergeTrialStatuses.TrialExpired)
+                    or TrialMergeTrialStatuses.TrialExpired
+                    || canFreezeFromPending)
                 {
                     store.Trial = store.Trial with
                     {
@@ -1161,10 +1336,7 @@ public sealed class DirectorLicenseTrialMergeTests
                     return Task.FromResult<long?>(expectedRevision + 1);
                 }
 
-                return Task.FromResult<long?>(
-                    store.Trial.Status == TrialMergeTrialStatuses.ConversionPending
-                        ? expectedRevision
-                        : null);
+                return Task.FromResult<long?>(null);
             }
 
             public Task InsertOperationAsync(
@@ -1248,6 +1420,72 @@ public sealed class DirectorLicenseTrialMergeTests
                 }
 
                 return Task.CompletedTask;
+            }
+
+            public Task<bool> TryRecoverFailedOperationAsync(
+                Guid directorId,
+                Guid workspaceId,
+                long expectedTrialRevision,
+                string targetTrialStatus,
+                Guid previewId,
+                Guid operationId,
+                DateTimeOffset now,
+                CancellationToken ct)
+            {
+                _ = now;
+                _ = ct;
+                if (targetTrialStatus is not (TrialMergeTrialStatuses.TrialActive or TrialMergeTrialStatuses.TrialExpired)
+                    || store.Trial is null
+                    || store.Trial.DirectorId != directorId
+                    || store.Trial.WorkspaceId != workspaceId
+                    || store.Trial.Revision != expectedTrialRevision
+                    || store.Trial.Status != TrialMergeTrialStatuses.ConversionPending
+                    || !store.Previews.TryGetValue(previewId, out TrialMergePreviewRecord? preview)
+                    || preview.Status != TrialMergePreviewStatuses.Reserved
+                    || preview.ConsumedOperationId != operationId
+                    || !store.Operations.TryGetValue(operationId, out TrialMergeOperationRecord? op)
+                    || op.Status is not (TrialMergeOperationStatuses.Prepared or TrialMergeOperationStatuses.Failed))
+                {
+                    return Task.FromResult(false);
+                }
+
+                store.Previews[previewId] = preview with { Status = TrialMergePreviewStatuses.Superseded };
+                store.Operations[operationId] = op with
+                {
+                    Status = TrialMergeOperationStatuses.Failed,
+                    FailureCode = op.FailureCode ?? "recovered_no_copy",
+                };
+                store.Trial = store.Trial with
+                {
+                    Status = targetTrialStatus,
+                    Revision = expectedTrialRevision + 1,
+                };
+                store.Events.Add((directorId, previewId, "TrialMergeRecovered"));
+                return Task.FromResult(true);
+            }
+
+            public Task<bool> TryRevokeExpiredApprovalAsync(
+                Guid approvalId,
+                DateTimeOffset now,
+                CancellationToken ct)
+            {
+                _ = ct;
+                if (store.Approval is null
+                    || store.Approval.Id != approvalId
+                    || store.Approval.Status != TrialMergeApprovalStatuses.Approved)
+                {
+                    return Task.FromResult(false);
+                }
+
+                Guid actor = store.Approval.ApprovedBy;
+                store.Approval = store.Approval with
+                {
+                    Status = TrialMergeApprovalStatuses.Revoked,
+                    Revision = store.Approval.Revision + 1,
+                    RevokedAt = now,
+                };
+                store.Events.Add((actor, approvalId, "TrialDestinationApprovalRevoked"));
+                return Task.FromResult(true);
             }
 
             public Task CommitAsync(CancellationToken ct) => Task.CompletedTask;

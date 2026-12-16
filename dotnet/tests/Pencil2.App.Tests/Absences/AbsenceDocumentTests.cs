@@ -20,6 +20,36 @@ namespace Pencil2.App.Tests.Absences;
 public sealed class AbsenceDocumentTests
 {
     [Fact]
+    public void WeeklySheetSealToggleControlsBothPrintFormats()
+    {
+        WpfTestApp.Run(() =>
+        {
+            PdfFontRegistry.EnsureRegistered();
+            var branding = new DocumentBrandingSnapshot
+            {
+                SealBytes = [.. Convert.FromBase64String("iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mNk+A8AAQUBAScY42YAAAAASUVORK5CYII=")],
+                ShowSeal = true,
+            };
+            var data = BuildWeeklySheet() with { Branding = branding };
+            int ImageCount(bool enabled)
+            {
+                var flow = WeeklyAbsenceSheetFlowDocumentBuilder.Build(data, branding, enabled);
+                var page = Assert.IsType<Section>(flow.Blocks.FirstBlock);
+                var header = Assert.IsType<BlockUIContainer>(page.Blocks.FirstBlock);
+                var panel = Assert.IsType<StackPanel>(header.Child);
+                return Assert.IsType<Grid>(panel.Children[0]).Children.OfType<System.Windows.Controls.Image>().Count();
+            }
+
+            Assert.Equal(ImageCount(false) + 1, ImageCount(true));
+            var pdf = new WeeklyAbsenceSheetPdfDocument(WeeklyAbsenceSheetPdfDocument.CreateMetadata(data), data);
+            Assert.True(pdf.CanToggleSeal);
+            var visible = Assert.IsType<WeeklyAbsenceSheetPdfDocument>(pdf.WithSeal(true));
+            var hidden = Assert.IsType<WeeklyAbsenceSheetPdfDocument>(pdf.WithSeal(false));
+            Assert.False(visible.GenerateImages().Single().SequenceEqual(hidden.GenerateImages().Single()));
+        });
+    }
+
+    [Fact]
     public void WeeklySheetPdfAndFlowDocumentsRenderAllColumns()
     {
         WeeklyAbsenceSheetData data = BuildWeeklySheet();

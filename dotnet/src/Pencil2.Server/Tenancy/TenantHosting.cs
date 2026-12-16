@@ -45,7 +45,8 @@ internal static class TenantHosting
         // inert while the gate is off (the gate loads nothing and queries no
         // subscription row). Write-path call sites remain coordinator wiring.
         services.AddSingleton(sp => new PlatformAdminService(
-            sp.GetRequiredService<RegistrySubscriptionStore>()));
+            sp.GetRequiredService<RegistrySubscriptionStore>(), ledgerEnabled: false,
+            clock: sp.GetService<TimeProvider>(), entitlements: sp.GetService<DirectorLicensing.ITenantEntitlementEvaluator>()));
         services.AddSingleton(sp => new SubscriptionWriteGate(
             sp.GetRequiredService<RegistrySubscriptionStore>(),
             sp.GetService<TimeProvider>(),

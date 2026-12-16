@@ -12,6 +12,10 @@ public static class OfficeBindingErrorCodes
     public const string EnrollmentInvalid = "OFFICE_ENROLLMENT_INVALID";
     public const string BindingNotFound = "OFFICE_BINDING_NOT_FOUND";
     public const string DirecteurOnly = "OFFICE_BINDING_DIRECTEUR_ONLY";
+    public const string PreviouslyRevoked = "OFFICE_BINDING_PREVIOUSLY_REVOKED";
+    public const string NotSuspended = "OFFICE_BINDING_NOT_SUSPENDED";
+    public const string AlreadyReapproved = "OFFICE_BINDING_ALREADY_REAPPROVED";
+    public const string SuccessorRequired = "OFFICE_REAPPROVAL_REQUIRES_SUCCESSOR";
     public const string InvalidInput = "INVALID_INPUT";
 }
 
@@ -19,6 +23,7 @@ public static class OfficeBindingErrorCodes
 public static class OfficeBindingStatuses
 {
     public const string Active = "Active";
+    public const string Suspended = "Suspended";
     public const string Revoked = "Revoked";
 }
 
@@ -228,3 +233,23 @@ public sealed record RevokeOfficeBindingResponse(
     DateTimeOffset RevokedAtUtc,
     int RevokedSessionCount,
     long ConfigVersion);
+
+/// <summary>Secret-free summary of a suspended (or previously revoked) office awaiting successor review.</summary>
+public sealed record SuspendedOfficeBindingDto(
+    Guid BindingId,
+    string OfficeLabel,
+    string Status,
+    string PreviousStatus,
+    Guid SuspendedByAssignmentId,
+    long SuspendedByAssignmentVersion,
+    DateTimeOffset SuspendedAtUtc,
+    string SuspensionReason,
+    long CreatedByUserId,
+    string CreatedByUserName,
+    bool CanReapprove);
+
+/// <summary>Response for GET /api/v1/admin/offices/suspended.</summary>
+public sealed record SuspendedOfficesResponse(IReadOnlyList<SuspendedOfficeBindingDto> Offices);
+
+/// <summary>Reapproval returns a one-time CreateOfficeEnrollmentResponse, never a workstation secret.</summary>
+public sealed record ReapproveOfficeRequest(string? OfficeLabel = null);

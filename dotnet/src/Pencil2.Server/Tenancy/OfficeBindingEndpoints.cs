@@ -47,6 +47,8 @@ public static class OfficeBindingEndpoints
                 IdempotencyTransactionMode.Filter))
             .AddEndpointFilter<IdempotencyEndpointFilter>();
 
+        app.MapOfficeSuspensionEndpoints();
+
         return app;
     }
 

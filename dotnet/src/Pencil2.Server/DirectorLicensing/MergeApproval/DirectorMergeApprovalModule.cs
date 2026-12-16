@@ -21,7 +21,8 @@ internal sealed class DirectorMergeApprovalModule : IDirectorModule
             new DirectorMergeApprovalService(
                 provider.GetRequiredService<DirectorDatabase>(),
                 provider.GetRequiredService<IOwnerSessions>(),
-                provider.GetService<TimeProvider>() ?? TimeProvider.System));
+                provider.GetService<TimeProvider>() ?? TimeProvider.System,
+                provider.GetService<ISchoolSessionDestinationResolver>()));
     }
 
     public void Map(IEndpointRouteBuilder routes)

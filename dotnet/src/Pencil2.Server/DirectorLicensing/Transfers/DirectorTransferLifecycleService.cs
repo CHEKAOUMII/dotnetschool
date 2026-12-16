@@ -12,7 +12,10 @@
 // unit 15 owns sealing, claiming and purge from that row onward. This
 // service never deletes school data, never provisions a destination and
 // never touches director.licenses.
+using System.Buffers.Binary;
 using System.Globalization;
+using System.Security.Cryptography;
+using System.Text;
 using System.Text.Json;
 using System.Text.Json.Nodes;
 using Npgsql;
@@ -36,6 +39,7 @@ internal sealed class DirectorTransferLifecycleService
     private const string DeviceKeyPrefix = "office_binding.device.";
     private const string EnrollmentKeyPrefix = "office_binding.enrollment.";
     private const string SessionPinKeyPrefix = "office_binding.pin.";
+    private const string StaffSuspensionKeyPrefix = "office_binding.staff_suspension.";
     private const string TransferSuspensionReason = "DirectorTransferCutoff";
 
     private readonly TimeProvider _clock;
@@ -547,47 +551,155 @@ internal sealed class DirectorTransferLifecycleService
     private async Task SuspendOfficesAsync(
         NpgsqlDataSource schoolSource, DirectorTransferRecord record, long? localUserId, CancellationToken ct)
     {
+        _ = localUserId;
         DateTimeOffset now = Now();
+        string nowText = FormatUtc(now);
         await using NpgsqlConnection connection = await schoolSource.OpenConnectionAsync(ct).ConfigureAwait(false);
         await using NpgsqlTransaction transaction = await connection.BeginTransactionAsync(ct).ConfigureAwait(false);
+
+        await AcquireAccountLockAsync(connection, transaction, ct).ConfigureAwait(false);
+        bool hasSuspensionsTable = await TableExistsAsync(
+            connection, transaction, "public.office_binding_suspensions", ct).ConfigureAwait(false);
+        bool hasUsersTable = await TableExistsAsync(
+            connection, transaction, "public.users", ct).ConfigureAwait(false);
 
         foreach (SettingUpdate update in await ReadSettingsAsync(
                      connection, transaction, DeviceKeyPrefix, ct).ConfigureAwait(false))
         {
-            if (update.Json is null
-                || !BelongsToAssignment(update.Json, record.SourceTenantId, localUserId)
-                || !string.Equals(GetString(update.Json, "status"), "Active", StringComparison.Ordinal))
+            if (update.Json is null || !BelongsToTenant(update.Json, record.SourceTenantId))
             {
                 continue;
             }
 
-            update.Json["status"] = "Suspended";
-            update.Json["suspendedByAssignmentId"] = record.SourceAssignmentId;
-            update.Json["previousStatus"] ??= "Active";
-            update.Json["suspendedAtUtc"] = FormatUtc(now);
-            update.Json["suspensionReason"] = TransferSuspensionReason;
-            await UpdateSettingAsync(connection, transaction, update.Key, update.Json.ToJsonString(), ct)
-                .ConfigureAwait(false);
+            Guid? bindingId = GetGuid(update.Json, "bindingId");
+            string? status = GetString(update.Json, "status");
+            if (string.Equals(status, "Active", StringComparison.Ordinal))
+            {
+                update.Json["status"] = "Suspended";
+                update.Json["suspendedByAssignmentId"] = record.SourceAssignmentId;
+                update.Json["previousStatus"] ??= "Active";
+                update.Json["suspendedAtUtc"] = nowText;
+                update.Json["suspensionReason"] = TransferSuspensionReason;
+                await UpdateSettingAsync(connection, transaction, update.Key, update.Json.ToJsonString(), ct)
+                    .ConfigureAwait(false);
+                if (hasSuspensionsTable && bindingId is { } activeBindingId)
+                {
+                    await InsertOfficeSuspensionAsync(
+                        connection, transaction, activeBindingId, record.SourceAssignmentId,
+                        record.SourceAssignmentVersion, now, TransferSuspensionReason, "Active", ct)
+                        .ConfigureAwait(false);
+                }
+            }
+            else if (string.Equals(status, "Revoked", StringComparison.Ordinal))
+            {
+                if (hasSuspensionsTable && bindingId is { } revokedBindingId)
+                {
+                    await InsertOfficeSuspensionAsync(
+                        connection, transaction, revokedBindingId, record.SourceAssignmentId,
+                        record.SourceAssignmentVersion, now, TransferSuspensionReason, "Revoked", ct)
+                        .ConfigureAwait(false);
+                }
+            }
+            else if (string.Equals(status, "Suspended", StringComparison.Ordinal))
+            {
+                string previousStatus = string.Equals(GetString(update.Json, "previousStatus"), "Revoked", StringComparison.Ordinal)
+                    ? "Revoked"
+                    : "Active";
+                if (hasSuspensionsTable && bindingId is { } suspendedBindingId)
+                {
+                    await InsertOfficeSuspensionAsync(
+                        connection, transaction, suspendedBindingId, record.SourceAssignmentId,
+                        record.SourceAssignmentVersion, now, TransferSuspensionReason, previousStatus, ct)
+                        .ConfigureAwait(false);
+                }
+            }
         }
 
-        // Unspent one-time office enrollment tokens die with the assignment:
-        // a previous device must never redeem one after the successor claims
-        // the school (V17). Consumed and already-revoked rows stay untouched.
+        // Unspent one-time office enrollment tokens die with the assignment,
+        // regardless of which prior director issued them (V17). Consumed and
+        // already-revoked rows stay untouched.
         foreach (SettingUpdate update in await ReadSettingsAsync(
                      connection, transaction, EnrollmentKeyPrefix, ct).ConfigureAwait(false))
         {
             if (update.Json is null
-                || !BelongsToAssignment(update.Json, record.SourceTenantId, localUserId)
+                || !BelongsToTenant(update.Json, record.SourceTenantId)
                 || !string.Equals(GetString(update.Json, "status"), "Issued", StringComparison.Ordinal))
             {
                 continue;
             }
 
             update.Json["status"] = "Revoked";
-            update.Json["revokedAtUtc"] = FormatUtc(now);
+            update.Json["revokedAtUtc"] = nowText;
             update.Json["revocationReason"] = TransferSuspensionReason;
             await UpdateSettingAsync(connection, transaction, update.Key, update.Json.ToJsonString(), ct)
                 .ConfigureAwait(false);
+        }
+
+        // Suspend all currently enabled local accounts (including staff created
+        // under older assignments) while preserving previously disabled accounts.
+        if (hasUsersTable)
+        {
+            var usersToSuspend = new List<(long Id, string Role)>();
+            await using (NpgsqlCommand loadUsers = CreateCommand(connection, transaction, """
+                SELECT id, role, disabled
+                FROM public.users
+                ORDER BY id
+                FOR UPDATE
+                """))
+            await using (NpgsqlDataReader reader = await loadUsers.ExecuteReaderAsync(ct).ConfigureAwait(false))
+            {
+                while (await reader.ReadAsync(ct).ConfigureAwait(false))
+                {
+                    long userId = reader.GetFieldValue<long>(0);
+                    string role = reader.GetString(1);
+                    bool disabled = reader.GetFieldValue<bool>(2);
+                    if (!disabled)
+                    {
+                        usersToSuspend.Add((userId, role));
+                    }
+                }
+            }
+
+            if (usersToSuspend.Count > 0)
+            {
+                long[] userIds = usersToSuspend.Select(u => u.Id).ToArray();
+                await using (NpgsqlCommand disableUsers = CreateCommand(connection, transaction, """
+                    UPDATE public.users
+                    SET disabled = TRUE,
+                        revision = revision + 1
+                    WHERE id = ANY(@user_ids) AND disabled = FALSE
+                    """))
+                {
+                    disableUsers.Parameters.Add(new NpgsqlParameter("user_ids", NpgsqlDbType.Array | NpgsqlDbType.Bigint)
+                    {
+                        Value = userIds,
+                    });
+                    _ = await disableUsers.ExecuteNonQueryAsync(ct).ConfigureAwait(false);
+                }
+
+                foreach ((long userId, string role) in usersToSuspend)
+                {
+                    if (string.Equals(role, "directeur", StringComparison.OrdinalIgnoreCase))
+                    {
+                        continue;
+                    }
+
+                    string markerKey = StaffSuspensionKeyPrefix
+                        + record.SourceAssignmentId.ToString("N", CultureInfo.InvariantCulture)
+                        + "." + userId.ToString(CultureInfo.InvariantCulture);
+                    string markerJson = JsonSerializer.Serialize(new
+                    {
+                        userId,
+                        assignmentId = record.SourceAssignmentId,
+                        assignmentVersion = record.SourceAssignmentVersion,
+                        previousDisabled = false,
+                        suspendedAtUtc = nowText,
+                        reason = TransferSuspensionReason,
+                    });
+                    await InsertSettingIfMissingAsync(connection, transaction, markerKey, markerJson, ct)
+                        .ConfigureAwait(false);
+                }
+            }
         }
 
         await transaction.CommitAsync(ct).ConfigureAwait(false);
@@ -600,14 +712,14 @@ internal sealed class DirectorTransferLifecycleService
         await using NpgsqlConnection connection = await schoolSource.OpenConnectionAsync(ct).ConfigureAwait(false);
         await using NpgsqlTransaction transaction = await connection.BeginTransactionAsync(ct).ConfigureAwait(false);
 
+        bool hasUsersTable = await TableExistsAsync(
+            connection, transaction, "public.users", ct).ConfigureAwait(false);
+
         var suspendedBindingIds = new HashSet<Guid>();
         foreach (SettingUpdate update in await ReadSettingsAsync(
                      connection, transaction, DeviceKeyPrefix, ct).ConfigureAwait(false))
         {
-            if (update.Json is null
-                || !BelongsToAssignment(update.Json, record.SourceTenantId, localUserId)
-                || !string.Equals(GetString(update.Json, "status"), "Suspended", StringComparison.Ordinal)
-                || !string.Equals(GetString(update.Json, "suspensionReason"), TransferSuspensionReason, StringComparison.Ordinal))
+            if (update.Json is null || !BelongsToTenant(update.Json, record.SourceTenantId))
             {
                 continue;
             }
@@ -642,7 +754,7 @@ internal sealed class DirectorTransferLifecycleService
             catch (FormatException)
             {
                 // A malformed pin key still loses its pin row below; its
-                // session (if any) is covered by the tenant/user deletes.
+                // session (if any) is covered by the tenant deletes.
             }
         }
 
@@ -659,7 +771,7 @@ internal sealed class DirectorTransferLifecycleService
             DELETE FROM server_sessions
             WHERE token_hash = ANY(@token_hashes)
                OR tenant_id = @tenant_id
-               OR (tenant_id IS NULL AND @local_user_id IS NOT NULL AND user_id = @local_user_id)
+               OR tenant_id IS NULL
             """))
         {
             deleteSessions.Parameters.Add(new NpgsqlParameter("token_hashes", NpgsqlDbType.Array | NpgsqlDbType.Text)
@@ -667,16 +779,34 @@ internal sealed class DirectorTransferLifecycleService
                 Value = tokenHashes.ToArray(),
             });
             AddGuid(deleteSessions, "tenant_id", record.SourceTenantId);
-            deleteSessions.Parameters.Add(new NpgsqlParameter("local_user_id", NpgsqlDbType.Bigint)
-            {
-                Value = localUserId is { } local ? (object)local : DBNull.Value,
-            });
             _ = await deleteSessions.ExecuteNonQueryAsync(ct).ConfigureAwait(false);
         }
 
-        if (localUserId is { } userId)
+        var userIdsToBump = new HashSet<long>();
+        if (localUserId is { } explicitLocalId && explicitLocalId > 0)
         {
-            // Mirror DbOpaqueSessionStore's revocation generation bump so a
+            userIdsToBump.Add(explicitLocalId);
+        }
+
+        if (hasUsersTable)
+        {
+            await using NpgsqlCommand loadUsers = CreateCommand(connection, transaction, """
+                SELECT id FROM public.users ORDER BY id
+                """);
+            await using NpgsqlDataReader reader = await loadUsers.ExecuteReaderAsync(ct).ConfigureAwait(false);
+            while (await reader.ReadAsync(ct).ConfigureAwait(false))
+            {
+                long id = reader.GetFieldValue<long>(0);
+                if (id > 0)
+                {
+                    userIdsToBump.Add(id);
+                }
+            }
+        }
+
+        foreach (long userId in userIdsToBump)
+        {
+            // Mirror DbOpaqueSessionStore's revocation generation bump so any
             // session row restored from an old copy still fails validation.
             await using NpgsqlCommand bump = CreateCommand(connection, transaction, """
                 INSERT INTO server_user_session_generations
@@ -703,31 +833,28 @@ internal sealed class DirectorTransferLifecycleService
     private async Task StopBackgroundWorkAsync(
         NpgsqlDataSource schoolSource, long? localUserId, CancellationToken ct)
     {
+        _ = localUserId;
         DateTimeOffset now = Now();
         string nowText = FormatUtc(now);
         await using NpgsqlConnection connection = await schoolSource.OpenConnectionAsync(ct).ConfigureAwait(false);
         await using NpgsqlTransaction transaction = await connection.BeginTransactionAsync(ct).ConfigureAwait(false);
 
-        // Fence first: raising the fencing token and marking the attempt
-        // interrupted invalidates every outstanding heartbeat/commit token.
+        // Fence first: raising the fencing token and marking every active attempt
+        // interrupted invalidates all outstanding heartbeat/commit tokens at cutoff.
         await using (NpgsqlCommand fence = CreateCommand(connection, transaction, """
-            WITH affected AS (
-                SELECT DISTINCT attempt_id
-                FROM server_import_leases
-                WHERE status = 'Active'
-                  AND (@local_user_id IS NULL OR actor_user_id = @local_user_id)
-            )
-            UPDATE server_import_attempt_fences
+            INSERT INTO server_import_attempt_fences
+                (attempt_id, highest_fencing_token, marked_interrupted, updated_at_utc)
+            SELECT attempt_id, MAX(fencing_token) + 1, TRUE, @now_text
+            FROM server_import_leases
+            WHERE status = 'Active'
+            GROUP BY attempt_id
+            ON CONFLICT (attempt_id) DO UPDATE
             SET marked_interrupted = TRUE,
-                highest_fencing_token = highest_fencing_token + 1,
-                updated_at_utc = @now_text
-            WHERE attempt_id IN (SELECT attempt_id FROM affected)
+                highest_fencing_token = GREATEST(server_import_attempt_fences.highest_fencing_token + 1,
+                                                 EXCLUDED.highest_fencing_token),
+                updated_at_utc = EXCLUDED.updated_at_utc
             """))
         {
-            fence.Parameters.Add(new NpgsqlParameter("local_user_id", NpgsqlDbType.Bigint)
-            {
-                Value = localUserId is { } local ? (object)local : DBNull.Value,
-            });
             AddText(fence, "now_text", nowText);
             _ = await fence.ExecuteNonQueryAsync(ct).ConfigureAwait(false);
         }
@@ -736,13 +863,8 @@ internal sealed class DirectorTransferLifecycleService
             UPDATE server_import_leases
             SET status = 'Expired', released_at_utc = @now_text, expires_at_utc = @now_text
             WHERE status = 'Active'
-              AND (@local_user_id IS NULL OR actor_user_id = @local_user_id)
             """))
         {
-            leases.Parameters.Add(new NpgsqlParameter("local_user_id", NpgsqlDbType.Bigint)
-            {
-                Value = localUserId is { } local ? (object)local : DBNull.Value,
-            });
             AddText(leases, "now_text", nowText);
             _ = await leases.ExecuteNonQueryAsync(ct).ConfigureAwait(false);
         }
@@ -815,15 +937,69 @@ internal sealed class DirectorTransferLifecycleService
         _ = await command.ExecuteNonQueryAsync(ct).ConfigureAwait(false);
     }
 
-    private static bool BelongsToAssignment(JsonObject json, Guid tenantId, long? localUserId)
+    private static async Task InsertSettingIfMissingAsync(
+        NpgsqlConnection connection, NpgsqlTransaction transaction, string key, string value, CancellationToken ct)
     {
-        if (GetGuid(json, "tenantId") is not { } rowTenantId || rowTenantId != tenantId)
-        {
-            return false;
-        }
-
-        return localUserId is null || GetLong(json, "createdByUserId") == localUserId;
+        await using NpgsqlCommand command = CreateCommand(connection, transaction, """
+            INSERT INTO settings (key, value) VALUES (@key, @value)
+            ON CONFLICT (key) DO NOTHING
+            """);
+        AddText(command, "key", key);
+        AddText(command, "value", value);
+        _ = await command.ExecuteNonQueryAsync(ct).ConfigureAwait(false);
     }
+
+    private static async Task InsertOfficeSuspensionAsync(
+        NpgsqlConnection connection,
+        NpgsqlTransaction transaction,
+        Guid bindingId,
+        Guid assignmentId,
+        long assignmentVersion,
+        DateTimeOffset suspendedAtUtc,
+        string reason,
+        string previousStatus,
+        CancellationToken ct)
+    {
+        await using NpgsqlCommand command = CreateCommand(connection, transaction, """
+            INSERT INTO public.office_binding_suspensions
+                (binding_id, assignment_id, assignment_version, suspended_at_utc, suspension_reason, previous_status)
+            VALUES (@binding_id, @assignment_id, @assignment_version, @suspended_at_utc, @reason, @previous_status)
+            ON CONFLICT (binding_id, assignment_id) DO NOTHING
+            """);
+        AddGuid(command, "binding_id", bindingId);
+        AddGuid(command, "assignment_id", assignmentId);
+        command.Parameters.Add(new NpgsqlParameter("assignment_version", NpgsqlDbType.Bigint) { Value = assignmentVersion });
+        AddTimestamp(command, "suspended_at_utc", suspendedAtUtc);
+        AddText(command, "reason", reason);
+        AddText(command, "previous_status", previousStatus);
+        _ = await command.ExecuteNonQueryAsync(ct).ConfigureAwait(false);
+    }
+
+    private static async Task<bool> TableExistsAsync(
+        NpgsqlConnection connection, NpgsqlTransaction transaction, string tableName, CancellationToken ct)
+    {
+        await using NpgsqlCommand command = CreateCommand(connection, transaction, """
+            SELECT to_regclass(@table_name) IS NOT NULL
+            """);
+        AddText(command, "table_name", tableName);
+        return await command.ExecuteScalarAsync(ct).ConfigureAwait(false) is true;
+    }
+
+    private static async Task AcquireAccountLockAsync(
+        NpgsqlConnection connection, NpgsqlTransaction transaction, CancellationToken ct)
+    {
+        Span<byte> hash = stackalloc byte[SHA256.HashSizeInBytes];
+        SHA256.HashData(Encoding.UTF8.GetBytes("pencil2:user-accounts"), hash);
+        long key = BinaryPrimitives.ReadInt64LittleEndian(hash);
+        await using NpgsqlCommand command = CreateCommand(connection, transaction, """
+            SELECT pg_advisory_xact_lock(@key)
+            """);
+        command.Parameters.Add(new NpgsqlParameter("key", NpgsqlDbType.Bigint) { Value = key });
+        _ = await command.ExecuteNonQueryAsync(ct).ConfigureAwait(false);
+    }
+
+    private static bool BelongsToTenant(JsonObject json, Guid tenantId) =>
+        GetGuid(json, "tenantId") is { } rowTenantId && rowTenantId == tenantId;
 
     private static string? GetString(JsonObject json, string name) =>
         json.TryGetPropertyValue(name, out JsonNode? node) && node is JsonValue value

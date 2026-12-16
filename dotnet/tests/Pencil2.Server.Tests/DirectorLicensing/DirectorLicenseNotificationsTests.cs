@@ -119,7 +119,7 @@ public sealed class DirectorLicenseNotificationsTests(DisposableCluster cluster)
             Assert.Equal(successorId, plan.RecipientId);
             Assert.Equal(archiveId, plan.SourceId);
             Assert.Equal(2, plan.SourceVersion);
-            Assert.Equal($"archive-reminder:{archiveId:D}:2:{plan.ThresholdDays}", plan.DedupKey);
+            Assert.Equal($"archive-reminder:{archiveId:D}:2:{plan.ThresholdDays}:{successorId:D}", plan.DedupKey);
         });
 
         // 5 days before purge: 30d and 7d missed. The nearest useful alert
@@ -645,6 +645,232 @@ public sealed class DirectorLicenseNotificationsTests(DisposableCluster cluster)
         }
     }
 
+    [Fact]
+    public async Task V23CatchUpAlreadyEnqueuedThresholdsDeliversOnlyNearestUsefulAlert()
+    {
+        Guid archiveId = Guid.NewGuid();
+        Guid ownerId = Guid.NewGuid();
+        var clock = new MutableClock(Deadline.AddDays(-35));
+        var store = new FakeNotificationStore();
+        var sender = new RecordingSender();
+
+        var sourceProvider = new FakeSourceProvider
+        {
+            Sources = { new DirectorNotificationSource(DirectorNotificationSourceKinds.Archive, archiveId, ownerId, 1, Deadline) },
+        };
+        var scheduler = new DirectorNotificationScheduler(store, sourceProvider, clock, EnabledOptions());
+        await scheduler.RunOnceAsync(CancellationToken.None);
+        Assert.Equal(3, store.Rows.Count);
+
+        clock.Advance(TimeSpan.FromDays(34) + TimeSpan.FromHours(12));
+        await scheduler.RunOnceAsync(CancellationToken.None);
+
+        Assert.Equal(DirectorNotificationStatuses.Cancelled,
+            store.SnapshotRow(DirectorNotificationPlanner.DedupKey(DirectorNotificationSourceKinds.Archive, archiveId, 1, 30, ownerId)).Status);
+        Assert.Equal(DirectorNotificationStatuses.Cancelled,
+            store.SnapshotRow(DirectorNotificationPlanner.DedupKey(DirectorNotificationSourceKinds.Archive, archiveId, 1, 7, ownerId)).Status);
+        Assert.Equal(DirectorNotificationStatuses.Pending,
+            store.SnapshotRow(DirectorNotificationPlanner.DedupKey(DirectorNotificationSourceKinds.Archive, archiveId, 1, 1, ownerId)).Status);
+
+        DirectorNotificationDeliveryService delivery = Delivery(store, sender, clock);
+        await delivery.RunOnceAsync(CancellationToken.None);
+        DirectorNotificationMessage delivered = Assert.Single(sender.Sent);
+        Assert.Equal(DirectorNotificationKinds.ArchiveLastDay, delivered.Kind);
+
+        Guid licenseId = Guid.NewGuid();
+        var directClock = new MutableClock(Deadline.AddDays(-10));
+        var directStore = new FakeNotificationStore();
+        var directSender = new RecordingSender();
+        foreach (DirectorNotificationPlan plan in DirectorNotificationPlanner.PlanLicenseReminders(
+            Deadline.AddDays(-10), licenseId, 1, Deadline))
+        {
+            Assert.True(await directStore.EnqueueAsync(plan, CancellationToken.None));
+        }
+
+        directClock.Advance(TimeSpan.FromDays(8)); // Deadline - 2d: 7d and 3d both due; 7d is superseded!
+        DirectorNotificationDeliveryService directDelivery = Delivery(directStore, directSender, directClock);
+        await directDelivery.RunOnceAsync(CancellationToken.None);
+
+        Assert.Equal(DirectorNotificationStatuses.Cancelled,
+            directStore.SnapshotRow(DirectorNotificationPlanner.DedupKey(DirectorNotificationSourceKinds.License, licenseId, 1, 7)).Status);
+        DirectorNotificationMessage sentLicense = Assert.Single(directSender.Sent);
+        Assert.Equal(DirectorNotificationKinds.License3Days, sentLicense.Kind);
+    }
+
+    [Fact]
+    public async Task V23HoldEscalationImmediateDailyAndCatchUpWithoutBursting()
+    {
+        Guid archiveId = Guid.NewGuid();
+        Guid holdId = Guid.NewGuid();
+        Guid ownerId = Guid.NewGuid();
+        DateTimeOffset reviewDueAt = new(2027, 2, 1, 8, 0, 0, TimeSpan.Zero);
+
+        var clock = new MutableClock(reviewDueAt.AddMinutes(-5));
+        var store = new FakeNotificationStore();
+        var sender = new RecordingSender();
+        var sourceProvider = new FakeSourceProvider
+        {
+            OverdueHolds = { new DirectorNotificationOverdueHold(archiveId, holdId, ownerId, reviewDueAt) },
+        };
+        var scheduler = new DirectorNotificationScheduler(
+            store, sourceProvider, clock, EnabledOptions());
+
+        await scheduler.RunOnceAsync(CancellationToken.None);
+        Assert.Empty(store.Rows);
+
+        clock.Advance(TimeSpan.FromMinutes(5));
+        await scheduler.RunOnceAsync(CancellationToken.None);
+        string day0Key = DirectorNotificationPlanner.HoldEscalationDedupKey(archiveId, holdId, 0);
+        Assert.Equal(DirectorNotificationKinds.ArchiveHoldOverdue, store.SnapshotRow(day0Key).Kind);
+        Assert.Contains(store.Events, ev => ev.Kind == "ArchiveHoldOverdue" && ev.ResourceId == archiveId);
+
+        clock.Advance(TimeSpan.FromHours(75));
+        await scheduler.RunOnceAsync(CancellationToken.None);
+        string day3Key = DirectorNotificationPlanner.HoldEscalationDedupKey(archiveId, holdId, 3);
+        Assert.Equal(DirectorNotificationStatuses.Cancelled, store.SnapshotRow(day0Key).Status);
+        Assert.Equal(DirectorNotificationKinds.ArchiveHoldEscalation, store.SnapshotRow(day3Key).Kind);
+        Assert.DoesNotContain(store.Rows, r => r.DedupKey.EndsWith(":1", StringComparison.Ordinal) || r.DedupKey.EndsWith(":2", StringComparison.Ordinal));
+        Assert.Contains(store.Events, ev => ev.Kind == "ArchiveHoldDailyEscalated" && ev.ResourceId == archiveId);
+
+        DirectorNotificationDeliveryService delivery = Delivery(store, sender, clock);
+        await delivery.RunOnceAsync(CancellationToken.None);
+        Assert.Equal(DirectorNotificationKinds.ArchiveHoldEscalation, Assert.Single(sender.Sent).Kind);
+
+        clock.Advance(TimeSpan.FromHours(24));
+        await scheduler.RunOnceAsync(CancellationToken.None);
+        string day4Key = DirectorNotificationPlanner.HoldEscalationDedupKey(archiveId, holdId, 4);
+        Assert.Equal(DirectorNotificationStatuses.Pending, store.SnapshotRow(day4Key).Status);
+
+        sourceProvider.OverdueHolds.Clear();
+        sourceProvider.NonOverdueHoldArchiveIds.Add(archiveId);
+        await scheduler.RunOnceAsync(CancellationToken.None);
+        Assert.Equal(DirectorNotificationStatuses.Cancelled, store.SnapshotRow(day4Key).Status);
+    }
+
+    [Fact]
+    public async Task V23ArchiveAlertsStopWhenReservedOrRestoringAndDecisionsAreNotCancelled()
+    {
+        Guid archiveId = Guid.NewGuid();
+        Guid ownerId = Guid.NewGuid();
+        Guid directorId = Guid.NewGuid();
+        var clock = new MutableClock(Deadline.AddDays(-20));
+        var store = new FakeNotificationStore();
+        var sender = new RecordingSender();
+
+        foreach (DirectorNotificationPlan plan in DirectorNotificationPlanner.PlanArchiveReminders(
+            Deadline.AddDays(-20), archiveId, ownerId, 1, Deadline))
+        {
+            await store.EnqueueAsync(plan, CancellationToken.None);
+        }
+
+        var decisionPlan = new DirectorNotificationPlan(
+            $"subreq-decision:{Guid.NewGuid():D}:Approved",
+            DirectorNotificationKinds.SubscriptionRequestApproved,
+            directorId,
+            clock.GetUtcNow(),
+            DeadlineUtc: clock.GetUtcNow(),
+            SourceKind: string.Empty,
+            SourceId: Guid.Empty,
+            SourceVersion: 0,
+            ThresholdDays: 0);
+        var otpPlan = new DirectorNotificationPlan(
+            $"otp:{Guid.NewGuid():D}",
+            "ContactVerification",
+            directorId,
+            clock.GetUtcNow(),
+            DeadlineUtc: clock.GetUtcNow(),
+            SourceKind: string.Empty,
+            SourceId: Guid.Empty,
+            SourceVersion: 0,
+            ThresholdDays: 0);
+        await store.EnqueueAsync(decisionPlan, CancellationToken.None);
+        await store.EnqueueAsync(otpPlan, CancellationToken.None);
+
+        var sourceProvider = new FakeSourceProvider
+        {
+            InactiveArchiveIds = { archiveId },
+        };
+        var scheduler = new DirectorNotificationScheduler(
+            store, sourceProvider, clock, EnabledOptions());
+        await scheduler.RunOnceAsync(CancellationToken.None);
+
+        Assert.All(
+            store.Rows.Where(r => r.Kind.StartsWith("archive.reminder.", StringComparison.Ordinal)),
+            r => Assert.Equal(DirectorNotificationStatuses.Cancelled, r.Status));
+
+        DirectorNotificationDeliveryService delivery = Delivery(store, sender, clock);
+        await delivery.RunOnceAsync(CancellationToken.None);
+
+        DirectorNotificationMessage sent = Assert.Single(sender.Sent);
+        Assert.Equal(DirectorNotificationKinds.SubscriptionRequestApproved, sent.Kind);
+        Assert.Equal(DirectorNotificationStatuses.Pending, store.SnapshotRow(otpPlan.DedupKey).Status);
+    }
+
+    [MultiSchoolPostgreSqlFact]
+    public async Task V23PostgresDecisionsAndSupersededThresholdsUseRealSqlWithoutCancellingDecisions()
+    {
+        MultiSchoolFixture db = await cluster.GetAsync();
+        await using var dataSource = NpgsqlDataSource.Create(db.RegistryAdmin);
+        await using var connection = await dataSource.OpenConnectionAsync();
+        string notifications = FindNotificationsSql();
+        string core = Path.Combine(Path.GetDirectoryName(notifications)!, "..", "Schema", "00-core.sql");
+        await ExecuteAsync(connection, await File.ReadAllTextAsync(core));
+        await ExecuteAsync(connection, await File.ReadAllTextAsync(notifications));
+
+        Guid recipientId = Guid.NewGuid();
+        Guid licenseId = recipientId;
+        var store = new DirectorNotificationNpgsqlStore(dataSource);
+        DateTimeOffset t0 = Deadline.AddDays(-8);
+
+        try
+        {
+            DirectorNotificationPlan decisionPlan = new(
+                $"pg-decision:{Guid.NewGuid():D}",
+                DirectorNotificationKinds.TransferCompleted,
+                recipientId,
+                t0,
+                DeadlineUtc: t0,
+                string.Empty,
+                Guid.Empty,
+                0,
+                0);
+            DirectorNotificationPlan otpPlan = new(
+                $"pg-otp:{Guid.NewGuid():D}",
+                "AccountRecovery",
+                recipientId,
+                t0,
+                DeadlineUtc: t0,
+                string.Empty,
+                Guid.Empty,
+                0,
+                0);
+            Assert.True(await store.EnqueueAsync(decisionPlan, CancellationToken.None));
+            Assert.True(await store.EnqueueAsync(otpPlan, CancellationToken.None));
+
+            foreach (DirectorNotificationPlan plan in DirectorNotificationPlanner.PlanLicenseReminders(
+                t0, licenseId, 1, Deadline))
+            {
+                await store.EnqueueAsync(plan, CancellationToken.None);
+            }
+
+            int cancelled = await store.CancelSupersededThresholdsAsync(
+                DirectorNotificationSourceKinds.License, licenseId, 1, recipientId, minKeptThresholdDays: 3, Deadline.AddDays(-2), CancellationToken.None);
+            Assert.Equal(1, cancelled);
+
+            IReadOnlyList<DirectorNotificationClaim> claimed = await store.ClaimDueAsync(
+                Deadline.AddDays(-2), TimeSpan.FromMinutes(2), 10, CancellationToken.None);
+            Assert.DoesNotContain(claimed, c => c.Kind == "AccountRecovery");
+            Assert.Contains(claimed, c => c.Kind == DirectorNotificationKinds.TransferCompleted);
+            Assert.Contains(claimed, c => c.Kind == DirectorNotificationKinds.License3Days);
+            Assert.DoesNotContain(claimed, c => c.Kind == DirectorNotificationKinds.License7Days);
+        }
+        finally
+        {
+            await ExecuteAsync(connection, "DELETE FROM director.outbox WHERE recipient_id = @r",
+                c => c.Parameters.AddWithValue("r", recipientId));
+        }
+    }
+
     // ------------------------------------------------------------ doubles + helpers
 
     private static DirectorNotificationOptions EnabledOptions(int maxAttempts = 5) => new()
@@ -752,9 +978,15 @@ public sealed class DirectorLicenseNotificationsTests(DisposableCluster cluster)
         }
     }
 
-    private sealed class FakeSourceProvider : IDirectorNotificationSourceProvider
+    private sealed class FakeSourceProvider : IDirectorNotificationSourceProvider, IDirectorNotificationSupplementProvider
     {
         internal List<DirectorNotificationSource> Sources { get; } = [];
+
+        internal List<Guid> InactiveArchiveIds { get; } = [];
+
+        internal List<DirectorNotificationOverdueHold> OverdueHolds { get; } = [];
+
+        internal List<Guid> NonOverdueHoldArchiveIds { get; } = [];
 
         internal int LoadCalls { get; private set; }
 
@@ -763,6 +995,15 @@ public sealed class DirectorLicenseNotificationsTests(DisposableCluster cluster)
             ct.ThrowIfCancellationRequested();
             LoadCalls++;
             return Task.FromResult<IReadOnlyList<DirectorNotificationSource>>(Sources.ToList());
+        }
+
+        public Task<DirectorNotificationSupplements> LoadSupplementsAsync(DateTimeOffset nowUtc, CancellationToken ct)
+        {
+            ct.ThrowIfCancellationRequested();
+            return Task.FromResult(new DirectorNotificationSupplements(
+                InactiveArchiveIds.ToList(),
+                OverdueHolds.ToList(),
+                NonOverdueHoldArchiveIds.ToList()));
         }
     }
 
@@ -799,8 +1040,9 @@ public sealed class DirectorLicenseNotificationsTests(DisposableCluster cluster)
 
         internal int ClaimCalls { get; private set; }
         internal int EnqueueCalls { get; private set; }
+        internal List<(string Kind, Guid ResourceId)> Events { get; } = [];
 
-        internal IReadOnlyList<FakeRowState> Rows
+        internal List<FakeRowState> Rows
         {
             get
             {
@@ -873,7 +1115,8 @@ public sealed class DirectorLicenseNotificationsTests(DisposableCluster cluster)
             {
                 ClaimCalls++;
                 List<Row> due = _rows.Values
-                    .Where(row => row.DeliveredAtUtc is null
+                    .Where(row => row.Plan.Kind is not ("ContactVerification" or "AccountRecovery" or "DeviceStepUp")
+                        && row.DeliveredAtUtc is null
                         && (row.NextAttemptAtUtc ?? row.Plan.DueAtUtc) <= nowUtc
                         && (row.Status == DirectorNotificationStatuses.Pending
                             || (row.Status == DirectorNotificationStatuses.Claimed
@@ -976,6 +1219,77 @@ public sealed class DirectorLicenseNotificationsTests(DisposableCluster cluster)
                 row.NextAttemptAtUtc = null;
                 return Task.FromResult(true);
             }
+        }
+
+        public Task<int> CancelSupersededThresholdsAsync(
+            string sourceKind, Guid sourceId, long sourceVersion, Guid recipientId,
+            int minKeptThresholdDays, DateTimeOffset nowUtc, CancellationToken ct)
+        {
+            ct.ThrowIfCancellationRequested();
+            lock (_gate)
+            {
+                int cancelled = 0;
+                foreach (Row row in _rows.Values)
+                {
+                    if (row.Plan.SourceKind == sourceKind
+                        && row.Plan.SourceId == sourceId
+                        && row.Plan.SourceVersion == sourceVersion
+                        && row.Plan.RecipientId == recipientId
+                        && row.Plan.ThresholdDays > minKeptThresholdDays
+                        && row.DeliveredAtUtc is null
+                        && (row.Status == DirectorNotificationStatuses.Pending
+                            || (row.Status == DirectorNotificationStatuses.Claimed
+                                && row.ClaimExpiresAtUtc is { } expires && expires <= nowUtc)))
+                    {
+                        row.Status = DirectorNotificationStatuses.Cancelled;
+                        ClearLease(row);
+                        row.NextAttemptAtUtc = null;
+                        cancelled++;
+                    }
+                }
+
+                return Task.FromResult(cancelled);
+            }
+        }
+
+        public Task<int> CancelPendingHoldEscalationsAsync(
+            Guid archiveId, string? keepDedupKey, DateTimeOffset nowUtc, CancellationToken ct)
+        {
+            ct.ThrowIfCancellationRequested();
+            lock (_gate)
+            {
+                string prefix = DirectorNotificationPlanner.HoldEscalationPrefix(archiveId);
+                int cancelled = 0;
+                foreach (Row row in _rows.Values)
+                {
+                    if (row.Plan.DedupKey.StartsWith(prefix, StringComparison.Ordinal)
+                        && (keepDedupKey is null || !string.Equals(row.Plan.DedupKey, keepDedupKey, StringComparison.Ordinal))
+                        && row.DeliveredAtUtc is null
+                        && (row.Status == DirectorNotificationStatuses.Pending
+                            || (row.Status == DirectorNotificationStatuses.Claimed
+                                && row.ClaimExpiresAtUtc is { } expires && expires <= nowUtc)))
+                    {
+                        row.Status = DirectorNotificationStatuses.Cancelled;
+                        ClearLease(row);
+                        row.NextAttemptAtUtc = null;
+                        cancelled++;
+                    }
+                }
+
+                return Task.FromResult(cancelled);
+            }
+        }
+
+        public Task RecordEventAsync(
+            Guid actorId, Guid resourceId, string kind, DateTimeOffset occurredAtUtc, CancellationToken ct)
+        {
+            ct.ThrowIfCancellationRequested();
+            lock (_gate)
+            {
+                Events.Add((kind, resourceId));
+            }
+
+            return Task.CompletedTask;
         }
 
         private Row? LiveLease(Guid id, Guid claimToken, DateTimeOffset nowUtc) =>

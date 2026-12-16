@@ -301,9 +301,10 @@ public sealed class DirectorLicense14TransfersTests(DisposableCluster cluster) :
                     });
                 }));
 
-            // Offices: the director's own suspended with reason recorded, the
-            // other director's office untouched, the long-revoked office not
-            // revived; the unspent enrollment token revoked, consumed kept.
+            // Offices: all active bindings of the source school suspended with reason
+            // recorded regardless of creator, the long-revoked office preserved as
+            // Revoked without resurrection, and the suspension ledger records each
+            // binding's prior status; the unspent enrollment token revoked, consumed kept.
             Assert.Equal("Suspended:DirectorTransferCutoff", await ScalarTextAsync(
                 db.AdminA,
                 """
@@ -311,14 +312,29 @@ public sealed class DirectorLicense14TransfersTests(DisposableCluster cluster) :
                 FROM settings WHERE key = @key
                 """,
                 command => command.Parameters.AddWithValue("key", DeviceKey(Fixtures.DirectorBindingId))));
-            Assert.Equal("Active", await ScalarTextAsync(
+            Assert.Equal("Suspended:DirectorTransferCutoff", await ScalarTextAsync(
                 db.AdminA,
-                "SELECT value::jsonb ->> 'status' FROM settings WHERE key = @key",
+                """
+                SELECT (value::jsonb ->> 'status') || ':' || coalesce(value::jsonb ->> 'suspensionReason', '')
+                FROM settings WHERE key = @key
+                """,
                 command => command.Parameters.AddWithValue("key", DeviceKey(Fixtures.OtherBindingId))));
             Assert.Equal("Revoked", await ScalarTextAsync(
                 db.AdminA,
                 "SELECT value::jsonb ->> 'status' FROM settings WHERE key = @key",
                 command => command.Parameters.AddWithValue("key", DeviceKey(Fixtures.RevokedBindingId))));
+            Assert.Equal("Active", await ScalarTextAsync(
+                db.AdminA,
+                "SELECT previous_status FROM office_binding_suspensions WHERE binding_id = @binding_id",
+                command => command.Parameters.AddWithValue("binding_id", Fixtures.DirectorBindingId)));
+            Assert.Equal("Active", await ScalarTextAsync(
+                db.AdminA,
+                "SELECT previous_status FROM office_binding_suspensions WHERE binding_id = @binding_id",
+                command => command.Parameters.AddWithValue("binding_id", Fixtures.OtherBindingId)));
+            Assert.Equal("Revoked", await ScalarTextAsync(
+                db.AdminA,
+                "SELECT previous_status FROM office_binding_suspensions WHERE binding_id = @binding_id",
+                command => command.Parameters.AddWithValue("binding_id", Fixtures.RevokedBindingId)));
             Assert.Equal("Revoked", await ScalarTextAsync(
                 db.AdminA,
                 "SELECT value::jsonb ->> 'status' FROM settings WHERE key = @key",
@@ -328,9 +344,8 @@ public sealed class DirectorLicense14TransfersTests(DisposableCluster cluster) :
                 "SELECT value::jsonb ->> 'status' FROM settings WHERE key = @key",
                 command => command.Parameters.AddWithValue("key", EnrollmentKey(Fixtures.ConsumedEnrollmentId))));
 
-            // Sessions and pins of the source school are gone; the import
-            // lease of the departing director is fenced off, the other
-            // director's lease is untouched.
+            // Sessions and pins of the source school are gone; ALL active import
+            // leases and attempt fences of the source school are fenced off.
             Assert.Equal(0L, await ScalarLongAsync(
                 db.AdminA, "SELECT count(*) FROM server_sessions WHERE tenant_id = @tenant_id",
                 command => command.Parameters.AddWithValue("tenant_id", sourceTenantId)));
@@ -341,7 +356,7 @@ public sealed class DirectorLicense14TransfersTests(DisposableCluster cluster) :
             Assert.Equal("Expired", await ScalarTextAsync(
                 db.AdminA,
                 "SELECT status FROM server_import_leases WHERE lease_id = 'synthetic-lease-director'"));
-            Assert.Equal("Active", await ScalarTextAsync(
+            Assert.Equal("Expired", await ScalarTextAsync(
                 db.AdminA,
                 "SELECT status FROM server_import_leases WHERE lease_id = 'synthetic-lease-other'"));
             Assert.Equal(1L, await ScalarLongAsync(
@@ -349,6 +364,12 @@ public sealed class DirectorLicense14TransfersTests(DisposableCluster cluster) :
                 """
                 SELECT count(*) FROM server_import_attempt_fences
                 WHERE attempt_id = 501 AND marked_interrupted = TRUE
+                """));
+            Assert.Equal(1L, await ScalarLongAsync(
+                db.AdminA,
+                """
+                SELECT count(*) FROM server_import_attempt_fences
+                WHERE attempt_id = 502 AND marked_interrupted = TRUE
                 """));
 
             // The personal licence is preserved exactly (V17).

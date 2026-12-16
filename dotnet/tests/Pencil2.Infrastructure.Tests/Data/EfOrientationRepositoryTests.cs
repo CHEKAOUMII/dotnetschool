@@ -224,18 +224,129 @@ public sealed class EfOrientationRepositoryTests
         // 8. Legacy sync methods scope by actor cycle when IActorProvider is provided.
         var collegialActor = new Application.Auth.ActorContext(10, Collegial, new HashSet<string> { Application.Auth.Roles.Directeur }, "principal");
         var scopedRepo = new EfOrientationRepository(db.Factory, db.Scope, new FixedActorProvider(collegialActor));
-        OrientationImportResult syncForeignReject = scopedRepo.BulkUpsert(Year,
+        OrientationImportResult foreignReject = await scopedRepo.BulkUpsertAsync(Year, Collegial,
         [
             new OrientationRecord("Q100", Year, "TC", "1BACSM", 15.0, 1),
         ]);
-        Assert.Equal(0, syncForeignReject.Inserted);
-        Assert.Equal(1, syncForeignReject.Rejected);
-        Assert.DoesNotContain(scopedRepo.List(Year), r => r.StudentCode == "Q100");
+        Assert.Equal(0, foreignReject.Inserted);
+        Assert.Equal(1, foreignReject.Rejected);
+        Assert.DoesNotContain(scopedRepo.List(Year, Collegial), r => r.StudentCode == "Q100");
+    }
+
+    [Fact]
+    public async Task LegacyOperationsFailClosedOnMissingFailedCyclelessOrUnauthorizedActors()
+    {
+        await using TestDatabase db = await TestDatabase.CreateAsync();
+        await SeedBaselineAsync(db.Factory);
+
+        var collegialActor = new Application.Auth.ActorContext(
+            10, Collegial, new HashSet<string> { Application.Auth.Roles.Directeur }, "principal");
+        var qualifiantActor = new Application.Auth.ActorContext(
+            11, Qualifiant, new HashSet<string> { Application.Auth.Roles.Directeur }, "principal-q");
+
+        var collegialRepo = new EfOrientationRepository(db.Factory, db.Scope, new FixedActorProvider(collegialActor));
+        var qualifiantRepo = new EfOrientationRepository(db.Factory, db.Scope, new FixedActorProvider(qualifiantActor));
+
+        OrientationImportResult seedC = await collegialRepo.BulkUpsertAsync(
+            Year, Collegial, [new OrientationRecord("C100", Year, "3APIC", "TCS", 14.5, 2)]);
+        OrientationImportResult seedQ = await qualifiantRepo.BulkUpsertAsync(
+            Year, Qualifiant, [new OrientationRecord("Q100", Year, "TC", "1BACSM", 15.0, 1)]);
+        Assert.Equal(1, seedC.Inserted);
+        Assert.Equal(1, seedQ.Inserted);
+
+        EfOrientationRepository[] invalidRepos =
+        [
+            new EfOrientationRepository(db.Factory, db.Scope),
+            new EfOrientationRepository(db.Factory, db.Scope, new ThrowingActorProvider()),
+            new EfOrientationRepository(db.Factory, db.Scope, new NullActorProvider()),
+            new EfOrientationRepository(
+                db.Factory,
+                db.Scope,
+                new FixedActorProvider(new Application.Auth.ActorContext(
+                    12, "   ", new HashSet<string> { Application.Auth.Roles.Directeur }, "blank-cycle"))),
+            new EfOrientationRepository(
+                db.Factory,
+                db.Scope,
+                new FixedActorProvider(new Application.Auth.ActorContext(
+                    13, Collegial, new HashSet<string> { Application.Auth.Roles.Specialiste }, "specialiste"))),
+            new EfOrientationRepository(
+                db.Factory,
+                db.Scope,
+                new FixedActorProvider(new Application.Auth.ActorContext(
+                    14, Collegial, new HashSet<string> { "viewer" }, "retired-viewer"))),
+        ];
+
+        OrientationRecord[] attempt = [new OrientationRecord("C101", Year, "3APIC", "TCS", 13.0, 4)];
+        foreach (EfOrientationRepository invalidRepo in invalidRepos)
+        {
+            Assert.Throws<Application.Auth.AuthorizationException>(() => invalidRepo.List(Year, Collegial));
+            await Assert.ThrowsAsync<Application.Auth.AuthorizationException>(() => invalidRepo.BulkUpsertAsync(Year, Collegial, attempt));
+            await Assert.ThrowsAsync<Application.Auth.AuthorizationException>(() => invalidRepo.ClearYearAsync(Year, Collegial));
+            await Assert.ThrowsAsync<Application.Auth.AuthorizationException>(() => invalidRepo.DeleteAsync("C100", Year, Collegial));
+        }
+
+        Assert.Throws<Application.Auth.AuthorizationException>(() => collegialRepo.List(Year, Qualifiant));
+        await Assert.ThrowsAsync<Application.Auth.AuthorizationException>(() => collegialRepo.ClearYearAsync(Year, Qualifiant));
+
+        // Neither cycle's orientation rows were modified or deleted by any rejected call.
+        Assert.Single(collegialRepo.List(Year, Collegial), r => r.StudentCode == "C100");
+        Assert.Single(qualifiantRepo.List(Year, Qualifiant), r => r.StudentCode == "Q100");
+    }
+
+    [Fact]
+    public async Task LegacyOperationsIsolateListDeleteAndClearYearByActorCycle()
+    {
+        await using TestDatabase db = await TestDatabase.CreateAsync();
+        await SeedBaselineAsync(db.Factory);
+
+        var collegialActor = new Application.Auth.ActorContext(
+            10, Collegial, new HashSet<string> { Application.Auth.Roles.Surveillant }, "surveillant");
+        var qualifiantActor = new Application.Auth.ActorContext(
+            11, Qualifiant, new HashSet<string> { Application.Auth.Roles.Surveillant }, "surveillant-q");
+
+        var collegialRepo = new EfOrientationRepository(db.Factory, db.Scope, new FixedActorProvider(collegialActor));
+        var qualifiantRepo = new EfOrientationRepository(db.Factory, db.Scope, new FixedActorProvider(qualifiantActor));
+
+        Assert.Equal(2, (await collegialRepo.BulkUpsertAsync(Year, Collegial,
+        [
+            new OrientationRecord("C100", Year, "3APIC", "TCS", 15.0, 1),
+            new OrientationRecord("C101", Year, "3APIC", "TCLSH", 14.0, 2),
+        ])).Inserted);
+
+        Assert.Equal(1, (await qualifiantRepo.BulkUpsertAsync(Year, Qualifiant,
+        [
+            new OrientationRecord("Q100", Year, "TC", "1BACSM", 16.0, 1),
+        ])).Inserted);
+
+        Assert.Equal(["C100", "C101"], collegialRepo.List(Year, Collegial).Select(r => r.StudentCode).ToArray());
+        Assert.Equal(["Q100"], qualifiantRepo.List(Year, Qualifiant).Select(r => r.StudentCode).ToArray());
+
+        // Foreign-cycle Delete is a no-op; own-cycle Delete removes only that row.
+        Assert.False(await collegialRepo.DeleteAsync("Q100", Year, Collegial));
+        Assert.True(await collegialRepo.DeleteAsync("C101", Year, Collegial));
+        Assert.Equal(["C100"], collegialRepo.List(Year, Collegial).Select(r => r.StudentCode).ToArray());
+        Assert.Equal(["Q100"], qualifiantRepo.List(Year, Qualifiant).Select(r => r.StudentCode).ToArray());
+
+        // ClearYear deletes only the actor's cycle and leaves other cycles intact.
+        Assert.Equal(1, await collegialRepo.ClearYearAsync(Year, Collegial));
+        Assert.Empty(collegialRepo.List(Year, Collegial));
+        Assert.Equal(["Q100"], qualifiantRepo.List(Year, Qualifiant).Select(r => r.StudentCode).ToArray());
     }
 
     private sealed class FixedActorProvider(Application.Auth.ActorContext actor) : Application.Auth.IActorProvider
     {
         public Application.Auth.ActorContext Current => actor;
+    }
+
+    private sealed class ThrowingActorProvider : Application.Auth.IActorProvider
+    {
+        public Application.Auth.ActorContext Current =>
+            throw new Application.Auth.AuthorizationException(Application.Auth.AuthorizationErrorCodes.AuthRequired, string.Empty);
+    }
+
+    private sealed class NullActorProvider : Application.Auth.IActorProvider
+    {
+        public Application.Auth.ActorContext Current => null!;
     }
 
     private static async Task SeedBaselineAsync(Pencil2DbContextFactory factory)

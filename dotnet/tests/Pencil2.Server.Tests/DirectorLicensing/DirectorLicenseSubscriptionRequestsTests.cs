@@ -1,6 +1,7 @@
 using System.Collections.Concurrent;
 using System.Globalization;
 using System.Net;
+using System.Runtime.CompilerServices;
 using System.Text;
 using System.Text.Json;
 using System.Text.Json.Nodes;
@@ -60,23 +61,26 @@ public sealed class DirectorLicenseSubscriptionRequestsTests(DisposableCluster c
     public void DecisionPayloadParsesTrimmedFieldsAndTreatsBlankAsAbsent()
     {
         Assert.True(SubscriptionRequestValidation.TryParseDecisionPayload(
-            "{\"message\":\"  activated  \",\"paymentRef\":\" PAY-1 \",\"internalNote\":\"checked\"}",
+            "{\"message\":\"  activated  \",\"paymentRef\":\" PAY-1 \",\"internalNote\":\"checked\",\"licenseRevision\":3}",
             out SubscriptionRequestDecisionPayload? parsed, out _));
         Assert.Equal("activated", parsed!.Message);
         Assert.Equal("PAY-1", parsed.PaymentRef);
         Assert.Equal("checked", parsed.InternalNote);
+        Assert.Equal(3L, parsed.LicenseRevision);
 
         Assert.True(SubscriptionRequestValidation.TryParseDecisionPayload(
             "{\"message\":\"  \",\"paymentRef\":null}", out SubscriptionRequestDecisionPayload? blank, out _));
         Assert.Null(blank!.Message);
         Assert.Null(blank.PaymentRef);
         Assert.Null(blank.InternalNote);
+        Assert.Null(blank.LicenseRevision);
 
         Assert.True(SubscriptionRequestValidation.TryParseDecisionPayload(
             "{}", out SubscriptionRequestDecisionPayload? empty, out _));
         Assert.Null(empty!.Message);
         Assert.Null(empty.PaymentRef);
         Assert.Null(empty.InternalNote);
+        Assert.Null(empty.LicenseRevision);
     }
 
     [Fact]
@@ -87,6 +91,8 @@ public sealed class DirectorLicenseSubscriptionRequestsTests(DisposableCluster c
         AssertPayloadError("{\"unknown\":\"x\"}", "payload");
         AssertPayloadError("{\"message\":5}", "message");
         AssertPayloadError("{\"paymentRef\":true}", "paymentRef");
+        AssertPayloadError("{\"licenseRevision\":-1}", "licenseRevision");
+        AssertPayloadError("{\"licenseRevision\":\"0\"}", "licenseRevision");
         AssertPayloadError("{\"message\":\"a\",\"message\":\"b\"}", "message");
         AssertPayloadError("{\"paymentRef\":\"" + new string('p', 201) + "\"}", "paymentRef");
         AssertPayloadError("   ", "payload");
@@ -94,12 +100,16 @@ public sealed class DirectorLicenseSubscriptionRequestsTests(DisposableCluster c
     }
 
     [Fact]
-    public void DecisionPayloadRequirementsApproveNeedsPaymentRefRejectAndNeedsInfoNeedMessage()
+    public void DecisionPayloadRequirementsApproveNeedsPaymentRefAndLicenseRevisionRejectAndNeedsInfoNeedMessage()
     {
         var bare = new SubscriptionRequestDecisionPayload(null, null, null);
         Assert.True(SubscriptionRequestValidation.TryValidatePayloadForAction(
             SubscriptionRequestActions.Approve,
-            new SubscriptionRequestDecisionPayload(null, "PAY-1", null), out _));
+            new SubscriptionRequestDecisionPayload(null, "PAY-1", null, 0), out _));
+        Assert.False(SubscriptionRequestValidation.TryValidatePayloadForAction(
+            SubscriptionRequestActions.Approve,
+            new SubscriptionRequestDecisionPayload(null, "PAY-1", null, null), out string? approveRevisionError));
+        Assert.Equal("licenseRevision", approveRevisionError);
         Assert.False(SubscriptionRequestValidation.TryValidatePayloadForAction(
             SubscriptionRequestActions.Approve, bare, out string? approveError));
         Assert.Equal("paymentRef", approveError);
@@ -262,6 +272,8 @@ public sealed class DirectorLicenseSubscriptionRequestsTests(DisposableCluster c
         await AssertDecisionErrorAsync(host, ownerId, path,
             DecisionJson(1, "Approve", "{}"), "paymentRef");
         await AssertDecisionErrorAsync(host, ownerId, path,
+            DecisionJson(1, "Approve", PayloadJson("ok", "PAY-NO-REV", null)), "licenseRevision");
+        await AssertDecisionErrorAsync(host, ownerId, path,
             DecisionJson(1, "Reject", "{}"), "message");
         await AssertDecisionErrorAsync(host, ownerId, path,
             DecisionJson(1, "NeedsInfo", PayloadJson(null, "PAY-1", null)), "message");
@@ -369,7 +381,18 @@ public sealed class DirectorLicenseSubscriptionRequestsTests(DisposableCluster c
         await using SubscriptionRequestTestHost host = await StartDbHostAsync(db.RegistryAdmin);
 
         Guid requestId = await CreateRequestAsync(host, directorId, "Renewal", "approve-key");
-        string payload = PayloadJson("activated", "PAY-09-APPROVE", "receipt checked by owner");
+
+        using HttpResponseMessage previewDetail = await host.Client.SendAsync(Request(
+            HttpMethod.Get, $"/api/v1/platform/subscription-requests/{requestId}", ownerId));
+        Assert.Equal(HttpStatusCode.OK, previewDetail.StatusCode);
+        JsonElement previewBody = await ReadJsonAsync(previewDetail);
+        Assert.Equal(1L, previewBody.GetProperty("currentLicenseRevision").GetInt64());
+        Assert.Equal("Paid", previewBody.GetProperty("currentLicenseKind").GetString());
+        Assert.Equal(PaidEndsSoon, previewBody.GetProperty("currentLicenseEndsAt").GetDateTimeOffset());
+        Assert.Equal(PaidEndsSoon, previewBody.GetProperty("expectedLicenseStartsAt").GetDateTimeOffset());
+        Assert.Equal(DirectorCalendar.AddYear(PaidEndsSoon), previewBody.GetProperty("expectedLicenseEndsAt").GetDateTimeOffset());
+
+        string payload = PayloadJson("activated", "PAY-09-APPROVE", "receipt checked by owner", licenseRevision: 1);
         Guid challengeId = Guid.NewGuid();
 
         using HttpResponseMessage decided = await host.Client.SendAsync(Request(
@@ -495,7 +518,7 @@ public sealed class DirectorLicenseSubscriptionRequestsTests(DisposableCluster c
 
         Guid requestA = await CreateRequestAsync(host, directorA, "Purchase", "pay-key-a");
         Guid requestB = await CreateRequestAsync(host, directorB, "Purchase", "pay-key-b");
-        string payload = PayloadJson("activated", "PAY-DUP-1", null);
+        string payload = PayloadJson("activated", "PAY-DUP-1", null, licenseRevision: 0);
 
         using HttpResponseMessage approvedA = await host.Client.SendAsync(Request(
             HttpMethod.Post, $"/api/v1/platform/subscription-requests/{requestA}/decision", ownerId,
@@ -602,7 +625,7 @@ public sealed class DirectorLicenseSubscriptionRequestsTests(DisposableCluster c
         Assert.Single(host.Stub.Calls);
 
         // While NeedsInfo awaits the director, no new owner decision may land.
-        string earlyApprovePayload = PayloadJson(null, "PAY-LATE", null);
+        string earlyApprovePayload = PayloadJson(null, "PAY-LATE", null, licenseRevision: 0);
         using HttpResponseMessage early = await host.Client.SendAsync(Request(
             HttpMethod.Post, $"/api/v1/platform/subscription-requests/{requestId}/decision", ownerId,
             DecisionJson(2, "Approve", earlyApprovePayload), ownerCookie: true));
@@ -632,7 +655,7 @@ public sealed class DirectorLicenseSubscriptionRequestsTests(DisposableCluster c
 
         using HttpResponseMessage approved = await host.Client.SendAsync(Request(
             HttpMethod.Post, $"/api/v1/platform/subscription-requests/{requestId}/decision", ownerId,
-            DecisionJson(3, "Approve", PayloadJson("activated", "PAY-LATE", null)), ownerCookie: true));
+            DecisionJson(3, "Approve", PayloadJson("activated", "PAY-LATE", null, licenseRevision: 0)), ownerCookie: true));
         Assert.Equal(HttpStatusCode.OK, approved.StatusCode);
         JsonElement approvedBody = await ReadJsonAsync(approved);
         Assert.Equal(SubscriptionRequestStatuses.Approved, approvedBody.GetProperty("status").GetString());
@@ -661,7 +684,7 @@ public sealed class DirectorLicenseSubscriptionRequestsTests(DisposableCluster c
         Guid requestId = await CreateRequestAsync(host, directorId, "Purchase", "proof-key");
         using HttpResponseMessage refused = await host.Client.SendAsync(Request(
             HttpMethod.Post, $"/api/v1/platform/subscription-requests/{requestId}/decision", ownerId,
-            DecisionJson(1, "Approve", PayloadJson("activated", "PAY-REFUSED-1", null)), ownerCookie: true));
+            DecisionJson(1, "Approve", PayloadJson("activated", "PAY-REFUSED-1", null, licenseRevision: 0)), ownerCookie: true));
         Assert.Equal(HttpStatusCode.Unauthorized, refused.StatusCode);
         Assert.Single(host.Stub.Calls);
 
@@ -692,7 +715,7 @@ public sealed class DirectorLicenseSubscriptionRequestsTests(DisposableCluster c
         await using SubscriptionRequestTestHost host = await StartDbHostAsync(db.RegistryAdmin);
 
         Guid requestId = await CreateRequestAsync(host, directorId, "Purchase", "race-key");
-        string approveBody = DecisionJson(1, "Approve", PayloadJson("activated", "PAY-RACE-1", null));
+        string approveBody = DecisionJson(1, "Approve", PayloadJson("activated", "PAY-RACE-1", null, licenseRevision: 0));
         string rejectBody = DecisionJson(1, "Reject", PayloadJson("not settled", null, null));
         string path = $"/api/v1/platform/subscription-requests/{requestId}/decision";
 
@@ -750,6 +773,234 @@ public sealed class DirectorLicenseSubscriptionRequestsTests(DisposableCluster c
         Assert.Equal(JsonValueKind.Null, item.GetProperty("schoolCode").ValueKind);
     }
 
+    [MultiSchoolPostgreSqlFact]
+    public async Task V13ApproveWithStaleLicenseRevisionConflictsWithoutConsumingProofOrMutatingLicense()
+    {
+        MultiSchoolFixture db = await cluster.GetAsync();
+        await EnsureSchemaAsync(db.RegistryAdmin);
+        Guid directorId = await InsertDirectorAsync(db.RegistryAdmin, "Stale Rev Director");
+        Guid ownerId = Guid.NewGuid();
+        DateTimeOffset rev1End = PaidEndsSoon;
+        await InsertLicenseAsync(db.RegistryAdmin, directorId, "Paid", Now.AddDays(-180), rev1End, Guid.NewGuid());
+        await using SubscriptionRequestTestHost host = await StartDbHostAsync(db.RegistryAdmin);
+
+        Guid requestId = await CreateRequestAsync(host, directorId, "Renewal", "stale-rev-key");
+
+        // Owner sees revision 1 in detail preview.
+        using HttpResponseMessage beforeDetail = await host.Client.SendAsync(Request(
+            HttpMethod.Get, $"/api/v1/platform/subscription-requests/{requestId}", ownerId));
+        Assert.Equal(HttpStatusCode.OK, beforeDetail.StatusCode);
+        JsonElement beforeBody = await ReadJsonAsync(beforeDetail);
+        Assert.Equal(1L, beforeBody.GetProperty("currentLicenseRevision").GetInt64());
+        Assert.Equal(rev1End, beforeBody.GetProperty("expectedLicenseStartsAt").GetDateTimeOffset());
+        Assert.Equal(DirectorCalendar.AddYear(rev1End), beforeBody.GetProperty("expectedLicenseEndsAt").GetDateTimeOffset());
+
+        // Concurrently, the director's licence is bumped to revision 2 (e.g. another approved grant/renewal).
+        DateTimeOffset rev2End = DirectorCalendar.AddYear(rev1End);
+        await using (var conn = new NpgsqlConnection(db.RegistryAdmin))
+        {
+            await conn.OpenAsync();
+            await using var bump = conn.CreateCommand();
+            bump.CommandText = """
+                UPDATE director.licenses
+                SET revision = 2,
+                    ends_at = @ends_at,
+                    operation_id = @op
+                WHERE director_id = @director_id
+                """;
+            bump.Parameters.Add(new NpgsqlParameter("ends_at", NpgsqlDbType.TimestampTz) { Value = rev2End });
+            bump.Parameters.AddWithValue("op", Guid.NewGuid());
+            bump.Parameters.AddWithValue("director_id", directorId);
+            await bump.ExecuteNonQueryAsync();
+        }
+
+        // Submitting Approve bound to stale licenseRevision=1 MUST conflict (409 license_revision_changed)
+        // WITHOUT consuming the owner proof or writing a decision/ledger/outbox row.
+        using HttpResponseMessage staleResponse = await host.Client.SendAsync(Request(
+            HttpMethod.Post, $"/api/v1/platform/subscription-requests/{requestId}/decision", ownerId,
+            DecisionJson(1, "Approve", PayloadJson("approved", "PAY-STALE-1", null, licenseRevision: 1)),
+            ownerCookie: true));
+        Assert.Equal(HttpStatusCode.Conflict, staleResponse.StatusCode);
+        Assert.Equal("license_revision_changed", (await ReadJsonAsync(staleResponse)).GetProperty("error").GetString());
+        Assert.Empty(host.Stub.Calls);
+
+        Assert.Equal("Pending:1", await ScalarTextAsync(db.RegistryAdmin, """
+            SELECT status || ':' || revision FROM director.subscription_requests WHERE id = @request_id
+            """, command => command.Parameters.AddWithValue("request_id", requestId)));
+        Assert.Equal(0L, await ScalarLongAsync(db.RegistryAdmin, """
+            SELECT count(*) FROM director.license_ledger WHERE request_id = @request_id
+            """, command => command.Parameters.AddWithValue("request_id", requestId)));
+
+        // Re-fetching detail surfaces currentLicenseRevision=2 and updated expected preview dates; approving succeeds.
+        using HttpResponseMessage afterDetail = await host.Client.SendAsync(Request(
+            HttpMethod.Get, $"/api/v1/platform/subscription-requests/{requestId}", ownerId));
+        JsonElement afterBody = await ReadJsonAsync(afterDetail);
+        Assert.Equal(2L, afterBody.GetProperty("currentLicenseRevision").GetInt64());
+        Assert.Equal(rev2End, afterBody.GetProperty("expectedLicenseStartsAt").GetDateTimeOffset());
+        Assert.Equal(DirectorCalendar.AddYear(rev2End), afterBody.GetProperty("expectedLicenseEndsAt").GetDateTimeOffset());
+
+        using HttpResponseMessage okResponse = await host.Client.SendAsync(Request(
+            HttpMethod.Post, $"/api/v1/platform/subscription-requests/{requestId}/decision", ownerId,
+            DecisionJson(1, "Approve", PayloadJson("approved", "PAY-STALE-1", null, licenseRevision: 2)),
+            ownerCookie: true));
+        Assert.Equal(HttpStatusCode.OK, okResponse.StatusCode);
+        JsonElement okBody = await ReadJsonAsync(okResponse);
+        Assert.Equal(rev2End, okBody.GetProperty("startsAt").GetDateTimeOffset());
+        Assert.Equal(DirectorCalendar.AddYear(rev2End), okBody.GetProperty("endsAt").GetDateTimeOffset());
+        Assert.Single(host.Stub.Calls);
+    }
+
+    [MultiSchoolPostgreSqlFact]
+    public async Task V13RealOwnerChallengeProofRejectsTamperedOrStaleLicenseRevision()
+    {
+        MultiSchoolFixture db = await cluster.GetAsync();
+        await using (var conn = new NpgsqlConnection(db.RegistryAdmin))
+        {
+            await conn.OpenAsync();
+            string sql = ReadDirectorLicensingFile(Path.Combine("Schema", "00-core.sql")) + "\n"
+                + ReadDirectorLicensingFile(Path.Combine("OwnerAuth", "OwnerAuth.sql")) + "\n"
+                + ReadDirectorLicensingFile(Path.Combine("SubscriptionRequests", "SubscriptionRequests.sql"));
+            await using var cmd = conn.CreateCommand();
+            cmd.CommandText = sql;
+            await cmd.ExecuteNonQueryAsync();
+        }
+
+        Guid directorId = await InsertDirectorAsync(db.RegistryAdmin, "Real Challenge Director");
+        await InsertLicenseAsync(db.RegistryAdmin, directorId, "Paid", Now.AddDays(-180), PaidEndsSoon, Guid.NewGuid());
+
+        Guid ownerId = Guid.NewGuid();
+        byte[] totpKey = [11, 22, 33, 44, 55, 66, 77, 88, 99, 10, 12, 14, 16, 18, 20, 22, 24, 26, 28, 30];
+        const string password = "synthetic-owner-password-v13";
+        string ownerContact = "owner-" + ownerId.ToString("N")[..8] + "@synthetic.test";
+        await using (var conn = new NpgsqlConnection(db.RegistryAdmin))
+        {
+            await conn.OpenAsync();
+            await using var insertOwner = conn.CreateCommand();
+            insertOwner.CommandText = """
+                INSERT INTO director.owner_accounts (id, contact, password_hash, totp_secret_base32, status)
+                VALUES (@id, @contact, @password_hash, @totp_secret_base32, 'Active')
+                """;
+            insertOwner.Parameters.AddWithValue("id", ownerId);
+            insertOwner.Parameters.AddWithValue("contact", ownerContact);
+            insertOwner.Parameters.AddWithValue("password_hash", OwnerAuthCrypto.HashPassword(password));
+            insertOwner.Parameters.AddWithValue("totp_secret_base32", DirectorLicenseOwnerAuthTests.EncodeBase32(totpKey));
+            await insertOwner.ExecuteNonQueryAsync();
+        }
+
+        await using var dataSource = NpgsqlDataSource.Create(db.RegistryAdmin);
+        var database = new DirectorDatabase(dataSource, dataSource, dataSource, dataSource);
+        var builder = CompositionTestHost.CreateBuilder();
+        builder.WebHost.UseTestServer();
+        builder.Logging.ClearProviders();
+        builder.Environment.EnvironmentName = "Testing";
+        builder.Services.AddSingleton<TimeProvider>(new FixedTimeProvider(Now));
+        builder.Services.AddSingleton(database);
+        var ownerAuthModule = new OwnerAuthDirectorModule();
+        var subReqModule = new SubscriptionRequestsModule();
+        ownerAuthModule.Register(builder.Services, builder.Configuration);
+        subReqModule.Register(builder.Services, builder.Configuration);
+        await using WebApplication app = builder.Build();
+        app.Use(async (context, next) =>
+        {
+            if (context.Request.Path.StartsWithSegments("/api/v1/platform/subscription-requests"))
+            {
+                Guid? owner = await context.RequestServices.GetRequiredService<IOwnerSessions>()
+                    .AuthenticateAsync(context, context.RequestAborted);
+                if (owner is null)
+                {
+                    context.Response.StatusCode = 401;
+                    return;
+                }
+
+                context.Items[typeof(DirectorActor)] = owner.Value;
+            }
+            else if (context.Request.Headers.TryGetValue(ActorHeader, out var values)
+                && Guid.TryParse(values.ToString(), out Guid actorId))
+            {
+                context.Items[typeof(DirectorActor)] = actorId;
+            }
+
+            await next();
+        });
+        ownerAuthModule.Map(app);
+        subReqModule.Map(app);
+        await app.StartAsync();
+
+        using HttpClient client = app.GetTestServer().CreateClient();
+        client.BaseAddress = new Uri("https://localhost");
+
+        string totpCode = DirectorLicenseOwnerAuthTests.ComputeTotpCode(totpKey, Now.ToUnixTimeSeconds() / 30);
+
+        using HttpResponseMessage loginResp = await client.SendAsync(new HttpRequestMessage(
+            HttpMethod.Post, "/api/v1/platform/owner/login")
+        {
+            Content = new StringContent(JsonSerializer.Serialize(new { contact = ownerContact, password, code = totpCode }, WebJson),
+                Encoding.UTF8, "application/json"),
+        });
+        Assert.Equal(HttpStatusCode.OK, loginResp.StatusCode);
+        JsonElement loginBody = await ReadJsonAsync(loginResp);
+        string csrfToken = loginBody.GetProperty("csrfToken").GetString()!;
+        string cookieHeader = string.Join("; ", loginResp.Headers.GetValues("Set-Cookie").Select(v => v.Split(';')[0]));
+
+        HttpRequestMessage OwnerPost(string url, string json)
+        {
+            var req = new HttpRequestMessage(HttpMethod.Post, url)
+            {
+                Content = new StringContent(json, Encoding.UTF8, "application/json"),
+            };
+            req.Headers.Add("Cookie", cookieHeader);
+            req.Headers.Add("X-CSRF-Token", csrfToken);
+            req.Headers.Add("Origin", "https://localhost");
+            return req;
+        }
+
+        Guid requestId = await CreateRequestAsync(client, directorId, "Renewal", "real-v13-key");
+        string boundPayload = PayloadJson("approved", "PAY-V13-1", null, licenseRevision: 1);
+
+        // Issue a real step-up challenge bound to licenseRevision = 1.
+        using HttpResponseMessage chResp = await client.SendAsync(OwnerPost(
+            "/api/v1/platform/decision-challenges",
+            JsonSerializer.Serialize(new
+            {
+                resource = "subscription-requests",
+                resourceId = requestId,
+                revision = 1L,
+                action = "Approve",
+                payload = boundPayload,
+                code = DirectorLicenseOwnerAuthTests.ComputeTotpCode(totpKey, (Now.ToUnixTimeSeconds() / 30) + 1),
+            }, WebJson)));
+        Assert.Equal(HttpStatusCode.Created, chResp.StatusCode);
+        JsonElement chBody = await ReadJsonAsync(chResp);
+        Guid challengeId = chBody.GetProperty("challengeId").GetGuid();
+        string proof = chBody.GetProperty("proof").GetString()!;
+
+        // 1. A changed payment reference at the current revision must fail proof verification.
+        string tamperedPayload = PayloadJson("approved", "PAY-V13-2", null, licenseRevision: 1);
+        using HttpResponseMessage tamperedResp = await client.SendAsync(OwnerPost(
+            $"/api/v1/platform/subscription-requests/{requestId}/decision",
+            JsonSerializer.Serialize(new { revision = 1L, challengeId, proof, action = "Approve", payload = tamperedPayload }, WebJson)));
+        Assert.Equal(HttpStatusCode.Unauthorized, tamperedResp.StatusCode);
+
+        // 2. Bumping license revision in DB causes 409 license_revision_changed BEFORE proof consumption.
+        await using (var conn = new NpgsqlConnection(db.RegistryAdmin))
+        {
+            await conn.OpenAsync();
+            await using var bump = conn.CreateCommand();
+            bump.CommandText = "UPDATE director.licenses SET revision = 2 WHERE director_id = @id";
+            bump.Parameters.AddWithValue("id", directorId);
+            await bump.ExecuteNonQueryAsync();
+        }
+
+        using HttpResponseMessage staleRevResp = await client.SendAsync(OwnerPost(
+            $"/api/v1/platform/subscription-requests/{requestId}/decision",
+            JsonSerializer.Serialize(new { revision = 1L, challengeId, proof, action = "Approve", payload = boundPayload }, WebJson)));
+        Assert.Equal(HttpStatusCode.Conflict, staleRevResp.StatusCode);
+        Assert.Equal("license_revision_changed", (await ReadJsonAsync(staleRevResp)).GetProperty("error").GetString());
+        Assert.Equal(0L, await ScalarLongAsync(db.RegistryAdmin,
+            "SELECT count(*) FROM director.owner_decision_challenges WHERE id = @id AND consumed_at IS NOT NULL",
+            c => c.Parameters.AddWithValue("id", challengeId)));
+    }
+
     // ---------------------------------------------------------------- helpers
 
     private static void AssertPayloadError(string? payload, string expectedField)
@@ -779,10 +1030,14 @@ public sealed class DirectorLicenseSubscriptionRequestsTests(DisposableCluster c
         return await SubscriptionRequestTestHost.StartAsync(database, stub, source);
     }
 
+    private static Task<Guid> CreateRequestAsync(
+        SubscriptionRequestTestHost host, Guid directorId, string kind, string idempotencyKey) =>
+        CreateRequestAsync(host.Client, directorId, kind, idempotencyKey);
+
     private static async Task<Guid> CreateRequestAsync(
-        SubscriptionRequestTestHost host, Guid directorId, string kind, string idempotencyKey)
+        HttpClient client, Guid directorId, string kind, string idempotencyKey)
     {
-        using HttpResponseMessage response = await host.Client.SendAsync(Request(
+        using HttpResponseMessage response = await client.SendAsync(Request(
             HttpMethod.Post, "/api/v1/director/subscription-requests", directorId,
             CreateJson(kind), idempotencyKey: idempotencyKey));
         Assert.Equal(HttpStatusCode.Created, response.StatusCode);
@@ -793,7 +1048,8 @@ public sealed class DirectorLicenseSubscriptionRequestsTests(DisposableCluster c
     private static string CreateJson(string kind) =>
         JsonSerializer.Serialize(new { kind }, WebJson);
 
-    private static string PayloadJson(string? message, string? paymentRef, string? internalNote)
+    private static string PayloadJson(
+        string? message, string? paymentRef, string? internalNote, long? licenseRevision = null)
     {
         var payload = new JsonObject();
         if (message is not null)
@@ -809,6 +1065,11 @@ public sealed class DirectorLicenseSubscriptionRequestsTests(DisposableCluster c
         if (internalNote is not null)
         {
             payload["internalNote"] = internalNote;
+        }
+
+        if (licenseRevision is not null)
+        {
+            payload["licenseRevision"] = licenseRevision.Value;
         }
 
         return payload.ToJsonString();
@@ -866,26 +1127,35 @@ public sealed class DirectorLicenseSubscriptionRequestsTests(DisposableCluster c
         await command.ExecuteNonQueryAsync();
     }
 
-    private static string ReadDirectorLicensingFile(string relativePath)
+    private static string ReadDirectorLicensingFile(
+        string relativePath, [CallerFilePath] string callerFilePath = "")
     {
-        var directory = new DirectoryInfo(AppContext.BaseDirectory);
-        while (directory is not null)
+        string[] rootsToSearch =
+        [
+            Path.GetDirectoryName(callerFilePath) ?? string.Empty,
+            AppContext.BaseDirectory,
+        ];
+        foreach (string start in rootsToSearch)
         {
-            string[] roots =
-            [
-                Path.Combine(directory.FullName, "src", "Pencil2.Server", "DirectorLicensing"),
-                Path.Combine(directory.FullName, "dotnet", "src", "Pencil2.Server", "DirectorLicensing"),
-            ];
-            foreach (string root in roots)
+            var directory = string.IsNullOrEmpty(start) ? null : new DirectoryInfo(start);
+            while (directory is not null)
             {
-                string candidate = Path.Combine(root, relativePath);
-                if (File.Exists(candidate))
+                string[] roots =
+                [
+                    Path.Combine(directory.FullName, "src", "Pencil2.Server", "DirectorLicensing"),
+                    Path.Combine(directory.FullName, "dotnet", "src", "Pencil2.Server", "DirectorLicensing"),
+                ];
+                foreach (string root in roots)
                 {
-                    return File.ReadAllText(candidate);
+                    string candidate = Path.Combine(root, relativePath);
+                    if (File.Exists(candidate))
+                    {
+                        return File.ReadAllText(candidate);
+                    }
                 }
-            }
 
-            directory = directory.Parent;
+                directory = directory.Parent;
+            }
         }
 
         throw new InvalidOperationException(

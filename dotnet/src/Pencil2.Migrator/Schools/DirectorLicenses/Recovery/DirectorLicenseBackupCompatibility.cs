@@ -73,8 +73,12 @@ public static class DirectorLicenseBackupCompatibility
         var plans = new List<DirectorLicenseBackupTargetPlan>(rows.Count);
         foreach (DirectorLicenseBackupTenantRow row in rows)
         {
-            bool provenPurged = row.Status == "Archived" && DirectorLicenseExternalLedger.HasProvenPurge(
-                entries, row.TenantId, row.AccessGeneration);
+            bool provenPurged = string.Equals(row.Status, "Archived", StringComparison.Ordinal)
+                && row.ArchiveGeneration is { } archiveGeneration
+                && (string.Equals(row.ArchiveStatus, "OperationallyDeleted", StringComparison.Ordinal)
+                    || string.Equals(row.ArchiveStatus, "BackupExpiryVerified", StringComparison.Ordinal))
+                && DirectorLicenseExternalLedger.HasProvenPurge(
+                    entries, row.TenantId, archiveGeneration, row.AccessGeneration);
             plans.Add(provenPurged
                 ? new DirectorLicenseBackupTargetPlan(
                     row,
@@ -115,6 +119,12 @@ public static class DirectorLicenseBackupCompatibility
             {
                 throw new ArgumentOutOfRangeException(
                     nameof(rows), row.AccessGeneration, "Access generation must be at least 1.");
+            }
+
+            if (row.ArchiveGeneration is < 1)
+            {
+                throw new ArgumentOutOfRangeException(
+                    nameof(rows), row.ArchiveGeneration, "Archive generation must be at least 1.");
             }
 
             if (!seenTenants.Add(row.TenantId))

@@ -83,6 +83,13 @@ internal static class TrialMergeOperationStatuses
     internal const string Failed = "Failed";
 }
 
+internal enum TrialMergeOperationMarkerState
+{
+    Absent = 0,
+    Applied = 1,
+    Conflict = 2,
+}
+
 internal static class TrialMergeConflictKinds
 {
     internal const string ContentMismatch = "ContentMismatch";
@@ -377,6 +384,29 @@ internal interface ITrialMergeUnitOfWork : IAsyncDisposable
     Task FailOperationAsync(
         Guid operationId, string failureCode, DateTimeOffset now, CancellationToken ct);
 
+    /// <summary>
+    /// Restores previewability after an operation is proven absent from the
+    /// destination by superseding the reserved preview, ensuring the operation
+    /// is Failed and moving ConversionPending back to TrialActive/TrialExpired.
+    /// </summary>
+    Task<bool> TryRecoverFailedOperationAsync(
+        Guid directorId,
+        Guid workspaceId,
+        long expectedTrialRevision,
+        string targetTrialStatus,
+        Guid previewId,
+        Guid operationId,
+        DateTimeOffset now,
+        CancellationToken ct) =>
+        Task.FromResult(false);
+
+    /// <summary>Revokes an approved destination approval whose assignment has ended.</summary>
+    Task<bool> TryRevokeExpiredApprovalAsync(
+        Guid approvalId,
+        DateTimeOffset now,
+        CancellationToken ct) =>
+        Task.FromResult(false);
+
     Task CommitAsync(CancellationToken ct);
 }
 
@@ -387,6 +417,13 @@ internal interface ITrialMergeUnitOfWork : IAsyncDisposable
 internal interface ITrialDatasetAdapter
 {
     Task<TrialDatasetSnapshot> DescribeAsync(TrialDatasetLocation location, CancellationToken ct);
+
+    Task<TrialMergeOperationMarkerState> ProbeOperationAsync(
+        TrialDatasetLocation destination,
+        Guid operationId,
+        string expectedPlanFingerprint,
+        CancellationToken ct) =>
+        Task.FromResult(TrialMergeOperationMarkerState.Absent);
 
     Task<TrialMergeExecutionResult> ExecuteAsync(
         TrialDatasetLocation source,

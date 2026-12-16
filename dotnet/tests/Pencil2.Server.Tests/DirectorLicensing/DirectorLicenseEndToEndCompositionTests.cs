@@ -200,7 +200,7 @@ public sealed class DirectorLicenseEndToEndCompositionTests : IDisposable
         // must fail while composing, never produce a half-wired application
         // that could fall back to the single-school surface.
         string storageRoot = NewStorageRoot();
-        var builder = CompositionTestHost.CreateBuilder();
+        var builder = CompositionTestHost.CreateBuilder("Testing");
         builder.WebHost.UseTestServer();
         builder.Logging.ClearProviders();
         builder.Environment.EnvironmentName = "Testing";
@@ -397,7 +397,7 @@ public sealed class DirectorLicenseEndToEndCompositionTests : IDisposable
 
     private WebApplication BuildHost(Action<IConfigurationRoot> configure)
     {
-        var builder = CompositionTestHost.CreateBuilder();
+        var builder = CompositionTestHost.CreateBuilder("Testing");
         builder.WebHost.UseTestServer();
         builder.Logging.ClearProviders();
         builder.Environment.EnvironmentName = "Testing";

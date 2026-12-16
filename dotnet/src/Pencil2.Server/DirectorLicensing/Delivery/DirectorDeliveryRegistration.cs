@@ -161,7 +161,8 @@ internal static class DirectorDeliveryRegistration
 
             var resolver = new DirectorDeliveryArchiveRecipientResolver(
                 database.Identity, database.Owner, sp.GetService<TimeProvider>());
-            return new DirectorNotificationRegistrySourceProvider(database.Identity, resolver.ResolveAsync);
+            return new DirectorNotificationRegistrySourceProvider(
+                database.Identity, resolver.ResolveAllAsync, database.Owner);
         });
     }
 

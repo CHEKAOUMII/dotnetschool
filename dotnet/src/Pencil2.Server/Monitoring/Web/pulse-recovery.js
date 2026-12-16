@@ -24,6 +24,8 @@
   var MINUTE = { one: "دقيقة", two: "دقيقتين", few: "دقائق", many: "دقيقة", hundred: "دقيقة" };
   var HOUR = { one: "ساعة", two: "ساعتين", few: "ساعات", many: "ساعة", hundred: "ساعة" };
   var DAY = { one: "يوم", two: "يومان", few: "أيام", many: "يومًا", hundred: "يوم" };
+  var OLDER_EVENT = { one: "حدث أقدم", two: "حدثان أقدم", few: "أحداث أقدم", many: "حدثًا أقدم", hundred: "حدث أقدم" };
+  var OPEN_INCIDENT = { one: "حادثة جارية", two: "حادثتان جاريتان", few: "حوادث جارية", many: "حادثة جارية", hundred: "حادثة جارية" };
 
   var RELEASE_OUTCOME_TEXT = {
     healthy: "تأكدت الوجهة الجديدة",
@@ -102,16 +104,23 @@
     if (count === 1) return forms.one;
     if (count === 2) return forms.two;
     var mod = count % 100;
-    if (mod >= 3 && mod <= 10) return count + " " + forms.few;
-    if (mod === 0) return count + " " + forms.hundred;
-    return count + " " + forms.many;
+    if (mod >= 3 && mod <= 10) return fmtInt(count) + " " + forms.few;
+    if (mod === 0 || mod === 1 || mod === 2) return fmtInt(count) + " " + forms.hundred;
+    return fmtInt(count) + " " + forms.many;
   }
 
   function formatDurationSeconds(value) {
     if (typeof value !== "number" || !Number.isFinite(value) || value < 0) return "غير متوفر";
-    if (value < 60) return countPhrase(Math.round(value), SECOND);
-    if (value < 3600) return countPhrase(Math.floor(value / 60), MINUTE);
-    return countPhrase(Math.floor(value / 3600), HOUR);
+    var roundedSeconds = Math.round(value);
+    if (roundedSeconds < 60) return countPhrase(roundedSeconds, SECOND);
+    var totalMinutes = Math.floor(roundedSeconds / 60);
+    if (totalMinutes < 60) return countPhrase(totalMinutes, MINUTE);
+    var hours = Math.floor(totalMinutes / 60);
+    var minutes = totalMinutes % 60;
+    if (hours < 48 && minutes > 0) {
+      return countPhrase(hours, HOUR) + " و" + countPhrase(minutes, MINUTE);
+    }
+    return countPhrase(hours, HOUR);
   }
 
   function formatBytes(value) {
@@ -154,6 +163,26 @@
       }
     }
     return parts.utc || parts.casablancaClock || "";
+  }
+
+  function relativeOf(data, parts) {
+    if (!parts) return "";
+    if (data && typeof data.relative === "function") {
+      try {
+        return data.relative(parts) || "";
+      } catch (error) {
+        return "";
+      }
+    }
+    return parts.relative || "";
+  }
+
+  function stampNode(doc, data, parts, customText) {
+    var text = customText !== undefined && customText !== null ? customText : stampOf(data, parts);
+    var bdi = el(doc, "bdi", null, text);
+    if (data.zone === "utc" || /^\d{2}\/\d{2} · \d{2}:\d{2}$/.test(text)) bdi.setAttribute("dir", "ltr");
+    if (data.zone === "utc") bdi.setAttribute("lang", "en");
+    return bdi;
   }
 
   function shortClock(parts, fullText) {
@@ -217,7 +246,8 @@
     var stat = el(doc, "div", "pb-stat");
     var strong = el(doc, "strong", "pb-stat-value", null);
     if (tone) strong.dataset.tone = tone;
-    strong.textContent = value;
+    if (typeof value === "string") strong.textContent = value;
+    else if (value) strong.append(value);
     stat.append(el(doc, "span", "pb-stat-label", label), strong);
     return stat;
   }
@@ -280,21 +310,30 @@
       symbol.append(icon(doc, stage.icon));
       var valueText;
       var stateText = "";
+      var hasTimestamp = false;
       if (item && item.time && info.tone !== "unknown") {
         var full = stampOf(data, item.time);
         valueText = compact ? shortDateTime(item.time, full) : full;
+        hasTimestamp = true;
         stateText = info.stateLabel;
-        if (!compact && data.relative(item.time)) stateText += " · " + data.relative(item.time);
+        var rel = relativeOf(data, item.time);
+        if (!compact && rel) stateText += " · " + rel;
       } else if (item && item.status === "ok" && !item.time) {
         valueText = "دون وقت قياس";
         stateText = "مسجّلة دون وقت قياس";
       } else {
         valueText = info.stateLabel;
       }
+      var valueEl = el(doc, "span", "pb-step-value", null);
+      if (hasTimestamp) {
+        valueEl.append(compact ? stampNode(doc, data, item.time, valueText) : stampNode(doc, data, item.time));
+      } else {
+        valueEl.textContent = valueText;
+      }
       step.append(
         symbol,
         el(doc, "span", "pb-step-name", stage.name),
-        el(doc, "span", "pb-step-value", valueText)
+        valueEl
       );
       if (stateText) step.append(el(doc, "span", "pb-step-state", stateText));
       steps.append(step);
@@ -309,14 +348,13 @@
     var recovery = data.recovery;
     if (recovery && recovery.nextWindowStart) {
       var startFull = stampOf(data, recovery.nextWindowStart);
-      var text = compact
-        ? shortDateTime(recovery.nextWindowStart, startFull)
-        : startFull;
+      var startText = compact ? shortDateTime(recovery.nextWindowStart, startFull) : startFull;
+      var valueEl = el(doc, "span", "pb-next-value", null);
+      valueEl.append(stampNode(doc, data, recovery.nextWindowStart, startText));
       if (!compact && recovery.nextWindowEnd && recovery.nextWindowStart.utc !== recovery.nextWindowEnd.utc) {
-        var endFull = stampOf(data, recovery.nextWindowEnd);
-        text += " · حتى " + endFull;
+        valueEl.append(" · حتى ", stampNode(doc, data, recovery.nextWindowEnd));
       }
-      wrap.append(el(doc, "span", "pb-next-value", text));
+      wrap.append(valueEl);
       if (!compact) {
         wrap.append(el(doc, "span", "pb-next-note", "الموعد الفعلي داخل هذه النافذة بحسب إعداد الخادم."));
       }
@@ -342,7 +380,7 @@
     var size = pick("backupSizeBytes");
     if (isCount(size)) stats.append(statEl(doc, "حجم آخر نسخة موثّقة", formatBytes(size), null));
     var duration = pick("backupDurationSeconds");
-    if (typeof duration === "number" && Number.isFinite(duration)) {
+    if (typeof duration === "number" && Number.isFinite(duration) && duration >= 0) {
       stats.append(statEl(doc, "مدة آخر نسخ موثّق", formatDurationSeconds(duration), null));
     }
     if (recovery && isCount(recovery.retentionDays)) {
@@ -354,15 +392,17 @@
   function backupNoteLine(doc, data) {
     var recovery = data.recovery;
     if (!recovery) return null;
-    var parts = [];
+    var segments = [];
     var tone = null;
-    if (typeof recovery.dataAgeSeconds === "number" && Number.isFinite(recovery.dataAgeSeconds)) {
+    if (typeof recovery.dataAgeSeconds === "number" && Number.isFinite(recovery.dataAgeSeconds) && recovery.dataAgeSeconds >= 0) {
       var basis = recovery.dataAgeBasis === "snapshot"
-        ? " من وقت لقطة النسخة"
-        : " تقدير محافظ من بدء النسخ";
-      var text = "عمر بيانات آخر نسخة خارجية: " + formatDurationSeconds(recovery.dataAgeSeconds) + "." + basis + ".";
-      if (typeof recovery.rpoTargetHours === "number" && Number.isFinite(recovery.rpoTargetHours)) {
-        text += " هدف RPO المعرّف " + fmtInt(recovery.rpoTargetHours) + " ساعة";
+        ? " من وقت لقطة النسخة."
+        : recovery.dataAgeBasis === "backup-started-estimate"
+          ? " تقدير محافظ من بدء النسخ."
+          : "";
+      var text = "عمر بيانات آخر نسخة خارجية: " + formatDurationSeconds(recovery.dataAgeSeconds) + "." + basis;
+      if (typeof recovery.rpoTargetHours === "number" && Number.isFinite(recovery.rpoTargetHours) && recovery.rpoTargetHours >= 0) {
+        text += " هدف RPO المعرّف " + recovery.rpoTargetHours + " ساعة";
         if (recovery.rpoExceeded === true) {
           text += " — تجاوزته القراءة الحالية.";
           tone = "stale";
@@ -372,23 +412,30 @@
           text += ".";
         }
       }
-      parts.push(text);
+      segments.push([text]);
     }
     if (recovery.drill) {
       var drill = recovery.drill;
-      var drillText = "آخر تمرين استعادة " + stampOf(data, drill.measured)
-        + ": فقد بيانات محتمل " + formatDurationSeconds(drill.rpoSeconds)
+      var drillNodes = ["آخر تمرين استعادة "];
+      if (drill.measured) drillNodes.push(stampNode(doc, data, drill.measured));
+      else drillNodes.push("غير مؤرخ");
+      var drillSummary = ": فقد بيانات محتمل " + formatDurationSeconds(drill.rpoSeconds)
         + " وزمن عودة عمل " + formatDurationSeconds(drill.rtoSeconds) + ".";
       if (drill.rpoMet === false || drill.rtoMet === false) {
-        drillText += " هدف غير محقق في التمرين.";
+        drillSummary += " هدف غير محقق في التمرين.";
         tone = "stale";
       } else if (drill.rpoMet === true && drill.rtoMet === true) {
-        drillText += " الهدفان المعرّفان محققان في التمرين.";
+        drillSummary += " الهدفان المعرّفان محققان في التمرين.";
       }
-      parts.push(drillText);
+      drillNodes.push(drillSummary);
+      segments.push(drillNodes);
     }
-    if (!parts.length) return null;
-    var line = el(doc, "p", "pb-note-line", parts.join(" "));
+    if (!segments.length) return null;
+    var line = el(doc, "p", "pb-note-line", null);
+    segments.forEach(function (seg, index) {
+      if (index > 0) line.append(" ");
+      seg.forEach(function (part) { line.append(part); });
+    });
     if (tone) line.dataset.tone = tone;
     return line;
   }
@@ -449,7 +496,8 @@
     var start = 0;
     items.forEach(function (part) {
       var share = part.value / total * 100;
-      var length = Math.max(0, share - (items.length > 1 ? 0.7 : 0));
+      var gap = items.length > 1 ? 0.7 : 0;
+      var length = share > 0 ? Math.max(0.6, share - gap) : 0;
       group.append(svgEl(doc, "circle", {
         cx: "60", cy: "60", r: "47", fill: "none", "stroke-width": "18",
         pathLength: "100",
@@ -488,7 +536,8 @@
   function releaseOutcomeTone(outcome) {
     if (outcome === "recovery-required") return "failed";
     if (outcome === "restored") return "stale";
-    return "ok";
+    if (outcome === "healthy") return "ok";
+    return "unknown";
   }
 
   function renderReleases(doc, data, host) {
@@ -499,21 +548,26 @@
     var tagTone = "unknown";
     var tagLabel = stateWord(data.releasesState) === "بانتظار القراءة" ? "بانتظار القراءة" : "غير متوفر";
     if (releases) {
-      if (releases.events === null) {
+      var eventsList = Array.isArray(releases.events) ? releases.events : null;
+      var latestOutcome = eventsList && eventsList.length && eventsList[0] ? eventsList[0].outcome : null;
+      if (!eventsList) {
         tagTone = "unknown";
         tagLabel = "سجل النشر غير متوفر";
-      } else if (!releases.events.length) {
+      } else if (!eventsList.length) {
         tagTone = "ok";
         tagLabel = "لا أحداث مسجلة";
-      } else if (releases.events[0].outcome === "recovery-required") {
+      } else if (latestOutcome === "recovery-required") {
         tagTone = "failed";
         tagLabel = "آخر تبديل يحتاج مراجعة";
-      } else if (releases.events[0].outcome === "restored") {
+      } else if (latestOutcome === "restored") {
         tagTone = "stale";
         tagLabel = "آخر تبديل: عادت الصورة السابقة";
-      } else {
+      } else if (latestOutcome === "healthy") {
         tagTone = "ok";
         tagLabel = "آخر نشر مؤكّد";
+      } else {
+        tagTone = "unknown";
+        tagLabel = "حالة آخر تبديل غير معروفة";
       }
     }
     panel.append(headEl(
@@ -538,8 +592,8 @@
     ));
     stats.append(statEl(
       doc, "بدء العملية",
-      releases && releases.started ? stampOf(data, releases.started) : "غير متوفر",
-      releases ? null : "unknown"
+      releases && releases.started ? stampNode(doc, data, releases.started) : "غير متوفر",
+      releases && releases.started ? null : "unknown"
     ));
     var rejected = offices ? offices.rejectedVersions : null;
     stats.append(statEl(
@@ -559,7 +613,7 @@
       left.append(emptyBox(doc, "unknown",
         data.releasesState === "pending" ? "بانتظار قراءة الإصدارات والنشر" : "قراءة الإصدارات والنشر غير متوفرة",
         "غياب دليل النشر لا ينفي نشرًا سابقًا ولا يثبته، وإصدار الخادم لا يُستنتج من بدء العملية."));
-    } else if (releases.events === null) {
+    } else if (!Array.isArray(releases.events)) {
       left.append(emptyBox(doc, "unknown",
         "سجل النشر غير متوفر",
         "دليل النشر غائب أو رفضته القراءة الصارمة. غيابه لا ينفي نشرًا سابقًا ولا يثبته."));
@@ -571,21 +625,25 @@
       var list = el(doc, "ol", "pb-timeline");
       var shown = releases.events.slice(0, 8);
       shown.forEach(function (event) {
+        if (!event) return;
         var tone = releaseOutcomeTone(event.outcome);
         var item = el(doc, "li", "pb-tl-item");
         item.dataset.tone = tone;
         var top = el(doc, "div", "pb-tl-top");
+        var outcomeLabel = Object.hasOwn(RELEASE_OUTCOME_TEXT, event.outcome)
+          ? RELEASE_OUTCOME_TEXT[event.outcome]
+          : (event.outcome || "حالة غير معروفة");
         top.append(
           el(doc, "span", "pb-tl-action", event.action === "rollback" ? "رجوع إلى الصورة السابقة" : "تفعيل صورة جديدة"),
-          el(doc, "span", "pb-tl-outcome", RELEASE_OUTCOME_TEXT[event.outcome] || event.outcome)
+          el(doc, "span", "pb-tl-outcome", outcomeLabel)
         );
         var meta = el(doc, "p", "pb-tl-meta");
         meta.append(
-          el(doc, "span", "pb-ltr", stampOf(data, event.at)),
+          event.at ? stampNode(doc, data, event.at) : el(doc, "span", null, "غير مؤرخ"),
           el(doc, "span", null, " · من "),
-          ltrSpan(doc, event.fromImage),
+          ltrSpan(doc, event.fromImage || "—"),
           el(doc, "span", null, " إلى "),
-          ltrSpan(doc, event.toImage)
+          ltrSpan(doc, event.toImage || "—")
         );
         item.append(top, meta);
         list.append(item);
@@ -593,7 +651,7 @@
       left.append(list);
       if (releases.events.length > shown.length) {
         left.append(el(doc, "p", "pb-tl-more",
-          "و" + fmtInt(releases.events.length - shown.length) + " أحداث أقدم في التفاصيل أدناه."));
+          "و" + countPhrase(releases.events.length - shown.length, OLDER_EVENT) + " في التفاصيل أدناه."));
       }
       left.append(el(doc, "p", "pb-note-line", "بدء العملية وحده لا يثبت نشرًا؛ النتيجة هي التي تحدّد ما تأكد من الصورتين."));
     }
@@ -698,7 +756,8 @@
     svg.append(track);
     if (percent !== null && percent > 0) {
       var width = Math.min(300, Math.max(0, percent / 100 * 300));
-      svg.append(svgEl(doc, "rect", { x: "0", y: "0", width: width.toFixed(2), height: "14", rx: "4" }, "pb-bar-fill"));
+      var x = 300 - width;
+      svg.append(svgEl(doc, "rect", { x: x.toFixed(2), y: "0", width: width.toFixed(2), height: "14", rx: "4" }, "pb-bar-fill"));
     }
     return svg;
   }
@@ -721,22 +780,25 @@
     }
 
     var list = Array.isArray(incidents.incidents) ? incidents.incidents : [];
-    var openCount = list.filter(function (item) { return item.status === "open"; }).length;
+    var openCount = list.filter(function (item) { return item && item.status === "open"; }).length;
     var recoveredCount = list.length - openCount;
-    var deliveryFailedCount = list.filter(function (item) { return item.delivery === "failed"; }).length;
+    var deliveryFailedCount = list.filter(function (item) { return item && item.delivery === "failed"; }).length;
     var incomplete = incidents.stale || incidents.truncated || !incidents.coverageAvailable;
+    var anyFailure = list.some(function (item) {
+      return item && item.status === "open" && (item.severity === "failure" || item.delivery === "failed");
+    });
 
     var tagTone;
     var tagLabel;
-    if (incidents.stale) {
+    if (openCount > 0 && anyFailure) {
+      tagTone = "failed";
+      tagLabel = (incidents.stale ? "الملخص قديم · " : "") + countPhrase(openCount, OPEN_INCIDENT);
+    } else if (incidents.stale) {
       tagTone = "stale";
-      tagLabel = "الملخص قديم";
+      tagLabel = openCount > 0 ? "الملخص قديم · " + countPhrase(openCount, OPEN_INCIDENT) : "الملخص قديم";
     } else if (openCount > 0) {
-      var anyFailure = list.some(function (item) {
-        return item.status === "open" && (item.severity === "failure" || item.delivery === "failed");
-      });
-      tagTone = anyFailure ? "failed" : "stale";
-      tagLabel = fmtInt(openCount) + (openCount === 1 ? " حادثة جارية" : " حوادث جارية");
+      tagTone = "stale";
+      tagLabel = countPhrase(openCount, OPEN_INCIDENT);
     } else if (!list.length && incomplete) {
       tagTone = "unknown";
       tagLabel = "قراءة غير مكتملة";
@@ -747,17 +809,20 @@
     panel.append(headEl(doc, "التنبيهات والحوادث", null, true, tagTone, tagLabel));
 
     if (incidents.measured) {
-      var measuredText = "وقت قياس الملخص: " + stampOf(data, incidents.measured);
-      if (data.relative(incidents.measured)) measuredText += " · " + data.relative(incidents.measured);
-      if (incidents.stale) measuredText += " · قديم، فالوقائع الأحدث قد لا تظهر بعد.";
-      panel.append(el(doc, "p", "pb-note-line", measuredText));
+      var measuredLine = el(doc, "p", "pb-note-line", null);
+      measuredLine.append("وقت قياس الملخص: ", stampNode(doc, data, incidents.measured));
+      var measuredRel = relativeOf(data, incidents.measured);
+      if (measuredRel) measuredLine.append(" · " + measuredRel);
+      if (incidents.stale) measuredLine.append(" · قديم، فالوقائع الأحدث قد لا تظهر بعد.");
+      panel.append(measuredLine);
     }
 
     var stats = el(doc, "div", "pb-stats");
     stats.append(statEl(doc,
       incidents.truncated ? "في الملخص المستلم (مقتطع)" : "في الملخص المستلم",
       fmtInt(list.length), incidents.truncated ? "stale" : null));
-    stats.append(statEl(doc, "جارية", fmtInt(openCount), openCount > 0 ? tagTone === "ok" ? null : tagTone : null));
+    var openStatTone = openCount > 0 ? (anyFailure ? "failed" : "stale") : null;
+    stats.append(statEl(doc, "جارية", fmtInt(openCount), openStatTone));
     stats.append(statEl(doc, "متعافية", fmtInt(recoveredCount), null));
     stats.append(statEl(doc, "فشل إرسال إشعارها", fmtInt(deliveryFailedCount), deliveryFailedCount > 0 ? "failed" : null));
     if (filterText) {
@@ -801,7 +866,7 @@
       }
     } else {
       var donut = donutEl(doc, [
-        { label: "جارية", value: openCount, tone: "warn" },
+        { label: "جارية", value: openCount, tone: anyFailure ? "failed" : "warn" },
         { label: "متعافية", value: recoveredCount, tone: "ok" }
       ], "حادثة", [
         "جارية " + fmtInt(openCount),
@@ -824,17 +889,24 @@
     } else {
       var percent = null;
       var hasExpected = isCount(incidents.expected) && incidents.expected > 0;
-      var completedText = isCount(incidents.completed) ? fmtInt(incidents.completed) : "غير متوفرة";
-      if (hasExpected && incidents.completed <= incidents.expected) {
+      var hasCompleted = isCount(incidents.completed);
+      var completedText = hasCompleted ? fmtInt(incidents.completed) : "غير متوفرة";
+      if (hasExpected && hasCompleted && incidents.completed <= incidents.expected) {
         percent = incidents.completed / incidents.expected * 100;
       }
       coverage.append(coverageBar(doc, percent));
-      var coverageText = hasExpected
+      var coverageText = hasExpected && hasCompleted
         ? completedText + " من " + fmtInt(incidents.expected) + " فحصًا متوقعًا تقريبًا"
-        : completedText + " فحصًا منجزًا";
+        : hasExpected
+          ? "الفحوص المنجزة غير متوفرة من " + fmtInt(incidents.expected) + " فحصًا متوقعًا تقريبًا"
+          : hasCompleted
+            ? completedText + " فحصًا منجزًا"
+            : "الفحوص المنجزة غير متوفرة";
       if (percent !== null) coverageText += " (" + formatPercent(percent) + ")";
-      else if (hasExpected) coverageText += " — المنجزة فوق التقدير المتوقع، فلا تُعرض نسبة";
-      if (typeof incidents.longestGapSeconds === "number" && Number.isFinite(incidents.longestGapSeconds)) {
+      else if (hasExpected && hasCompleted && incidents.completed > incidents.expected) {
+        coverageText += " — المنجزة فوق التقدير المتوقع، فلا تُعرض نسبة";
+      }
+      if (typeof incidents.longestGapSeconds === "number" && Number.isFinite(incidents.longestGapSeconds) && incidents.longestGapSeconds >= 0) {
         coverageText += " · أطول فاصل بين القياسات " + formatDurationSeconds(incidents.longestGapSeconds);
       }
       coverageText += " خلال آخر 24 ساعة تقريبًا؛ الفجوات لا تُحسب نجاحًا.";

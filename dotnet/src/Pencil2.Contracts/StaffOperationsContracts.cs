@@ -32,13 +32,22 @@ public sealed record StaffEmployeeDto(
 public sealed record CompensationScreenResponse(
     string CycleCode,
     string SchoolYear,
-    CompensationSeedOutcome SeedOutcome,
     CompensationFilterOptions FilterOptions,
     CompensationStats Stats,
     IReadOnlyList<CompensationTopItem> TopTeachers,
     IReadOnlyList<CompensationTopItem> TopSections,
     CompensationPage Page,
     StaffWriteDecisionDto WriteDecision);
+
+public sealed record CompensationSeedRequest(
+    string SchoolYear,
+    DateOnly From,
+    DateOnly Through);
+
+public sealed record CompensationSeedResponse(
+    string CycleCode,
+    string SchoolYear,
+    CompensationSeedOutcome Outcome);
 
 public sealed record CompensationToggleRequest(
     string SchoolYear,

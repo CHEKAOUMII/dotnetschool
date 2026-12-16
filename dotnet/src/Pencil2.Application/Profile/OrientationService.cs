@@ -23,11 +23,11 @@ public sealed record OrientationImportResult(
 
 public interface IOrientationRepository
 {
-    IReadOnlyList<OrientationRecord> List(string schoolYear, CancellationToken ct = default);
-    OrientationImportResult BulkUpsert(string schoolYear, IReadOnlyList<OrientationRecord> records,
+    IReadOnlyList<OrientationRecord> List(string schoolYear, string cycleCode, CancellationToken ct = default);
+    Task<OrientationImportResult> BulkUpsertAsync(string schoolYear, string cycleCode, IReadOnlyList<OrientationRecord> records,
         CancellationToken ct = default);
-    int ClearYear(string schoolYear, CancellationToken ct = default);
-    bool Delete(string studentCode, string schoolYear, CancellationToken ct = default);
+    Task<int> ClearYearAsync(string schoolYear, string cycleCode, CancellationToken ct = default);
+    Task<bool> DeleteAsync(string studentCode, string schoolYear, string cycleCode, CancellationToken ct = default);
 
     Task<OrientationRepositorySnapshot> LoadWorkspaceAsync(
         string schoolYear, string cycleCode, CancellationToken ct = default) =>
@@ -81,26 +81,30 @@ public sealed class OrientationService
         _clock = clock ?? TimeProvider.System;
     }
 
-    public IReadOnlyList<OrientationRecord> List(string schoolYear, CancellationToken ct = default) =>
-        _repo.List(schoolYear, ct);
+    public IReadOnlyList<OrientationRecord> List(string schoolYear, CancellationToken ct = default)
+    {
+        ActorContext actor = _actor.Current ?? throw new AuthorizationException(AuthorizationErrorCodes.AuthRequired, string.Empty);
+        AccessPolicy.Require(actor, Capability.PageView(OrientationPageId));
+        return _repo.List(schoolYear, AccessPolicy.RequireCycle(actor), ct);
+    }
 
-    public OrientationImportResult BulkUpsert(
+    public Task<OrientationImportResult> BulkUpsertAsync(
         string schoolYear, IReadOnlyList<OrientationRecord> records, CancellationToken ct = default)
     {
-        _guard.Require(AcademicWriteIntent.ForYear(Capability.OrientationWrite, schoolYear));
-        return _repo.BulkUpsert(schoolYear, records, ct);
+        string cycleCode = _guard.Require(AcademicWriteIntent.ForYear(Capability.OrientationWrite, schoolYear));
+        return _repo.BulkUpsertAsync(schoolYear, cycleCode, records, ct);
     }
 
-    public int ClearYear(string schoolYear, CancellationToken ct = default)
+    public Task<int> ClearYearAsync(string schoolYear, CancellationToken ct = default)
     {
-        _guard.Require(AcademicWriteIntent.ForYear(Capability.OrientationWrite, schoolYear));
-        return _repo.ClearYear(schoolYear, ct);
+        string cycleCode = _guard.Require(AcademicWriteIntent.ForYear(Capability.OrientationWrite, schoolYear));
+        return _repo.ClearYearAsync(schoolYear, cycleCode, ct);
     }
 
-    public bool Delete(string studentCode, string schoolYear, CancellationToken ct = default)
+    public Task<bool> DeleteAsync(string studentCode, string schoolYear, CancellationToken ct = default)
     {
-        _guard.Require(AcademicWriteIntent.ForYear(Capability.OrientationWrite, schoolYear));
-        return _repo.Delete(studentCode, schoolYear, ct);
+        string cycleCode = _guard.Require(AcademicWriteIntent.ForYear(Capability.OrientationWrite, schoolYear));
+        return _repo.DeleteAsync(studentCode, schoolYear, cycleCode, ct);
     }
 
     [ReadOnlyOperation("Evaluates orientation choices write capability without writing.")]

@@ -94,6 +94,21 @@
             </StackPanel>
           </Border>
 
+          <StackPanel Visibility="{Binding ShowSuspensions, Converter={StaticResource Ui.BoolToVisibility}}" Margin="0,0,0,12">
+            <Button HorizontalAlignment="Left" Content="{Binding SuspendedLabel}" Command="{Binding LoadSuspensionsCommand}" />
+            <ItemsControl ItemsSource="{Binding Suspended}">
+              <ItemsControl.ItemTemplate>
+                <DataTemplate>
+                  <DockPanel Margin="0,8">
+                    <Button DockPanel.Dock="Right" Content="{Binding DataContext.ReapproveLabel, RelativeSource={RelativeSource AncestorType=UserControl}}"
+                            Command="{Binding DataContext.ReapproveCommand, RelativeSource={RelativeSource AncestorType=UserControl}}"
+                            CommandParameter="{Binding}"/>
+                    <TextBlock Text="{Binding OfficeLabel}" VerticalAlignment="Center" TextWrapping="Wrap"/>
+                  </DockPanel>
+                </DataTemplate>
+              </ItemsControl.ItemTemplate>
+            </ItemsControl>
+          </StackPanel>
           <TextBlock Text="{Binding BindingsHeading}"
                      Style="{StaticResource Ui.Text.Subtitle}"
                      Margin="0,0,0,8" />

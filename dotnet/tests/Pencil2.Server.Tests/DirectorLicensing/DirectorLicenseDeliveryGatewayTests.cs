@@ -343,16 +343,23 @@ public sealed class DirectorLicenseDeliveryGatewayTests
         store.Assignments = [new DirectorDeliveryAssignmentRow("Verified", Now.AddDays(-30), Now.AddDays(-1))];
         Assert.False(await eligibility.IsEligibleAsync(message, CancellationToken.None));
 
-        // Active (unverified-for-archive) assignment does not qualify...
+        // Active (unverified-for-archive) assignment does not qualify.
         store.Assignments = [new DirectorDeliveryAssignmentRow("Active", Now.AddDays(-2), Now.AddDays(30))];
         Assert.False(await eligibility.IsEligibleAsync(message, CancellationToken.None));
 
-        // ...but a Reserved claim by this recipient does.
-        store.Claims = [(recipientId, DirectorArchiveStatuses.Reserved)];
+        // Hold archive with a covering verified assignment still qualifies; Reserved/Restoring/Restored stops reminders.
+        store.Assignments = [new DirectorDeliveryAssignmentRow("Verified", Now.AddDays(-2), Now.AddDays(30))];
+        store.Archive = new DirectorDeliveryArchiveRow(Guid.NewGuid(), DirectorArchiveStatuses.Hold);
         Assert.True(await eligibility.IsEligibleAsync(message, CancellationToken.None));
 
-        // Terminal archive: no reminder even for a claimant.
+        // Terminal or reserved/restoring archive: no reminder even for a claimant or verified successor.
         store.Archive = new DirectorDeliveryArchiveRow(Guid.NewGuid(), DirectorArchiveStatuses.Restored);
+        Assert.False(await eligibility.IsEligibleAsync(message, CancellationToken.None));
+
+        store.Archive = new DirectorDeliveryArchiveRow(Guid.NewGuid(), DirectorArchiveStatuses.Reserved);
+        Assert.False(await eligibility.IsEligibleAsync(message, CancellationToken.None));
+
+        store.Archive = new DirectorDeliveryArchiveRow(Guid.NewGuid(), DirectorArchiveStatuses.Restoring);
         Assert.False(await eligibility.IsEligibleAsync(message, CancellationToken.None));
 
         // Owner recipient (no director row): only an Active owner qualifies.
@@ -379,6 +386,75 @@ public sealed class DirectorLicenseDeliveryGatewayTests
         Assert.Equal(owner, DirectorDeliveryArchiveRecipientRules.Resolve(null, [], [owner]));
         Assert.Null(DirectorDeliveryArchiveRecipientRules.Resolve(null, [], []));
         Assert.Null(DirectorDeliveryArchiveRecipientRules.Resolve(null, [successor, otherSuccessor], [owner, Guid.NewGuid()]));
+
+        // D2 multi-recipient rule: owner + single verified successor alerted together; ambiguous -> owner alone.
+        Assert.Equal([owner, successor], DirectorDeliveryArchiveRecipientRules.ResolveRecipients([successor, successor], [owner]));
+        Assert.Equal([owner], DirectorDeliveryArchiveRecipientRules.ResolveRecipients([successor, otherSuccessor], [owner]));
+        Assert.Equal([owner], DirectorDeliveryArchiveRecipientRules.ResolveRecipients([], [owner]));
+        Assert.Empty(DirectorDeliveryArchiveRecipientRules.ResolveRecipients([successor], []));
+        Assert.Empty(DirectorDeliveryArchiveRecipientRules.ResolveRecipients([successor], [owner, Guid.NewGuid()]));
+    }
+
+    [Fact]
+    public async Task EligibilitySupportsDecisionSecurityAndHoldEscalationNotifications()
+    {
+        Guid directorId = Guid.NewGuid();
+        Guid ownerId = Guid.NewGuid();
+        Guid archiveId = Guid.NewGuid();
+        Guid holdId = Guid.NewGuid();
+        var store = new FakeEligibilityStore
+        {
+            Director = new DirectorDeliveryDirectorRow("Active", Now.AddDays(-1)),
+            OwnerStatus = "Active",
+            Archive = new DirectorDeliveryArchiveRow(Guid.NewGuid(), DirectorArchiveStatuses.Hold),
+            OpenHolds = [(archiveId, holdId)],
+        };
+        var eligibility = new DirectorDeliveryEligibility(store, FixedClock(Now));
+
+        // Director decision & security notifications (SourceKind empty).
+        foreach (string kind in new[]
+        {
+            DirectorNotificationKinds.SubscriptionRequestApproved,
+            DirectorNotificationKinds.SubscriptionRequestRejected,
+            DirectorNotificationKinds.SubscriptionRequestNeedsInfo,
+            DirectorNotificationKinds.TransferConfirmed,
+            DirectorNotificationKinds.TransferRejected,
+            DirectorNotificationKinds.TransferCompleted,
+            DirectorNotificationKinds.SecurityChanged,
+            DirectorNotificationKinds.ManualRecoveryRequested,
+        })
+        {
+            var msg = new DirectorNotificationMessage(
+                Guid.NewGuid(), $"k:{kind}", directorId, kind, Now, string.Empty, Guid.Empty, 0, 0, 1);
+            Assert.True(await eligibility.IsEligibleAsync(msg, CancellationToken.None));
+        }
+
+        // Owner-directed SubscriptionRequestResubmitted requires Active owner.
+        var resubmitted = new DirectorNotificationMessage(
+            Guid.NewGuid(), "k:resub", ownerId, DirectorNotificationKinds.SubscriptionRequestResubmitted,
+            Now, string.Empty, Guid.Empty, 0, 0, 1);
+        Assert.True(await eligibility.IsEligibleAsync(resubmitted, CancellationToken.None));
+
+        // Hold escalation requires Hold archive + open hold + Active owner (SourceKind empty, id encoded in DedupKey).
+        var escalation = new DirectorNotificationMessage(
+            Guid.NewGuid(),
+            DirectorNotificationPlanner.HoldEscalationDedupKey(archiveId, holdId, 0),
+            ownerId,
+            DirectorNotificationKinds.ArchiveHoldOverdue,
+            Now,
+            string.Empty,
+            Guid.Empty,
+            0,
+            0,
+            1);
+        Assert.True(await eligibility.IsEligibleAsync(escalation, CancellationToken.None));
+
+        store.OpenHolds = [];
+        Assert.False(await eligibility.IsEligibleAsync(escalation, CancellationToken.None));
+
+        store.OpenHolds = [(archiveId, holdId)];
+        store.Archive = new DirectorDeliveryArchiveRow(Guid.NewGuid(), DirectorArchiveStatuses.Sealed);
+        Assert.False(await eligibility.IsEligibleAsync(escalation, CancellationToken.None));
     }
 
     [Fact]
@@ -506,6 +582,8 @@ public sealed class DirectorLicenseDeliveryGatewayTests
 
         internal IReadOnlyList<(Guid DirectorId, string Status)> Claims { get; set; } = [];
 
+        internal IReadOnlyList<(Guid ArchiveId, Guid HoldId)> OpenHolds { get; set; } = [];
+
         public Task<DirectorDeliveryDirectorRow?> LoadDirectorAsync(Guid directorId, CancellationToken ct) =>
             Task.FromResult(Director);
 
@@ -526,5 +604,8 @@ public sealed class DirectorLicenseDeliveryGatewayTests
 
         public Task<IReadOnlyList<(Guid DirectorId, string Status)>> LoadClaimsAsync(Guid archiveId, CancellationToken ct) =>
             Task.FromResult(Claims);
+
+        public Task<bool> IsOpenHoldAsync(Guid archiveId, Guid holdId, CancellationToken ct) =>
+            Task.FromResult(OpenHolds.Contains((archiveId, holdId)));
     }
 }

@@ -154,6 +154,12 @@ public static class DirectorLicensePostgresCutover
                 [DirectorLicenseCutoverRejectReasons.TenantNotFound]);
         }
 
+        if (presence.LegacySubscriptions)
+        {
+            await LockLegacySubscriptionForUpdateAsync(
+                connection, transaction, request.TenantId, ct).ConfigureAwait(false);
+        }
+
         EntitlementSourceRow? source = await ReadSourceForUpdateAsync(
             connection, transaction, request.TenantId, ct).ConfigureAwait(false);
         DirectorLicenseEntitlementMode effectiveMode =
@@ -440,6 +446,16 @@ public static class DirectorLicensePostgresCutover
         return Convert.ToInt64(value, CultureInfo.InvariantCulture) > 0;
     }
 
+    private static async Task LockLegacySubscriptionForUpdateAsync(
+        NpgsqlConnection connection, NpgsqlTransaction transaction, Guid tenantId, CancellationToken ct)
+    {
+        await using NpgsqlCommand command = new(
+            "SELECT 1 FROM registry.tenant_subscriptions WHERE tenant_id = @tenant_id FOR UPDATE;",
+            connection, transaction);
+        AddUuid(command, "tenant_id", tenantId);
+        _ = await command.ExecuteScalarAsync(ct).ConfigureAwait(false);
+    }
+
     private sealed record EntitlementSourceRow(
         DirectorLicenseEntitlementMode Mode, long Revision);
 
@@ -571,7 +587,8 @@ public static class DirectorLicensePostgresCutover
                 """
                 SELECT period_start_utc, period_end_utc
                 FROM registry.tenant_subscriptions
-                WHERE tenant_id = @tenant_id;
+                WHERE tenant_id = @tenant_id
+                FOR UPDATE;
                 """,
                 connection, transaction);
             AddUuid(command, "tenant_id", tenantId);

@@ -15,6 +15,7 @@ using Pencil2.Infrastructure.PostgreSql.Registry;
 using Pencil2.Migrator;
 using Pencil2.Server.DirectorLicensing;
 using Pencil2.Server.Tenancy;
+using Pencil2.Server.Tenancy.Routing;
 using Pencil2.Server.Tests.DirectorLicensing;
 using Xunit;
 
@@ -96,6 +97,15 @@ public sealed partial class HostTests
             using var trial = await client.PostAsync($"/api/v1/director/trial-workspaces/{Guid.NewGuid()}/open", null);
             Assert.Equal(HttpStatusCode.NotFound, trial.StatusCode);
             await VerifyFirstSchoolAsync(client, db, loginResult.GetProperty("directorId").GetGuid());
+            // Conversion can read only the exact trial source. Neither a production route
+            // nor a recycled slot may be resolved through this internal path.
+            var router = host.Services.GetRequiredService<TenantRouter>();
+            await Assert.ThrowsAsync<TenantNotActiveException>(() =>
+                router.ResolveTrialMergeSourceAsync(db.IdA, 1, CancellationToken.None));
+            await Assert.ThrowsAsync<TenantNotActiveException>(() =>
+                router.ResolveTrialMergeSourceAsync(db.IdB, long.MaxValue, CancellationToken.None));
+            Assert.Null(await host.Services.GetRequiredService<ITrialDatasetLocationResolver>()
+                .ResolveTrialSourceAsync(db.IdB, CancellationToken.None));
             using HttpResponseMessage logout = await client.PostAsync("/api/v1/director/logout", null);
             logout.EnsureSuccessStatusCode();
             Assert.Equal(HttpStatusCode.Unauthorized, (await client.GetAsync("/api/v1/director/me")).StatusCode);
@@ -250,8 +260,6 @@ public sealed partial class HostTests
         await using var route = registry.CreateCommand("""
             INSERT INTO registry.tenants(tenant_id,login_code_normalized,tenant_kind,display_name,status,cluster_id,database_name,credential_ref)
               VALUES (@slot,'TRIAL-B','Trial','Trial B','Active','synthetic',@database,'ref-b');
-            INSERT INTO registry.tenant_subscriptions(tenant_id,stored_state,period_start_utc,period_end_utc,revision)
-              VALUES (@slot,'Active',now()-interval '1 day',now()+interval '60 days',1);
             """);
         route.Parameters.AddWithValue("slot", db.IdB);
         route.Parameters.AddWithValue("database", db.SchoolBDatabaseName);
@@ -268,7 +276,41 @@ public sealed partial class HostTests
         using var info = await client.SendAsync(me);
         info.EnsureSuccessStatusCode();
         Assert.Equal(1L, await started.ExecuteScalarAsync());
-        return token;
+
+        // C1: trial writes pass without any registry.tenant_subscriptions row.
+        using var writeRequest = new HttpRequestMessage(HttpMethod.Put, "/api/v1/settings/kv/systemLogsRetentionDays");
+        writeRequest.Headers.Add(Pencil2HttpHeaders.SchoolCode, "TRIAL-B");
+        writeRequest.Headers.Add(Pencil2HttpHeaders.SessionToken, token);
+        writeRequest.Headers.Add("X-Operation-Id", Guid.NewGuid().ToString("D"));
+        writeRequest.Headers.Add(Pencil2HttpHeaders.CycleCode, "secondary_collegial");
+        writeRequest.Content = JsonContent.Create(new { value = "743" });
+        using var writeResponse = await client.SendAsync(writeRequest);
+        Assert.True(writeResponse.IsSuccessStatusCode, await writeResponse.Content.ReadAsStringAsync());
+
+        const string changed = "SELECT EXISTS (SELECT 1 FROM public.settings WHERE key='systemLogsRetentionDays' AND value='743')";
+        await using (var trial = NpgsqlDataSource.Create(db.AdminB))
+        await using (var source = NpgsqlDataSource.Create(db.AdminA))
+        await using (var trialCheck = trial.CreateCommand(changed))
+        await using (var sourceCheck = source.CreateCommand(changed))
+        {
+            Assert.Equal(true, await trialCheck.ExecuteScalarAsync());
+            Assert.Equal(false, await sourceCheck.ExecuteScalarAsync());
+        }
+
+        // C1: adding local non-director staff in the trial database still allows re-opening.
+        await using (var trialDb = NpgsqlDataSource.Create(db.AdminB))
+        await using (var addStaff = trialDb.CreateCommand("""
+            INSERT INTO public.users(name,password_hash,full_name,role,disabled,must_change_password,revision,created_at)
+              VALUES ('trial-censeur','synthetic-hash','Trial Censeur','censeur',false,false,1,'2026-12-15');
+            """))
+        {
+            await addStaff.ExecuteNonQueryAsync();
+        }
+
+        using var reopen = await client.PostAsync(path, null);
+        reopen.EnsureSuccessStatusCode();
+        return (await reopen.Content.ReadFromJsonAsync<JsonElement>())
+            .GetProperty("session").GetProperty("sessionToken").GetString()!;
     }
 
     private static async Task VerifyTrialMergeAsync(HttpClient client, NpgsqlDataSource registry, MultiSchoolFixture db,

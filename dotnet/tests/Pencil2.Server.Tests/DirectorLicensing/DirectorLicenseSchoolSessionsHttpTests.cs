@@ -213,14 +213,20 @@ public sealed class DirectorLicenseSchoolSessionsHttpTests : IAsyncLifetime
         string token = _school.AddSession(_school.LegacyDirecteurId, Roles.Directeur, TenantId, accessGeneration: 5);
 
         using HttpResponseMessage read = await _school.SendAsync(HttpMethod.Get, "/api/v1/probe", token);
+        using HttpResponseMessage compGet = await _school.SendAsync(HttpMethod.Get, "/api/v1/staff/compensation?seed=true", token);
         using HttpResponseMessage readQuery = await _school.SendAsync(HttpMethod.Post, "/api/v1/roster/students/list", token);
         using HttpResponseMessage write = await _school.SendAsync(HttpMethod.Post, "/api/v1/students/register/save", token);
+        using HttpResponseMessage compSeed = await _school.SendAsync(HttpMethod.Post, "/api/v1/staff/compensation/seed", token);
         string writeBody = await write.Content.ReadAsStringAsync();
+        string compSeedBody = await compSeed.Content.ReadAsStringAsync();
 
         Assert.Equal(HttpStatusCode.OK, read.StatusCode);
+        Assert.Equal(HttpStatusCode.OK, compGet.StatusCode);
         Assert.Equal(HttpStatusCode.OK, readQuery.StatusCode);
         Assert.Equal(HttpStatusCode.Forbidden, write.StatusCode);
+        Assert.Equal(HttpStatusCode.Forbidden, compSeed.StatusCode);
         Assert.Contains("LICENSE_EXPIRED", writeBody, StringComparison.Ordinal);
+        Assert.Contains("LICENSE_EXPIRED", compSeedBody, StringComparison.Ordinal);
     }
 
     [Fact]
@@ -509,6 +515,8 @@ public sealed class DirectorLicenseSchoolSessionsHttpTests : IAsyncLifetime
             host._app.UseMiddleware<ServerContextMiddleware>();
             host._app.MapAuthEndpoints();
             host._app.MapGet("/api/v1/probe", static () => Results.Ok(new ProbeBody(true)));
+            host._app.MapGet("/api/v1/staff/compensation", static () => Results.Ok(new ProbeBody(true)));
+            host._app.MapPost("/api/v1/staff/compensation/seed", static () => Results.Ok(new ProbeBody(true)));
             host._app.MapPost("/api/v1/students/register/save", static () => Results.Ok(new ProbeBody(true)));
             host._app.MapPost("/api/v1/roster/students/list", static () => Results.Ok(new ProbeBody(true)));
 

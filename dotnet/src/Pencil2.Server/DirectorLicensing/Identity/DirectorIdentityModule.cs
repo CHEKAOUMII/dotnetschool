@@ -41,14 +41,28 @@ internal sealed class DirectorIdentityModule : IDirectorModule
         services.TryAddSingleton(options);
 
         string? deliveryMode = configuration["DirectorLicensing:Identity:Delivery"];
-        string? environment = configuration["DirectorLicensing:Identity:Environment"];
-        bool syntheticAllowed =
-            string.Equals(deliveryMode, "Synthetic", StringComparison.OrdinalIgnoreCase)
-            && (string.Equals(environment, "Testing", StringComparison.OrdinalIgnoreCase)
-                || string.Equals(environment, "Development", StringComparison.OrdinalIgnoreCase));
-        if (syntheticAllowed)
+        if (string.Equals(deliveryMode, "Synthetic", StringComparison.OrdinalIgnoreCase))
         {
-            services.TryAddSingleton<IDirectorContactDelivery, DirectorIdentitySyntheticDelivery>();
+            IHostEnvironment? hostEnvironment = services
+                .LastOrDefault(d => d.ServiceType == typeof(IHostEnvironment))
+                ?.ImplementationInstance as IHostEnvironment;
+            if (hostEnvironment is not null && !IsSyntheticHostEnvironmentAllowed(hostEnvironment))
+            {
+                throw new InvalidOperationException(
+                    "Synthetic director contact delivery is forbidden outside Testing or Development host environments.");
+            }
+
+            services.TryAddSingleton<IDirectorContactDelivery>(sp =>
+            {
+                IHostEnvironment? resolvedEnv = sp.GetService<IHostEnvironment>();
+                if (resolvedEnv is null || !IsSyntheticHostEnvironmentAllowed(resolvedEnv))
+                {
+                    throw new InvalidOperationException(
+                        "Synthetic director contact delivery is forbidden outside Testing or Development host environments.");
+                }
+
+                return new DirectorIdentitySyntheticDelivery();
+            });
         }
         else
         {
@@ -88,6 +102,9 @@ internal sealed class DirectorIdentityModule : IDirectorModule
         routes.MapGet("/api/v1/director/account/closure", DirectorIdentityEndpoints.GetClosureAsync);
     }
 
+    private static bool IsSyntheticHostEnvironmentAllowed(IHostEnvironment environment) =>
+        environment.IsEnvironment("Testing") || environment.IsDevelopment();
+
     private static int ReadInt(IConfiguration configuration, string name, int fallback)
     {
         string? raw = configuration["DirectorLicensing:Identity:" + name];
@@ -108,9 +125,7 @@ internal static class DirectorIdentityEndpoints
         {
             DirectorIdentityRegisterResult result = await service.RegisterAsync(
                 request?.FullName, request?.Contact, request?.Password, SourceKey(http), ct).ConfigureAwait(false);
-            return Results.Created(
-                "/api/v1/director/accounts/" + result.DirectorId.ToString("D", System.Globalization.CultureInfo.InvariantCulture),
-                result);
+            return Results.Accepted(null, result);
         }
         catch (DirectorIdentityHttpException ex)
         {
@@ -143,9 +158,11 @@ internal static class DirectorIdentityEndpoints
         try
         {
             DirectorIdentityLoginResult result = await service.LoginAsync(
-                request?.Contact, request?.Password, SourceKey(http), ct).ConfigureAwait(false);
+                request?.Contact, request?.Password, request?.DeviceKey, request?.DisplayName, SourceKey(http), ct)
+                .ConfigureAwait(false);
             return Results.Ok(new DirectorIdentityLoginResponse(
-                result.Token, result.Token, result.DirectorId, result.ExpiresAtUtc, Verified: true, result.Status));
+                result.Token, result.Token, result.DirectorId, result.ExpiresAtUtc,
+                Verified: true, result.Status, result.DeviceId, result.DeviceKey));
         }
         catch (DirectorIdentityHttpException ex)
         {

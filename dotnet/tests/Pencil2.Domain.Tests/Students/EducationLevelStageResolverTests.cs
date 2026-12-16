@@ -5,6 +5,13 @@ namespace Pencil2.Domain.Tests.Students;
 
 public sealed class EducationLevelStageResolverTests
 {
+    [Fact]
+    public void LongImportedLabelPreservesItsRecognizedPrefix()
+    {
+        string label = "2AC " + new string('س', 100_000);
+        Assert.Equal("2AC", EducationLevelStageResolver.Canonicalize(label));
+    }
+
     [Theory]
     [InlineData("primaire", "1", "1AP")]
     [InlineData("primaire", "6AP", "6AP")]

@@ -338,6 +338,43 @@ public sealed class DirectorLicenseSchoolSessionsPolicyTests
         Assert.Equal("LICENSE_NOT_ENABLED", trial.ReasonCode);
     }
 
+    [Fact]
+    public void DeletedArchiveAllowsOnlyStrictlyNewerGenerationForOpenAndAccess()
+    {
+        foreach (string status in new[] { "OperationallyDeleted", "BackupExpiryVerified" })
+        {
+            var deletedArchive = new SchoolSessionArchiveSnapshot(status, 42, Cutoff.AddDays(90), AccessGeneration + 1);
+            Assert.Equal("SCHOOL_ARCHIVED", SchoolSessionPolicy.DecideOpen(Now,
+                OpenSnapshot(archive: deletedArchive with { ReplacementAccessGeneration = null })).ReasonCode);
+
+            SchoolSessionDecision openAllowed = SchoolSessionPolicy.DecideOpen(
+                Now,
+                OpenSnapshot(archive: deletedArchive));
+            Assert.Equal(SchoolSessionDecisionKind.Allowed, openAllowed.Kind);
+
+            SchoolSessionDecision staleGenerationAccess = SchoolSessionPolicy.DecideAccess(
+                Now,
+                AccessSnapshot(archive: deletedArchive));
+            Assert.Equal("SCHOOL_ARCHIVED", staleGenerationAccess.ReasonCode);
+
+            SchoolSessionDecision newerGenerationAccess = SchoolSessionPolicy.DecideAccess(
+                Now,
+                new SchoolSessionAccessSnapshot(
+                    "Personal",
+                    Binding(accessGeneration: AccessGeneration + 1),
+                    LocalUserId,
+                    true,
+                    TenantId,
+                    AccessGeneration + 1,
+                    Assignment(),
+                    new SchoolSessionAccountSnapshot(Verified: true, Status: "Active"),
+                    true,
+                    License(),
+                    deletedArchive));
+            Assert.Equal(SchoolSessionDecisionKind.Allowed, newerGenerationAccess.Kind);
+        }
+    }
+
     // ------------------------------------------------- snapshot factories
 
     private static SchoolSessionAssignmentSnapshot Assignment(
@@ -578,6 +615,38 @@ public sealed class DirectorLicenseSchoolSessionsPolicyTests
     // ------------------------------------------- OfficeBindingStore (SQLite)
 
     [Fact]
+    public async Task V17ReapproveRetiresPredecessorKeyAndAllowsExactlyOneRedemption()
+    {
+        var (path, factory, original, bindingId, secret) = await CreateOfficeSchoolAsync(personallyManaged: false);
+        try
+        {
+            CancellationToken ct = CancellationToken.None;
+            Assert.True(await original.SuspendBindingForAssignmentAsync(TenantId, bindingId, AssignmentId, 1, ct));
+            Guid successor = Guid.NewGuid();
+            var store = CreateOfficeStore(factory, new FakeValidator("Personal", successor));
+            var denied = await store.ReapproveSuspendedOfficeAsync(TenantId, "DEMO-A", bindingId, 1, "director", AssignmentId, null, ct);
+            Assert.Null(denied.Response);
+            var issued = await store.ReapproveSuspendedOfficeAsync(TenantId, "DEMO-A", bindingId, 1, "director", successor, null, ct);
+            Assert.NotNull(issued.Response);
+            Assert.Equal(OfficeBindingValidationStatus.Revoked, (await store.ValidateBindingAsync(
+                TenantId, bindingId, secret, includeSchoolIdentity: false, ct)).Status);
+            string code = issued.Response.EnrollmentToken;
+            var redeemed = await store.RedeemEnrollmentAsync(TenantId, "DEMO-A", code, "Office", ct);
+            Assert.Equal(RedeemEnrollmentOutcomeKind.Succeeded, redeemed.Kind);
+            Assert.NotNull(redeemed.Credentials);
+            Assert.NotEqual(bindingId, redeemed.Credentials.BindingId);
+            Assert.NotEqual(secret, redeemed.Credentials.BindingSecret);
+            Assert.Equal(RedeemEnrollmentOutcomeKind.InvalidEnrollment,
+                (await store.RedeemEnrollmentAsync(TenantId, "DEMO-A", code, "Office", ct)).Kind);
+            Assert.Null((await store.ReapproveSuspendedOfficeAsync(TenantId, "DEMO-A", bindingId, 1, "director", successor, null, ct)).Response);
+        }
+        finally
+        {
+            DeleteSqlite(path);
+        }
+    }
+
+    [Fact]
     public async Task SuspendedOfficeBindingDeniedUntilMatchingAssignmentClears()
     {
         (string path, Pencil2DbContextFactory factory, OfficeBindingStore store, Guid bindingId, string secret) =
@@ -776,8 +845,11 @@ public sealed class DirectorLicenseSchoolSessionsPolicyTests
             throw new NotSupportedException("Operational contexts are not used by these cases.");
     }
 
-    private sealed class FakeValidator(string? mode) : ISchoolSessionAssignmentValidator
+    private sealed class FakeValidator(string? mode, Guid? sponsor = null) : ISchoolSessionAssignmentValidator
     {
+        public Task<Guid?> CurrentOfficeSponsorAsync(Guid tenantId, long userId, CancellationToken ct) =>
+            Task.FromResult(sponsor);
+
         public Task<SchoolSessionDecision> ValidateAsync(
             OpaqueSessionRecord session, Guid tenantId, long accessGeneration, CancellationToken ct) =>
             Task.FromResult(SchoolSessionDecision.Legacy());

@@ -418,47 +418,90 @@ public sealed class WriteServiceAuthorizationTests
 
     // -------------------------------------------------------------- orientation
 
-    private sealed class CountingOrientationRepository : IOrientationRepository
-    {
-        public int Writes { get; private set; }
-
-        public IReadOnlyList<OrientationRecord> List(
-            string schoolYear, CancellationToken ct = default) => [];
-
-        public OrientationImportResult BulkUpsert(
-            string schoolYear, IReadOnlyList<OrientationRecord> records,
-            CancellationToken ct = default)
-        {
-            Writes++;
-            return new OrientationImportResult(true, null, 0, 0, 0, 0, []);
-        }
-
-        public int ClearYear(string schoolYear, CancellationToken ct = default)
-        {
-            Writes++;
-            return 0;
-        }
-
-        public bool Delete(string studentCode, string schoolYear, CancellationToken ct = default)
-        {
-            Writes++;
-            return true;
-        }
-    }
-
-    [Fact]
-    public void OrientationWritesAreForbiddenForViewer()
-    {
-        var repo = new CountingOrientationRepository();
-        var service = new OrientationService(repo, new StubActorProvider(Viewer));
-
-        Forbidden(() => service.BulkUpsert("2025/2026", []));
-        Forbidden(() => service.ClearYear("2025/2026"));
-        Forbidden(() => service.Delete("S1", "2025/2026"));
-
-        Assert.Equal(0, repo.Writes);
-    }
-
+    private sealed class CountingOrientationRepository : IOrientationRepository
+    {
+        public int Writes { get; private set; }
+        public int Reads { get; private set; }
+
+        public IReadOnlyList<OrientationRecord> List(
+            string schoolYear, string cycleCode, CancellationToken ct = default)
+        {
+            Reads++;
+            return [];
+        }
+
+        public Task<OrientationImportResult> BulkUpsertAsync(
+            string schoolYear, string cycleCode, IReadOnlyList<OrientationRecord> records,
+            CancellationToken ct = default)
+        {
+            Writes++;
+            return Task.FromResult(new OrientationImportResult(true, null, 0, 0, 0, 0, []));
+        }
+
+        public Task<int> ClearYearAsync(string schoolYear, string cycleCode, CancellationToken ct = default)
+        {
+            Writes++;
+            return Task.FromResult(0);
+        }
+
+        public Task<bool> DeleteAsync(string studentCode, string schoolYear, string cycleCode, CancellationToken ct = default)
+        {
+            Writes++;
+            return Task.FromResult(true);
+        }
+    }
+
+    [Fact]
+    public async Task OrientationWritesAreForbiddenForViewer()
+    {
+        var repo = new CountingOrientationRepository();
+        var service = new OrientationService(repo, new StubActorProvider(Viewer));
+
+        await ForbiddenAsync(() => service.BulkUpsertAsync("2025/2026", []));
+        await ForbiddenAsync(() => service.ClearYearAsync("2025/2026"));
+        await ForbiddenAsync(() => service.DeleteAsync("S1", "2025/2026"));
+
+        Assert.Equal(0, repo.Writes);
+    }
+
+    [Fact]
+    public async Task OrientationListRequiresPageViewAndCycle()
+    {
+        var repo = new CountingOrientationRepository();
+
+        var viewerService = new OrientationService(repo, new StubActorProvider(Viewer));
+        Forbidden(() => viewerService.List("2025/2026"));
+
+        var specialisteActor = new ActorContext(12, CycleCodes.Collegial, new HashSet<string> { Roles.Specialiste });
+        var specialisteService = new OrientationService(repo, new StubActorProvider(specialisteActor));
+        Forbidden(() => specialisteService.List("2025/2026"));
+        await ForbiddenAsync(() => specialisteService.BulkUpsertAsync("2025/2026", []));
+        await ForbiddenAsync(() => specialisteService.ClearYearAsync("2025/2026"));
+        await ForbiddenAsync(() => specialisteService.DeleteAsync("S1", "2025/2026"));
+
+        var cyclelessWriter = new ActorContext(14, string.Empty, new HashSet<string> { Roles.Directeur });
+        var cyclelessService = new OrientationService(repo, new StubActorProvider(cyclelessWriter));
+        AuthorizationException cycleEx = Assert.Throws<AuthorizationException>(() => cyclelessService.List("2025/2026"));
+        Assert.Equal(AuthorizationErrorCodes.CycleRequired, cycleEx.Code);
+
+        var unauthService = new OrientationService(repo, new StubActorProvider(null!));
+        AuthorizationException nullActorEx = Assert.Throws<AuthorizationException>(() => unauthService.List("2025/2026"));
+        Assert.Equal(AuthorizationErrorCodes.AuthRequired, nullActorEx.Code);
+
+        var throwingService = new OrientationService(repo, new ThrowingActorProvider());
+        AuthorizationException authEx = Assert.Throws<AuthorizationException>(() => throwingService.List("2025/2026"));
+        Assert.Equal(AuthorizationErrorCodes.AuthRequired, authEx.Code);
+
+        Assert.Equal(0, repo.Reads);
+        Assert.Equal(0, repo.Writes);
+    }
+
+    private sealed class ThrowingActorProvider : IActorProvider
+    {
+        public ActorContext Current =>
+            throw new AuthorizationException(AuthorizationErrorCodes.AuthRequired, string.Empty);
+    }
+
     // --------------------------------------------------------- stage transition
 
     private sealed class CountingStageTransitionRepository : IStageTransitionRepository

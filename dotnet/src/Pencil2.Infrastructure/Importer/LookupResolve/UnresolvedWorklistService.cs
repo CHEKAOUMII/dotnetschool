@@ -45,7 +45,7 @@ public sealed class UnresolvedWorklistService
         IUnresolvedReferenceSink sink,
         IAliasWriter aliases,
         IUnitOfWork unit,
-        IActorProvider? actor = null,
+        IActorProvider actor,
         Func<CancellationToken, Task<int>>? reResolve = null,
         TimeProvider? clock = null,
         IUnresolvedEntityWriter? entityWriter = null)
@@ -54,7 +54,7 @@ public sealed class UnresolvedWorklistService
         _sink = sink;
         _aliases = aliases;
         _unit = unit;
-        _actor = actor ?? new WorklistDefaultActorProvider();
+        _actor = actor ?? throw new ArgumentNullException(nameof(actor));
         _reResolve = reResolve;
         _clock = clock ?? TimeProvider.System;
         _entityWriter = entityWriter;
@@ -208,13 +208,5 @@ public sealed class UnresolvedWorklistService
                 "قبول هذا المقترح يتطلب تحديد السلك التعليمي المرتبط بالسجل.",
                 "WORKLIST_SCOPE_REQUIRED");
         }
-    }
-
-    private sealed class WorklistDefaultActorProvider : IActorProvider
-    {
-        private static readonly ActorContext DefaultContext =
-            new(1, string.Empty, new HashSet<string>(StringComparer.Ordinal) { Roles.Directeur }, "system");
-
-        public ActorContext Current => DefaultContext;
     }
 }

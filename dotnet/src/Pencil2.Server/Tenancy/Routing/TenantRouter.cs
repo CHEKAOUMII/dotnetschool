@@ -161,6 +161,30 @@ public sealed partial class TenantRouter
         Guid? tenantId,
         CancellationToken ct)
     {
+        RoutingRow row = await ReadActiveRoutingRowAsync(normalizedLoginCode, tenantId, ct).ConfigureAwait(false);
+        await EnforceSubscriptionAdmissionAsync(row, ct).ConfigureAwait(false);
+        return row;
+    }
+
+    // Paid conversion ends interactive trial admission. The approved merge reader still needs
+    // the allocated source, pinned to its exact generation and all ordinary routing checks.
+    internal async Task<TenantDestination> ResolveTrialMergeSourceAsync(
+        Guid workspaceId, long generation, CancellationToken ct)
+    {
+        RoutingRow row = await ReadActiveRoutingRowAsync(null, workspaceId, ct).ConfigureAwait(false);
+        if (row.TenantKind != "Trial" || generation < 1 || row.AccessGeneration != generation)
+        {
+            throw new TenantNotActiveException("Trial source is unavailable.", workspaceId, "TrialSourceMismatch");
+        }
+
+        return await ResolveVerifiedDestinationAsync(row, ct).ConfigureAwait(false);
+    }
+
+    private async Task<RoutingRow> ReadActiveRoutingRowAsync(
+        string? normalizedLoginCode,
+        Guid? tenantId,
+        CancellationToken ct)
+    {
         ct.ThrowIfCancellationRequested();
         TenantOperationScope.RequireUnbound();
         RoutingRow? row = null;
@@ -235,7 +259,6 @@ public sealed partial class TenantRouter
         }
 
         ValidateRoutingRow(row, normalizedLoginCode, tenantId);
-        await EnforceSubscriptionAdmissionAsync(row, ct).ConfigureAwait(false);
         return row;
     }
 
@@ -258,6 +281,7 @@ public sealed partial class TenantRouter
         {
             if (AdmissionGate is not null)
             {
+                using var _ = DirectorLicensing.TrialTenantAdmissionScope.EnterTenantKind(row.TenantId, row.TenantKind);
                 await AdmissionGate.RequireAllowedAsync(row.TenantId, TenantOperationalState.Active,
                     isWrite: false, ct).ConfigureAwait(false);
                 return;
@@ -505,7 +529,7 @@ public sealed partial class TenantRouter
             tenantSource = new NpgsqlDataSourceBuilder(settings.ConnectionString)
                 .UsePhysicalConnectionInitializer(
                     connection => VerifyConnection(connection, row, fence),
-                    connection => VerifyConnectionAsync(connection, row, fence, ct))
+                    connection => VerifyConnectionAsync(connection, row, fence))
                 .Build();
         }
         catch (Exception)
@@ -517,6 +541,7 @@ public sealed partial class TenantRouter
         try
         {
             await using var probe = await tenantSource.OpenConnectionAsync(ct).ConfigureAwait(false);
+            ct.ThrowIfCancellationRequested();
             TenantDestination destination = new TenantDestination(
                 TenantId: row.TenantId,
                 ClusterId: row.ClusterId,
@@ -588,7 +613,7 @@ public sealed partial class TenantRouter
         }
     }
 
-    private async Task VerifyConnectionAsync(NpgsqlConnection connection, RoutingRow row, RouteFence fence, CancellationToken ct)
+    private async Task VerifyConnectionAsync(NpgsqlConnection connection, RoutingRow row, RouteFence fence)
     {
         if (fence.IsRevoked)
         {
@@ -596,6 +621,9 @@ public sealed partial class TenantRouter
             throw new TenantDestinationVerificationException(DestinationUnverifiedMessage, row.TenantId);
         }
 
+        // A cached pool can open new connections long after the resolving request has ended.
+        using var timeout = new CancellationTokenSource(TimeSpan.FromSeconds(5));
+        CancellationToken ct = timeout.Token;
         await using var command = IdentityProbe(connection);
         await using var reader = await command.ExecuteReaderAsync(ct).ConfigureAwait(false);
         if (!await reader.ReadAsync(ct).ConfigureAwait(false) || !Matches(reader, row, fence))
