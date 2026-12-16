@@ -1,5 +1,4 @@
 using System.Globalization;
-using System.Runtime.CompilerServices;
 using Npgsql;
 using NpgsqlTypes;
 using Pencil2.Contracts.Tenancy;
@@ -161,7 +160,7 @@ public sealed class DirectorLicensePlatformAdminCutoverTests(DisposableCluster c
 
     private static string ReadFile(params string[] segments)
     {
-        DirectoryInfo? directory = new(Path.GetDirectoryName(ThisFilePath())!);
+        DirectoryInfo? directory = new(AppContext.BaseDirectory);
         while (directory is not null)
         {
             string candidate = Path.Combine(new[] { directory.FullName }.Concat(segments).ToArray());
@@ -175,8 +174,6 @@ public sealed class DirectorLicensePlatformAdminCutoverTests(DisposableCluster c
 
         throw new FileNotFoundException($"Could not find '{Path.Combine(segments)}'.");
     }
-
-    private static string ThisFilePath([CallerFilePath] string path = "") => path;
 
     private static async Task<Guid> InsertTenantAsync(string connectionString, string prefix)
     {
