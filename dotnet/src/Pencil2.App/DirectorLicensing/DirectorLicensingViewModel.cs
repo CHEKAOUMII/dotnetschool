@@ -2513,10 +2513,6 @@ public sealed partial class DirectorLicensingViewModel : PageViewModel
             403 => forbiddenMessage,
             404 => notFoundMessage,
             409 => conflictMessage,
-            422 => string.IsNullOrWhiteSpace(exception.Message)
-                ? "بعض الحقول ناقصة أو غير صالحة."
-                : exception.Message,
-            429 => "محاولات كثيرة. انتظر قليلًا ثم أعد المحاولة.",
             503 => "تعذر التحقق من الخادم حاليًا. لم يتم فتح أي جلسة؛ أعد المحاولة بعد قليل.",
             _ => DescribeApiError(exception),
         };
@@ -2699,12 +2695,8 @@ public sealed partial class DirectorLicensingViewModel : PageViewModel
             403 => "غير مصرح بهذه العملية.",
             404 => "الخدمة المطلوبة غير متاحة على الخادم الحالي.",
             409 => "تعارض مع الحالة الحالية على الخادم. حدّث القائمة ثم أعد المحاولة.",
-            422 => string.IsNullOrWhiteSpace(exception.Message)
-                ? "بعض الحقول ناقصة أو غير صالحة."
-                : exception.Message,
+            422 => "بعض الحقول ناقصة أو غير صالحة.",
             429 => "محاولات كثيرة. انتظر قليلًا ثم أعد المحاولة.",
-            _ => string.IsNullOrWhiteSpace(exception.Message)
-                ? "تعذر إتمام العملية. تحقق من الاتصال ثم أعد المحاولة."
-                : exception.Message,
+            _ => "تعذر إتمام العملية. تحقق من الاتصال ثم أعد المحاولة.",
         };
 }

@@ -15,8 +15,6 @@ namespace Pencil2.Server.Tenancy;
 /// </summary>
 public static class OfficeSuspensionEndpoints
 {
-    private static readonly JsonSerializerOptions JsonOptions = new(JsonSerializerDefaults.Web);
-
     public static IEndpointRouteBuilder MapOfficeSuspensionEndpoints(this IEndpointRouteBuilder app)
     {
         ArgumentNullException.ThrowIfNull(app);
@@ -154,7 +152,7 @@ public static class OfficeSuspensionEndpoints
         try
         {
             body = await JsonSerializer.DeserializeAsync<ReapproveOfficeRequest>(
-                httpContext.Request.Body, JsonOptions, ct).ConfigureAwait(false);
+                httpContext.Request.Body, JsonSerializerOptions.Web, ct).ConfigureAwait(false);
         }
         catch (JsonException)
         {

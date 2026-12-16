@@ -235,18 +235,15 @@ public sealed class DirectorLicenseDeliveryGatewayTests
     [Fact]
     public async Task ContactGatewayTimeoutFailsClosedQuicklyAndInvalidInputNeverCalls()
     {
-        var slowHandler = new SyntheticGatewayHandler(async (_, ct) =>
-        {
-            await Task.Delay(TimeSpan.FromSeconds(30), ct);
-            return SyntheticGatewayHandler.Respond(HttpStatusCode.OK);
-        });
+        var pendingResponse = new TaskCompletionSource<HttpResponseMessage>(TaskCreationOptions.RunContinuationsAsynchronously);
+        var slowHandler = new SyntheticGatewayHandler((_, ct) => pendingResponse.Task.WaitAsync(ct));
         var slowDelivery = new DirectorContactGatewayDelivery(
             new HttpClient(slowHandler), ValidOptions(TimeSpan.FromMilliseconds(100)));
 
-        DateTimeOffset started = DateTimeOffset.UtcNow;
         await Assert.ThrowsAsync<DirectorIdentityDeliveryUnavailableException>(() =>
-            slowDelivery.DeliverCodeAsync("director@example.invalid", "123456", "Verify", CancellationToken.None));
-        Assert.True(DateTimeOffset.UtcNow - started < TimeSpan.FromSeconds(5));
+            slowDelivery.DeliverCodeAsync("director@example.invalid", "123456", "Verify", CancellationToken.None)
+                .WaitAsync(TimeSpan.FromSeconds(5)));
+        Assert.Single(slowHandler.Requests);
 
         var countingHandler = new SyntheticGatewayHandler(_ => SyntheticGatewayHandler.Respond(HttpStatusCode.OK));
         var countingDelivery = new DirectorContactGatewayDelivery(new HttpClient(countingHandler), ValidOptions());

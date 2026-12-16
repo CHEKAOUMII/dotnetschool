@@ -76,7 +76,7 @@ public static class DirectorLicenseRecoveryCommand
                 return 2;
             }
 
-            await using NpgsqlDataSource registry = NpgsqlDataSource.Create(postgresCs);
+            await using NpgsqlDataSource registry = SchoolConnections.CreateDataSource(postgresCs);
             DirectorLicenseExternalLedger ledger = await DirectorLicensePostgresRestoreVerifier
                 .SyncFromRegistryAsync(registry, ledgerPath!, signingKeyPath!, publicKeyPath!, ct: ct)
                 .ConfigureAwait(false);
@@ -105,7 +105,7 @@ public static class DirectorLicenseRecoveryCommand
             }
 
             bool settle = flags.Contains("--settle");
-            await using NpgsqlDataSource registry = NpgsqlDataSource.Create(postgresCs);
+            await using NpgsqlDataSource registry = SchoolConnections.CreateDataSource(postgresCs);
             DirectorLicensePostgresRestoreReport report = settle
                 ? await DirectorLicensePostgresRestoreVerifier.SettleRevocationsAndVerifyAsync(
                     registry, ledgerPath!, publicKeyPath!, tenantFilter, ct: ct).ConfigureAwait(false)

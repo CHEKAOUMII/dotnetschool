@@ -20,8 +20,10 @@ public sealed class FourSchoolRolesSqliteMigrationTests
         try
         {
             await MigrateToAsync(path, null);
-            string head = await HeadAsync(path);
-            Assert.True(head.EndsWith("_0038_TemporaryPasswordExpiry", StringComparison.Ordinal), head);
+            await using (Pencil2DbContext context = CreateContext(path))
+            {
+                Assert.Equal(context.Database.GetMigrations(), await HistoryAsync(path));
+            }
 
             await ExecuteAsync(
                 path,
@@ -243,8 +245,6 @@ public sealed class FourSchoolRolesSqliteMigrationTests
         SqliteConnection.ClearAllPools();
         return (await HistoryAsync(path))[ ^1];
     }
-
-    private static async Task<string> HeadAsync(string path) => (await HistoryAsync(path))[ ^1];
 
     private static async Task<IReadOnlyList<string>> HistoryAsync(string path)
     {

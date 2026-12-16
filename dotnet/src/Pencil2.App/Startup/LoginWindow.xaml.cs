@@ -1,6 +1,8 @@
 using System.IO;
 using System.Windows;
+using System.Windows.Controls;
 using System.Windows.Media.Imaging;
+using CommunityToolkit.Mvvm.Input;
 using Microsoft.Win32;
 using Pencil2.App.Common;
 using Pencil2.App.Common.Mvvm;
@@ -468,38 +470,41 @@ public partial class LoginWindow : Window, IDisposable
         }
     }
 
-    private async void DirectorRegister_Click(object sender, RoutedEventArgs e)
+    private static async Task RunDirectorCommandAsync(
+        IAsyncRelayCommand? command, Button button, PasswordBox? secretBox = null)
     {
-        if (_directorViewModel is null)
+        if (command is null)
         {
             return;
         }
 
-        DirectorRegisterButton.IsEnabled = false;
-        string password = DirectorRegisterPasswordBox.Password;
-        DirectorRegisterPasswordBox.Clear();
+        button.IsEnabled = false;
         try
         {
-            await _directorViewModel.RegisterCommand.ExecuteAsync(password).ConfigureAwait(true);
+            // Passwords and one-time invitation codes go directly to the command.
+            string? secret = secretBox?.Password;
+            secretBox?.Clear();
+            await command.ExecuteAsync(secret).ConfigureAwait(true);
         }
         finally
         {
-            DirectorRegisterPasswordBox.Clear();
-            DirectorRegisterButton.IsEnabled = true;
+            secretBox?.Clear();
+            button.IsEnabled = true;
         }
     }
 
-    private async void DirectorVerify_Click(object sender, RoutedEventArgs e)
-    {
-        if (_directorViewModel is null)
-        {
-            return;
-        }
+    private void DirectorRegister_Click(object sender, RoutedEventArgs e) =>
+        RunDirectorCommandAsync(_directorViewModel?.RegisterCommand, DirectorRegisterButton, DirectorRegisterPasswordBox)
+            .LogFault(nameof(DirectorRegister_Click));
 
-        await _directorViewModel.VerifyCommand.ExecuteAsync(null).ConfigureAwait(true);
-    }
+    private void DirectorVerify_Click(object sender, RoutedEventArgs e) =>
+        _directorViewModel?.VerifyCommand.ExecuteAsync(null)
+            .LogFault(nameof(DirectorVerify_Click));
 
-    private async void DirectorBack_Click(object sender, RoutedEventArgs e)
+    private void DirectorBack_Click(object sender, RoutedEventArgs e) =>
+        DirectorBackAsync().LogFault(nameof(DirectorBack_Click));
+
+    private async Task DirectorBackAsync()
     {
         if (_directorViewModel is null || _directorViewModel.IsBusy || _disposed)
         {
@@ -529,26 +534,11 @@ public partial class LoginWindow : Window, IDisposable
         }
     }
 
-    private async void DirectorLogin_Click(object sender, RoutedEventArgs e)
+    private void DirectorLogin_Click(object sender, RoutedEventArgs e)
     {
         ClearAccountSecrets();
-        if (_directorViewModel is null)
-        {
-            return;
-        }
-
-        DirectorLoginButton.IsEnabled = false;
-        string password = DirectorLoginPasswordBox.Password;
-        DirectorLoginPasswordBox.Clear();
-        try
-        {
-            await _directorViewModel.LoginCommand.ExecuteAsync(password).ConfigureAwait(true);
-        }
-        finally
-        {
-            DirectorLoginPasswordBox.Clear();
-            DirectorLoginButton.IsEnabled = true;
-        }
+        RunDirectorCommandAsync(_directorViewModel?.LoginCommand, DirectorLoginButton, DirectorLoginPasswordBox)
+            .LogFault(nameof(DirectorLogin_Click));
     }
 
     private void ClearAccountSecrets()
@@ -628,209 +618,62 @@ public partial class LoginWindow : Window, IDisposable
         }
     }
 
-    private async void DirectorCreateSchool_Click(object sender, RoutedEventArgs e)
-    {
-        if (_directorViewModel is null)
-        {
-            return;
-        }
+    private void DirectorCreateSchool_Click(object sender, RoutedEventArgs e) =>
+        RunDirectorCommandAsync(_directorViewModel?.CreateSchoolRequestCommand, DirectorCreateSchoolButton)
+            .LogFault(nameof(DirectorCreateSchool_Click));
 
-        DirectorCreateSchoolButton.IsEnabled = false;
-        try
-        {
-            await _directorViewModel.CreateSchoolRequestCommand.ExecuteAsync(null).ConfigureAwait(true);
-        }
-        finally
-        {
-            DirectorCreateSchoolButton.IsEnabled = true;
-        }
-    }
+    private void DirectorCreateSubscription_Click(object sender, RoutedEventArgs e) =>
+        RunDirectorCommandAsync(_directorViewModel?.CreateSubscriptionRequestCommand, DirectorCreateSubscriptionButton)
+            .LogFault(nameof(DirectorCreateSubscription_Click));
 
-    private async void DirectorCreateSubscription_Click(object sender, RoutedEventArgs e)
-    {
-        if (_directorViewModel is null)
-        {
-            return;
-        }
+    private void DirectorRefreshSubscriptions_Click(object sender, RoutedEventArgs e) =>
+        _directorViewModel?.RefreshSubscriptionsCommand.ExecuteAsync(null)
+            .LogFault(nameof(DirectorRefreshSubscriptions_Click));
 
-        DirectorCreateSubscriptionButton.IsEnabled = false;
-        try
-        {
-            await _directorViewModel.CreateSubscriptionRequestCommand.ExecuteAsync(null).ConfigureAwait(true);
-        }
-        finally
-        {
-            DirectorCreateSubscriptionButton.IsEnabled = true;
-        }
-    }
+    private void DirectorRedeem_Click(object sender, RoutedEventArgs e) =>
+        RunDirectorCommandAsync(_directorViewModel?.RedeemInvitationCommand, DirectorRedeemButton, DirectorInvitationCodeBox)
+            .LogFault(nameof(DirectorRedeem_Click));
 
-    private async void DirectorRefreshSubscriptions_Click(object sender, RoutedEventArgs e)
-    {
-        if (_directorViewModel is null)
-        {
-            return;
-        }
+    private void DirectorRefreshSchoolRequest_Click(object sender, RoutedEventArgs e) =>
+        _directorViewModel?.RefreshSchoolRequestCommand.ExecuteAsync(null)
+            .LogFault(nameof(DirectorRefreshSchoolRequest_Click));
 
-        await _directorViewModel.RefreshSubscriptionsCommand.ExecuteAsync(null).ConfigureAwait(true);
-    }
+    private void DirectorOpenAssignment_Click(object sender, RoutedEventArgs e) =>
+        RunDirectorCommandAsync(_directorViewModel?.OpenAssignmentCommand, DirectorOpenAssignmentButton)
+            .LogFault(nameof(DirectorOpenAssignment_Click));
 
-    private async void DirectorRedeem_Click(object sender, RoutedEventArgs e)
-    {
-        if (_directorViewModel is null)
-        {
-            return;
-        }
+    private void DirectorCreateTransfer_Click(object sender, RoutedEventArgs e) =>
+        RunDirectorCommandAsync(_directorViewModel?.CreateTransferCommand, DirectorCreateTransferButton)
+            .LogFault(nameof(DirectorCreateTransfer_Click));
 
-        DirectorRedeemButton.IsEnabled = false;
-        // The invitation code is a one-time secret: read it, clear the box at once,
-        // and hand it only to the redeem command (never stored or logged).
-        string code = DirectorInvitationCodeBox.Password;
-        DirectorInvitationCodeBox.Clear();
-        try
-        {
-            await _directorViewModel.RedeemInvitationCommand.ExecuteAsync(code).ConfigureAwait(true);
-        }
-        finally
-        {
-            DirectorInvitationCodeBox.Clear();
-            DirectorRedeemButton.IsEnabled = true;
-        }
-    }
+    private void DirectorRefreshTransfer_Click(object sender, RoutedEventArgs e) =>
+        _directorViewModel?.RefreshTransferCommand.ExecuteAsync(null)
+            .LogFault(nameof(DirectorRefreshTransfer_Click));
 
-    private async void DirectorRefreshSchoolRequest_Click(object sender, RoutedEventArgs e)
-    {
-        if (_directorViewModel is null)
-        {
-            return;
-        }
+    private void DirectorOpenTrial_Click(object sender, RoutedEventArgs e) =>
+        _directorViewModel?.OpenTrialWorkspaceCommand.ExecuteAsync(null)
+            .LogFault(nameof(DirectorOpenTrial_Click));
 
-        await _directorViewModel.RefreshSchoolRequestCommand.ExecuteAsync(null).ConfigureAwait(true);
-    }
+    private void DirectorCreateTrialReview_Click(object sender, RoutedEventArgs e) =>
+        RunDirectorCommandAsync(_directorViewModel?.CreateTrialReviewCommand, DirectorCreateTrialReviewButton)
+            .LogFault(nameof(DirectorCreateTrialReview_Click));
 
-    private async void DirectorOpenAssignment_Click(object sender, RoutedEventArgs e)
-    {
-        if (_directorViewModel is null)
-        {
-            return;
-        }
+    private void DirectorRefreshTrialReview_Click(object sender, RoutedEventArgs e) =>
+        _directorViewModel?.RefreshTrialReviewCommand.ExecuteAsync(null)
+            .LogFault(nameof(DirectorRefreshTrialReview_Click));
 
-        DirectorOpenAssignmentButton.IsEnabled = false;
-        try
-        {
-            await _directorViewModel.OpenAssignmentCommand.ExecuteAsync(null).ConfigureAwait(true);
-        }
-        finally
-        {
-            DirectorOpenAssignmentButton.IsEnabled = true;
-        }
-    }
+    private void DirectorDiscoverTrial_Click(object sender, RoutedEventArgs e) =>
+        _directorViewModel?.DiscoverTrialWorkspaceCommand.ExecuteAsync(null)
+            .LogFault(nameof(DirectorDiscoverTrial_Click));
 
-    private async void DirectorCreateTransfer_Click(object sender, RoutedEventArgs e)
-    {
-        if (_directorViewModel is null)
-        {
-            return;
-        }
+    private void DirectorPreviewTrialMerge_Click(object sender, RoutedEventArgs e) =>
+        RunDirectorCommandAsync(_directorViewModel?.PreviewTrialMergeCommand, DirectorPreviewTrialMergeButton)
+            .LogFault(nameof(DirectorPreviewTrialMerge_Click));
 
-        DirectorCreateTransferButton.IsEnabled = false;
-        try
-        {
-            await _directorViewModel.CreateTransferCommand.ExecuteAsync(null).ConfigureAwait(true);
-        }
-        finally
-        {
-            DirectorCreateTransferButton.IsEnabled = true;
-        }
-    }
-
-    private async void DirectorRefreshTransfer_Click(object sender, RoutedEventArgs e)
-    {
-        if (_directorViewModel is null)
-        {
-            return;
-        }
-
-        await _directorViewModel.RefreshTransferCommand.ExecuteAsync(null).ConfigureAwait(true);
-    }
-
-    private async void DirectorOpenTrial_Click(object sender, RoutedEventArgs e)
-    {
-        if (_directorViewModel is null)
-        {
-            return;
-        }
-
-        await _directorViewModel.OpenTrialWorkspaceCommand.ExecuteAsync(null).ConfigureAwait(true);
-    }
-
-    private async void DirectorCreateTrialReview_Click(object sender, RoutedEventArgs e)
-    {
-        if (_directorViewModel is null)
-        {
-            return;
-        }
-
-        DirectorCreateTrialReviewButton.IsEnabled = false;
-        try
-        {
-            await _directorViewModel.CreateTrialReviewCommand.ExecuteAsync(null).ConfigureAwait(true);
-        }
-        finally
-        {
-            DirectorCreateTrialReviewButton.IsEnabled = true;
-        }
-    }
-
-    private async void DirectorRefreshTrialReview_Click(object sender, RoutedEventArgs e)
-    {
-        if (_directorViewModel is null)
-        {
-            return;
-        }
-
-        await _directorViewModel.RefreshTrialReviewCommand.ExecuteAsync(null).ConfigureAwait(true);
-    }
-
-    private async void DirectorDiscoverTrial_Click(object sender, RoutedEventArgs e)
-    {
-        if (_directorViewModel is null)
-        {
-            return;
-        }
-
-        await _directorViewModel.DiscoverTrialWorkspaceCommand.ExecuteAsync(null).ConfigureAwait(true);
-    }
-
-    private async void DirectorPreviewTrialMerge_Click(object sender, RoutedEventArgs e)
-    {
-        if (_directorViewModel is null)
-        {
-            return;
-        }
-
-        DirectorPreviewTrialMergeButton.IsEnabled = false;
-        try
-        {
-            await _directorViewModel.PreviewTrialMergeCommand.ExecuteAsync(null).ConfigureAwait(true);
-        }
-        finally
-        {
-            DirectorPreviewTrialMergeButton.IsEnabled = true;
-        }
-    }
-
-    private async void DirectorCommitTrialMerge_Click(object sender, RoutedEventArgs e)
-    {
-        if (_directorViewModel is null)
-        {
-            return;
-        }
-
-        // The button's IsEnabled stays bound to CanCommitTrialMerge (never set locally,
-        // which would sever the binding); the async command itself refuses re-entry
-        // while a commit is running, and an unknown result leaves retry enabled.
-        await _directorViewModel.CommitTrialMergeCommand.ExecuteAsync(null).ConfigureAwait(true);
-    }
+    // Keep IsEnabled bound to CanCommitTrialMerge. The command guards against re-entry.
+    private void DirectorCommitTrialMerge_Click(object sender, RoutedEventArgs e) =>
+        _directorViewModel?.CommitTrialMergeCommand.ExecuteAsync(null)
+            .LogFault(nameof(DirectorCommitTrialMerge_Click));
 
     private void DirectorCancelTrialMerge_Click(object sender, RoutedEventArgs e)
     {
