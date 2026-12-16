@@ -117,7 +117,10 @@ public sealed class StaffOperationsEndpointsTests : IAsyncLifetime, IAsyncDispos
         //    has no read-only staff role, so every staff screen and mutation is
         //    denied (403) rather than read-only.
         await AssertForbiddenAsync(() => viewerClient.GetCompensationScreenAsync(
-            _currentSchoolYear, _workDate.AddDays(-7), _workDate, seed: true));
+            _currentSchoolYear, _workDate.AddDays(-7), _workDate));
+        await AssertForbiddenAsync(() => viewerClient.SeedCompensationAsync(
+            new CompensationSeedRequest(_currentSchoolYear, _workDate.AddDays(-7), _workDate),
+            Guid.NewGuid().ToString("N")));
         await AssertForbiddenAsync(() => viewerClient.GetDailyReportAsync(_currentSchoolYear, _workDate));
         await AssertForbiddenAsync(() => viewerClient.GetTeacherPerformanceAsync(_currentSchoolYear));
         await AssertForbiddenAsync(() => viewerClient.GetWorkCertificatesScreenAsync(_currentSchoolYear));
@@ -140,16 +143,174 @@ public sealed class StaffOperationsEndpointsTests : IAsyncLifetime, IAsyncDispos
     }
 
     [Fact]
+    public async Task CompensationGetNeverWritesEvenWithSeedTrue()
+    {
+        using HttpClient http = await LoginRawClientAsync(PrincipalUserName, CycleCodes.Collegial, _currentSchoolYear);
+        string from = _workDate.AddDays(-5).ToString("yyyy-MM-dd", CultureInfo.InvariantCulture);
+        string to = _workDate.ToString("yyyy-MM-dd", CultureInfo.InvariantCulture);
+
+        using HttpResponseMessage response = await http.GetAsync(
+            $"/api/v1/staff/compensation?schoolYear={Uri.EscapeDataString(_currentSchoolYear)}&from={from}&to={to}&status=pending&seed=true");
+        Assert.Equal(HttpStatusCode.OK, response.StatusCode);
+
+        await using Pencil2DbContext db = _factory.CreateUnguardedDbContext();
+        Assert.Equal(0, await db.CompensationSessions.CountAsync());
+    }
+
+    [Fact]
+    public async Task CompensationSeedPostEnforcesGatesAndIsIdempotent()
+    {
+        DateOnly from = _workDate.AddDays(-5);
+        DateOnly through = _workDate;
+        var payload = new { schoolYear = _currentSchoolYear, from, through };
+
+        // 1. Unauthenticated -> 401
+        using (HttpClient raw = _factory.CreateClient())
+        {
+            using HttpRequestMessage req = new(HttpMethod.Post, "/api/v1/staff/compensation/seed")
+            {
+                Content = JsonContent.Create(payload),
+            };
+            req.Headers.Add(Pencil2HttpHeaders.AppVersion, "0.1.0");
+            req.Headers.Add(Pencil2HttpHeaders.OperationId, Guid.NewGuid().ToString("N"));
+            using HttpResponseMessage unauth = await raw.SendAsync(req);
+            Assert.Equal(HttpStatusCode.Unauthorized, unauth.StatusCode);
+        }
+
+        using HttpClient principalHttp = await LoginRawClientAsync(PrincipalUserName, CycleCodes.Collegial, _currentSchoolYear);
+        using HttpClient specialistHttp = await LoginRawClientAsync(TeacherUserName, CycleCodes.Collegial, _currentSchoolYear);
+
+        // 2. Missing X-Operation-Id -> 400 OPERATION_ID_REQUIRED
+        using (HttpResponseMessage missingOp = await principalHttp.PostAsJsonAsync("/api/v1/staff/compensation/seed", payload))
+        {
+            Assert.Equal(HttpStatusCode.BadRequest, missingOp.StatusCode);
+            ApiErrorResponse? err = await missingOp.Content.ReadFromJsonAsync<ApiErrorResponse>(JsonOptions);
+            Assert.Equal("OPERATION_ID_REQUIRED", err?.Code);
+        }
+
+        // 3. Missing cycle -> 403 CYCLE_REQUIRED
+        using (HttpRequestMessage noCycleReq = new(HttpMethod.Post, "/api/v1/staff/compensation/seed")
+        {
+            Content = JsonContent.Create(payload),
+        })
+        {
+            noCycleReq.Headers.Add(Pencil2HttpHeaders.OperationId, Guid.NewGuid().ToString("N"));
+            noCycleReq.Headers.Add(Pencil2HttpHeaders.AppVersion, "0.1.0");
+            noCycleReq.Headers.Add(Pencil2HttpHeaders.SchoolYear, _currentSchoolYear);
+            if (principalHttp.DefaultRequestHeaders.TryGetValues(Pencil2HttpHeaders.SessionToken, out var tokenVals))
+            {
+                noCycleReq.Headers.Add(Pencil2HttpHeaders.SessionToken, tokenVals);
+            }
+
+            using HttpClient bare = _factory.CreateClient();
+            using HttpResponseMessage noCycleRes = await bare.SendAsync(noCycleReq);
+            Assert.Equal(HttpStatusCode.Forbidden, noCycleRes.StatusCode);
+            ApiErrorResponse? err = await noCycleRes.Content.ReadFromJsonAsync<ApiErrorResponse>(JsonOptions);
+            Assert.Equal(AuthorizationErrorCodes.CycleRequired, err?.Code);
+        }
+
+        // 4. Spécialiste lacks page & StaffWrite capability -> 403 FORBIDDEN
+        using (HttpResponseMessage forbidden = await PostSeedRawAsync(specialistHttp, payload, Guid.NewGuid().ToString("N")))
+        {
+            Assert.Equal(HttpStatusCode.Forbidden, forbidden.StatusCode);
+        }
+
+        // 5. School year mismatch -> 422 SESSION_SCHOOL_YEAR_MISMATCH
+        using (HttpResponseMessage yearMismatch = await PostSeedRawAsync(
+            principalHttp,
+            new { schoolYear = _historicalSchoolYear, from, through },
+            Guid.NewGuid().ToString("N")))
+        {
+            Assert.Equal(HttpStatusCode.UnprocessableEntity, yearMismatch.StatusCode);
+            ApiErrorResponse? err = await yearMismatch.Content.ReadFromJsonAsync<ApiErrorResponse>(JsonOptions);
+            Assert.Equal("SESSION_SCHOOL_YEAR_MISMATCH", err?.Code);
+        }
+
+        // 6. Invalid date range -> 400 INVALID_DATE_RANGE
+        using (HttpResponseMessage invalidRange = await PostSeedRawAsync(
+            principalHttp,
+            new { schoolYear = _currentSchoolYear, from = through, through = from },
+            Guid.NewGuid().ToString("N")))
+        {
+            Assert.Equal(HttpStatusCode.BadRequest, invalidRange.StatusCode);
+            ApiErrorResponse? err = await invalidRange.Content.ReadFromJsonAsync<ApiErrorResponse>(JsonOptions);
+            Assert.Equal("INVALID_DATE_RANGE", err?.Code);
+        }
+
+        // 7. Closed historical year -> 409 YEAR_CLOSED on POST, 200 read-only on GET
+        using HttpClient historicalHttp = await LoginRawClientAsync(PrincipalUserName, CycleCodes.Collegial, _historicalSchoolYear);
+        using (HttpResponseMessage closedPost = await PostSeedRawAsync(
+            historicalHttp,
+            new { schoolYear = _historicalSchoolYear, from, through },
+            Guid.NewGuid().ToString("N")))
+        {
+            Assert.Equal(HttpStatusCode.Conflict, closedPost.StatusCode);
+            ApiErrorResponse? err = await closedPost.Content.ReadFromJsonAsync<ApiErrorResponse>(JsonOptions);
+            Assert.Equal(AcademicWriteGuardErrorCodes.YearClosed, err?.Code);
+        }
+
+        using (HttpResponseMessage closedGet = await historicalHttp.GetAsync(
+            $"/api/v1/staff/compensation?schoolYear={Uri.EscapeDataString(_historicalSchoolYear)}&from={from:yyyy-MM-dd}&to={through:yyyy-MM-dd}&seed=true"))
+        {
+            Assert.Equal(HttpStatusCode.OK, closedGet.StatusCode);
+            CompensationScreenResponse? body = await closedGet.Content.ReadFromJsonAsync<CompensationScreenResponse>(JsonOptions);
+            Assert.NotNull(body);
+            Assert.False(body.WriteDecision.IsAllowed);
+            Assert.Equal(AcademicWriteGuardErrorCodes.YearClosed, body.WriteDecision.Code);
+        }
+
+        // 8. Valid POST seeds idempotently; replay succeeds without duplicating; payload mismatch -> 409
+        string seedOpId = "op-comp-seed-" + Guid.NewGuid().ToString("N");
+        using (HttpResponseMessage firstSeed = await PostSeedRawAsync(principalHttp, payload, seedOpId))
+        {
+            Assert.Equal(HttpStatusCode.OK, firstSeed.StatusCode);
+        }
+
+        int seededCountAfterFirst;
+        await using (Pencil2DbContext db = _factory.CreateUnguardedDbContext())
+        {
+            seededCountAfterFirst = await db.CompensationSessions.CountAsync();
+            Assert.True(seededCountAfterFirst >= 1);
+        }
+
+        using (HttpResponseMessage replaySeed = await PostSeedRawAsync(principalHttp, payload, seedOpId))
+        {
+            Assert.Equal(HttpStatusCode.OK, replaySeed.StatusCode);
+        }
+
+        await using (Pencil2DbContext db = _factory.CreateUnguardedDbContext())
+        {
+            Assert.Equal(seededCountAfterFirst, await db.CompensationSessions.CountAsync());
+        }
+
+        using (HttpResponseMessage mismatchSeed = await PostSeedRawAsync(
+            principalHttp,
+            new { schoolYear = _currentSchoolYear, from, through = through.AddDays(1) },
+            seedOpId))
+        {
+            Assert.Equal(HttpStatusCode.Conflict, mismatchSeed.StatusCode);
+            ApiErrorResponse? err = await mismatchSeed.Content.ReadFromJsonAsync<ApiErrorResponse>(JsonOptions);
+            Assert.Equal("OPERATION_ID_PAYLOAD_MISMATCH", err?.Code);
+        }
+    }
+
+    [Fact]
     public async Task CompensationTrackingSeedsQueriesTogglesIdempotentlyAndEnforcesCycleAndClosedYear()
     {
         StaffOperationsClient principal = await LoginClientAsync(PrincipalUserName, CycleCodes.Collegial, _currentSchoolYear);
 
+        CompensationSeedResponse seeded = await principal.SeedCompensationAsync(
+            new CompensationSeedRequest(_currentSchoolYear, _workDate.AddDays(-5), _workDate),
+            "op-comp-seed-flow-" + Guid.NewGuid().ToString("N"));
+        Assert.Equal(CycleCodes.Collegial, seeded.CycleCode);
+        Assert.Equal(_currentSchoolYear, seeded.SchoolYear);
+        Assert.True(seeded.Outcome.Inserted >= 1);
+
         CompensationScreenResponse loaded = await principal.GetCompensationScreenAsync(
-            _currentSchoolYear, _workDate.AddDays(-5), _workDate, status: "pending", seed: true);
+            _currentSchoolYear, _workDate.AddDays(-5), _workDate, status: "pending");
 
         Assert.Equal(CycleCodes.Collegial, loaded.CycleCode);
         Assert.Equal(_currentSchoolYear, loaded.SchoolYear);
-        Assert.True(loaded.SeedOutcome.Inserted >= 1);
         Assert.Equal(1, loaded.Stats.Pending);
         CompensationRowGroup group = Assert.Single(loaded.Page.Groups);
         int compId = group.Sessions[0].Id;
@@ -354,6 +515,33 @@ public sealed class StaffOperationsEndpointsTests : IAsyncLifetime, IAsyncDispos
     }
 
     // ── Helpers ──
+
+    private async Task<HttpClient> LoginRawClientAsync(string userName, string cycleCode, string schoolYear)
+    {
+        HttpClient http = _factory.CreateClient();
+        using HttpResponseMessage loginRes = await http.PostAsJsonAsync(
+            "/api/v1/auth/login",
+            new LoginRequest(userName, TestPassword));
+        loginRes.EnsureSuccessStatusCode();
+        LoginResponse? payload = await loginRes.Content.ReadFromJsonAsync<LoginResponse>(JsonOptions);
+        Assert.NotNull(payload);
+
+        http.DefaultRequestHeaders.Add(Pencil2HttpHeaders.SessionToken, payload.SessionToken);
+        http.DefaultRequestHeaders.Add(Pencil2HttpHeaders.CycleCode, cycleCode);
+        http.DefaultRequestHeaders.Add(Pencil2HttpHeaders.SchoolYear, schoolYear);
+        http.DefaultRequestHeaders.Add(Pencil2HttpHeaders.AppVersion, "0.1.0");
+        return http;
+    }
+
+    private static Task<HttpResponseMessage> PostSeedRawAsync(HttpClient http, object payload, string operationId)
+    {
+        HttpRequestMessage req = new(HttpMethod.Post, "/api/v1/staff/compensation/seed")
+        {
+            Content = JsonContent.Create(payload),
+        };
+        req.Headers.Add(Pencil2HttpHeaders.OperationId, operationId);
+        return http.SendAsync(req);
+    }
 
     private async Task<StaffOperationsClient> LoginClientAsync(string userName, string cycleCode, string schoolYear)
     {

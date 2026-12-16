@@ -210,6 +210,7 @@ public static class SubscriptionWritePathInventory
         E("StaffAttendanceAndTeachersEndpoints.cs", "/assignments/decision", "UpdateAssignmentDecisionAsync", W),
         E("StaffAttendanceAndTeachersEndpoints.cs", "/assignments/suggestions", "AddAssignmentSuggestionsAsync", W),
 
+        E("StaffOperationsEndpoints.cs", "/compensation/seed", "SeedCompensationAsync", W),
         E("StaffOperationsEndpoints.cs", "/compensation/toggle", "ToggleCompensationAsync", W),
         E("StaffOperationsEndpoints.cs", "/daily-report/notes", "CreateDailyReportNoteAsync", W),
         E("StaffOperationsEndpoints.cs", "/daily-report/notes/{noteKey}", "UpdateDailyReportNoteAsync", W),

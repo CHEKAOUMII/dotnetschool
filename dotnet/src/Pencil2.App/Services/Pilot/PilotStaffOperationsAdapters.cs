@@ -20,7 +20,8 @@ public sealed record CompensationScreenSnapshot(
     CompensationStats Stats,
     IReadOnlyList<CompensationTopItem> TopTeachers,
     IReadOnlyList<CompensationTopItem> TopSections,
-    CompensationPage Page);
+    CompensationPage Page,
+    AcademicWriteDecision? WriteDecision = null);
 
 public interface ICompensationScreenLoader
 {
@@ -145,6 +146,40 @@ public sealed class StaffOperationsPilotGateway : IDisposable
                 capturedClient = client;
                 return call(client, year, operationId, scope.CycleCode!, requestToken);
             }, token),
+            ct).ConfigureAwait(false);
+        PublishConfigVersion(capturedClient, scope);
+        return result;
+    }
+
+    public async Task<TResponse> ExecuteWriteAsync<TPayload, TResponse>(
+        string operationKey,
+        string? schoolYear,
+        string pageId,
+        TPayload payload,
+        Func<IStaffOperationsClient, string, string, string, CancellationToken, Task<TResponse>> call,
+        Func<TResponse, (string? CycleCode, string? SchoolYear)> scopeSelector,
+        CancellationToken ct = default)
+    {
+        ArgumentException.ThrowIfNullOrWhiteSpace(operationKey);
+        ArgumentNullException.ThrowIfNull(call);
+        ArgumentNullException.ThrowIfNull(scopeSelector);
+        (PilotSessionState.RequestScope scope, string year) = RequireDestination(schoolYear, pageId);
+
+        IStaffOperationsClient? capturedClient = null;
+        TResponse result = await _operations.ExecuteAsync(
+            operationKey,
+            scope.CycleCode!,
+            year,
+            payload,
+            async (operationId, token) => await _sessionState.ExecuteAsync(scope, async (pilotClient, requestToken) =>
+            {
+                IStaffOperationsClient client = GetClient(pilotClient);
+                capturedClient = client;
+                TResponse response = await call(client, year, operationId, scope.CycleCode!, requestToken).ConfigureAwait(false);
+                (string? responseCycle, string? responseYear) = scopeSelector(response);
+                EnsureResponseScope(responseCycle, responseYear, scope.CycleCode!, year);
+                return response;
+            }, token).ConfigureAwait(false),
             ct).ConfigureAwait(false);
         PublishConfigVersion(capturedClient, scope);
         return result;
@@ -322,6 +357,8 @@ public sealed class PilotCompensationService(
 {
     private readonly StaffOperationsPilotGateway _gateway = gateway ?? throw new ArgumentNullException(nameof(gateway));
     private readonly TimeProvider _clock = clock ?? TimeProvider.System;
+    private readonly Lock _refusalSync = new();
+    private (string CycleCode, string SchoolYear, AcademicWriteDecision Refusal)? _cachedPostRefusal;
 
     public async Task<CompensationScreenSnapshot> LoadScreenAsync(
         CompensationFilter filter,
@@ -330,33 +367,78 @@ public sealed class PilotCompensationService(
         CancellationToken ct = default)
     {
         ArgumentNullException.ThrowIfNull(filter);
+
+        CompensationSeedOutcome seedOutcome = new(0, 0);
+        AcademicWriteDecision? postRefusal = null;
+        if (seed)
+        {
+            try
+            {
+                CompensationSeedResponse seedResponse = await SeedCoreAsync(filter.SchoolYear, filter.From, filter.To, ct)
+                    .ConfigureAwait(false);
+                seedOutcome = seedResponse.Outcome;
+                ClearCachedPostRefusal();
+            }
+            catch (Pencil2ApiException apiEx) when (IsSeedingDisallowed(apiEx))
+            {
+                postRefusal = ToReadOnlyRefusal(apiEx);
+            }
+        }
+
+        string? capturedCycle = null;
+        string? capturedYear = null;
         CompensationScreenResponse response = await _gateway.ExecuteReadAsync(
             filter.SchoolYear,
             StaffOperationsClient.CompensationPageId,
-            (client, _, year, token) => client.GetCompensationScreenAsync(
-                year,
-                filter.From,
-                filter.To,
-                filter.Section,
-                filter.Subject,
-                filter.TeacherName,
-                teacherId: null,
-                status: statusCode ?? MapDoneToStatus(filter.Done),
-                search: null,
-                page: filter.Page,
-                pageSize: filter.PageSize,
-                seed: seed,
-                token),
+            (client, cycle, year, token) =>
+            {
+                capturedCycle = cycle;
+                capturedYear = year;
+                return client.GetCompensationScreenAsync(
+                    year,
+                    filter.From,
+                    filter.To,
+                    filter.Section,
+                    filter.Subject,
+                    filter.TeacherName,
+                    teacherId: null,
+                    status: statusCode ?? MapDoneToStatus(filter.Done),
+                    search: null,
+                    page: filter.Page,
+                    pageSize: filter.PageSize,
+                    ct: token);
+            },
             static r => (r.CycleCode, r.SchoolYear),
             ct).ConfigureAwait(false);
 
+        if (capturedCycle is not null && capturedYear is not null)
+        {
+            if (seed)
+            {
+                if (postRefusal is not null)
+                {
+                    SetCachedPostRefusal(capturedCycle, capturedYear, postRefusal);
+                }
+            }
+            else
+            {
+                postRefusal = GetCachedPostRefusal(capturedCycle, capturedYear);
+            }
+        }
+
+        AcademicWriteDecision serverDecision = StaffOperationsPilotGateway.ToWriteDecision(response.WriteDecision);
+        AcademicWriteDecision effectiveDecision = serverDecision.IsRefused
+            ? serverDecision
+            : postRefusal ?? AcademicWriteDecision.Allowed;
+
         return new CompensationScreenSnapshot(
-            response.SeedOutcome,
+            seedOutcome,
             response.FilterOptions,
             response.Stats,
             response.TopTeachers,
             response.TopSections,
-            response.Page);
+            response.Page,
+            effectiveDecision);
     }
 
     public async Task<CompensationSeedOutcome> SeedFromAttendanceAsync(
@@ -364,8 +446,10 @@ public sealed class PilotCompensationService(
         DateOnly through,
         CancellationToken ct = default)
     {
-        CompensationScreenResponse response = await LoadDefaultRangeAsync(from, through, seed: true, ct).ConfigureAwait(false);
-        return response.SeedOutcome;
+        CompensationSeedResponse response = await SeedCoreAsync(
+            _gateway.SessionState.CaptureScope().SchoolYear, from, through, ct).ConfigureAwait(false);
+        ClearCachedPostRefusal();
+        return response.Outcome;
     }
 
     public Task<CompensationSeedOutcome> SeedCalculatedSessionsAsync(
@@ -384,54 +468,74 @@ public sealed class PilotCompensationService(
         return snapshot.Page;
     }
 
-    public Task SetDoneAsync(IReadOnlyList<int> ids, bool done, CancellationToken ct = default)
+    public async Task SetDoneAsync(IReadOnlyList<int> ids, bool done, CancellationToken ct = default)
     {
         ArgumentNullException.ThrowIfNull(ids);
         string schoolYear = _gateway.SessionState.CaptureScope().SchoolYear ?? string.Empty;
         CompensationToggleRequest request = new(schoolYear, [.. ids], done);
-        return _gateway.ExecuteWriteAsync(
+        await _gateway.ExecuteWriteAsync(
             "staff.compensation.toggle",
             schoolYear,
             StaffOperationsClient.CompensationPageId,
             request,
             (client, _, operationId, _, token) => client.ToggleCompensationAsync(request, operationId, token),
-            ct);
+            ct).ConfigureAwait(false);
+        ClearCachedPostRefusal();
     }
 
     public async Task<CompensationStats> GetStatsAsync(
         DateOnly from,
         DateOnly through,
         CancellationToken ct = default) =>
-        (await LoadDefaultRangeAsync(from, through, seed: false, ct).ConfigureAwait(false)).Stats;
+        (await LoadDefaultRangeAsync(from, through, ct).ConfigureAwait(false)).Stats;
 
     public async Task<IReadOnlyList<CompensationTopItem>> TopPendingTeachersAsync(
         DateOnly from,
         DateOnly through,
         CancellationToken ct = default) =>
-        (await LoadDefaultRangeAsync(from, through, seed: false, ct).ConfigureAwait(false)).TopTeachers;
+        (await LoadDefaultRangeAsync(from, through, ct).ConfigureAwait(false)).TopTeachers;
 
     public async Task<IReadOnlyList<CompensationTopItem>> TopPendingSectionsAsync(
         DateOnly from,
         DateOnly through,
         CancellationToken ct = default) =>
-        (await LoadDefaultRangeAsync(from, through, seed: false, ct).ConfigureAwait(false)).TopSections;
+        (await LoadDefaultRangeAsync(from, through, ct).ConfigureAwait(false)).TopSections;
 
     public async Task<CompensationFilterOptions> GetFilterOptionsAsync(
         DateOnly from,
         DateOnly through,
         CancellationToken ct = default) =>
-        (await LoadDefaultRangeAsync(from, through, seed: false, ct).ConfigureAwait(false)).FilterOptions;
+        (await LoadDefaultRangeAsync(from, through, ct).ConfigureAwait(false)).FilterOptions;
+
+    private Task<CompensationSeedResponse> SeedCoreAsync(
+        string? schoolYear,
+        DateOnly from,
+        DateOnly through,
+        CancellationToken ct)
+    {
+        (DateOnly resolvedFrom, DateOnly resolvedTo) = ResolveRange(from, through);
+        string resolvedYear = string.IsNullOrWhiteSpace(schoolYear)
+            ? _gateway.SessionState.CaptureScope().SchoolYear ?? string.Empty
+            : schoolYear.Trim();
+        CompensationSeedRequest request = new(resolvedYear, resolvedFrom, resolvedTo);
+        return _gateway.ExecuteWriteAsync(
+            "staff.compensation.seed",
+            resolvedYear,
+            StaffOperationsClient.CompensationPageId,
+            request,
+            (client, year, operationId, _, token) => client.SeedCompensationAsync(
+                request with { SchoolYear = year }, operationId, token),
+            static r => (r.CycleCode, r.SchoolYear),
+            ct);
+    }
 
     private Task<CompensationScreenResponse> LoadDefaultRangeAsync(
         DateOnly from,
         DateOnly through,
-        bool seed,
         CancellationToken ct)
     {
         string? schoolYear = _gateway.SessionState.CaptureScope().SchoolYear;
-        DateOnly today = DateOnly.FromDateTime(_clock.GetLocalNow().DateTime);
-        DateOnly resolvedFrom = from == default ? today.AddDays(-30) : from;
-        DateOnly resolvedTo = through == default ? today : through;
+        (DateOnly resolvedFrom, DateOnly resolvedTo) = ResolveRange(from, through);
         return _gateway.ExecuteReadAsync(
             schoolYear,
             StaffOperationsClient.CompensationPageId,
@@ -439,10 +543,79 @@ public sealed class PilotCompensationService(
                 year,
                 resolvedFrom,
                 resolvedTo,
-                seed: seed,
                 ct: token),
             static r => (r.CycleCode, r.SchoolYear),
             ct);
+    }
+
+    private (DateOnly From, DateOnly Through) ResolveRange(DateOnly from, DateOnly through)
+    {
+        DateOnly today = DateOnly.FromDateTime(_clock.GetLocalNow().DateTime);
+        DateOnly resolvedFrom = from == default ? today.AddDays(-30) : from;
+        DateOnly resolvedTo = through == default ? today : through;
+        return (resolvedFrom, resolvedTo);
+    }
+
+    private static bool IsSeedingDisallowed(Pencil2ApiException ex)
+    {
+        if (ex.StatusCode == System.Net.HttpStatusCode.Forbidden)
+        {
+            return !string.Equals(ex.ErrorCode, AuthorizationErrorCodes.CycleRequired, StringComparison.OrdinalIgnoreCase)
+                && !string.Equals(ex.ErrorCode, "CYCLE_FORBIDDEN", StringComparison.OrdinalIgnoreCase)
+                && !string.Equals(ex.ErrorCode, "PASSWORD_CHANGE_REQUIRED", StringComparison.OrdinalIgnoreCase);
+        }
+
+        if (ex.StatusCode == System.Net.HttpStatusCode.Conflict)
+        {
+            return string.Equals(ex.ErrorCode, AcademicWriteGuardErrorCodes.YearClosed, StringComparison.OrdinalIgnoreCase)
+                || string.Equals(ex.ErrorCode, AcademicWriteGuardErrorCodes.NonCurrentYear, StringComparison.OrdinalIgnoreCase)
+                || string.Equals(ex.ErrorCode, AcademicWriteGuardErrorCodes.TermClosed, StringComparison.OrdinalIgnoreCase)
+                || string.Equals(ex.ErrorCode, AcademicWriteGuardErrorCodes.DestinationSwitching, StringComparison.OrdinalIgnoreCase);
+        }
+
+        return false;
+    }
+
+    private static AcademicWriteDecision ToReadOnlyRefusal(Pencil2ApiException ex)
+    {
+        string code = string.IsNullOrWhiteSpace(ex.ErrorCode) ? AuthorizationErrorCodes.Forbidden : ex.ErrorCode;
+        string reason = code switch
+        {
+            "LICENSE_EXPIRED" or "DirectorLicenseExpired" =>
+                "وضع القراءة فقط: انتهت صلاحية الترخيص الشخصي ولا يمكن توليد أو تعديل الحصص.",
+            _ when code.StartsWith("Subscription", StringComparison.OrdinalIgnoreCase) =>
+                "وضع القراءة فقط: الاشتراك الحالي لا يسمح بتوليد أو تعديل الحصص.",
+            _ => string.IsNullOrWhiteSpace(ex.Message) ? AcademicWriteGuard.DefaultForbiddenReason : ex.Message,
+        };
+        return AcademicWriteDecision.Refused(code, reason);
+    }
+
+    private void SetCachedPostRefusal(string cycleCode, string schoolYear, AcademicWriteDecision refusal)
+    {
+        lock (_refusalSync)
+        {
+            _cachedPostRefusal = (cycleCode.Trim(), schoolYear.Trim(), refusal);
+        }
+    }
+
+    private AcademicWriteDecision? GetCachedPostRefusal(string cycleCode, string schoolYear)
+    {
+        lock (_refusalSync)
+        {
+            return _cachedPostRefusal is { } cached
+                && string.Equals(cached.CycleCode, cycleCode.Trim(), StringComparison.Ordinal)
+                && string.Equals(cached.SchoolYear, schoolYear.Trim(), StringComparison.Ordinal)
+                    ? cached.Refusal
+                    : null;
+        }
+    }
+
+    private void ClearCachedPostRefusal()
+    {
+        lock (_refusalSync)
+        {
+            _cachedPostRefusal = null;
+        }
     }
 
     private static string MapDoneToStatus(bool? done) => done switch

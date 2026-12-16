@@ -157,11 +157,11 @@ public sealed class Batch15SubscriptionWriteCoverageTests(DisposableCluster clus
         List<ScannedRoute> scanned = ScanEndpointWriteRoutes();
         List<SubscriptionWriteRouteRule> rules = SubscriptionWritePolicy.Rules.ToList();
 
-        // 124 syntactic Endpoints mappings (the daily-save loop maps two
-        // runtime templates -> 125) plus the 4 stage-08 Tenancy
-        // office-binding mappings and one successor approval -> 130 of each.
-        Assert.Equal(130, scanned.Count);
-        Assert.Equal(130, rules.Count);
+        // 125 syntactic Endpoints mappings (the daily-save loop maps two
+        // runtime templates -> 126) plus the 4 stage-08 Tenancy
+        // office-binding mappings and one successor approval -> 131 of each.
+        Assert.Equal(131, scanned.Count);
+        Assert.Equal(131, rules.Count);
 
         var scannedSet = scanned.Select(r => (r.Method, r.FullTemplate, r.HandlerName, r.EndpointFile)).ToHashSet();
         var ruleSet = rules.Select(r => (r.Method, r.FullTemplate, r.HandlerName, r.EndpointFile)).ToHashSet();
@@ -178,17 +178,17 @@ public sealed class Batch15SubscriptionWriteCoverageTests(DisposableCluster clus
         // Tenancy/OfficeBindingEndpoints.cs (124 -> 128 entries,
         // 100 -> 104 gated inventory entries; 125 -> 129 rules, 101 -> 105 gated).
         IReadOnlyList<SubscriptionWritePathEntry> entries = SubscriptionWritePathInventory.Entries;
-        Assert.Equal(129, entries.Count);
-        Assert.Equal(105, SubscriptionWritePathInventory.WriteGatedEntries.Count());
+        Assert.Equal(130, entries.Count);
+        Assert.Equal(106, SubscriptionWritePathInventory.WriteGatedEntries.Count());
 
         IReadOnlyList<SubscriptionWriteRouteRule> rules = SubscriptionWritePolicy.Rules;
-        Assert.Equal(103, rules.Count(r => r.Kind == SubscriptionWritePathKind.BusinessWrite));
+        Assert.Equal(104, rules.Count(r => r.Kind == SubscriptionWritePathKind.BusinessWrite));
         Assert.Equal(2, rules.Count(r => r.Kind == SubscriptionWritePathKind.ImportPreview));
         Assert.Equal(1, rules.Count(r => r.Kind == SubscriptionWritePathKind.SideEffectRead));
         Assert.Equal(19, rules.Count(r => r.Kind == SubscriptionWritePathKind.ReadQuery));
         Assert.Equal(3, rules.Count(r => r.Kind == SubscriptionWritePathKind.Authentication));
         Assert.Equal(2, rules.Count(r => r.Kind == SubscriptionWritePathKind.AuditContinuation));
-        Assert.Equal(106, rules.Count(r => r.IsWriteGated));
+        Assert.Equal(107, rules.Count(r => r.IsWriteGated));
         Assert.Equal(24, rules.Count(r => !r.IsWriteGated));
 
         foreach (SubscriptionWritePathEntry entry in entries)
@@ -238,6 +238,9 @@ public sealed class Batch15SubscriptionWriteCoverageTests(DisposableCluster clus
     [InlineData("POST", "/api/v1/admin/office-bindings/enrollments", SubscriptionWriteClassificationOutcome.WriteGated)]
     [InlineData("POST", "/api/v1/admin/office-bindings/22222222-2222-2222-2222-222222222222/revoke", SubscriptionWriteClassificationOutcome.WriteGated)]
     [InlineData("POST", "/api/v1/admin/offices/22222222-2222-2222-2222-222222222222/reapprove", SubscriptionWriteClassificationOutcome.WriteGated)]
+    // Compensation: GET is read-only even with ?seed=true, explicit POST seed is write-gated.
+    [InlineData("GET", "/api/v1/staff/compensation", SubscriptionWriteClassificationOutcome.ReadMethod)]
+    [InlineData("POST", "/api/v1/staff/compensation/seed", SubscriptionWriteClassificationOutcome.WriteGated)]
     // Read methods are never gated, even on a gated template.
     [InlineData("GET", "/api/v1/auth/office-bindings/current", SubscriptionWriteClassificationOutcome.ReadMethod)]
     [InlineData("GET", "/api/v1/admin/office-bindings", SubscriptionWriteClassificationOutcome.ReadMethod)]
@@ -490,6 +493,31 @@ public sealed class Batch15SubscriptionWriteCoverageTests(DisposableCluster clus
         string payload = Encoding.UTF8.GetString(body.ToArray());
         Assert.Contains("DirectorLicenseExpired", payload);
         Assert.DoesNotContain(TenantId.ToString(), payload);
+    }
+
+    [Fact]
+    public async Task MiddlewareCompensationGetPassesAndSeedPostDeniedWhileReadOnly()
+    {
+        var probe = new GuardProbe
+        {
+            Behavior = () => throw new SubscriptionWriteDeniedException("SubscriptionReadOnly"),
+        };
+        SubscriptionWritePolicyMiddleware middleware = Middleware(probe, enabled: true, out Func<int> nextCalls);
+
+        (DefaultHttpContext getContext, _) = MakeContext("GET", "/api/v1/staff/compensation", TenantId);
+        getContext.Request.QueryString = new QueryString("?seed=true");
+        await middleware.InvokeAsync(getContext);
+
+        Assert.Equal(1, nextCalls());
+        Assert.Equal(0, probe.Calls);
+
+        (DefaultHttpContext postContext, MemoryStream postBody) = MakeContext("POST", "/api/v1/staff/compensation/seed", TenantId);
+        await middleware.InvokeAsync(postContext);
+
+        Assert.Equal(1, nextCalls());
+        Assert.Equal(1, probe.Calls);
+        Assert.Equal(StatusCodes.Status403Forbidden, postContext.Response.StatusCode);
+        Assert.Contains("SubscriptionReadOnly", Encoding.UTF8.GetString(postBody.ToArray()));
     }
 
     [Fact]

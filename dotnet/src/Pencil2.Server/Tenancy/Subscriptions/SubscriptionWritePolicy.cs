@@ -109,9 +109,9 @@ public static class SubscriptionWritePolicy
         new(method, template, handler, file, kind);
 
     /// <summary>
-    /// All runtime write templates: 125 from Endpoints/*.cs plus the 4
-    /// Tenancy office-binding routes (130 rules for 129 inventory entries;
-    /// 106 write-gated).
+    /// All runtime write templates: 126 from Endpoints/*.cs plus the 5
+    /// Tenancy office-binding/reapproval routes (131 rules for 130 inventory
+    /// entries; 107 write-gated).
     /// </summary>
     public static IReadOnlyList<SubscriptionWriteRouteRule> Rules { get; } =
     [
@@ -238,6 +238,7 @@ public static class SubscriptionWritePolicy
         Rule("POST", "/api/v1/teachers/manage/assignments/suggestions", "AddAssignmentSuggestionsAsync", "StaffAttendanceAndTeachersEndpoints.cs", W),
 
         // StaffOperationsEndpoints.cs (group /api/v1/staff)
+        Rule("POST", "/api/v1/staff/compensation/seed", "SeedCompensationAsync", "StaffOperationsEndpoints.cs", W),
         Rule("POST", "/api/v1/staff/compensation/toggle", "ToggleCompensationAsync", "StaffOperationsEndpoints.cs", W),
         Rule("POST", "/api/v1/staff/daily-report/notes", "CreateDailyReportNoteAsync", "StaffOperationsEndpoints.cs", W),
         Rule("PUT", "/api/v1/staff/daily-report/notes/{noteKey}", "UpdateDailyReportNoteAsync", "StaffOperationsEndpoints.cs", W),

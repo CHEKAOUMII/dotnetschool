@@ -86,7 +86,6 @@ public sealed class StaffOperationsPilotModeTests
             CompensationResponse = new CompensationScreenResponse(
                 CycleCodes.Qualifiant,
                 Year,
-                new CompensationSeedOutcome(0, 0),
                 new CompensationFilterOptions([], [], []),
                 new CompensationStats(0, 0, 0),
                 [],
@@ -115,10 +114,10 @@ public sealed class StaffOperationsPilotModeTests
         FakeTimeProvider clock = new(FixedNow);
         FakeStaffOperationsClient client = new()
         {
+            CompensationSeedOutcome = new CompensationSeedOutcome(2, 0),
             CompensationResponse = new CompensationScreenResponse(
                 CycleCodes.Collegial,
                 Year,
-                new CompensationSeedOutcome(2, 0),
                 new CompensationFilterOptions(["1AC-1"], ["رياضيات"], ["أحمد العلمي"]),
                 new CompensationStats(1, 1, 0),
                 [new CompensationTopItem("أحمد العلمي", 1)],
@@ -163,6 +162,9 @@ public sealed class StaffOperationsPilotModeTests
 
         await vm.ActivateAsync();
 
+        Assert.Single(client.SeedCalls);
+        Assert.False(string.IsNullOrWhiteSpace(client.SeedCalls[0].OperationId));
+        Assert.Equal(Year, client.SeedCalls[0].Request.SchoolYear);
         Assert.Equal(1, client.CompensationGetCalls);
         Assert.Equal(1, vm.Total);
         CompensationGridRow row = Assert.Single(vm.Rows);
@@ -176,7 +178,127 @@ public sealed class StaffOperationsPilotModeTests
         Assert.Equal([44], client.ToggleCalls[0].Request.Ids);
         Assert.True(client.ToggleCalls[0].Request.Done);
         Assert.False(string.IsNullOrWhiteSpace(client.ToggleCalls[0].OperationId));
+        Assert.Single(client.SeedCalls);
         Assert.Equal(2, client.CompensationGetCalls);
+    }
+
+    [Theory]
+    [InlineData(HttpStatusCode.Conflict, "YEAR_CLOSED", false)]
+    [InlineData(HttpStatusCode.Forbidden, "LICENSE_EXPIRED", true)]
+    [InlineData(HttpStatusCode.Forbidden, "SubscriptionReadOnly", true)]
+    public async Task CompensationViewModelInPilotModeDegradesToUsableReadOnlyViewingWhenSeedingIsDisallowed(
+        HttpStatusCode postStatus,
+        string postErrorCode,
+        bool serverGetWriteAllowed)
+    {
+        RecordingPilotClient pilot = new();
+        using PilotSessionState session = await OpenSessionAsync(pilot, StaffOperationsClient.CompensationPageId);
+        FakeTimeProvider clock = new(FixedNow);
+        FakeStaffOperationsClient client = new()
+        {
+            SeedHandler = (_, _) => throw new Pencil2ApiException(postStatus, postErrorCode, "Read-only refusal"),
+            CompensationResponse = new CompensationScreenResponse(
+                CycleCodes.Collegial,
+                Year,
+                new CompensationFilterOptions(["1AC-1"], ["رياضيات"], ["أحمد العلمي"]),
+                new CompensationStats(1, 1, 0),
+                [new CompensationTopItem("أحمد العلمي", 1)],
+                [new CompensationTopItem("1AC-1", 1)],
+                new CompensationPage(
+                    1,
+                    [
+                        new CompensationRowGroup([
+                            new CompensationSession
+                            {
+                                Id = 44,
+                                AbsenceDate = new DateOnly(2026, 11, 18),
+                                TeacherId = 7,
+                                TeacherName = "أحمد العلمي",
+                                Section = "1AC-1",
+                                PeriodSlot = "h1",
+                                PeriodTime = "08:30-09:30",
+                                Subject = "رياضيات",
+                                Compensated = false,
+                                SchoolYear = Year,
+                                CycleCode = CycleCodes.Collegial,
+                            },
+                        ]),
+                    ]),
+                new StaffWriteDecisionDto(
+                    serverGetWriteAllowed,
+                    serverGetWriteAllowed ? null : postErrorCode,
+                    serverGetWriteAllowed ? null : "الموسم الدراسي مغلق.")),
+        };
+        using StaffOperationsPilotGateway gateway = new(
+            session,
+            new PilotIdempotentOperationRunner(clock: clock),
+            _ => client);
+        PilotCompensationService service = new(gateway, clock);
+
+        using CompensationViewModel vm = new(
+            service,
+            new NoOpCompensationPrinter(),
+            new RecordingErrorSink(),
+            new ResxLocalizer(),
+            new QuietPrompts(),
+            TestActorProvider.Admin(),
+            new StubSchoolYearProvider(Year),
+            clock);
+
+        await vm.ActivateAsync();
+
+        Assert.Single(client.SeedCalls);
+        Assert.Equal(1, client.CompensationGetCalls);
+        Assert.Null(vm.ErrorMessage);
+        Assert.Null(vm.SeedNotice);
+        Assert.False(vm.CanWrite);
+        Assert.False(string.IsNullOrWhiteSpace(vm.WriteReason));
+        Assert.True(vm.CanPrint);
+        Assert.Single(vm.Rows);
+        Assert.False(vm.ToggleDoneCommand.CanExecute(vm.Rows[0]));
+
+        // Subsequent filter query uses read-only GET only and stays read-only
+        vm.StatusFilterCode = CompensationViewModel.StatusAll;
+        clock.Advance(TimeSpan.FromMilliseconds(CompensationViewModel.DebounceMs + 50));
+        await vm.FilterDebouncePending;
+
+        Assert.Single(client.SeedCalls);
+        Assert.Equal(2, client.CompensationGetCalls);
+        Assert.False(vm.CanWrite);
+    }
+
+    [Fact]
+    public async Task CompensationViewModelInPilotModeSurfacesUnauthorizedWithoutFallingBackToGet()
+    {
+        RecordingPilotClient pilot = new();
+        using PilotSessionState session = await OpenSessionAsync(pilot, StaffOperationsClient.CompensationPageId);
+        FakeTimeProvider clock = new(FixedNow);
+        FakeStaffOperationsClient client = new()
+        {
+            SeedHandler = (_, _) => throw new Pencil2ApiException(HttpStatusCode.Unauthorized, "UNAUTHENTICATED", "Expired"),
+        };
+        using StaffOperationsPilotGateway gateway = new(
+            session,
+            new PilotIdempotentOperationRunner(clock: clock),
+            _ => client);
+        PilotCompensationService service = new(gateway, clock);
+
+        using CompensationViewModel vm = new(
+            service,
+            new NoOpCompensationPrinter(),
+            new RecordingErrorSink(),
+            new ResxLocalizer(),
+            new QuietPrompts(),
+            TestActorProvider.Admin(),
+            new StubSchoolYearProvider(Year),
+            clock);
+
+        await vm.ActivateAsync();
+
+        Assert.Single(client.SeedCalls);
+        Assert.Equal(0, client.CompensationGetCalls);
+        Assert.False(string.IsNullOrWhiteSpace(vm.ErrorMessage));
+        Assert.Empty(vm.Rows);
     }
 
     [Fact]
@@ -553,6 +675,7 @@ public sealed class StaffOperationsPilotModeTests
         public int StaffMinutesGetCalls { get; private set; }
         public int PerformanceGetCalls { get; private set; }
 
+        public List<(CompensationSeedRequest Request, string OperationId)> SeedCalls { get; } = [];
         public List<(CompensationToggleRequest Request, string OperationId)> ToggleCalls { get; } = [];
         public List<(DailyReportNoteSaveHttpRequest Request, string OperationId)> SaveNoteCalls { get; } = [];
         public List<(string NoteKey, DailyReportNoteSaveHttpRequest Request, string OperationId)> UpdateNoteCalls { get; } = [];
@@ -561,6 +684,8 @@ public sealed class StaffOperationsPilotModeTests
         public List<(WorkCertificateRemoveHttpRequest Request, string OperationId)> RemoveCertificateCalls { get; } = [];
         public List<(StaffMinutesSaveLayoutHttpRequest Request, string OperationId)> SaveLayoutCalls { get; } = [];
 
+        public CompensationSeedOutcome CompensationSeedOutcome { get; set; } = new(0, 0);
+        public Func<CompensationSeedRequest, string, CompensationSeedResponse>? SeedHandler { get; set; }
         public CompensationScreenResponse? CompensationResponse { get; set; }
         public DailyReportScreenResponse? DailyReportResponse { get; set; }
         public DailyReportMentionsResponse? MentionsResponse { get; set; }
@@ -572,10 +697,25 @@ public sealed class StaffOperationsPilotModeTests
         public Task<CompensationScreenResponse> GetCompensationScreenAsync(
             string schoolYear, DateOnly from, DateOnly through, string? section = null, string? subject = null,
             string? teacherName = null, int? teacherId = null, string? status = null, string? search = null,
-            int page = 1, int pageSize = 20, bool seed = true, CancellationToken ct = default)
+            int page = 1, int pageSize = 20, CancellationToken ct = default)
         {
             CompensationGetCalls++;
             return Task.FromResult(CompensationResponse!);
+        }
+
+        public Task<CompensationSeedResponse> SeedCompensationAsync(
+            CompensationSeedRequest request, string operationId, CancellationToken ct = default)
+        {
+            SeedCalls.Add((request, operationId));
+            if (SeedHandler is not null)
+            {
+                return Task.FromResult(SeedHandler(request, operationId));
+            }
+
+            return Task.FromResult(new CompensationSeedResponse(
+                ActiveCycleCode ?? CycleCodes.Collegial,
+                request.SchoolYear,
+                CompensationSeedOutcome));
         }
 
         public Task<CompensationToggleResponse> ToggleCompensationAsync(

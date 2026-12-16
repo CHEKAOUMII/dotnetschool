@@ -8,6 +8,7 @@ using Pencil2.App.Staff;
 using Pencil2.App.Tests.TestDoubles;
 using Pencil2.Application.Auth;
 using Pencil2.Application.Staff;
+using Pencil2.Domain.Common;
 using Pencil2.Domain.Grading;
 using Pencil2.Domain.Teachers;
 using Xunit;
@@ -474,5 +475,70 @@ public sealed class CompensationViewModelTests
 
         Assert.Contains("لم يتم تحديد السنة الدراسية", vm.ErrorMessage, StringComparison.Ordinal);
         Assert.Empty(service.SeedCalls);
+    }
+
+    [Fact]
+    public async Task ActivateDegradesToUsableReadOnlyViewingWhenSeedingIsDisallowedInClosedYear()
+    {
+        FakeCompensationService service = new()
+        {
+            Stats = new CompensationStats(3, 2, 1),
+            TopTeachers = [new CompensationTopItem("أحمد العلمي", 2)],
+            TopSections = [new CompensationTopItem("1AS", 2)],
+            Options = new CompensationFilterOptions(["1AS"], ["رياضيات"], ["أحمد العلمي"]),
+            QueryHandler = _ => new CompensationPage(1, [new CompensationRowGroup([MakeSession(10, "08:30-09:30")])]),
+        };
+        var closedYearService = new ClosedYearThrowingSeedCompensationService(service);
+        FakeCompensationPrinter printer = new();
+        RecordingErrorSink errors = new();
+
+        using CompensationViewModel vm = new(
+            closedYearService,
+            printer,
+            errors,
+            new ResxLocalizer(),
+            new FakeUserPrompts(),
+            TestActorProvider.Admin(),
+            new FakeSchoolYearProvider(),
+            new FakeTimeProvider(Now));
+
+        await vm.ActivateAsync();
+
+        Assert.Null(vm.ErrorMessage);
+        Assert.Null(vm.SeedNotice);
+        Assert.False(vm.CanWrite);
+        Assert.False(vm.ToggleDoneCommand.CanExecute(vm.Rows[0]));
+        Assert.True(vm.CanPrint);
+        Assert.True(vm.PrintCommand.CanExecute(null));
+        Assert.Equal(3, vm.TotalCount);
+        Assert.Single(vm.Rows);
+        Assert.Empty(errors.Reported);
+    }
+
+    private sealed class ClosedYearThrowingSeedCompensationService(FakeCompensationService inner) : ICompensationService
+    {
+        public Task<CompensationSeedOutcome> SeedFromAttendanceAsync(DateOnly from, DateOnly through, CancellationToken ct = default) =>
+            throw new BusinessRuleException(AcademicWriteGuard.DefaultYearClosedReason, AcademicWriteGuardErrorCodes.YearClosed);
+
+        public Task<CompensationSeedOutcome> SeedCalculatedSessionsAsync(string schoolYear, IReadOnlyList<CompensationSession> rows, CancellationToken ct = default) =>
+            inner.SeedCalculatedSessionsAsync(schoolYear, rows, ct);
+
+        public Task<CompensationPage> QueryAsync(CompensationFilter filter, CancellationToken ct = default) =>
+            inner.QueryAsync(filter, ct);
+
+        public Task SetDoneAsync(IReadOnlyList<int> ids, bool done, CancellationToken ct = default) =>
+            inner.SetDoneAsync(ids, done, ct);
+
+        public Task<CompensationStats> GetStatsAsync(DateOnly from, DateOnly through, CancellationToken ct = default) =>
+            inner.GetStatsAsync(from, through, ct);
+
+        public Task<IReadOnlyList<CompensationTopItem>> TopPendingTeachersAsync(DateOnly from, DateOnly through, CancellationToken ct = default) =>
+            inner.TopPendingTeachersAsync(from, through, ct);
+
+        public Task<IReadOnlyList<CompensationTopItem>> TopPendingSectionsAsync(DateOnly from, DateOnly through, CancellationToken ct = default) =>
+            inner.TopPendingSectionsAsync(from, through, ct);
+
+        public Task<CompensationFilterOptions> GetFilterOptionsAsync(DateOnly from, DateOnly through, CancellationToken ct = default) =>
+            inner.GetFilterOptionsAsync(from, through, ct);
     }
 }

@@ -127,13 +127,20 @@
         </Border>
       </UniformGrid>
 
-      <ui:InfoBar Grid.Row="1"
-                  Severity="Success"
-                  Title="تم التوليد"
-                  Message="{Binding SeedNotice}"
-                  Margin="0,0,0,12"
-                  Visibility="{Binding SeedNotice, Converter={StaticResource Ui.NullOrEmptyToVisibility}}"
-                  AutomationProperties.LiveSetting="Polite" />
+      <StackPanel Grid.Row="1">
+        <ui:InfoBar Severity="Info"
+                    Title="وضع القراءة فقط"
+                    Message="{Binding WriteReason}"
+                    Margin="0,0,0,12"
+                    Visibility="{Binding WriteReason, Converter={StaticResource Ui.NullOrEmptyToVisibility}}"
+                    AutomationProperties.LiveSetting="Polite" />
+        <ui:InfoBar Severity="Success"
+                    Title="تم التوليد"
+                    Message="{Binding SeedNotice}"
+                    Margin="0,0,0,12"
+                    Visibility="{Binding SeedNotice, Converter={StaticResource Ui.NullOrEmptyToVisibility}}"
+                    AutomationProperties.LiveSetting="Polite" />
+      </StackPanel>
 
       <!-- Filters -->
       <Border Grid.Row="2" Style="{StaticResource Ui.FilterPanel}" Margin="0,0,0,12">

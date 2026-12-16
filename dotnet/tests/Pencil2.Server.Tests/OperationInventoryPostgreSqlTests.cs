@@ -96,7 +96,7 @@ public sealed class OperationInventoryPostgreSqlTests(Phase2PostgreSqlAcceptance
             Assert.True(metadata.TransactionMode is IdempotencyTransactionMode.Filter or IdempotencyTransactionMode.Handler);
         }
         Assert.Equal(DailyRoutes, daily.Order(StringComparer.Ordinal));
-        Assert.Equal(92, operations.Count);
+        Assert.Equal(93, operations.Count);
         Assert.Equal(ReviewedExceptions, exceptions.Order(StringComparer.Ordinal));
     }
 }
