@@ -178,6 +178,16 @@ public sealed class DirectorSignedExternalLedgerDurabilityTests : IDisposable
             ledgerPath, pubPath, out IReadOnlyList<DirectorSignedLedgerEntry> rolled, out _));
         Assert.Equal(4, rolled.Count);
 
+        // A valid older signature is insufficient evidence for replacing this generation.
+        byte[] current = File.ReadAllBytes(ledgerPath);
+        File.WriteAllBytes(ledgerPath + ".bak", ev1Ledger);
+        File.WriteAllBytes(sigPath + ".bak", ev1Sig);
+        File.WriteAllBytes(ledgerPath, current[..5]);
+        Assert.Throws<InvalidDataException>(() =>
+            DirectorSignedExternalLedger.AppendAndSignAtomic(ledgerPath, privPath, pubPath, []));
+        File.WriteAllBytes(ledgerPath, current);
+        DirectorSignedExternalLedger.AppendAndSignAtomic(ledgerPath, privPath, pubPath, []);
+
         // 3. No recovery artifacts remain after clean commit -> tampering is still rejected.
         Assert.False(File.Exists(ledgerPath + ".bak"));
         Assert.False(File.Exists(sigPath + ".bak"));

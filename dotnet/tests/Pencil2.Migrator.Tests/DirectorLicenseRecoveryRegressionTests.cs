@@ -524,6 +524,14 @@ public sealed class DirectorLicenseRecoveryRegressionTests : IDisposable
             stdout,
             stderr);
         Assert.Equal(0, scopedCliExit);
+
+        await using var removeIdentity = schoolADs.CreateCommand("DROP TABLE school_identity.identity");
+        await removeIdentity.ExecuteNonQueryAsync();
+        var unidentified = await DirectorLicensePostgresRestoreVerifier.VerifyAsync(
+            regDs, ledgerPath, pubPath, tenantFilter: tenantA, schoolDatabases: partialSchools);
+        Assert.False(unidentified.AllTenantsAllowed);
+        Assert.Contains(DirectorLicenseRecoveryBlockers.RestoreSchoolDatabaseUnverified,
+            Assert.Single(unidentified.Tenants).Verdict.Blockers);
     }
 
     [Fact]

@@ -338,47 +338,39 @@ public static class SignedExternalLedgerFilePublication
             return;
         }
 
-        if (VerifyPairFiles(ledgerPath, signaturePath, publicKeyPem, verifyLedgerContent))
+        // A recovery file must match a live half of the published pair. A signed
+        // older pair alone cannot establish which revocations are still current.
+        if (!VerifyPairFiles(ledgerPath, signaturePath, publicKeyPem, verifyLedgerContent))
         {
-            DeleteQuietly(pendingLedger);
-            DeleteQuietly(pendingSig);
-            DeleteQuietly(backupLedger);
-            DeleteQuietly(backupSig);
-            return;
+            if (TryReadVerifiedPair(ledgerPath, pendingSig, publicKeyPem, verifyLedgerContent, out _, out byte[]? signature))
+            {
+                WriteDurableReplace(signaturePath, signature!);
+            }
+            else if (TryReadVerifiedPair(pendingLedger, signaturePath, publicKeyPem, verifyLedgerContent, out byte[]? pending, out _))
+            {
+                WriteDurableReplace(ledgerPath, pending!);
+            }
+            else if (TryReadVerifiedPair(backupLedger, signaturePath, publicKeyPem, verifyLedgerContent, out byte[]? previous, out _))
+            {
+                WriteDurableReplace(ledgerPath, previous!);
+            }
+            else if (!File.Exists(ledgerPath) && !File.Exists(signaturePath)
+                && !File.Exists(backupLedger) && !File.Exists(backupSig)
+                && TryReadVerifiedPair(pendingLedger, pendingSig, publicKeyPem, verifyLedgerContent, out byte[]? initial, out byte[]? initialSignature))
+            {
+                WriteTargetPairDurable(ledgerPath, signaturePath, initial!, initialSignature!);
+            }
+            else
+            {
+                throw new InvalidDataException(
+                    $"Interrupted external ledger publication could not be recovered ({BlockerSignatureInvalid}).");
+            }
         }
 
-        if (TryReadVerifiedPair(pendingLedger, pendingSig, publicKeyPem, verifyLedgerContent, out byte[]? pendingData, out byte[]? pendingSignature))
-        {
-            WriteTargetPairDurable(ledgerPath, signaturePath, pendingData!, pendingSignature!);
-            DeleteQuietly(pendingLedger);
-            DeleteQuietly(pendingSig);
-            DeleteQuietly(backupLedger);
-            DeleteQuietly(backupSig);
-            return;
-        }
-
-        if (TryReadVerifiedPair(ledgerPath, pendingSig, publicKeyPem, verifyLedgerContent, out byte[]? liveData, out byte[]? livePendingSignature))
-        {
-            WriteDurableReplace(signaturePath, livePendingSignature!);
-            DeleteQuietly(pendingLedger);
-            DeleteQuietly(pendingSig);
-            DeleteQuietly(backupLedger);
-            DeleteQuietly(backupSig);
-            return;
-        }
-
-        if (TryReadVerifiedPair(backupLedger, backupSig, publicKeyPem, verifyLedgerContent, out byte[]? backupData, out byte[]? backupSignature))
-        {
-            WriteTargetPairDurable(ledgerPath, signaturePath, backupData!, backupSignature!);
-            DeleteQuietly(pendingLedger);
-            DeleteQuietly(pendingSig);
-            DeleteQuietly(backupLedger);
-            DeleteQuietly(backupSig);
-            return;
-        }
-
-        throw new InvalidDataException(
-            $"Interrupted external ledger publication could not be recovered ({BlockerSignatureInvalid}).");
+        DeleteQuietly(pendingLedger);
+        DeleteQuietly(pendingSig);
+        DeleteQuietly(backupLedger);
+        DeleteQuietly(backupSig);
     }
 
     private static void CommitPairDurable(
@@ -580,8 +572,10 @@ public static class SignedExternalLedgerFilePublication
             foreach (string path in Directory.EnumerateFiles(dir))
             {
                 string name = Path.GetFileName(path);
-                if (name.StartsWith(ledgerTempPrefix, StringComparison.Ordinal)
-                    || name.StartsWith(sigTempPrefix, StringComparison.Ordinal))
+                if ((name.StartsWith(ledgerTempPrefix, StringComparison.Ordinal)
+                        && Guid.TryParseExact(name.AsSpan(ledgerTempPrefix.Length), "N", out _))
+                    || (name.StartsWith(sigTempPrefix, StringComparison.Ordinal)
+                        && Guid.TryParseExact(name.AsSpan(sigTempPrefix.Length), "N", out _)))
                 {
                     DeleteQuietly(path);
                 }

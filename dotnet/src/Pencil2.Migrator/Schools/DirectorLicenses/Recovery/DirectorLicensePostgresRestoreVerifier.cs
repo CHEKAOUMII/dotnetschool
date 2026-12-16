@@ -264,11 +264,14 @@ public static class DirectorLicensePostgresRestoreVerifier
         if (targetByTenant.Count > 0)
         {
             await using NpgsqlConnection connection = await registry.OpenConnectionAsync(ct).ConfigureAwait(false);
-            OptionalTables optional = await ProbeTablesAsync(connection, null, ct).ConfigureAwait(false);
+            // Keep the generation used to plan settlement stable until both stores are fenced.
+            await using NpgsqlTransaction transaction = await connection.BeginTransactionAsync(
+                System.Data.IsolationLevel.Serializable, ct).ConfigureAwait(false);
+            OptionalTables optional = await ProbeTablesAsync(connection, transaction, ct).ConfigureAwait(false);
             if (optional.HasTenantsTable)
             {
                 List<RestoredTenantState> states = await LoadRestoredTenantStatesAsync(
-                    connection, optional, entries, tenantFilter, schoolDatabases, ct).ConfigureAwait(false);
+                    connection, optional, entries, tenantFilter, schoolDatabases, ct, transaction).ConfigureAwait(false);
 
                 var actions = new List<TenantSettlementAction>();
                 foreach (RestoredTenantState state in states)
@@ -285,16 +288,10 @@ public static class DirectorLicensePostgresRestoreVerifier
                     }
                 }
 
-                if (actions.Any(static a => a.RequiresRegistryMutation))
+                foreach (TenantSettlementAction action in actions.Where(static a => a.RequiresRegistryMutation))
                 {
-                    await using NpgsqlTransaction transaction = await connection.BeginTransactionAsync(ct).ConfigureAwait(false);
-                    foreach (TenantSettlementAction action in actions.Where(static a => a.RequiresRegistryMutation))
-                    {
-                        await ApplyRegistrySettlementAsync(connection, transaction, optional, action, ct)
-                            .ConfigureAwait(false);
-                    }
-
-                    await transaction.CommitAsync(ct).ConfigureAwait(false);
+                    await ApplyRegistrySettlementAsync(connection, transaction, optional, action, ct)
+                        .ConfigureAwait(false);
                 }
 
                 if (schoolDatabases is not null)
@@ -310,6 +307,7 @@ public static class DirectorLicensePostgresRestoreVerifier
                     }
                 }
             }
+            await transaction.CommitAsync(ct).ConfigureAwait(false);
         }
 
         return await VerifyAsync(
@@ -638,7 +636,8 @@ public static class DirectorLicensePostgresRestoreVerifier
         IReadOnlyList<DirectorLicenseExternalLedgerEntry> ledgerEntries,
         Guid? tenantFilter,
         IReadOnlyDictionary<Guid, NpgsqlDataSource>? schoolDatabases,
-        CancellationToken ct)
+        CancellationToken ct,
+        NpgsqlTransaction? settlement = null)
     {
         var tenants = new List<(Guid TenantId, string Status, long AccessGen)>();
         await using (var cmd = new NpgsqlCommand(
@@ -647,7 +646,7 @@ public static class DirectorLicensePostgresRestoreVerifier
             FROM registry.tenants
             WHERE (@tenant_id IS NULL OR tenant_id = @tenant_id)
             ORDER BY tenant_id
-            """, connection))
+            """ + (settlement is null ? string.Empty : " FOR UPDATE"), connection, settlement))
         {
             cmd.Parameters.Add(new NpgsqlParameter("tenant_id", NpgsqlDbType.Uuid) { Value = (object?)tenantFilter ?? DBNull.Value });
             await using NpgsqlDataReader reader = await cmd.ExecuteReaderAsync(ct).ConfigureAwait(false);
@@ -960,36 +959,14 @@ public static class DirectorLicensePostgresRestoreVerifier
                 hasIdentityTable = reader.GetBoolean(1);
             }
 
-            if (hasIdentityTable)
+            if (!hasIdentityTable || !hasSessionsTable)
             {
-                await using var idCmd = new NpgsqlCommand(
-                    """
-                    SELECT count(*)::bigint,
-                           count(*) FILTER (WHERE tenant_id = @tenant_id)::bigint
-                    FROM school_identity.identity
-                    """, conn);
-                idCmd.Parameters.Add(new NpgsqlParameter("tenant_id", NpgsqlDbType.Uuid) { Value = tenantId });
-                await using NpgsqlDataReader idReader = await idCmd.ExecuteReaderAsync(ct).ConfigureAwait(false);
-                await idReader.ReadAsync(ct).ConfigureAwait(false);
-                long total = idReader.GetInt64(0);
-                long matching = idReader.GetInt64(1);
-                if (total != 1 || matching != 1)
-                {
-                    return new SchoolProbeResult(
-                        SchoolVerified: false,
-                        SchoolIdentityMismatch: true,
-                        SchoolActiveSessions: 0,
-                        StaleSchoolSessions: 0);
-                }
+                return new SchoolProbeResult(false, false, 0, 0);
             }
 
-            if (!hasSessionsTable)
+            if (!await MatchesSchoolIdentityAsync(conn, tenantId, ct).ConfigureAwait(false))
             {
-                return new SchoolProbeResult(
-                    SchoolVerified: false,
-                    SchoolIdentityMismatch: false,
-                    SchoolActiveSessions: 0,
-                    StaleSchoolSessions: 0);
+                return new SchoolProbeResult(false, true, 0, 0);
             }
 
             long activeSessions;
@@ -1223,6 +1200,17 @@ public static class DirectorLicensePostgresRestoreVerifier
         }
     }
 
+    private static async Task<bool> MatchesSchoolIdentityAsync(
+        NpgsqlConnection connection, Guid tenantId, CancellationToken ct)
+    {
+        await using var cmd = new NpgsqlCommand(
+            "SELECT tenant_id FROM school_identity.identity LIMIT 2", connection);
+        await using var reader = await cmd.ExecuteReaderAsync(ct).ConfigureAwait(false);
+        return await reader.ReadAsync(ct).ConfigureAwait(false)
+            && reader.GetGuid(0) == tenantId
+            && !await reader.ReadAsync(ct).ConfigureAwait(false);
+    }
+
     private static async Task InvalidateSchoolSessionsAsync(
         NpgsqlDataSource schoolSource,
         TenantSettlementAction action,
@@ -1230,6 +1218,15 @@ public static class DirectorLicensePostgresRestoreVerifier
     {
         await using NpgsqlConnection conn = await schoolSource.OpenConnectionAsync(ct).ConfigureAwait(false);
         await using NpgsqlTransaction tx = await conn.BeginTransactionAsync(ct).ConfigureAwait(false);
+        await using (var identityLock = new NpgsqlCommand("LOCK TABLE school_identity.identity IN SHARE MODE", conn, tx))
+        {
+            await identityLock.ExecuteNonQueryAsync(ct).ConfigureAwait(false);
+        }
+
+        if (!await MatchesSchoolIdentityAsync(conn, action.TenantId, ct).ConfigureAwait(false))
+        {
+            throw new InvalidDataException(DirectorLicenseRecoveryBlockers.RestoreSchoolIdentityMismatch);
+        }
 
         bool hasGenTable;
         bool hasUsersTable;
